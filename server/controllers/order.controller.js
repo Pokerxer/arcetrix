@@ -14,6 +14,7 @@ const { calcPlatformCostPrice, resolveRevenueRates, resolveLineRates, resolveEff
 const inventoryService = require('../services/inventory.service');
 const { applyOrderStatus, APPLICABLE_STATUSES } = require('../services/orderStatus.service');
 const { getTenantId, normalizeTenantId } = require('../utils/tenantContext');
+const { normaliseClickId } = require('../services/attribution.helpers');
 const { calculateShipping, DISTANCE_MIN_FEE } = require('../data/shipping-zones');
 const { resolveFirstOrderPerk, recordPerkUsage } = require('../services/firstOrderPerk.service');
 const { normalizePaymentMethod, buildOrderPaymentFields } = require('../utils/paymentMethods');
@@ -47,7 +48,16 @@ const LOYALTY_POINTS_PER_NGN = 1 / 100; // 1 pt per ₦100 base rate
  * @access  Private/Public (Guest checkout supported)
  */
 exports.createOrder = asyncHandler(async (req, res) => {
-  const { customer, shipping, paymentMethod, paymentDetails, items, subtotal, shippingFee, shippingInfo, total, couponCode, ageVerified, status, paymentStatus, utmSource, utmMedium, utmCampaign, bannerId } = req.body;
+  const { customer, shipping, paymentMethod, paymentDetails, items, subtotal, shippingFee, shippingInfo, total, couponCode, ageVerified, status, paymentStatus, utmSource, utmMedium, utmCampaign, bannerId, clickId, clickIdType, clickIdAt } = req.body;
+
+  // Re-validate the click id on the server. The client is a convenience, not a
+  // source of truth: this value came from a query string and is bound for the
+  // Google Ads API. An invalid id drops the whole trio rather than storing a
+  // half-attributed order.
+  const safeClickId   = normaliseClickId(clickId) || '';
+  const safeClickType = safeClickId && ['gclid', 'wbraid', 'gbraid'].includes(clickIdType) ? clickIdType : '';
+  const parsedClickAt = safeClickId && clickIdAt ? new Date(clickIdAt) : null;
+  const safeClickAt   = parsedClickAt && !Number.isNaN(parsedClickAt.getTime()) ? parsedClickAt : null;
 
   // Fold accepted aliases ('bank', 'cod', …) into a storable enum value. The
   // route validator has already rejected anything unrecognisable, so a null here
@@ -330,6 +340,9 @@ exports.createOrder = asyncHandler(async (req, res) => {
     utmSource: utmSource || '',
     utmMedium: utmMedium || '',
     utmCampaign: utmCampaign || '',
+    clickId:     safeClickId,
+    clickIdType: safeClickType,
+    clickIdAt:   safeClickAt,
     bannerId: bannerId || null,
     status: status || 'pending',
     platformCommissionTotal: calculatedPlatformCommission,

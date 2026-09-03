@@ -352,6 +352,18 @@ const orderSchema = new Schema(
     utmSource: { type: String, default: '' },
     utmMedium: { type: String, default: '' },
     utmCampaign: { type: String, default: '' },
+
+    // Google click identifier, carried from the landing page. Required to
+    // upload this order back to Google Ads as an offline conversion once it
+    // is fulfilled. Empty when the customer arrived without an ad click, or
+    // declined marketing cookies.
+    clickId:     { type: String, default: '', index: true },
+    clickIdType: { type: String, enum: ['gclid', 'wbraid', 'gbraid', ''], default: '' },
+    clickIdAt:   { type: Date,   default: null },
+    // Set once the conversion has been accepted by Google. Guards against
+    // double-uploading the same order.
+    uploadedToAdsAt: { type: Date, default: null },
+
     bannerId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Banner',

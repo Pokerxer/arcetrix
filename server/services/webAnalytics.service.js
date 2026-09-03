@@ -3,6 +3,7 @@
 const WebAnalytics = require('../models/WebAnalytics');
 const User         = require('../models/User');
 const Order        = require('../models/Order');
+const { normaliseClickId } = require('./attribution.helpers');
 
 // ─── Date helpers ────────────────────────────────────────────────────────────
 
@@ -52,8 +53,19 @@ async function recordPageView(data) {
     );
   }
 
+  // The track endpoint hands us req.body wholesale, so the click id is
+  // re-validated here rather than trusted. An invalid id drops the whole trio:
+  // a click type with no click id would be worse than nothing.
+  const clickId     = normaliseClickId(data.clickId) || '';
+  const clickIdType = clickId && ['gclid', 'wbraid', 'gbraid'].includes(data.clickIdType) ? data.clickIdType : '';
+  const parsedAt    = clickId && data.clickIdAt ? new Date(data.clickIdAt) : null;
+  const clickIdAt   = parsedAt && !Number.isNaN(parsedAt.getTime()) ? parsedAt : null;
+
   const doc = await WebAnalytics.create({
     ...data,
+    clickId,
+    clickIdType,
+    clickIdAt,
     pageViewsInSession,
   });
 

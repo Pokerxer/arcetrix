@@ -111,6 +111,24 @@ const WebAnalyticsSchema = new Schema(
       type: String,
       default: '',
     },
+
+    // ── Google click identifiers ────────────────────────────────────────────
+    // Captured on the landing page and carried to checkout. This is what makes
+    // a conversion uploadable back to Google Ads; UTM params tell us, not them.
+    clickId: {
+      type: String,
+      default: '',
+      index: true,
+    },
+    clickIdType: {
+      type: String,
+      enum: ['gclid', 'wbraid', 'gbraid', ''],
+      default: '',
+    },
+    clickIdAt: {
+      type: Date,
+      default: null,
+    },
   },
   { timestamps: true }
 );
