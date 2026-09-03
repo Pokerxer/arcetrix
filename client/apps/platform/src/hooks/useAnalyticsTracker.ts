@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { hasConsent } from '@/lib/consent';
+import { captureAttribution, readAttribution } from '@/lib/attribution';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || '';
 
@@ -51,12 +52,6 @@ function detectDevice(): 'mobile' | 'tablet' | 'desktop' {
   if (/iPad/.test(ua) || (/Android/.test(ua) && !/Mobile/.test(ua))) return 'tablet';
   if (/Mobile|Android|iPhone|iPod/.test(ua)) return 'mobile';
   return 'desktop';
-}
-
-function parseUTMParams() {
-  if (typeof window === 'undefined') return { utmSource: null, utmMedium: null, utmCampaign: null };
-  const p = new URLSearchParams(window.location.search);
-  return { utmSource: p.get('utm_source'), utmMedium: p.get('utm_medium'), utmCampaign: p.get('utm_campaign') };
 }
 
 // ── Hook ──────────────────────────────────────────────────────────────────────
@@ -108,7 +103,11 @@ export default function useAnalyticsTracker(): void {
     startTimeRef.current = now;
     currentPageRef.current = pathname;
 
-    const { utmSource, utmMedium, utmCampaign } = parseUTMParams();
+    // Capture BEFORE reading: this page may be the ad landing page. Capture is
+    // gated internally on MARKETING consent, which is stricter than the
+    // analytics consent gating this effect.
+    captureAttribution();
+    const { utmSource, utmMedium, utmCampaign, clickId, clickIdType, clickIdAt } = readAttribution();
 
     fetch(`${API_URL}/api/analytics/track`, {
       method: 'POST',
@@ -126,6 +125,7 @@ export default function useAnalyticsTracker(): void {
         ...(utmSource   && { utmSource }),
         ...(utmMedium   && { utmMedium }),
         ...(utmCampaign && { utmCampaign }),
+        ...(clickId     && { clickId, clickIdType, clickIdAt }),
       }),
     }).catch(() => {});
 

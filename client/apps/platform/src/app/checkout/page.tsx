@@ -11,9 +11,8 @@ import CouponComponent from '@/components/Coupon/Coupon';
 import PaymentHandler from '@/components/Payment/PaymentHandler';
 import { API_URL } from '@/lib/api';
 import { fetchWithAuth } from '@/lib/fetchWithAuth';
-import { readUTMParams } from '@/lib/utm';
+import { readAttribution } from '@/lib/attribution';
 import { beginCheckoutEvent, gtagEvent, type GTagItem } from '@/lib/gtag';
-import { fireBeginCheckout } from '@/lib/pixels';
 import AddressAutocomplete, { type AddressDetails } from '@/components/AddressAutocomplete/AddressAutocomplete';
 import LocationPickerMap from '@/components/LocationPickerMap/LocationPickerMap';
 import PlacementBanner from '@/components/Banner/PlacementBanner';
@@ -133,7 +132,7 @@ export default function CheckoutPage() {
   const [shippingRate,    setShippingRate]     = useState<ShippingRate | null>(null);
   const [shippingLoading, setShippingLoading] = useState(false);
   const shippingDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const utmRef = useRef(readUTMParams());
+  const utmRef = useRef(readAttribution());
 
   // Validation modal state
   const [validationIssues, setValidationIssues] = useState<Array<{ name: string; status: string; currentPrice?: number; oldPrice?: number; maxQuantity?: number | null }>>([]);
@@ -239,11 +238,6 @@ export default function CheckoutPage() {
       quantity: item.quantity,
     }));
     beginCheckoutEvent({ items });
-    fireBeginCheckout({
-      value: cartState.cartArray.reduce((sum, item) => sum + item.price * (item.quantity || 1), 0),
-      currency: 'NGN',
-      num_items: cartState.cartArray.reduce((sum, item) => sum + (item.quantity || 1), 0),
-    });
   }, [mounted, cartState.cartArray]);
 
   const shippingInfoFired = useRef(false);
@@ -470,9 +464,12 @@ export default function CheckoutPage() {
         shippingInfo: buildShippingInfo(),
         total,
         couponCode: appliedCoupon || undefined,
-        utmSource: utmRef.current.source,
-        utmMedium: utmRef.current.medium,
-        utmCampaign: utmRef.current.campaign,
+        utmSource: utmRef.current.utmSource,
+        utmMedium: utmRef.current.utmMedium,
+        utmCampaign: utmRef.current.utmCampaign,
+        clickId: utmRef.current.clickId,
+        clickIdType: utmRef.current.clickIdType,
+        clickIdAt: utmRef.current.clickIdAt,
         status: 'processing',
         paymentStatus: 'paid',
       }),
@@ -549,9 +546,12 @@ export default function CheckoutPage() {
         cartItems: cartState.cartArray,
         subtotal, shippingFee: shipping, shippingInfo: buildShippingInfo(), total,
         couponCode: appliedCoupon,
-        utmSource: utmRef.current.source,
-        utmMedium: utmRef.current.medium,
-        utmCampaign: utmRef.current.campaign,
+        utmSource: utmRef.current.utmSource,
+        utmMedium: utmRef.current.utmMedium,
+        utmCampaign: utmRef.current.utmCampaign,
+        clickId: utmRef.current.clickId,
+        clickIdType: utmRef.current.clickIdType,
+        clickIdAt: utmRef.current.clickIdAt,
       };
       localStorage.setItem('pendingPayment', JSON.stringify(pending));
       window.location.href = data.data.authorizationUrl;
@@ -576,9 +576,12 @@ export default function CheckoutPage() {
           items: buildItems(),
           subtotal, shippingFee: shipping, shippingInfo: buildShippingInfo(), total,
           couponCode: appliedCoupon || undefined,
-          utmSource: utmRef.current.source,
-          utmMedium: utmRef.current.medium,
-          utmCampaign: utmRef.current.campaign,
+          utmSource: utmRef.current.utmSource,
+          utmMedium: utmRef.current.utmMedium,
+          utmCampaign: utmRef.current.utmCampaign,
+          clickId: utmRef.current.clickId,
+          clickIdType: utmRef.current.clickIdType,
+          clickIdAt: utmRef.current.clickIdAt,
         }),
       });
       const data = await res.json();
