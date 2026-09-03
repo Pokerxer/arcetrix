@@ -3,7 +3,7 @@
 const WebAnalytics = require('../models/WebAnalytics');
 const User         = require('../models/User');
 const Order        = require('../models/Order');
-const { normaliseClickId } = require('./attribution.helpers');
+const { normaliseClickId, classifySource } = require('./attribution.helpers');
 
 // ─── Date helpers ────────────────────────────────────────────────────────────
 
@@ -66,6 +66,9 @@ async function recordPageView(data) {
     clickId,
     clickIdType,
     clickIdAt,
+    // Derived, never taken from the client: paid and organic Google traffic
+    // must not collapse into one bucket.
+    source: classifySource({ clickId, utmMedium: data.utmMedium, referrer: data.referrer }),
     pageViewsInSession,
   });
 

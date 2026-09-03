@@ -60,9 +60,43 @@ function pickClickId({ query, stored, now, windowDays = CLICK_ID_WINDOW_DAYS } =
   return { ...fromStored, capturedAt };
 }
 
+// Paid-traffic markers in utm_medium, lower-cased.
+const PAID_MEDIUMS = new Set(['cpc', 'ppc', 'paid', 'paidsearch', 'paid_search']);
+
+const REFERRER_SOURCES = [
+  [/(^|\.)google\./i,      'google'],
+  [/(^|\.)facebook\./i,    'facebook'],
+  [/(^|\.)instagram\./i,   'instagram'],
+  [/(^|\.)youtube\./i,     'youtube'],
+  [/(^|\.)(twitter|x)\./i, 'twitter'],
+];
+
+// A paid Google click and an organic Google visit were previously both stored
+// as 'google'. Grouping spend reports by source therefore blended the traffic
+// we pay for with the traffic we get free.
+function classifySource({ clickId, utmMedium, referrer } = {}) {
+  if (normaliseClickId(clickId)) return 'google_paid';
+  if (typeof utmMedium === 'string' && PAID_MEDIUMS.has(utmMedium.trim().toLowerCase())) return 'google_paid';
+
+  if (typeof referrer === 'string' && referrer) {
+    let host = '';
+    try { host = new URL(referrer).hostname; } catch { host = ''; }
+    if (host) {
+      for (const [pattern, source] of REFERRER_SOURCES) {
+        if (pattern.test(host)) return source;
+      }
+      return 'referral';
+    }
+  }
+
+  return 'direct';
+}
+
 module.exports = {
   CLICK_ID_WINDOW_DAYS,
   CLICK_ID_MAX_LENGTH,
+  PAID_MEDIUMS,
   normaliseClickId,
   pickClickId,
+  classifySource,
 };

@@ -31,7 +31,10 @@ const WebAnalyticsSchema = new Schema(
     },
     source: {
       type: String,
-      enum: ['google', 'facebook', 'instagram', 'youtube', 'twitter', 'email', 'direct', 'referral', 'other'],
+      // 'google_paid' is forward-only: historical paid clicks cannot be split
+      // out retrospectively, because the click id identifying them was never
+      // stored. Any report spanning the cutover must say so.
+      enum: ['google', 'google_paid', 'facebook', 'instagram', 'youtube', 'twitter', 'email', 'direct', 'referral', 'other'],
       default: 'direct',
     },
     medium: {
