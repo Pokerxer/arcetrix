@@ -197,14 +197,9 @@ IMAGE_JSON: ["<product name EXACTLY as written in CATALOG DATA>"]
 // One place for "what image does this product have?". Three shapes reach these
 // resolvers: a flat `image` string (catalog entries), `images[]` of `{ url }`
 // objects, and `images[]` of bare strings.
-const productImageUrl = (p) => {
-  if (!p) return null;
-  if (typeof p.image === 'string' && p.image) return p.image;
-  const first = p.images?.[0];
-  if (typeof first === 'string' && first) return first;
-  if (first?.url) return first.url;
-  return null;
-};
+// Moved to utils/productImage.js so the Merchant Center feed and the chatbot
+// resolve product images the same way. Re-bound here to keep call sites short.
+const { productImageUrl } = require('../utils/productImage');
 
 // Resolve a name the model emitted against the products it was allowed to see:
 // exact match first, then a two-way partial. Same rule as the cart proposal, so

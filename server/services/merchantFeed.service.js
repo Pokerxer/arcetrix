@@ -8,6 +8,7 @@
 // calculateSizePricing() and never does arithmetic of its own.
 
 const { calculateSizePricing } = require('../utils/pricing');
+const { productImageUrl } = require('../utils/productImage');
 
 const XML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' };
 
@@ -15,12 +16,14 @@ function escapeXml(value) {
   return String(value == null ? '' : value).replace(/[&<>"']/g, (c) => XML_ESCAPES[c]);
 }
 
+// Most specific image first: a sub-product override beats the sub-product's
+// own images, which beat the parent product's. Each candidate goes through the
+// shared normaliser because all three can be strings or { url } objects.
 function firstImage(product, subProduct) {
-  const candidates = []
-    .concat(subProduct?.imagesOverride || [])
-    .concat(subProduct?.images || [])
-    .concat(product?.images || []);
-  return candidates.find((u) => typeof u === 'string' && /^https?:\/\//.test(u)) || null;
+  return productImageUrl({ images: subProduct?.imagesOverride })
+      || productImageUrl(subProduct)
+      || productImageUrl(product)
+      || null;
 }
 
 /**

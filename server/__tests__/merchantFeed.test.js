@@ -42,6 +42,40 @@ test('an out-of-stock item is listed as out of stock, not omitted', () => {
   assert.equal(item.availability, 'out_of_stock');
 });
 
+// The real database stores images as { url, alt, isPrimary }, not as plain
+// strings. A string-only check silently dropped every product and produced an
+// empty feed. Pin all three shapes.
+test('images stored as { url } objects are found', () => {
+  const item = buildFeedItem({
+    product: { ...product, images: [{ url: 'https://res.cloudinary.com/x/a.jpg', alt: 'a', isPrimary: false }] },
+    subProduct, size, tenant, siteUrl: SITE,
+  });
+  assert.equal(item.imageLink, 'https://res.cloudinary.com/x/a.jpg');
+});
+
+test('the primary image wins over the first image', () => {
+  const item = buildFeedItem({
+    product: {
+      ...product,
+      images: [
+        { url: 'https://cdn.example/second.jpg', isPrimary: false },
+        { url: 'https://cdn.example/main.jpg',   isPrimary: true  },
+      ],
+    },
+    subProduct, size, tenant, siteUrl: SITE,
+  });
+  assert.equal(item.imageLink, 'https://cdn.example/main.jpg');
+});
+
+test('a sub-product image override beats the parent product image', () => {
+  const item = buildFeedItem({
+    product,
+    subProduct: { ...subProduct, imagesOverride: [{ url: 'https://cdn.example/override.jpg' }] },
+    size, tenant, siteUrl: SITE,
+  });
+  assert.equal(item.imageLink, 'https://cdn.example/override.jpg');
+});
+
 test('an item with no image is not listed — Merchant Center rejects it', () => {
   const item = buildFeedItem({
     product: { ...product, images: [] }, subProduct, size, tenant, siteUrl: SITE,
