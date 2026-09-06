@@ -67,9 +67,13 @@ export default function useAnalyticsTracker(): void {
   // Analytics is an optional cookie category: only track once the visitor has
   // granted analytics consent. Re-checks when they change their choice.
   const [analyticsAllowed, setAnalyticsAllowed] = useState(false);
+  const [marketingAllowed, setMarketingAllowed] = useState(false);
 
   useEffect(() => {
-    const sync = () => setAnalyticsAllowed(hasConsent('analytics'));
+    const sync = () => {
+      setAnalyticsAllowed(hasConsent('analytics'));
+      setMarketingAllowed(hasConsent('marketing'));
+    };
     sync();
     window.addEventListener('dh:cookie-consent', sync);
     window.addEventListener('storage', sync);
@@ -78,6 +82,24 @@ export default function useAnalyticsTracker(): void {
       window.removeEventListener('storage', sync);
     };
   }, []);
+
+  // ── Attribution capture ───────────────────────────────────────────────────
+  // Deliberately its OWN effect, and deliberately NOT behind `analyticsAllowed`.
+  // The two consent categories are independent toggles in the banner, so
+  // "marketing yes, analytics no" is a state a visitor can actually choose —
+  // and it is precisely the state in which a click id MUST still be captured.
+  // Capturing from inside the pageview effect silently lost those clicks.
+  //
+  // Runs on `marketingAllowed` as well as `pathname` because the banner is
+  // shown ON the ad landing page: consent is granted a moment AFTER the first
+  // render, while `?gclid=` is still in the URL. Without that dependency the
+  // capture never re-runs and the click id is lost on the very first visit,
+  // which is the only visit that carries it.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!marketingAllowed) return;
+    captureAttribution();
+  }, [pathname, marketingAllowed]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -103,10 +125,8 @@ export default function useAnalyticsTracker(): void {
     startTimeRef.current = now;
     currentPageRef.current = pathname;
 
-    // Capture BEFORE reading: this page may be the ad landing page. Capture is
-    // gated internally on MARKETING consent, which is stricter than the
-    // analytics consent gating this effect.
-    captureAttribution();
+    // Capture already ran in its own effect above (gated on MARKETING consent,
+    // independently of the analytics consent gating this one). Read-only here.
     const { utmSource, utmMedium, utmCampaign, clickId, clickIdType, clickIdAt } = readAttribution();
 
     fetch(`${API_URL}/api/analytics/track`, {

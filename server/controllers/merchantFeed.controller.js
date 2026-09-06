@@ -4,6 +4,7 @@ const asyncHandler = require('express-async-handler');
 const Product      = require('../models/Product');
 const { buildCatalogueVisibilityQuery } = require('../services/product.service');
 const { buildFeedItem, buildFeedXml } = require('../services/merchantFeed.service');
+const { normalizeUrl } = require('../utils/frontendUrl');
 
 /**
  * The public origin every feed link is built from.
@@ -15,15 +16,20 @@ const { buildFeedItem, buildFeedXml } = require('../services/merchantFeed.servic
  * instead of serving 617 broken items.
  */
 function resolveFeedSiteUrl(env = process.env) {
-  const raw = String(env.FEED_SITE_URL || env.FRONTEND_URL || '').trim();
-  if (!raw) return null;
+  // Normalising is delegated to utils/frontendUrl.js rather than reimplemented.
+  // Production is known to set FRONTEND_URL without a scheme — the exact value
+  // that broke Korapay — and a private second copy of this parsing would leave
+  // payments working while the feed served a bare 503 for a reason no log
+  // explains. normalizeUrl() also strips stray quotes and rejects non-http(s).
+  const normalized = normalizeUrl(env.FEED_SITE_URL) || normalizeUrl(env.FRONTEND_URL);
+  if (!normalized) return null;
 
-  let host;
-  try { host = new URL(raw).hostname; } catch { return null; }
-  if (!host) return null;
+  // Feed-specific, and NOT part of normalizeUrl: a localhost origin is correct
+  // for Korapay in dev but would publish 617 dead links to Merchant Center.
+  const host = new URL(normalized).hostname;
   if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host.endsWith('.local')) return null;
 
-  return raw.replace(/\/$/, '');
+  return normalized;
 }
 
 // Exactly the storefront's rule — `buildCatalogueVisibilityQuery` with its

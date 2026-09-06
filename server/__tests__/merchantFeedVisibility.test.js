@@ -44,8 +44,30 @@ test('a localhost origin is rejected', () => {
 });
 
 test('a malformed origin is rejected rather than concatenated', () => {
-  assert.equal(resolveFeedSiteUrl({ FRONTEND_URL: 'drinksharbour.com' }), null);
   assert.equal(resolveFeedSiteUrl({ FRONTEND_URL: 'not a url' }), null);
+  assert.equal(resolveFeedSiteUrl({ FRONTEND_URL: '/checkout' }), null);
+  assert.equal(resolveFeedSiteUrl({ FRONTEND_URL: 'ftp://drinksharbour.com' }), null);
+});
+
+// Production is KNOWN to set this without a scheme — that exact value caused
+// the Korapay "redirect_url must be a valid uri" outage. utils/frontendUrl.js
+// already repairs it, so Korapay recovered; the feed had its own second copy of
+// the parsing that did not, which meant one env var could leave payments
+// working and the feed silently 503ing. Both now go through normalizeUrl().
+test('a scheme-less origin is repaired to https, not rejected', () => {
+  assert.equal(resolveFeedSiteUrl({ FRONTEND_URL: 'www.drinksharbour.com' }), 'https://www.drinksharbour.com');
+  assert.equal(resolveFeedSiteUrl({ FRONTEND_URL: 'drinksharbour.com' }), 'https://drinksharbour.com');
+});
+
+test('a quoted origin is unwrapped', () => {
+  assert.equal(resolveFeedSiteUrl({ FEED_SITE_URL: '"https://drinksharbour.com"' }), 'https://drinksharbour.com');
+});
+
+// The localhost guard must survive normalisation: normalizeUrl() happily
+// returns a localhost origin (correct for Korapay in dev), but publishing one
+// to Google would be 617 dead links.
+test('a scheme-less localhost origin is still rejected after repair', () => {
+  assert.equal(resolveFeedSiteUrl({ FRONTEND_URL: 'localhost:3002' }), null);
 });
 
 test('a public origin is accepted and its trailing slash trimmed', () => {
