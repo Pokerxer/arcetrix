@@ -14,7 +14,14 @@ const assert = require('node:assert');
 const { assertPasswordStrength, planAction } = require('../scripts/create-platform-admin');
 
 test('assertPasswordStrength accepts the user.service.js policy password', () => {
-  assert.doesNotThrow(() => assertPasswordStrength('Admin@123456'));
+  // Synthetic sample — never a real credential (real ones must not enter git history).
+  assert.doesNotThrow(() => assertPasswordStrength('Str0ng!Pass1'));
+});
+
+test('assertPasswordStrength rejects empty, null and whitespace-only passwords', () => {
+  assert.throws(() => assertPasswordStrength(''), /at least 8/i);
+  assert.throws(() => assertPasswordStrength(null), /at least 8/i);
+  assert.throws(() => assertPasswordStrength('        '), /upper/i);
 });
 
 test('assertPasswordStrength rejects short passwords', () => {
@@ -45,5 +52,15 @@ test('planAction refuses an email held by a customer/tenant user without --promo
 
 test('planAction allows promotion of a customer/tenant user only with --promote', () => {
   const plan = planAction({ platformUser: null, anyUser: { _id: 'u2', role: 'customer', tenant: 't1' }, promote: true });
+  assert.equal(plan.mode, 'update');
+});
+
+test('planAction pins the legacy-record boundary: customer with tenant:null matches the platform query', () => {
+  // platformIdentity() is { $or: [{ role: { $ne: 'customer' } }, { tenant: null }] },
+  // so a legacy customer with no tenant arrives as platformUser and takes the
+  // update path WITHOUT --promote. This documents the actual boundary, not the
+  // idealized one — if customerIdentity's legacy window ever closes, this test
+  // fails and the refuse guard widens.
+  const plan = planAction({ platformUser: { _id: 'u3', role: 'customer', tenant: null }, anyUser: null, promote: false });
   assert.equal(plan.mode, 'update');
 });

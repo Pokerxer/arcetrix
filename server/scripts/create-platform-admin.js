@@ -10,7 +10,7 @@
 //
 // Usage:
 //   node -r dotenv/config scripts/create-platform-admin.js \
-//     --email superadmin@drinksharbour.com --password 'Admin@123456'
+//     --email superadmin@drinksharbour.com --password 'Str0ng!Pass1'
 //   ADMIN_PASSWORD='...' node -r dotenv/config scripts/create-platform-admin.js \
 //     --email superadmin@drinksharbour.com
 //
