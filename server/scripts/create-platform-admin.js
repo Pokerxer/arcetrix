@@ -18,6 +18,9 @@
 
 'use strict';
 
+const mongoose = require('mongoose');
+const bcrypt = require('bcryptjs');
+const { parseArgv, get, bool } = require('./lib/flags');
 const { platformIdentity } = require('../utils/customerIdentity');
 
 // Same policy as services/user.service.js (register + reset). Duplicated inline
@@ -55,8 +58,87 @@ function planAction({ platformUser, anyUser, promote }) {
   return { mode: 'create', reason: 'No existing account with this email' };
 }
 
+const BCRYPT_COST = 12; // services/user.service.js:75
+
 async function main() {
-  throw new Error('main() not implemented yet');
+  const args = parseArgv(process.argv.slice(2));
+  const email = String(get(args, 'email') || '').toLowerCase().trim();
+  const password = String(get(args, 'password', 'ADMIN_PASSWORD') || '');
+  const promote = bool(get(args, 'promote'));
+  const firstName = String(get(args, 'first-name') || 'Platform').trim();
+  const lastName = String(get(args, 'last-name') || 'Admin').trim();
+
+  if (!email) throw new Error('--email is required');
+  assertPasswordStrength(password); // throws with the policy message
+
+  const uri = process.env.MONGODB_URI || process.env.MONGO_URI;
+  if (!uri) throw new Error('MONGODB_URI is not set');
+
+  await mongoose.connect(uri);
+  const dbName = mongoose.connection.db.databaseName;
+  console.log(`→ database: ${dbName}`);
+
+  const User = require('../models/User');
+  const platformUser = await User.findOne({ email, ...platformIdentity() });
+  const anyUser = platformUser || (await User.findOne({ email }));
+  const plan = planAction({ platformUser, anyUser, promote });
+  if (plan.mode === 'refuse') {
+    await mongoose.disconnect();
+    throw new Error(plan.reason);
+  }
+  console.log(`→ ${plan.reason}`);
+
+  const passwordHash = await bcrypt.hash(password, BCRYPT_COST);
+  const accountFields = {
+    role: 'super_admin',
+    isEmailVerified: true,
+    emailVerifiedAt: new Date(),
+    status: 'active',
+    mfaEnabled: false,
+    failedLoginAttempts: 0,
+    accountLockedUntil: null,
+    passwordChangedAt: new Date(),
+  };
+  // loginScope is derived by the model's own hooks — never set it here.
+  // isActive is not a schema field (derived from status in the service).
+
+  let user;
+  if (plan.mode === 'update') {
+    user = (platformUser || anyUser);
+    Object.assign(user, { passwordHash, firstName, lastName, displayName: `${firstName} ${lastName}`.trim(), ...accountFields });
+    user.set('tenant', undefined); // platform admins are never attached to a tenant
+    await user.save();
+  } else {
+    user = await User.create({
+      email,
+      passwordHash,
+      firstName,
+      lastName,
+      displayName: `${firstName} ${lastName}`.trim(),
+      ...accountFields,
+    });
+  }
+
+  await mongoose.connection.db.collection('auditlogs').insertOne({
+    actorUserId: user._id,
+    actorRole: 'system',
+    actorEmail: email,
+    action: 'SUPER_ADMIN_ACCOUNT_CREATE',
+    actionCategory: 'create',
+    targetType: 'User',
+    targetId: user._id,
+    targetTenantId: null,
+    justification: 'Explicit user request: create platform super-admin login not attached to any tenant',
+    changes: { before: null, after: { role: user.role, tenant: null, status: 'active', emailVerified: true } },
+    result: 'success',
+    timestamp: new Date(),
+  });
+
+  console.log(`✓ ${plan.mode === 'create' ? 'Created' : 'Updated'} super_admin "${email}" in "${dbName}"`);
+  console.log(`  role     : ${user.role}`);
+  console.log(`  tenant   : none (platform)`);
+  console.log(`  password : (not echoed)`);
+  await mongoose.disconnect();
 }
 
 module.exports = { assertPasswordStrength, planAction };
