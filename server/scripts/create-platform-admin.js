@@ -13,6 +13,7 @@
 //     --email superadmin@drinksharbour.com --password 'Str0ng!Pass1'
 //   ADMIN_PASSWORD='...' node -r dotenv/config scripts/create-platform-admin.js \
 //     --email superadmin@drinksharbour.com
+// (Prefer the env form: --password on argv is visible in `ps` and shell history.)
 //
 // The plaintext password is never echoed, logged, or audited.
 
@@ -42,11 +43,17 @@ function assertPasswordStrength(password) {
  * Decide what to do given DB lookups.
  * @returns {{ mode: 'create'|'update'|'refuse', reason: string }}
  */
-function planAction({ platformUser, anyUser, promote }) {
+function planAction({ platformUser, anyUser, promote, softDeleted }) {
   if (platformUser) {
+    if (softDeleted && !promote) {
+      return { mode: 'refuse', reason: 'Account exists but was soft-deleted. Re-run with --promote to restore it as a platform admin explicitly.' };
+    }
     return { mode: 'update', reason: `Existing platform account (${platformUser.role || 'unknown role'}) will be updated idempotently` };
   }
   if (anyUser) {
+    if (softDeleted && !promote) {
+      return { mode: 'refuse', reason: 'Email belongs to a soft-deleted account. Re-run with --promote to restore it as a platform admin explicitly.' };
+    }
     if (!promote) {
       return {
         mode: 'refuse',
@@ -69,6 +76,7 @@ async function main() {
   const lastName = String(get(args, 'last-name') || 'Admin').trim();
 
   if (!email) throw new Error('--email is required');
+  if (!email.includes('@')) throw new Error(`--email must be a valid email address, got "${email}"`);
   assertPasswordStrength(password); // throws with the policy message
 
   const uri = process.env.MONGODB_URI || process.env.MONGO_URI;
@@ -81,7 +89,12 @@ async function main() {
   const User = require('../models/User');
   const platformUser = await User.findOne({ email, ...platformIdentity() });
   const anyUser = platformUser || (await User.findOne({ email }));
-  const plan = planAction({ platformUser, anyUser, promote });
+  const plan = planAction({
+    platformUser,
+    anyUser,
+    promote,
+    softDeleted: Boolean((platformUser || anyUser) && (platformUser || anyUser).deletedAt),
+  });
   if (plan.mode === 'refuse') {
     await mongoose.disconnect();
     throw new Error(plan.reason);
@@ -89,15 +102,20 @@ async function main() {
   console.log(`→ ${plan.reason}`);
 
   const passwordHash = await bcrypt.hash(password, BCRYPT_COST);
+  // MFA is only (re)disabled for fresh accounts and explicit promotions. A
+  // routine idempotent password-reset re-run must never silently downgrade an
+  // account that later had TOTP enabled.
+  const promoted = Boolean(plan.mode === 'update' && promote && anyUser && !platformUser);
   const accountFields = {
     role: 'super_admin',
     isEmailVerified: true,
     emailVerifiedAt: new Date(),
     status: 'active',
-    mfaEnabled: false,
     failedLoginAttempts: 0,
     accountLockedUntil: null,
     passwordChangedAt: new Date(),
+    ...(plan.mode === 'create' || promoted ? { mfaEnabled: false } : {}),
+    ...(promoted ? { deletedAt: undefined } : {}),
   };
   // loginScope is derived by the model's own hooks — never set it here.
   // isActive is not a schema field (derived from status in the service).
@@ -119,20 +137,28 @@ async function main() {
     });
   }
 
-  await mongoose.connection.db.collection('auditlogs').insertOne({
-    actorUserId: user._id,
-    actorRole: 'system',
-    actorEmail: email,
-    action: 'SUPER_ADMIN_ACCOUNT_CREATE',
-    actionCategory: 'create',
-    targetType: 'User',
-    targetId: user._id,
-    targetTenantId: null,
-    justification: 'Explicit user request: create platform super-admin login not attached to any tenant',
-    changes: { before: null, after: { role: user.role, tenant: null, status: 'active', emailVerified: true } },
-    result: 'success',
-    timestamp: new Date(),
-  });
+  // A failed audit insert must never fail silently: the account write already
+  // happened, so the operator needs to know this write is unlogged (a retry
+  // heals it — the update path is idempotent and each write inserts one entry).
+  try {
+    await mongoose.connection.db.collection('auditlogs').insertOne({
+      actorUserId: user._id,
+      actorRole: 'system',
+      actorEmail: email,
+      action: 'SUPER_ADMIN_ACCOUNT_CREATE',
+      actionCategory: 'create',
+      targetType: 'User',
+      targetId: user._id,
+      targetTenantId: null,
+      justification: 'Explicit user request: create platform super-admin login not attached to any tenant',
+      changes: { before: null, after: { role: user.role, tenant: null, status: 'active', isEmailVerified: true } },
+      result: 'success',
+      timestamp: new Date(),
+    });
+  } catch (auditErr) {
+    console.error(`⚠️  Account written but the audit entry failed: ${auditErr.message}. Re-run the script to retry.`);
+    throw auditErr;
+  }
 
   console.log(`✓ ${plan.mode === 'create' ? 'Created' : 'Updated'} super_admin "${email}" in "${dbName}"`);
   console.log(`  role     : ${user.role}`);
@@ -146,8 +172,10 @@ module.exports = { assertPasswordStrength, planAction };
 // main() is wired in the second half of this file (only runs when invoked
 // directly — requiring this module from tests must have no side effects).
 if (require.main === module) {
-  main().catch((err) => {
+  main().catch(async (err) => {
     console.error('💥', err.message);
+    if (process.env.DEBUG) console.error(err.stack); // full Mongo/Mongoose diagnostics on demand
+    if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
     process.exit(1);
   });
 }

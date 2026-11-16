@@ -64,3 +64,17 @@ test('planAction pins the legacy-record boundary: customer with tenant:null matc
   const plan = planAction({ platformUser: { _id: 'u3', role: 'customer', tenant: null }, anyUser: null, promote: false });
   assert.equal(plan.mode, 'update');
 });
+
+test('planAction refuses to resurrect a soft-deleted account without --promote', () => {
+  // user.service.js soft delete sets status:'deleted' + deletedAt. A plain
+  // re-run that flipped status back to 'active' would resurrect a deleted
+  // account while deletedAt still says otherwise — refuse instead.
+  const plan = planAction({ platformUser: { _id: 'u4', role: 'super_admin' }, anyUser: null, promote: false, softDeleted: true });
+  assert.equal(plan.mode, 'refuse');
+  assert.match(plan.reason, /soft-deleted/);
+});
+
+test('planAction restores a soft-deleted account with --promote', () => {
+  const plan = planAction({ platformUser: { _id: 'u4', role: 'super_admin' }, anyUser: null, promote: true, softDeleted: true });
+  assert.equal(plan.mode, 'update');
+});
