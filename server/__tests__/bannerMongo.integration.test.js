@@ -22,6 +22,35 @@ test('real MongoDB tenant banner lifecycle and API feed', { skip: !uri }, async 
   const req = { user: { _id: actor, role: 'tenant_owner', tenant: tenant._id } };
   const scope = { tenant: String(tenant._id) };
   const make = (title, overrides = {}) => bannerInput(req, { title, image: { url: 'https://example.com/banner.jpg' }, placement: 'home_hero', status: 'draft', ...overrides });
+  // Raw collection insert — bypasses hooks so we can fabricate legacy
+  // documents exactly as they exist in production today.
+  const rawBanner = (title, overrides = {}) => ({
+    title,
+    slug: `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${oid().toString().slice(-6)}`,
+    type: 'promotional',
+    placement: 'checkout',
+    priority: 'medium',
+    displayOrder: 0,
+    image: { url: 'https://example.com/banner.jpg' },
+    backgroundColor: '#FFFFFF',
+    textColor: '#000000',
+    overlayOpacity: 0,
+    textAlignment: 'center',
+    contentPosition: 'center',
+    imageFit: 'contain',
+    gradientIntensity: 100,
+    blurIntensity: 100,
+    deviceTargeting: { desktop: true, mobile: true, tablet: true },
+    visibleTo: 'all',
+    status: 'active',
+    isActive: true,
+    isScheduled: false,
+    isGlobal: true,
+    tags: [],
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    ...overrides,
+  });
   let created;
   await t.test('create forces ownership, list statistics count own documents and edit/publish works', async () => {
     created = await service.createBanner(make('Owned banner', { tenant: foreign, isGlobal: true, notes: 'PRIVATE' }), actor);
@@ -80,5 +109,23 @@ test('real MongoDB tenant banner lifecycle and API feed', { skip: !uri }, async 
       const body = await result.json(); assert.equal(body.data[0].title, 'Due');
       assert.doesNotMatch(JSON.stringify(body), /PRIVATE|createdBy|updatedBy|foreign-store|impressions|isGlobal/);
     } finally { await new Promise((resolve, reject) => server.close(e => e ? reject(e) : resolve())); }
+  });
+  await t.test('backfill script normalizes legacy priority weights', async () => {
+    // Earlier blocks leave raw-inserted banners (which bypass schema
+    // defaults, so they carry no priorityWeight) in the collection. Drop
+    // them so the script's global modified count reflects exactly the
+    // legacy documents under test.
+    await Banner.collection.drop().catch(() => {});
+    const inserted = await Banner.collection.insertMany([
+      rawBanner('Legacy no weight', { priority: 'high' }),                       // field absent
+      rawBanner('Legacy wrong weight', { priority: 'low', priorityWeight: 4 }),  // stale value
+    ]);
+    const { run } = require('../scripts/backfill-banner-priority-weight');
+    const { modified } = await run();
+    assert.equal(modified, 2);
+    const fixed = await Banner.find({ _id: { $in: Object.values(inserted.insertedIds) } })
+      .select('priority priorityWeight').lean();
+    const byPriority = Object.fromEntries(fixed.map((b) => [b.priority, b.priorityWeight]));
+    assert.deepEqual(byPriority, { high: 3, low: 1 });
   });
 });
