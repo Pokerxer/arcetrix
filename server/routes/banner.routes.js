@@ -3,7 +3,7 @@
 const express = require('express');
 const router = express.Router();
 const ctrl = require('../controllers/banner.controller');
-const { protect, authorize } = require('../middleware/auth.middleware');
+const { protect, authorize, optionalProtect } = require('../middleware/auth.middleware');
 
 // Banner really is tenant-scoped (a `tenant` ref plus a
 // {tenant, placement, isActive} index) and plan-gated, so tenant roles keep
@@ -18,7 +18,9 @@ const adminOnly = [protect, resolveTenantContext, tenantAccess, requirePlan('sta
 // Declared before the generic /:id routes so their static prefixes win.
 // Public context resolution does not authenticate or authorize visitors.
 const resolvePublicTenant = (req, res, next) => resolveTenantContext(req, res, next);
-router.get('/placement/:placement', resolvePublicTenant, ctrl.getBannersByPlacement);
+// optionalProtect AFTER resolvePublicTenant: tenant middleware skips
+// subdomain resolution once req.user exists, so identity must attach second.
+router.get('/placement/:placement', resolvePublicTenant, optionalProtect, ctrl.getBannersByPlacement);
 router.post('/:id/impression', resolvePublicTenant, ctrl.trackImpression);
 router.post('/:id/click', resolvePublicTenant, ctrl.trackClick);
 router.post('/:id/conversion', resolvePublicTenant, ctrl.trackConversion);

@@ -121,6 +121,31 @@ test('real MongoDB tenant banner lifecycle and API feed', { skip: !uri }, async 
     const banners = await service.getActiveBannersForPlacement('popup', { tenant: String(tenant._id) });
     assert.deepEqual(banners.map((b) => b.priority), ['high', 'medium', 'low']);
   });
+  await t.test('device targeting filters the placement feed', async () => {
+    const platformReq = { user: { _id: actor, role: 'super_admin' } };
+    await service.createBanner(bannerInput(platformReq, {
+      title: 'Desktop only promo', image: { url: 'https://example.com/banner.jpg' },
+      placement: 'checkout', isGlobal: true, status: 'active', isActive: true,
+      deviceTargeting: { desktop: true, mobile: false, tablet: false },
+    }), actor);
+    const all = await service.getActiveBannersForPlacement('checkout', {});
+    assert.ok(all.some((b) => b.title === 'Desktop only promo'));
+    const mobile = await service.getActiveBannersForPlacement('checkout', { device: 'mobile' });
+    assert.ok(!mobile.some((b) => b.title === 'Desktop only promo'));
+  });
+
+  await t.test('authenticated-only campaigns hide from guests and show to identified viewers', async () => {
+    const platformReq = { user: { _id: actor, role: 'super_admin' } };
+    await service.createBanner(bannerInput(platformReq, {
+      title: 'Members only perk', image: { url: 'https://example.com/banner.jpg' },
+      placement: 'product_page', isGlobal: true, status: 'active', isActive: true,
+      visibleTo: 'authenticated',
+    }), actor);
+    const guests = await service.getActiveBannersForPlacement('product_page', {});
+    assert.ok(!guests.some((b) => b.title === 'Members only perk'));
+    const authed = await service.getActiveBannersForPlacement('product_page', { visibleTo: 'authenticated' });
+    assert.ok(authed.some((b) => b.title === 'Members only perk'));
+  });
   await t.test('backfill script normalizes legacy priority weights', async () => {
     // Earlier blocks leave raw-inserted banners (which bypass schema
     // defaults, so they carry no priorityWeight) in the collection. Drop

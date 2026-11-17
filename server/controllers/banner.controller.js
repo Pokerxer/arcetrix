@@ -14,18 +14,27 @@ const { adminScope, bannerInput, publicScope } = require('../services/bannerOwne
 
 const userId = (req) => req.user?._id;
 
+// Device hints the storefront may send for deviceTargeting; anything else
+// is dropped, never rejected — a malformed param must not blank the feed.
+const DEVICE_KEYS = ['desktop', 'mobile', 'tablet'];
+
 /**
  * GET /api/banners/placement/:placement
  * Public — storefront banner lookup for a given placement slot.
+ * Identity (optionalProtect) decides the audience tier; guests keep the
+ * historical all/guests feed. returning_customers/vip remain unreachable
+ * until this route can see order/loyalty data — documented, not faked.
  */
 exports.getBannersByPlacement = async (req, res) => {
   try {
     const { placement } = req.params;
-    const { limit, type } = req.query;
+    const { limit, type, device } = req.query;
 
     let banners = await bannerService.getActiveBannersForPlacement(placement, {
       tenant: req.tenant?._id,
       limit: limit ? parseInt(limit, 10) : undefined,
+      visibleTo: req.user ? 'authenticated' : undefined,
+      device: DEVICE_KEYS.includes(device) ? device : undefined,
     });
 
     if (type) banners = banners.filter((b) => b.type === type);
