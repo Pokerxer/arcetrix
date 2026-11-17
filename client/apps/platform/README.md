@@ -79,6 +79,12 @@ filter-options response; flavours are grouped by category. Keep filter controls
 and clear actions visible for empty results. See
 `docs/superpowers/specs/RESUME-shop-banner-filters.md` for handoff and tests.
 
+The popup feed (`PopupBanner`) sends `device=desktop|tablet|mobile` and
+identity via `fetchWithAuth`, so banner `deviceTargeting` and
+`visibleTo: 'authenticated'` campaigns apply on the storefront. Priority
+ordering uses the numeric `priorityWeight` mirror (backfill:
+`server/scripts/backfill-banner-priority-weight.js`).
+
 ## Image delivery
 
 Use `components/UI/OptimizedImage` for Cloudinary product/banner artwork. It
