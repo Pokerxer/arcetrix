@@ -79,6 +79,26 @@ const bannerSchema = new mongoose.Schema(
       default: 'medium',
     },
 
+    // Numeric mirror of `priority` so Mongo can rank campaigns correctly.
+    // Sorting the enum string descending is alphabetical — urgent, medium,
+    // low, high — which ranked 'high' below 'low'. Derived at construction
+    // by the default below (validateSync does not run middleware, so docs
+    // must already carry the right rank when validateSync-based tests run)
+    // and kept in sync on save by the pre('validate') hook at the bottom;
+    // scripts/backfill-banner-priority-weight.js normalizes documents
+    // written before this field existed.
+    priorityWeight: {
+      type: Number,
+      min: 1,
+      max: 4,
+      // `this` is the document being built; constructor-set siblings are
+      // applied first, so an explicit priority wins over the 'medium'
+      // default. Falls back to 2 (medium) when priority is absent.
+      default: function () {
+        return { low: 1, medium: 2, high: 3, urgent: 4 }[this.priority] ?? 2;
+      },
+    },
+
     // Action/CTA
     ctaText: {
       type: String,
@@ -308,7 +328,7 @@ const bannerSchema = new mongoose.Schema(
       // Seconds to wait before showing (for time_delay / inactivity triggers)
       delaySeconds: {
         type: Number,
-        default: 3,
+        default: 15,
       },
       // Percentage of page scrolled before showing (for scroll_depth trigger)
       scrollDepthPercent: {
@@ -576,67 +596,6 @@ bannerSchema.methods.updateStatus = async function () {
 // STATICS
 // ============================================================
 
-// Get active banners for a specific placement
-bannerSchema.statics.getActiveBanners = async function (placement, options = {}) {
-  const { tenant, visibleTo, device } = options;
-
-  const query = {
-    placement,
-    isActive: true,
-    status: 'active',
-  };
-
-  // Tenant filter
-  if (tenant) {
-    query.$or = [
-      { tenant },
-      { isGlobal: true },
-    ];
-  } else {
-    query.isGlobal = true;
-  }
-
-  // Visibility filter
-  if (visibleTo) {
-    query.$or = [
-      { visibleTo: 'all' },
-      { visibleTo },
-    ];
-  }
-
-  // Device filter
-  if (device) {
-    query[`deviceTargeting.${device}`] = true;
-  }
-
-  // Schedule filter
-  const now = new Date();
-  query.$or = [
-    { isScheduled: false },
-    {
-      isScheduled: true,
-      $or: [
-        { startDate: { $exists: false } },
-        { startDate: { $lte: now } },
-      ],
-      $or: [
-        { endDate: { $exists: false } },
-        { endDate: { $gte: now } },
-      ],
-    },
-  ];
-
-  const banners = await this.find(query)
-    .populate('targetProduct', 'name slug images')
-    .populate('targetCategory', 'name slug icon')
-    .populate('targetBrand', 'name slug logo')
-    .populate('targetCollection', 'name slug')
-    .sort({ displayOrder: 1, priority: -1 })
-    .lean();
-
-  return banners;
-};
-
 // Get banner by slug
 bannerSchema.statics.findBySlug = async function (slug) {
   return this.findOne({ slug })
@@ -687,6 +646,18 @@ bannerSchema.pre('save', async function () {
     if (this.endDate <= this.startDate) {
       throw new Error('End date must be after start date');
     }
+  }
+});
+
+// Keep the numeric priority mirror in sync with the enum on every document
+// save — this is what keeps `updateBanner`'s banner.save() path correct when
+// the priority changes. validateSync() does NOT run middleware (it is
+// deprecated in Mongoose 9 for exactly that reason), so freshly constructed
+// documents rely on the priorityWeight default above instead.
+bannerSchema.pre('validate', function () {
+  if (this.priority) {
+    const weights = { low: 1, medium: 2, high: 3, urgent: 4 };
+    this.priorityWeight = weights[this.priority] ?? 2;
   }
 });
 

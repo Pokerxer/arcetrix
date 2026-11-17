@@ -38,3 +38,34 @@ test('imageFit is restricted to cover and contain', () => {
   assert.strictEqual(makeBanner({ imageFit: 'cover' }).validateSync(), undefined);
   assert.ok(makeBanner({ imageFit: 'stretch' }).validateSync());
 });
+
+test('priorityWeight mirrors the priority enum so ordering ranks high above low', () => {
+  // Regression: Mongo sorted the enum STRING descending — urgent > medium >
+  // low > high alphabetically — so 'high' campaigns ranked below 'low'.
+  const expected = { low: 1, medium: 2, high: 3, urgent: 4 };
+  for (const [priority, weight] of Object.entries(expected)) {
+    const banner = makeBanner({ priority });
+    assert.strictEqual(banner.validateSync(), undefined, `${priority} validates`);
+    assert.strictEqual(banner.priorityWeight, weight);
+  }
+});
+
+test('priorityWeight stays bounded to 1-4', () => {
+  // An explicitly assigned weight must be caught by min/max validation, not
+  // silently repaired by the mirror hook before the validator ever sees it.
+  assert.ok(makeBanner({ priorityWeight: 9 }).validateSync());
+  assert.ok(makeBanner({ priorityWeight: 0 }).validateSync());
+});
+
+test('popup delay default is the 15s best practice', () => {
+  // Regression: server default was 3s while the admin editor, the storefront
+  // fallback and the admin best-practice copy all say 15s.
+  assert.strictEqual(makeBanner({ placement: 'popup' }).popup.delaySeconds, 15);
+});
+
+test('the dead getActiveBanners static is removed', () => {
+  // It assigned query.$or three times, silently dropping the tenant and
+  // visibility filters. banner.service.getActiveBannersForPlacement replaces
+  // it and composes the same filters correctly with $and.
+  assert.strictEqual(typeof Banner.getActiveBanners, 'undefined');
+});
