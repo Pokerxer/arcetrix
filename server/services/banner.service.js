@@ -156,10 +156,10 @@ const getAllBanners = async (queryParams = {}, scope = {}) => {
 
   switch (sortBy) {
     case 'displayOrder':
-      sort = { displayOrder: sortOrder, priority: -1 };
+      sort = { displayOrder: sortOrder, priorityWeight: -1 };
       break;
     case 'priority':
-      sort = { priority: sortOrder, displayOrder: 1 };
+      sort = { priorityWeight: sortOrder, displayOrder: 1 };
       break;
     case 'impressions':
       sort = { impressions: sortOrder };
@@ -449,7 +449,7 @@ const getActiveBannersForPlacement = async (placement, options = {}) => {
     .populate('targetBrand', 'name slug logo')
     .populate('targetCollection', 'name slug')
     .populate('tenant', 'name slug logo')
-    .sort({ displayOrder: 1, priority: -1, createdAt: -1 })
+    .sort({ displayOrder: 1, priorityWeight: -1, createdAt: -1 })
     .limit(limit)
     .lean();
 
@@ -473,7 +473,7 @@ const getBannersByType = async (type, options = {}) => {
     .populate('targetProduct', 'name slug images')
     .populate('targetCategory', 'name slug icon')
     .populate('targetBrand', 'name slug logo')
-    .sort({ displayOrder: 1, priority: -1 })
+    .sort({ displayOrder: 1, priorityWeight: -1 })
     .limit(limit)
     .lean();
 

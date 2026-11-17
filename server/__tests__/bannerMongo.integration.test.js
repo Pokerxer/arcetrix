@@ -110,6 +110,17 @@ test('real MongoDB tenant banner lifecycle and API feed', { skip: !uri }, async 
       assert.doesNotMatch(JSON.stringify(body), /PRIVATE|createdBy|updatedBy|foreign-store|impressions|isGlobal/);
     } finally { await new Promise((resolve, reject) => server.close(e => e ? reject(e) : resolve())); }
   });
+  await t.test('placement feed ranks campaigns by priority weight, not alphabetically', async () => {
+    // Same displayOrder on purpose — the tie-break must come from weight.
+    // Before the fix, alphabetical descending ordered these medium, low, high.
+    for (const priority of ['low', 'medium', 'high']) {
+      await service.createBanner(make(`Weight ${priority}`, {
+        placement: 'popup', priority, status: 'active', isActive: true, displayOrder: 0,
+      }), actor);
+    }
+    const banners = await service.getActiveBannersForPlacement('popup', { tenant: String(tenant._id) });
+    assert.deepEqual(banners.map((b) => b.priority), ['high', 'medium', 'low']);
+  });
   await t.test('backfill script normalizes legacy priority weights', async () => {
     // Earlier blocks leave raw-inserted banners (which bypass schema
     // defaults, so they carry no priorityWeight) in the collection. Drop
