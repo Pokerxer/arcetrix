@@ -124,4 +124,34 @@ describe('PopupBanner strategy', () => {
     expect(document.body.textContent).not.toContain('Campaign A');
     act(() => { view.unmount(); });
   });
+
+  function popupFetchCall() {
+    return fetchMock.mock.calls.find(([u]) => String(u).includes('/api/banners/placement/popup'));
+  }
+
+  it('fetches the popup feed with a device hint so device targeting applies', async () => {
+    render(<PopupBanner />);
+    await flushFetches();
+    const call = popupFetchCall();
+    expect(call).toBeTruthy();
+    expect(String(call?.[0])).toContain('limit=10');
+    expect(String(call?.[0])).toMatch(/device=(desktop|tablet|mobile)/);
+  });
+
+  it('identifies as mobile on narrow viewports', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true });
+    try {
+      render(<PopupBanner />);
+      await flushFetches();
+      expect(String(popupFetchCall()?.[0])).toContain('device=mobile');
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: 1024, configurable: true });
+    }
+  });
+
+  it('sends the popup fetch with credentials so audience tiers can resolve', async () => {
+    render(<PopupBanner />);
+    await flushFetches();
+    expect(popupFetchCall()?.[1]?.credentials).toBe('include');
+  });
 });

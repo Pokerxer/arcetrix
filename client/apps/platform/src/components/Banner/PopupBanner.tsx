@@ -5,6 +5,7 @@ import Image from '@/components/UI/OptimizedImage';
 import Link from 'next/link';
 import * as Icon from 'react-icons/pi';
 import { motion, AnimatePresence } from 'framer-motion';
+import { fetchWithAuth } from '@/lib/fetchWithAuth';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || '';
 
@@ -14,6 +15,18 @@ const isGif = (u?: string) => !!u && /\.gif(\?|$)/i.test(u);
 // Tiny class-name joiner (platform app has no cn util).
 function cn(...parts: (string | false | undefined | null)[]): string {
   return parts.filter(Boolean).join(' ');
+}
+
+// Device hint for the placement feed: the server filters on each banner's
+// deviceTargeting settings, which no client ever sent — a "desktop only"
+// popup used to pop on phones too. Breakpoints match the admin previews:
+// ≤767px mobile, ≤1023px tablet, otherwise desktop.
+function detectDevice(): 'desktop' | 'tablet' | 'mobile' {
+  if (typeof window === 'undefined') return 'desktop';
+  const width = window.innerWidth;
+  if (width <= 767) return 'mobile';
+  if (width <= 1023) return 'tablet';
+  return 'desktop';
 }
 
 // ─── Frequency / session helpers ─────────────────────────────────────────────
@@ -909,7 +922,7 @@ export default function PopupBanner({ allowedPaths, preview }: PopupBannerProps)
       setCandidate(preview);
       return;
     }
-    fetch(`${API_URL}/api/banners/placement/popup?limit=10`)
+    fetchWithAuth(`${API_URL}/api/banners/placement/popup?limit=10&device=${detectDevice()}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data?.success && data.data?.length) setBanners(data.data);
