@@ -198,6 +198,18 @@ const subProductSchema = new Schema(
       // Internal notes about this product
     },
 
+    // Tenant's own display label for this listing (spec 2026-11-17). Filled
+    // at creation with the name the tenant typed so a platform-admin rename
+    // never erases the name they know. null = show the canonical Product.name;
+    // the tenant's "Use platform name" action sets null (they then follow
+    // future renames too). Tenant-editable only — admins never write it.
+    tenantLabel: {
+      type: String,
+      trim: true,
+      maxlength: [200, 'Listing label cannot exceed 200 characters'],
+      default: null,
+    },
+
     // ════════════════════════════════════════════════════════════
     // VARIANT / SIZE LINKING
     // ════════════════════════════════════════════════════════════

@@ -87,6 +87,26 @@ const productSchema = new Schema(
       trim: true,
     },
 
+    // Exactly what the submitting tenant typed, captured at creation (spec
+    // 2026-11-17). Immutable to admin edits; shown in the review queue and
+    // used by decision notifications so a rename is always traceable to the
+    // tenant's submission. Admin-created/imported products leave it empty.
+    submittedName: {
+      type: String,
+      trim: true,
+      maxlength: [200, 'Submitted name cannot exceed 200 characters'],
+    },
+
+    // Previous names, captured automatically on every admin rename and on
+    // approval when the final name differs from submittedName. Append-only;
+    // matched by the SubProduct link-by-name guard so renamed products keep
+    // deduplicating against the old names tenants still type.
+    nameAliases: [{
+      type: String,
+      trim: true,
+      maxlength: [200, 'Name alias cannot exceed 200 characters'],
+    }],
+
     // ════════════════════════════════════════════════════════════
     // BEVERAGE-SPECIFIC CORE ATTRIBUTES
     // ════════════════════════════════════════════════════════════
