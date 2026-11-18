@@ -8,6 +8,40 @@
 
 **Tech Stack:** Node.js + Express + Mongoose (server), `node:test` + `t.mock.method` (server tests, no live DB), Next.js + TypeScript + RizzUI + vitest (admin app).
 
+## Execution Addendum — Commit Policy (2026-11-18, in-place execution)
+
+The working tree carries large unrelated in-flight user work. Four files the plan edits are already
+user-modified (regions do NOT overlap the plan's hooks; plan line numbers match the current working tree):
+
+- `server/services/product.service.js` (Tasks 5, 6, 7)
+- `server/services/subproduct.service.js` (Tasks 3, 4, 9)
+- `client/apps/admin/src/utils/transformers/subProduct.transformer.ts` (Task 10)
+
+**Policy:** per-task commits include ONLY the task's NEW files plus tracked-and-currently-clean files the
+task edits. The three shared files above are edited but NEVER committed by any task — their edits
+accumulate uncommitted for the user to review and commit together with their own work at the end.
+Never `git add -A`/`git add .`/`git commit -a`; always exact paths. Before committing a listed file,
+run `git status --porcelain <file>` — if it shows changes you did not make, do not commit it; report.
+
+Per-task commit lists:
+
+| Task | Commit these only | Never commit |
+|---|---|---|
+| 1 | `server/utils/nameAliases.js`, `server/__tests__/nameAliases.test.js` | — |
+| 2 | `server/models/Product.js`, `server/models/SubProduct.js`, `server/__tests__/productNameProvenance.model.test.js` | — |
+| 3 | `server/__tests__/subproductTenantLabel.test.js` | `server/services/subproduct.service.js` |
+| 4 | `server/__tests__/subproductCatalogueLink.test.js`, `server/__tests__/subproductCatalogueAlias.test.js` | `server/services/subproduct.service.js` |
+| 5 | `server/controllers/product.controller.js`, `server/__tests__/productRenameAliases.test.js`, `server/__tests__/productRenameAudit.test.js` | `server/services/product.service.js` |
+| 6 | `server/__tests__/productRenameAliases.test.js` | `server/services/product.service.js` |
+| 7 | `server/__tests__/productRenameAliases.test.js` | `server/services/product.service.js` |
+| 8 | `server/services/notification.service.js`, `server/__tests__/productDecisionMessage.test.js` | — |
+| 9 | `server/__tests__/subproductTenantLabelUpdate.test.js` | `server/services/subproduct.service.js` |
+| 10 | `client/apps/admin/src/services/subproduct.service.ts`, `client/apps/admin/src/services/product.service.ts`, `client/apps/admin/src/validators/sub-product.schema.ts`, `client/apps/admin/src/utils/format-zod-errors.ts`, `client/apps/admin/src/app/shared/ecommerce/sub-product/create-edit/form-utils.ts` | `client/apps/admin/src/utils/transformers/subProduct.transformer.ts` |
+| 11 | exact file paths under `sub-product-list/` (`filtering.ts`, `filtering.test.ts`, `columns.tsx`, `table.tsx`, `components/ProductGridCard.tsx`, `components/ProductGridCardCompact.tsx`, `components/ProductGridCard.test.tsx`) — directory adds forbidden (untracked user files live there) | — |
+| 12 | exact paths: `product-details.tsx`, `product-details-summary.tsx`, `create-edit/tenant-overrides.tsx` — directory adds forbidden | — |
+| 13 | exact paths: `pending-queue/columns.tsx`, `pending-queue.test.tsx` | — |
+| 14 | `docs/superpowers/specs/RESUME-2026-11-17-subproduct-tenant-label.md` (needs `-f`), NEW memory file `docs/memory/tenant-label-rename.md` (create new; existing `docs/memory/*` files are user-modified — never commit them) | — |
+
 ## Global Constraints
 
 - `Product.name` is the only public/marketplace name. No `name` field is added to SubProduct — only `tenantLabel` (tenant-facing, admin never writes it).
