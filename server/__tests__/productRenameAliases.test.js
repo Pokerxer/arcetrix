@@ -79,3 +79,28 @@ test('same-name update performs no alias capture', async (t) => {
   await productService.updateProduct(String(id), { name: 'Old Name' }, actor);
   assert.deepEqual(doc.nameAliases, []);
 });
+
+// Task 6: bulk renames must take the shared rename path (alias capture +
+// slug regeneration), not raw assignment. The plan snippet's separate
+// `productServiceBulk` require is redundant — node caches modules, so it is
+// the identical object as `productService` required above.
+test('bulkUpdateProducts routes name changes through the rename path', async (t) => {
+  const doc = fakeDoc();
+  let findByIdCalls = 0;
+  t.mock.method(Product, 'findById', () => {
+    findByIdCalls += 1;
+    if (findByIdCalls === 1) return Promise.resolve(doc);
+    return { populate: () => ({ lean: async () => ({ ...doc }) }) };
+  });
+  t.mock.method(Product, 'findOne', () => ({ lean: async () => null }));
+  t.mock.method(SubProduct, 'find', () => ({ select: () => ({ lean: async () => [] }) }));
+
+  const result = await productService.bulkUpdateProducts(
+    [{ productId: String(id), name: 'New Name' }],
+    actor
+  );
+  assert.equal(result.success, 1);
+  assert.equal(doc.name, 'New Name');
+  assert.notEqual(doc.slug, 'old-name', 'bulk rename regenerates the slug');
+  assert.deepEqual(doc.nameAliases, ['Old Name']);
+});
