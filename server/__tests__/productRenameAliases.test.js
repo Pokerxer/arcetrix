@@ -1,0 +1,81 @@
+// server/__tests__/productRenameAliases.test.js
+// Load-order note: product.service.js destructures generateEmbedding from
+// ../utils/embeddings at require time — patch before requiring the service.
+const embeddings = require('../utils/embeddings');
+embeddings.generateEmbedding = async () => [0.1, 0.2];
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const mongoose = require('mongoose');
+
+const Product = require('../models/Product');
+const SubProduct = require('../models/SubProduct');
+const productService = require('../services/product.service');
+
+const id = new mongoose.Types.ObjectId('aaaaaaaaaaaaaaaaaaaaaaaa');
+const actor = { _id: 'admin1', role: 'super_admin' };
+
+function fakeDoc(overrides = {}) {
+  const saved = [];
+  return {
+    _id: id,
+    name: 'Old Name',
+    slug: 'old-name',
+    status: 'pending',
+    flavorProfile: [],
+    tastingNotes: {},
+    servingSuggestions: {},
+    tags: [],
+    brand: null,
+    category: null,
+    subCategory: null,
+    isAlcoholic: true,
+    // Real Product.findById returns a Mongoose doc; array schema fields
+    // (nameAliases) initialize to [] there — model that on the fake too.
+    nameAliases: [],
+    save: async function () {
+      saved.push({ name: this.name, slug: this.slug, aliases: [...(this.nameAliases || [])] });
+    },
+    ...overrides,
+    __saved: saved,
+  };
+}
+
+function stubLookups(t, doc) {
+  let findByIdCalls = 0;
+  t.mock.method(Product, 'findById', () => {
+    findByIdCalls += 1;
+    if (findByIdCalls === 1) return Promise.resolve(doc);
+    // STEP 21 refetch chains .populate(...).populate(...).populate(...).populate(...).lean()
+    const chainable = { lean: async () => ({ ...doc }) };
+    chainable.populate = () => chainable;
+    return chainable;
+  });
+  t.mock.method(Product, 'findOne', () => ({ lean: async () => null }));
+  t.mock.method(SubProduct, 'find', () => ({ select: () => ({ lean: async () => [] }) }));
+}
+
+test('rename captures the previous name into nameAliases and regenerates the slug', async (t) => {
+  const doc = fakeDoc();
+  stubLookups(t, doc);
+  await productService.updateProduct(String(id), { name: 'New Name' }, actor);
+  assert.equal(doc.name, 'New Name');
+  assert.notEqual(doc.slug, 'old-name', 'slug regenerated on rename');
+  assert.deepEqual(doc.nameAliases, ['Old Name']);
+  assert.deepEqual(doc.__saved, [{ name: 'New Name', slug: doc.slug, aliases: ['Old Name'] }]);
+});
+
+test('rename-back removes the alias matching the new current name', async (t) => {
+  const doc = fakeDoc({ name: 'Brand B', slug: 'brand-b', nameAliases: ['Old Name', 'Brand B'] });
+  stubLookups(t, doc);
+  await productService.updateProduct(String(id), { name: 'Old Name' }, actor);
+  assert.equal(doc.name, 'Old Name');
+  assert.deepEqual(doc.nameAliases, ['Brand B']);
+});
+
+test('same-name update performs no alias capture', async (t) => {
+  const doc = fakeDoc();
+  stubLookups(t, doc);
+  await productService.updateProduct(String(id), { name: 'Old Name' }, actor);
+  assert.deepEqual(doc.nameAliases, []);
+});

@@ -93,7 +93,20 @@ const updateProduct = asyncHandler(async (req, res) => {
   const user = req.user;
   const tenant = req.tenant;
 
+  // Rename provenance (spec 2026-11-17): capture the pre-update name so the
+  // audit trail shows renames, mirroring the beforeProduct pattern used by
+  // approveProduct below.
+  const beforeProduct = await Product.findById(id).select('name').lean();
+
   const product = await productService.updateProduct(id, req.body, user, tenant);
+
+  if (product?.name && beforeProduct?.name && beforeProduct.name !== product.name) {
+    logPrivilegedAction(req, 'PRODUCT_RENAME', 'update', {
+      targetType: 'Product',
+      targetId: id,
+      changes: { before: { name: beforeProduct.name }, after: { name: product.name } },
+    });
+  }
 
   res.status(200).json({
     success: true,
