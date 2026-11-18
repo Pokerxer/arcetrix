@@ -104,3 +104,67 @@ test('bulkUpdateProducts routes name changes through the rename path', async (t)
   assert.notEqual(doc.slug, 'old-name', 'bulk rename regenerates the slug');
   assert.deepEqual(doc.nameAliases, ['Old Name']);
 });
+
+// Task 7 (spec 2026-11-17): approval must keep the tenant's submitted name
+// findable when the admin renamed the product before approving. Idempotent
+// with captures already made during review edits; no-op when never renamed.
+const productDecisionNotification = require('../services/productDecisionNotification');
+
+test('approveProduct keeps the submitted name findable when the admin renamed it', async (t) => {
+  t.mock.method(productDecisionNotification, 'notifyProductDecision', async () => {});
+  const doc = fakeDoc({ name: 'Hennessy VSOP', submittedName: 'Henkessy', status: 'pending' });
+  // approveProduct refetches through a populate chain after saving, so the
+  // mock must stay chainable on that second call (same shape as stubLookups).
+  let findByIdCalls = 0;
+  t.mock.method(Product, 'findById', () => {
+    findByIdCalls += 1;
+    if (findByIdCalls === 1) return Promise.resolve(doc);
+    const chainable = { lean: async () => ({ ...doc }) };
+    chainable.populate = () => chainable;
+    return chainable;
+  });
+  await productService.approveProduct(String(id), actor);
+  assert.equal(doc.status, 'approved');
+  assert.deepEqual(doc.nameAliases, ['Henkessy']);
+});
+
+test('approveProduct is idempotent with review-edit captures', async (t) => {
+  t.mock.method(productDecisionNotification, 'notifyProductDecision', async () => {});
+  // The rename already captured 'Henkessy' during review edits; approval must
+  // not duplicate it.
+  const doc = fakeDoc({
+    name: 'Hennessy VSOP',
+    submittedName: 'Henkessy',
+    nameAliases: ['Henkessy'],
+    status: 'pending',
+  });
+  // approveProduct refetches through a populate chain after saving, so the
+  // mock must stay chainable on that second call (same shape as stubLookups).
+  let findByIdCalls = 0;
+  t.mock.method(Product, 'findById', () => {
+    findByIdCalls += 1;
+    if (findByIdCalls === 1) return Promise.resolve(doc);
+    const chainable = { lean: async () => ({ ...doc }) };
+    chainable.populate = () => chainable;
+    return chainable;
+  });
+  await productService.approveProduct(String(id), actor);
+  assert.deepEqual(doc.nameAliases, ['Henkessy']);
+});
+
+test('approveProduct adds nothing when the name was never changed', async (t) => {
+  t.mock.method(productDecisionNotification, 'notifyProductDecision', async () => {});
+  const doc = fakeDoc({ name: 'Same Name', submittedName: 'Same Name', status: 'pending' });
+  // approveProduct refetches through a populate chain after saving, so the
+  // mock must stay chainable on that second call (same shape as stubLookups).
+  let findByIdCalls = 0;
+  t.mock.method(Product, 'findById', () => {
+    findByIdCalls += 1;
+    if (findByIdCalls === 1) return Promise.resolve(doc);
+    const chainable = { lean: async () => ({ ...doc }) };
+    chainable.populate = () => chainable;
+    return chainable;
+  });
+  await productService.approveProduct(String(id), actor);
+  assert.deepEqual(doc.nameAliases, []);
+});
