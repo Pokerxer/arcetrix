@@ -76,20 +76,31 @@ async function captureCreate(t, { flag = false } = {}) {
 
 test('link-by-name never matches another tenant pending or tenant-private rows', async t => {
   const captured = await captureCreate(t);
-  assert.equal(captured.findOneQueries.length, 1, 'exactly one candidate lookup');
   assert.equal(captured.thrown, SENTINEL);
-  const query = captured.findOneQueries[0];
-  assert.ok(query.name, 'candidate lookup filters by name');
+  // Two-step lookup (spec 2026-11-17): exact name first, alias fallback second.
+  assert.equal(captured.findOneQueries.length, 2, 'name lookup then alias fallback');
+  const [nameQuery, aliasQuery] = captured.findOneQueries;
+  assert.ok(nameQuery.name, 'first lookup filters by name');
   assert.deepStrictEqual(
-    JSON.stringify(query.$or),
+    JSON.stringify(nameQuery.$or),
     JSON.stringify([
       { status: 'approved', publicationScope: { $ne: 'tenant_private' } },
       { owningTenant: tenantId },
       { submittingTenant: tenantId },
     ]),
-    JSON.stringify(query.$or)
+    JSON.stringify(nameQuery.$or)
   );
-  assert.ok(!('status' in query), 'status cannot exclude own-pending candidates');
+  assert.ok(!('status' in nameQuery), 'status cannot exclude own-pending candidates');
+  // Fallback must target the rename chain under the SAME scope conditions.
+  assert.equal(aliasQuery.name, undefined, 'fallback must not repeat the name filter');
+  const aliasText = JSON.stringify(aliasQuery.$and);
+  assert.ok(aliasText.includes('nameAliases'), aliasText);
+  assert.ok(aliasText.includes('submittedName'), aliasText);
+  assert.ok(
+    aliasText.includes(JSON.stringify({ status: 'approved', publicationScope: { $ne: 'tenant_private' } })),
+    'fallback keeps the canonical-approved scope clause'
+  );
+  assert.ok(aliasText.includes(JSON.stringify({ owningTenant: tenantId })), aliasText);
 });
 
 test('link-by-name submits new products as tenant-private when the scope flag is on', async t => {
