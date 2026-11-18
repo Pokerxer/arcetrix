@@ -259,6 +259,34 @@ const sendNewProductPendingNotification = async (productId, tenantId) => {
 };
 
 /**
+ * Rename provenance (spec 2026-11-17): true when the product's final name
+ * differs from what the submitting tenant typed. Case-insensitive; tolerant
+ * of legacy rows without submittedName.
+ */
+function isProductRenamed(product) {
+  const submitted = String(product?.submittedName || '').trim();
+  const current = String(product?.name || '').trim();
+  return !!submitted && submitted.toLowerCase() !== current.toLowerCase();
+}
+
+/**
+ * Decision message shared by the approved/rejected senders. Rename-aware: the
+ * tenant is addressed by the name they submitted and told the final name.
+ */
+function buildProductDecisionMessage(product, action, reason) {
+  const current = String(product?.name || '').trim();
+  const submitted = String(product?.submittedName || '').trim();
+  const renamed = isProductRenamed(product);
+  if (action === 'approved') {
+    return renamed
+      ? `Your product "${submitted}" was approved as "${current}" and is now visible on the marketplace.`
+      : `Your product "${current}" has been approved and is now visible on the marketplace.`;
+  }
+  const label = renamed ? submitted : current;
+  return `Your product "${label}" has been rejected. Reason: ${reason || 'Not specified'}`;
+}
+
+/**
  * Send notification when a product is approved
  */
 const sendProductApprovedNotification = async (productId, approvedBy, decisionProduct) => {
@@ -277,13 +305,16 @@ const sendProductApprovedNotification = async (productId, approvedBy, decisionPr
       recipients,
       type: 'product_approved',
       title: 'Product Approved',
-      message: `Your product "${product.name}" has been approved and is now visible on the marketplace.`,
+      message: buildProductDecisionMessage(product, 'approved'),
       product: product._id,
       tenant: product.submittingTenant,
       priority: 'normal',
       actionUrl: `/sub-products`,
       actionLabel: 'View Product',
-      metadata: { productName: product.name },
+      metadata: {
+        productName: product.name,
+        ...(isProductRenamed(product) ? { submittedName: product.submittedName } : {}),
+      },
     });
 
     return { success: true, notification };
@@ -312,7 +343,7 @@ const sendProductRejectedNotification = async (productId, rejectedBy, reason, de
       recipients,
       type: 'product_rejected',
       title: 'Product Rejected',
-      message: `Your product "${product.name}" has been rejected. Reason: ${reason || 'Not specified'}`,
+      message: buildProductDecisionMessage(product, 'rejected', reason),
       product: product._id,
       tenant: product.submittingTenant,
       priority: 'normal',
@@ -321,6 +352,7 @@ const sendProductRejectedNotification = async (productId, rejectedBy, reason, de
       metadata: {
         productName: product.name,
         rejectionReason: reason,
+        ...(isProductRenamed(product) ? { submittedName: product.submittedName } : {}),
       },
     });
 
@@ -413,6 +445,8 @@ const sendNewReviewPendingNotification = async (reviewId) => {
 
 module.exports = {
   createNotification,
+  isProductRenamed,
+  buildProductDecisionMessage,
   sendNewProductPendingNotification,
   sendNewReviewPendingNotification,
   sendProductApprovedNotification,
