@@ -101,6 +101,7 @@ const pendingProductSchema = z
     owningTenant: tenantNameSchema,
     submittingTenant: tenantNameSchema,
     submissionSource: z.string().nullish().transform((v) => v ?? undefined),
+    submittedName: z.string().nullable().optional(),
     createdAt: z.string().or(z.number()).nullish().transform((v) =>
       v === null || v === undefined ? undefined : String(v)
     ),
@@ -122,6 +123,7 @@ const pendingProductSchema = z
     owningTenantName: product.owningTenant,
     submittingTenantName: product.submittingTenant,
     submissionSource: product.submissionSource,
+    submittedName: product.submittedName,
     createdAt: product.createdAt,
   }));
 const pendingPageSchema = z.object({
