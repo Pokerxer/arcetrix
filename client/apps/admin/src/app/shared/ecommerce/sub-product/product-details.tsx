@@ -208,7 +208,9 @@ export default function SubProductDetails() {
     : product.images || [];
   const viewModel: ListingSummary = {
     id: subProduct._id,
-    name: product.name || 'Sub-product',
+    name: subProduct.tenantLabel?.trim() || product.name || 'Sub-product',
+    tenantLabel: subProduct.tenantLabel ?? null,
+    platformName: product.name,
     type: product.type,
     subType: product.subType,
     style: product.style,

@@ -1,7 +1,7 @@
 // @ts-nocheck
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useId } from 'react';
 import { useFormContext, Controller } from 'react-hook-form';
 import { Input, Textarea, Text, Switch, Button, Badge } from 'rizzui';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -17,6 +17,51 @@ const KEYWORD_PRESETS = [
   'premium', 'organic', 'imported', 'craft', 'local', 'limited-edition',
   'bestseller', 'new-arrival', 'sale', 'featured', 'exclusive', 'seasonal'
 ];
+
+// Shared with the live Product step; the legacy overrides panel is not mounted
+// by the current form. Keep the label editor independent of its other controls.
+export function TenantListingLabel({ platformName }: { platformName?: string }) {
+  const { watch, setValue } = useFormContext();
+  const inputId = useId();
+  const newProductName = watch('subProductData.newProductData.name') || '';
+  const canonicalName = watch('subProductData.createNewProduct')
+    ? newProductName
+    : platformName || newProductName;
+  const setLabel = (value: string) => setValue('subProductData.tenantLabel', value, {
+    shouldDirty: true,
+    shouldValidate: true,
+  });
+
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white p-4">
+      <label htmlFor={inputId} className="text-sm font-semibold">
+        Listing label (your name for this product)
+      </label>
+      <Text className="mt-1 text-xs text-gray-500">
+        Shown in your catalog and POS. Leave empty to follow the platform&apos;s
+        product name — including any future platform renames.
+      </Text>
+      <input
+        id={inputId}
+        type="text"
+        maxLength={200}
+        value={watch('subProductData.tenantLabel') || ''}
+        onChange={(event) => setLabel(event.target.value)}
+        placeholder={canonicalName || 'Platform product name'}
+        className="mt-2 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-gray-400 focus:outline-none"
+      />
+      {canonicalName && (
+        <button
+          type="button"
+          onClick={() => setLabel('')}
+          className="mt-2 text-xs font-medium text-gray-500 underline hover:text-gray-700"
+        >
+          Use platform name
+        </button>
+      )}
+    </div>
+  );
+}
 
 export default function SubProductTenantOverrides() {
   const methods = useFormContext();
@@ -357,6 +402,10 @@ export default function SubProductTenantOverrides() {
             </motion.div>
           )}
         </AnimatePresence>
+      </motion.div>
+
+      <motion.div variants={fieldStaggerVariants}>
+        <TenantListingLabel />
       </motion.div>
 
       {/* Description Override */}

@@ -8,7 +8,7 @@ import {
   TENANT_PRIVATE_IDENTITY_NOTE,
   isTenantPrivateProduct,
 } from './catalogue-scope';
-import { Title, Badge } from 'rizzui';
+import { Title, Badge, Text } from 'rizzui';
 
 import {
   businessPresentation,
@@ -23,6 +23,8 @@ import ListingOptionDetails, {
 export interface ListingSummary {
   id: string;
   name: string;
+  tenantLabel?: string | null;
+  platformName?: string;
   editHref?: string;
   type?: string;
   subType?: string;
@@ -74,6 +76,12 @@ export default function SubProductDetailsSummary({
         <Title as="h2" className="mb-2.5 text-lg font-semibold">
           {showActions ? product.name : 'Listing overview'}
         </Title>
+        {product.tenantLabel?.trim() && product.platformName &&
+          product.tenantLabel.trim().toLowerCase() !== product.platformName.toLowerCase() && (
+            <Text className="mb-2 block text-xs text-gray-500">
+              Platform name: {product.platformName}
+            </Text>
+          )}
         <div className="flex flex-wrap items-center gap-2">
           <Badge color="secondary" rounded="md" variant="flat">
             {presentation.title}
