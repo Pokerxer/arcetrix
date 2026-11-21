@@ -89,6 +89,13 @@ export const pendingProductColumns = [
                 {product.type.replace(/_/g, ' ')}
               </Text>
             )}
+            {product.submittedName?.trim() &&
+              product.name &&
+              product.submittedName.trim().toLowerCase() !== product.name.trim().toLowerCase() && (
+                <Text className="text-xs text-gray-500">
+                  Submitted as: {product.submittedName}
+                </Text>
+              )}
           </div>
         </Flex>
       );

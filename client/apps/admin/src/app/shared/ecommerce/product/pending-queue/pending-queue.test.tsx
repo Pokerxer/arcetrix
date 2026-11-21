@@ -215,3 +215,25 @@ it('shows a retryable error state instead of rows when the queue fails', async (
   const retry = screen.getByRole('button', { name: /Retry/i });
   expect(retry).toBeTruthy();
 });
+
+
+it('shows the submitted name when the admin renamed the product during review', async () => {
+  vi.mocked(productService.getPendingProducts).mockResolvedValue(
+    pageOf([{ ...privateRow, name: 'Hennessy VSOP 70cl', submittedName: 'Henkessy' }])
+  );
+  render(<PendingQueueView />);
+  await screen.findByText('Hennessy VSOP 70cl');
+  expect(screen.getByText('Submitted as: Henkessy')).toBeTruthy();
+});
+
+it.each([undefined, null, '', '   ', 'zambezi dry gin', '  Zambezi Dry Gin  '])(
+  'omits the submitted-name note for an empty or unchanged name: %s',
+  async (submittedName) => {
+    vi.mocked(productService.getPendingProducts).mockResolvedValue(
+      pageOf([{ ...privateRow, submittedName }])
+    );
+    render(<PendingQueueView />);
+    await screen.findByText('Zambezi Dry Gin');
+    expect(screen.queryByText(/Submitted as:/)).toBeNull();
+  }
+);
