@@ -151,6 +151,7 @@ const pathToDisplayName = (path: (string | number)[]): string => {
     imagesOverride: 'Images Override',
     customKeywords: 'Custom Keywords',
     tenantNotes: 'Tenant Notes',
+    tenantLabel: 'Listing Label',
     sizes: 'Sizes',
     sellWithoutSizeVariants: 'Sell Without Size Variants',
     defaultSize: 'Default Size',

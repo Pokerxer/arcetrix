@@ -79,6 +79,8 @@ export interface SubProductData {
   customKeywords?: string[];
   embeddingOverride?: number[];
   tenantNotes?: string;
+  /** The tenant's own display label; null follows Product.name. */
+  tenantLabel?: string | null;
   sizes?: SizeData[];
   sellWithoutSizeVariants?: boolean;
   defaultSize?: string;

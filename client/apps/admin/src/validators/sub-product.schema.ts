@@ -212,6 +212,7 @@ const subProductDataSchema = z.object({
   customKeywords: z.array(z.string()).default([]),
   embeddingOverride: z.array(z.number()).default([]),
   tenantNotes: z.string().max(1000).optional(),
+  tenantLabel: z.string().max(200).nullable().optional(),
   
   // Sizes
   sizes: z.array(sizeOptionSchema).default([]),

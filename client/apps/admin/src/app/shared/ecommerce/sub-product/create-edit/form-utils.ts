@@ -110,6 +110,7 @@ export const emptySubProductData = {
   customKeywords: [],
   embeddingOverride: [],
   tenantNotes: '' as const,
+  tenantLabel: '' as const,
   
   // Sizes
   sizes: [],

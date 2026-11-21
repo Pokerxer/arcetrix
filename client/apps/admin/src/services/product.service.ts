@@ -36,6 +36,8 @@ export interface PendingProductDTO {
   submittingTenantName?: string;
   /** How the product entered the queue: 'tenant' | 'admin' | 'importer' | … */
   submissionSource?: string;
+  /** Name the tenant originally submitted, preserved through platform renames. */
+  submittedName?: string | null;
   createdAt?: string;
 }
 
