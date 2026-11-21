@@ -1,6 +1,6 @@
 # Resume — tenant labels and product rename aliases
 
-Date: 2026-11-21 (Africa/Lagos).
+Session: 2026-11-21–2026-11-22 (Africa/Lagos).
 Status: Tasks 9–14 complete, with the existing server fixture failures documented.
 The complete feature is in the working tree. Four required implementation files
 remain uncommitted by policy; review and commit them with the user's in-flight
@@ -282,9 +282,13 @@ __tests__/venueUsageVariance.mongo.test.js:35:1 — an archived listing cannot e
 
 ## Exact remaining working-tree inventory
 
-238 paths remain after the two allowed documentation files are committed.
-This includes the four required shared implementation files, the updated plan,
-and unrelated user work. No listed path is included in the documentation commit.
+Snapshot dated 2026-11-22 (Africa/Lagos): 241 uncommitted paths, excluding
+only this resume and its committed memory note. Concurrent user work can change
+the list after capture; the final report provides a fresh inventory file.
+
+The four required shared implementation files and the updated plan are included.
+No listed path is included in this documentation commit. To regenerate:
+`git status --porcelain --untracked-files=all` from the repository root.
 
 ```text
  M client/apps/admin/src/app/(hydrogen)/contacts/page.tsx
@@ -351,6 +355,7 @@ and unrelated user work. No listed path is included in the documentation commit.
  M client/apps/admin/src/utils/transformers/subProduct.transformer.ts
  M client/apps/admin/src/utils/variant-pricing.test.ts
  M client/apps/admin/src/validators/create-product.schema.ts
+ M client/apps/platform/src/app/cookie-policy/_content/sections.tsx
  M client/apps/platform/src/app/forgot-password/page.tsx
  M client/apps/platform/src/app/invoice/[orderId]/page.tsx
  M client/apps/platform/src/app/layout.tsx
@@ -367,6 +372,7 @@ and unrelated user work. No listed path is included in the documentation commit.
  M client/apps/platform/src/components/Ads/AdSlot.tsx
  M client/apps/platform/src/components/Analytics/GoogleAdSense.tsx
  M client/apps/platform/src/components/Analytics/GoogleAnalytics.tsx
+ M client/apps/platform/src/components/legal/CookieConsent.tsx
  M client/apps/platform/src/lib/consent.ts
  M client/apps/platform/src/lib/featureFlags.ts
  M client/apps/platform/src/lib/gtag.ts
@@ -468,6 +474,7 @@ and unrelated user work. No listed path is included in the documentation commit.
 ?? client/apps/platform/src/app/my-account/pay/[slug]/customer-payments.tsx
 ?? client/apps/platform/src/app/my-account/pay/[slug]/page.tsx
 ?? client/apps/platform/src/components/Analytics/TrackingScripts.tsx
+?? client/apps/platform/src/components/Analytics/tracking-consent.test.cjs
 ?? client/apps/platform/src/hooks/useOptionalConsent.ts
 ?? client/apps/platform/src/lib/account-return-path.ts
 ?? docs/memory/agency-agents.md
