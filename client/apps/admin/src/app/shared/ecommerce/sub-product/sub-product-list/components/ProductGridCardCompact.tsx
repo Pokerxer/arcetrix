@@ -5,6 +5,7 @@ import cn from '@core/utils/class-names';
 import { routes } from '@/config/routes';
 import { PiPencilSimpleBold } from 'react-icons/pi';
 import type { SizeVariant } from '../filtering';
+import { displayLabel } from '../filtering';
 import type { ProductGridCardProps } from './ProductGridCard';
 import SubProductImage from './SubProductImage';
 import { resolveSizePrices } from '@/utils/sub-product-pricing';
@@ -70,8 +71,15 @@ export default function ProductGridCardCompact({
       {/* Content */}
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="truncate text-xs font-semibold leading-tight text-gray-900">
-          {product.product?.name || 'Unknown'}
+          {displayLabel(product) || 'Unknown'}
         </p>
+        {product.tenantLabel?.trim() &&
+          product.product?.name &&
+          product.tenantLabel.trim().toLowerCase() !== product.product.name.toLowerCase() && (
+            <p className="truncate text-[10px] leading-none text-gray-400">
+              Platform name: {product.product.name}
+            </p>
+          )}
         <CatalogStatusBadge status={product.status} />
         {product.product?.brand?.name && (
           <p className="truncate text-[10px] leading-none text-gray-400">

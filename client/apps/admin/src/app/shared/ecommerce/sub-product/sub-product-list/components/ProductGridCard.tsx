@@ -15,6 +15,7 @@ import {
 } from 'react-icons/pi';
 import type { SubProductListItem, SizeVariant } from '../table';
 import SubProductImage from './SubProductImage';
+import { displayLabel } from '../filtering';
 import { resolveSizePrices } from '@/utils/sub-product-pricing';
 
 export interface ProductGridCardProps {
@@ -160,8 +161,15 @@ export default function ProductGridCard({
 
         {/* Name */}
         <p className="line-clamp-2 text-sm font-semibold leading-tight text-gray-900">
-          {product.product?.name || 'Unknown Product'}
+          {displayLabel(product) || 'Unknown Product'}
         </p>
+        {product.tenantLabel?.trim() &&
+          product.product?.name &&
+          product.tenantLabel.trim().toLowerCase() !== product.product.name.toLowerCase() && (
+            <p className="text-[10px] leading-none text-gray-400">
+              Platform name: {product.product.name}
+            </p>
+          )}
 
         <CatalogStatusBadge status={product.status} />
 

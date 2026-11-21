@@ -469,6 +469,20 @@ export default function SubProductsTable({
             toast.error(err.message || 'Failed to delete');
           }
         },
+        handleUsePlatformName: async (row: SubProductListItem) => {
+          if (!session?.user?.token) return;
+          try {
+            await subproductService.updateSubProduct(
+              row._id || row.id,
+              { tenantLabel: null },
+              session.user.token
+            );
+            refresh();
+            toast.success('Now following the platform name');
+          } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : 'Failed to update');
+          }
+        },
         handleMultipleDelete: async (rows: SubProductListItem[]) => {
           if (!session?.user?.token) return;
           const token = session.user.token;
@@ -549,7 +563,7 @@ export default function SubProductsTable({
     const exportFields = dataToExport.map((sp) => ({
       ID: sp._id || sp.id,
       SKU: sp.sku,
-      Product: sp.product?.name || 'N/A',
+      Product: sp.tenantLabel?.trim() || sp.product?.name || 'N/A',
       Price: sp.baseSellingPrice,
       Cost: sp.costPrice,
       Currency: sp.currency,

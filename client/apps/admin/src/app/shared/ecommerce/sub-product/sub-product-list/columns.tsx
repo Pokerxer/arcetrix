@@ -4,6 +4,7 @@
 import CatalogStatusBadge from '@/app/shared/ecommerce/catalog-status-badge';
 import { routes } from '@/config/routes';
 import { SubProductListItem, SizeVariant } from './table';
+import { displayLabel } from './filtering';
 import {
   TENANT_PRIVATE_IDENTITY_LABEL,
   TENANT_PRIVATE_IDENTITY_NOTE,
@@ -287,7 +288,7 @@ export const subProductListColumns = [
     size: 280,
     header: 'Product',
     enableSorting: false,
-    cell: ({ row }) => {
+    cell: ({ row, table }) => {
       const product = row.original.product;
 
       return (
@@ -312,13 +313,34 @@ export const subProductListColumns = [
 
           <div className="min-w-0 flex-1">
             <Text className="whitespace-normal text-sm font-semibold leading-snug text-gray-800">
-              {product?.name || 'Unknown'}
+              {displayLabel(row.original) || 'Unknown'}
             </Text>
+            {row.original.tenantLabel?.trim() &&
+              product?.name &&
+              row.original.tenantLabel.trim().toLowerCase() !== product.name.toLowerCase() && (
+                <Text className="truncate text-[11px] text-gray-400">
+                  Platform name: {product.name}
+                </Text>
+              )}
             {product?.brand?.name && (
               <Text className="truncate text-[11px] text-gray-400">
                 {product.brand.name}
               </Text>
             )}
+            {row.original.tenantLabel?.trim() &&
+              product?.name &&
+              row.original.tenantLabel.trim().toLowerCase() !== product.name.toLowerCase() && (
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void table.options.meta?.handleUsePlatformName?.(row.original);
+                  }}
+                  className="mt-0.5 w-fit rounded-md border border-gray-200 px-1.5 py-0.5 text-[10px] font-medium text-gray-500 transition-colors hover:border-gray-300 hover:text-gray-700"
+                >
+                  Use platform name
+                </button>
+              )}
             <Flex align="center" gap="1" className="mt-0.5">
               <Badge size="sm" variant="flat" className="text-[9px] capitalize">
                 {product?.type?.replace(/_/g, ' ')?.slice(0, 10) || 'N/A'}

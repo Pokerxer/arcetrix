@@ -60,6 +60,8 @@ export interface SubProductListItem {
   isNewArrival?: boolean;
   isOnSale?: boolean;
   descriptionOverride?: string;
+  /** Tenant's own label; null/absent follows product.name. */
+  tenantLabel?: string | null;
   imagesOverride?: Array<{ url: string }>;
   totalSold?: number;
   totalRevenue?: number;
@@ -271,11 +273,17 @@ function triState(value: boolean | null, actual: unknown): boolean {
   return value ? Boolean(actual) : !actual;
 }
 
+/** The tenant label wins; the canonical product name is the fallback. */
+export function displayLabel(p: Pick<SubProductListItem, 'tenantLabel' | 'product'>): string {
+  return p.tenantLabel?.trim() || p.product?.name || '';
+}
+
 function matchesSearchQuery(p: SubProductListItem, query: string): boolean {
   const q = query.toLowerCase();
   return (
     !!p.sku?.toLowerCase().includes(q) ||
     !!p.product?.name?.toLowerCase().includes(q) ||
+    !!p.tenantLabel?.toLowerCase().includes(q) ||
     !!p.product?.type?.toLowerCase().includes(q) ||
     !!p.product?.brand?.name?.toLowerCase().includes(q) ||
     !!p.product?.category?.name?.toLowerCase().includes(q)
@@ -293,7 +301,7 @@ function matchesChip(p: SubProductListItem, chip: SearchChip): boolean {
 
   switch (chip.field) {
     case 'product':
-      return matchesAny(p.product?.name) || matchesAny(p.sku);
+      return matchesAny(p.tenantLabel) || matchesAny(p.product?.name) || matchesAny(p.sku);
     case 'category':
     case 'pos_category':
       return matchesAny(p.product?.category?.name);
@@ -571,7 +579,7 @@ export function sortSubProducts(
 ): SubProductListItem[] {
   const arr = [...items];
   const byName = (a: SubProductListItem, b: SubProductListItem) =>
-    (a.product?.name || '').localeCompare(b.product?.name || '');
+    displayLabel(a).localeCompare(displayLabel(b));
   const byCreated = (a: SubProductListItem, b: SubProductListItem) =>
     new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
 

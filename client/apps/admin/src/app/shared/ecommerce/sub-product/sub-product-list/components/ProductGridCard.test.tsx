@@ -11,6 +11,34 @@ const product = {
   totalStock: 12,
   lowStockThreshold: 15,
 } as SubProductListItem;
+
+it('shows the tenant label with the platform name note when they differ', () => {
+  const labelledProduct = {
+    ...product,
+    tenantLabel: 'Henkessy',
+    product: { ...product.product!, name: 'Hennessy VSOP 70cl' },
+  };
+  for (const Card of [ProductGridCard, ProductGridCardCompact]) {
+    const labelled = render(
+      <Card product={labelledProduct} isSelected={false} onSelect={vi.fn()} />
+    );
+    expect(screen.getByText('Henkessy')).toBeTruthy();
+    expect(screen.getByText(/Platform name: Hennessy VSOP 70cl/)).toBeTruthy();
+    labelled.unmount();
+
+    const same = render(
+      <Card product={{ ...product, tenantLabel: 'Beverage' }} isSelected={false} onSelect={vi.fn()} />
+    );
+    expect(screen.queryByText(/Platform name:/)).toBeNull();
+    same.unmount();
+
+    const plain = render(<Card product={product} isSelected={false} onSelect={vi.fn()} />);
+    expect(screen.getByText('Beverage')).toBeTruthy();
+    expect(screen.queryByText(/Platform name:/)).toBeNull();
+    plain.unmount();
+  }
+});
+
 for (const Card of [ProductGridCard, ProductGridCardCompact]) {
   it.each([
     ['active', 'Active'],

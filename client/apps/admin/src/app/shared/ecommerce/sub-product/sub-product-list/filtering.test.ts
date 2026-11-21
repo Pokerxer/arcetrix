@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   filterSubProducts,
+  displayLabel,
   sortSubProducts,
   groupSubProducts,
   computeStats,
@@ -59,6 +60,40 @@ const NO_FILTERS: SubProductFilterInput = {
 function filter(items: SubProductListItem[], input: SubProductFilterInput = {}) {
   return filterSubProducts(items, { ...NO_FILTERS, ...input });
 }
+
+describe('tenant label (spec 2026-11-17)', () => {
+  it('display label trims tenantLabel and falls back to product name', () => {
+    const listing = item({ product: { _id: 'p1', name: 'Platform name', slug: 'p1' } });
+    expect(displayLabel({ ...listing, tenantLabel: '  Henkessy  ' })).toBe('Henkessy');
+    expect(displayLabel({ ...listing, tenantLabel: null })).toBe('Platform name');
+    expect(displayLabel({ ...listing, tenantLabel: '   ' })).toBe('Platform name');
+    expect(displayLabel({ tenantLabel: null })).toBe('');
+  });
+
+  it('search matches the tenant label as well as the product name', () => {
+    const sp = item({ tenantLabel: 'Henkessy', product: { _id: 'p1', name: 'Hennessy VSOP', slug: 'p' } });
+    expect(filter([sp], { searchQuery: 'HENKESSY' }).map((p) => p._id)).toEqual([sp._id]);
+    expect(filter([sp], { searchQuery: 'hennessy' }).map((p) => p._id)).toEqual([sp._id]);
+    expect(filter([sp], { searchQuery: 'zzz' })).toEqual([]);
+  });
+
+  it('name sort uses the display label in either direction', () => {
+    const a = item({ _id: 'label-a', tenantLabel: 'Aaa', product: { _id: 'p1', name: 'Zzz', slug: 'p1' } });
+    const b = item({ _id: 'label-b', product: { _id: 'p2', name: 'Bbb', slug: 'p2' } });
+    expect(sortSubProducts([a, b], 'name_asc').map((p) => p._id)).toEqual(['label-a', 'label-b']);
+    expect(sortSubProducts([a, b], 'name_desc').map((p) => p._id)).toEqual(['label-b', 'label-a']);
+  });
+
+  it('keeps tenant label matches when Enter turns the search into a product chip', () => {
+    const sp = item({ tenantLabel: 'Henkessy', product: { _id: 'p1', name: 'Hennessy VSOP', slug: 'p' } });
+    const withChip = (query: string) => filter([sp], {
+      searchChips: [{ id: 'label-chip', field: 'product', label: 'Product', query }],
+    });
+    expect(withChip('HENKESSY').map((p) => p._id)).toEqual([sp._id]);
+    expect(withChip('hennessy').map((p) => p._id)).toEqual([sp._id]);
+    expect(withChip('missing')).toEqual([]);
+  });
+});
 
 // ── Text search ───────────────────────────────────────────────────────────────
 
