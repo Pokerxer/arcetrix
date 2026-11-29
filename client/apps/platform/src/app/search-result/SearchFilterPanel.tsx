@@ -43,7 +43,7 @@ export default function SearchFilterPanel({ open, facets, filters, onApply }: Se
       <div className="grid gap-6 sm:grid-cols-3">
         <div>
           <p className="caption1 font-semibold text-zinc-900 mb-3">Category</p>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 content-start max-h-44 overflow-y-auto pr-1">
             {(facets?.categories ?? []).map((item) => (
               <button key={item.slug} type="button" onClick={() => toggle('category', item.slug)} className={chipClass(filters.category === item.slug)}>
                 {item.name}
@@ -53,7 +53,7 @@ export default function SearchFilterPanel({ open, facets, filters, onApply }: Se
         </div>
         <div>
           <p className="caption1 font-semibold text-zinc-900 mb-3">Brand</p>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 content-start max-h-44 overflow-y-auto pr-1">
             {(facets?.brands ?? []).map((item) => (
               <button key={item.slug} type="button" onClick={() => toggle('brand', item.slug)} className={chipClass(filters.brand === item.slug)}>
                 {item.name}
@@ -63,7 +63,7 @@ export default function SearchFilterPanel({ open, facets, filters, onApply }: Se
         </div>
         <div>
           <p className="caption1 font-semibold text-zinc-900 mb-3">Origin</p>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 content-start max-h-44 overflow-y-auto pr-1">
             {(facets?.origins ?? []).map((origin) => (
               <button key={origin} type="button" onClick={() => toggle('origin', origin)} className={chipClass(filters.origin === origin)}>
                 {origin}
