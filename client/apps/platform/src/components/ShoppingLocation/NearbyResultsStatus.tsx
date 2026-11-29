@@ -8,6 +8,7 @@ export default function NearbyResultsStatus({ location, loading, sort }: {
   const nearest = !sort || sort === 'nearest';
   const labels: Record<string, string> = {
     priceLowToHigh: 'Price: low to high', priceHighToLow: 'Price: high to low',
+    price_low: 'Price: low to high', price_high: 'Price: high to low',
     newest: 'Newest first', discountHighToLow: 'Biggest discount first',
     popularity: 'Most popular first', bestselling: 'Best selling first', rating: 'Highest rated first',
     alphabetical: 'Name: A to Z', alphabeticalDesc: 'Name: Z to A',
