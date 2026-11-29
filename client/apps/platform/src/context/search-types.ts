@@ -3,9 +3,11 @@ export interface SearchFilters {
   category?: string;
   type?: string;
   brand?: string;
+  origin?: string;
   minPrice?: number;
   maxPrice?: number;
   inStock?: boolean;
+  sort?: string;
 }
 
 export interface SearchResult {

@@ -20,6 +20,8 @@ export function buildSearchParams(
   if (filters.category)                 p.set('category',  filters.category);
   if (filters.type)                     p.set('type',       filters.type);
   if (filters.brand)                    p.set('brand',      filters.brand);
+  if (filters.origin)                   p.set('origin',     filters.origin);
+  if (filters.sort)                     p.set('sort',       filters.sort);
   if (filters.minPrice !== undefined)   p.set('minPrice',   String(filters.minPrice));
   if (filters.maxPrice !== undefined)   p.set('maxPrice',   String(filters.maxPrice));
   p.set('inStock', filters.inStock ? 'true' : 'false');
