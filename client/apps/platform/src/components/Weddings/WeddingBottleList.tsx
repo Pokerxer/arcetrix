@@ -2,18 +2,31 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { addBottle, bottleSummary, describeBottleList, validateBottleList, type BottleChoice, type BottleListItem } from '@/lib/weddingBottleList';
+import { addBottle, bottleSummary, describeBottleList, validateBottleList, BOTTLE_UNITS, type BottleChoice, type BottleListItem, type BottleUnit } from '@/lib/weddingBottleList';
 import BottleThumbnail from './BottleThumbnail';
 import CatalogueBottleSearch from './CatalogueBottleSearch';
 
-const inputClass = 'mt-1 min-h-11 w-full min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-[16px]';
+const inputClass = 'min-h-11 w-20 min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-[16px]';
+const stepButton = 'flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-rose-200 text-base font-bold text-[#7c1d1d] hover:bg-rose-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7c1d1d] disabled:opacity-40';
+const unitPill = (active: boolean) => `min-h-9 rounded-full border px-3 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7c1d1d] ${active ? 'border-[#7c1d1d] bg-[#7c1d1d] text-white' : 'border-rose-200 text-[#7c1d1d] hover:bg-rose-50'}`;
+
+function QuantityStepper({ item, onChange }: { item: BottleListItem; onChange: (quantity: string) => void }) {
+  const valid = /^\d+$/.test(item.quantity) && Number(item.quantity) >= 1;
+  const step = (delta: number) => onChange(String(Math.min(9999, Math.max(1, (valid ? Number(item.quantity) : 1) + delta))));
+  return <div className="flex items-center gap-1.5">
+    <button type="button" aria-label={`Decrease quantity for ${item.name || 'catalogue bottle'}`} onClick={() => step(-1)} disabled={!valid || Number(item.quantity) <= 1} className={stepButton}>−</button>
+    <input id={`${item.id}-quantity`} aria-label={`Quantity for ${item.name || 'catalogue bottle'}`} type="number" inputMode="numeric" min={1} max={9999} step={1} value={item.quantity} onChange={event => onChange(event.target.value)} aria-invalid={!/^\d+$/.test(item.quantity) || Number(item.quantity) < 1 || Number(item.quantity) > 9999 || undefined} className={inputClass} />
+    <button type="button" aria-label={`Increase quantity for ${item.name || 'catalogue bottle'}`} onClick={() => step(1)} disabled={!valid || Number(item.quantity) >= 9999} className={stepButton}>+</button>
+  </div>;
+}
+
 export default function WeddingBottleList({ items, onChange, listLabel = 'wedding' }: { items: BottleListItem[]; onChange: (items: BottleListItem[]) => void; listLabel?: string }) {
   const [error, setError] = useState(''), [notice, setNotice] = useState('');
   const listError = validateBottleList(items);
   function add(choice: BottleChoice) {
     const result = addBottle(items, choice);
     setError(result.error || '');
-    if (!result.error) { onChange(result.items); setNotice(`${choice.name.trim()} added to your list.`); return true; }
+    if (!result.error) { onChange(result.items); setNotice(`${choice.name.trim()}${choice.size ? ` (${choice.size})` : ''} added to your list.`); return true; }
     return false;
   }
   function update(id: string, patch: Partial<BottleListItem>) {
@@ -28,14 +41,29 @@ export default function WeddingBottleList({ items, onChange, listLabel = 'weddin
   }
   return <section id="wedding-bottle-list" aria-labelledby="bottle-list-title" className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6">
     <h3 id="bottle-list-title" className="text-xl font-bold text-[#351014]">Build your bottle list</h3>
-    <p className="mb-5 mt-2 text-sm leading-7 text-gray-600">Select catalogue bottles and adjust their quantities. You can include up to 20 different products. Check available sizes on the product page.</p>
+    <p className="mb-5 mt-2 text-sm leading-7 text-gray-600">Search the catalogue and add every bottle you want, with its size and quantity. You can include up to 50 different products; confirm sizes, stock and prices on the product page before ordering.</p>
     <CatalogueBottleSearch onAdd={add} />
     {error && <p role="alert" className="mt-3 text-xs leading-6 text-red-700">{error}</p>}
     <p role="status" aria-live="polite" className="mt-4 text-xs leading-6 text-[#7c1d1d]">{notice || bottleSummary(items)}</p>
-    <div className="mt-4 space-y-4">{items.map((item, index) => <div key={item.id} data-bottle-row className="rounded-xl border border-gray-200 bg-gray-50 p-4">
-      <div className="flex items-start justify-between gap-4">{item.productId && <BottleThumbnail src={item.image} />}<p className="min-w-0 break-words text-sm font-bold">{index + 1}. {item.name || 'Catalogue bottle'}</p><button type="button" aria-label={`Remove ${item.name || 'catalogue bottle'}`} onClick={() => { onChange(items.filter(row => row.id !== item.id)); setNotice('Bottle removed.'); setError(''); }} className="min-h-9 shrink-0 text-xs font-semibold text-[#7c1d1d] underline">Remove</button></div>
-      {item.productId && <Link href={`/product/${encodeURIComponent(item.slug || '')}`} className="text-xs text-[#7c1d1d] underline">Catalogue bottle · view offers</Link>}
-      <label className="mt-3 block text-xs font-medium">Quantity (bottles)<input id={`${item.id}-quantity`} aria-label={`Quantity for ${item.name}`} type="number" inputMode="numeric" min={1} max={9999} step={1} value={item.quantity} onChange={event => update(item.id, { quantity: event.target.value })} aria-invalid={!/^\d+$/.test(item.quantity) || Number(item.quantity) < 1 || Number(item.quantity) > 9999 || undefined} className={inputClass} /></label>
+    <div className="mt-4 space-y-3">{items.map((item, index) => <div key={item.id} data-bottle-row className="rounded-xl border border-gray-200 bg-gray-50 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-3">
+          {item.productId && <BottleThumbnail src={item.image} />}
+          <div className="min-w-0">
+            <p className="break-words text-sm font-bold text-[#351014]">{index + 1}. {item.name || 'Catalogue bottle'}</p>
+            {item.productId && <Link href={`/product/${encodeURIComponent(item.slug || '')}`} className="text-xs text-[#7c1d1d] underline">Catalogue bottle · view offers</Link>}
+            {item.size && <p className="mt-0.5 text-xs text-gray-500">Size: {item.size}</p>}
+          </div>
+        </div>
+        <button type="button" aria-label={`Remove ${item.name || 'catalogue bottle'}`} onClick={() => { onChange(items.filter(row => row.id !== item.id)); setNotice('Bottle removed.'); setError(''); }} className="min-h-9 shrink-0 text-xs font-semibold text-[#7c1d1d] underline">Remove</button>
+      </div>
+      <div className="mt-3 flex flex-wrap items-end gap-x-5 gap-y-3">
+        <QuantityStepper item={item} onChange={quantity => update(item.id, { quantity })} />
+        <fieldset className="flex flex-wrap items-center gap-1.5">
+          <legend className="sr-only">Unit for {item.name || 'catalogue bottle'}</legend>
+          {BOTTLE_UNITS.map(unit => <button key={unit} type="button" aria-pressed={item.unit === unit} onClick={() => update(item.id, { unit: unit as BottleUnit })} className={unitPill(item.unit === unit)}>{unit === 'bottles' ? 'Bottles' : unit === 'cans' ? 'Cans' : 'Cases'}</button>)}
+        </fieldset>
+      </div>
     </div>)}</div>
     {listError && <p role="alert" className="mt-3 text-xs leading-6 text-red-700">{listError}</p>}
     {!items.length && <div className="mt-4 rounded-xl border border-dashed border-[#7c1d1d]/25 bg-[#fff8ec] p-4" style={{ backgroundImage: 'repeating-linear-gradient(135deg, rgba(53,16,20,0.05) 0px, rgba(53,16,20,0.05) 1px, transparent 1px, transparent 8px)' }}><p className="text-xs font-bold uppercase tracking-wider text-[#7c1d1d]">Your list is empty</p><p className="mt-1 text-xs leading-6 text-gray-600">Search the catalogue above, tick drink categories, or attach your own list below so our team knows what to check.</p></div>}
