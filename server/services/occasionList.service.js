@@ -16,12 +16,43 @@ function matches(entry, category) {
   return entry.abv === 0 && /non.?alcohol|soft.?drink|juice|water|malt|soda|beer|wine/.test(text);
 }
 const money = cents => `₦${(cents / 100).toLocaleString('en-NG', { maximumFractionDigits: 2 })}`;
+// Volume of a plain size label ('75cl' → 750) — pack labels still parse their
+// leading bottle volume so a case SKU can be matched to its bottle format.
+function bottleVolumeMl(label) {
+  const match = String(label || '').trim().match(/^(\d+(?:\.\d+)?)\s*(ml|cl|l)\b/i);
+  if (!match) return null;
+  return Number(match[1]) * ({ ml: 1, cl: 10, l: 1000 })[match[2].toLowerCase()];
+}
+// Units per case for a pack SKU label ('75cl (6 Pack)' → 6); 0 when not a pack.
+function packUnitsPerCase(label) {
+  const match = String(label || '').match(/\((\d+)\s*(?:bottles?|cans?|units?)?\s*packs?\)/i);
+  return match ? Number(match[1]) : 0;
+}
 function offerFor(entry, category, budget) {
   if (!entry || !Number.isFinite(entry.totalStock) || entry.totalStock <= 0) return null;
-  const size = (entry.sizes || []).filter(size => typeof size.label === 'string' && !/not specified|unknown/i.test(size.label) && Number.isFinite(size.price) && size.price > 0 && Number.isFinite(size.stock) && size.stock >= 1).sort((a, b) => a.price - b.price)[0];
-  if (!size || Math.round(size.price * 100) < 1 || Math.round(size.price * 100) > budget) return null;
+  const eligible = (entry.sizes || []).filter(size => typeof size.label === 'string' && !/not specified|unknown/i.test(size.label) && Number.isFinite(size.price) && size.price > 0 && Number.isFinite(size.stock) && size.stock >= 1);
+  if (!eligible.length) return null;
+  // Prescribe the standard table format deliberately: the 75cl bottle first,
+  // then the 1L. The cheapest size is only a fallback for catalogues that
+  // carry neither (minis and packs stay reachable as their own SKUs).
+  const volumeOf = size => bottleVolumeMl(size.label) ?? (Number.isFinite(size.volumeMl) ? size.volumeMl : null);
+  const size = eligible.find(candidate => volumeOf(candidate) === 750)
+    || eligible.find(candidate => volumeOf(candidate) === 1000)
+    || [...eligible].sort((a, b) => a.price - b.price)[0];
+  if (Math.round(size.price * 100) < 1 || Math.round(size.price * 100) > budget) return null;
+  // A case SKU of the same bottle format lets quantities price packs-first.
+  const volume = volumeOf(size);
+  const caseSize = volume ? eligible.find(candidate => candidate !== size && packUnitsPerCase(candidate.label) >= 2 && bottleVolumeMl(candidate.label) === volume) : null;
   const ready = /ready.?to.?drink|ready_to_drink|premix|\brtd\b/i.test(`${entry.name} ${entry.subType}`);
-  return { productId: entry.id, name: entry.name, slug: entry.slug, image: entry.image, category: matches(entry, 'water') ? 'water' : category, servingCategory: ready ? 'ready-to-drink' : category, size: size.label, volumeMl: volumeInMl(size.label, size.volumeMl), unitCents: Math.round(size.price * 100), maxQuantity: Math.min(9999, Math.floor(size.stock)) };
+  return { productId: entry.id, name: entry.name, slug: entry.slug, image: entry.image, category: matches(entry, 'water') ? 'water' : category, servingCategory: ready ? 'ready-to-drink' : category, size: size.label, volumeMl: volumeInMl(size.label, size.volumeMl), unitCents: Math.round(size.price * 100), maxQuantity: Math.min(9999, Math.floor(size.stock)), ...(caseSize ? { pack: { unitsPerPack: packUnitsPerCase(caseSize.label), label: caseSize.label, unitCents: Math.round(caseSize.price * 100), maxQuantity: Math.min(9999, Math.floor(caseSize.stock)) } } : {}) };
+}
+// Kobo cost of `quantity` bottles of an offer: full cases at the case price,
+// the remainder as single bottles at the bottle price.
+function lineCostCents(offer, quantity) {
+  const pack = offer.pack;
+  if (!pack || pack.unitsPerPack < 2) return quantity * offer.unitCents;
+  const cases = Math.floor(quantity / pack.unitsPerPack);
+  return cases * pack.unitCents + (quantity - cases * pack.unitsPerPack) * offer.unitCents;
 }
 function priceTiers(offers) {
   const sorted = offers.sort((a, b) => a.unitCents - b.unitCents);
@@ -45,11 +76,22 @@ async function generateOccasionList(input, { loadCatalog, callClaude }) {
   const items = [], added = new Set(), adjustments = [];
   function append(offer, requested) {
     const existing = items.find(item => item.productId === offer.productId);
-    const quantity = Math.min(requested, offer.maxQuantity - (existing?.quantity || 0), Math.floor(remaining / offer.unitCents));
+    const allowance = Math.min(requested, offer.maxQuantity - (existing?.quantity || 0), 9999);
+    // Pack pricing makes cost non-monotonic in quantity (completing a case can
+    // be cheaper than the bottles below it), so scan down from the allowance
+    // to the largest affordable count rather than dividing by a unit price.
+    let quantity = allowance;
+    while (quantity > 0 && lineCostCents(offer, quantity) > remaining) quantity--;
     if (!quantity) return 0;
-    const lineCents = quantity * offer.unitCents;
-    if (existing) { existing.quantity += quantity; existing.lineTotal = Math.round(existing.lineTotal * 100 + lineCents) / 100; }
-    else items.push({ productId: offer.productId, name: offer.name, slug: offer.slug, size: offer.size, category: offer.category, servingCategory: offer.servingCategory, volumeMl: offer.volumeMl, quantity, unitPrice: offer.unitCents / 100, lineTotal: lineCents / 100 });
+    const lineCents = lineCostCents(offer, quantity);
+    const cases = offer.pack ? Math.floor(quantity / offer.pack.unitsPerPack) : 0;
+    if (existing) {
+      existing.quantity += quantity;
+      existing.lineTotal = Math.round(existing.lineTotal * 100 + lineCents) / 100;
+      if (cases > 0) { existing.packSize = offer.pack.unitsPerPack; existing.packPrice = offer.pack.unitCents / 100; }
+    } else {
+      items.push({ productId: offer.productId, name: offer.name, slug: offer.slug, size: offer.size, category: offer.category, servingCategory: offer.servingCategory, volumeMl: offer.volumeMl, quantity, unitPrice: offer.unitCents / 100, lineTotal: lineCents / 100, ...(cases > 0 ? { packSize: offer.pack.unitsPerPack, packPrice: offer.pack.unitCents / 100 } : {}) });
+    }
     remaining -= lineCents; added.add(offer.productId); return quantity;
   }
   for (const selection of request.selections || []) {
@@ -136,7 +178,12 @@ async function generateOccasionList(input, { loadCatalog, callClaude }) {
   const response = [
     `### Proposed drinks list for ${request.guests.toLocaleString('en-NG')} guests`,
     `Categories: ${request.categories.map(id => labels[id]).join(', ')}. Budget: **${money(budget)}**.`,
-    items.map(item => `- **${item.quantity} × ${item.name}** (${item.size}) — ${money(Math.round(item.unitPrice * 100))} each; **${money(Math.round(item.lineTotal * 100))}**`).join('\n'),
+    items.map(item => {
+      const cases = item.packSize ? Math.floor(item.quantity / item.packSize) : 0;
+      const bottles = item.packSize ? item.quantity - cases * item.packSize : 0;
+      const packNote = cases > 0 ? ` — includes ${cases} case${cases === 1 ? '' : 's'} of ${item.packSize} at ${money(Math.round(item.packPrice * 100))}${bottles ? ` + ${bottles} single bottle${bottles === 1 ? '' : 's'}` : ''}` : '';
+      return `- **${item.quantity} × ${item.name}** (${item.size}) — ${money(Math.round(item.unitPrice * 100))} each${packNote}; **${money(Math.round(item.lineTotal * 100))}**`;
+    }).join('\n'),
     adjustments.length ? `Selection checks: ${adjustments.join(' ')}` : '',
     `**Estimated drinks subtotal: ${money(totalCents)}. Budget remaining: ${money(budget - totalCents)}.**`,
     `Budget allocated: **${assessment.budget.usedPercent}%**.${assessment.budget.status === 'underallocated' ? ' This draft has an unallocated balance and needs further planning; it is not a completed full-budget allocation.' : ' The remainder is unallocated bottle-price rounding or a balance to discuss; no service fee has been invented.'}`,

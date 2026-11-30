@@ -678,7 +678,7 @@ const loadCatalog = async (tenantId = null) => {
             const key = label ? sizeKey(label) : `unknown:${sz._id}`;
             const stock = sz.stock ?? sp.availableStock ?? 0;
             if (!sizeMap.has(key) || finalPrice < sizeMap.get(key).price) {
-              sizeMap.set(key, { label: label || 'Size not specified', ...(Number.isFinite(sz.volumeMl) && sz.volumeMl > 0 ? { volumeMl: sz.volumeMl } : {}), price: finalPrice, originalPrice, onSale, stock });
+              sizeMap.set(key, { label: label || 'Size not specified', ...(Number.isFinite(sz.volumeMl) && sz.volumeMl > 0 ? { volumeMl: sz.volumeMl } : {}), price: finalPrice, originalPrice, onSale, stock, ...(Number.isFinite(sz.unitsPerPack) && sz.unitsPerPack > 1 ? { unitsPerPack: sz.unitsPerPack } : {}) });
             }
           }
         } else if (!sp.hasVariants) {
