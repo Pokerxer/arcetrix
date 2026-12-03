@@ -94,6 +94,7 @@ export default function OrderWhatsAppButton({
   return (
     <a
       href={href}
+      data-wa-placement="product_order"
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`${label} (opens in a new tab)`}

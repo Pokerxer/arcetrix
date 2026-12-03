@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { WHATSAPP_URL } from './whatsappLink';
+import { trackWhatsAppClick } from '@/lib/whatsappClickTracking';
 
 export default function WhatsAppButton() {
   const [showTooltip, setShowTooltip] = useState(false);
@@ -11,6 +12,7 @@ export default function WhatsAppButton() {
   // Stop pulse after first interaction
   const handleClick = () => {
     setPulse(false);
+    trackWhatsAppClick('floating_button');
     window.open(WHATSAPP_URL, '_blank', 'noopener,noreferrer');
   };
 
