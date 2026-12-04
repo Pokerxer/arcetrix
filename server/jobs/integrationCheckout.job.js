@@ -28,7 +28,12 @@ function startIntegrationCheckoutCron() {
   return cron.schedule('*/15 * * * *', async () => {
     if (running) return;
     running = true;
-    try { await sweepCheckouts(); await reconcileCheckoutAccounting(); }
+    try {
+      await sweepCheckouts();
+      await reconcileCheckoutAccounting();
+      await require('../services/celebutOrderAlerts').sweepAlerts();
+      await require('../services/celebutOrderUpdates').sweepUpdates();
+    }
     catch (error) { console.error('Checkout sweep failed:', error.message); }
     finally { running = false; }
   });

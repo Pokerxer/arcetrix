@@ -12,7 +12,7 @@ function owner(value, payment = false) {
   if (!value) throw new ValidationError('Explicit legal and payment owner are required');
   keys(value, payment ? ['type', 'reference', 'provider', 'account'] : ['type', 'reference']);
   if (!['tenant', 'platform'].includes(value.type) || !text(value.reference)) throw new ValidationError('Invalid legal/payment owner');
-  if (payment && (!['paystack', 'korapay', 'stripe', 'wallet', 'gift_card', 'cash_on_delivery', 'bank_transfer', 'cash', 'manual'].includes(value.provider) || !/^[A-Za-z][A-Za-z0-9_-]{1,79}$/.test(value.account || ''))) throw new ValidationError('Explicit supported payment provider/account reference required');
+  if (payment && (!['paystack', 'korapay', 'opay', 'stripe', 'wallet', 'gift_card', 'cash_on_delivery', 'bank_transfer', 'cash', 'manual'].includes(value.provider) || !/^[A-Za-z][A-Za-z0-9_-]{1,79}$/.test(value.account || ''))) throw new ValidationError('Explicit supported payment provider/account reference required');
 }
 function validateChannel(input) {
   keys(input, FIELDS);

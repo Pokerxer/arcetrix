@@ -1,40 +1,36 @@
-const Flavor = require("../models/Flavor");
+const mongoose = require('mongoose');
+const Flavor = require('../models/Flavor');
+const getFlavorColor = require('./getFlavorColor.helper');
 
-// Helper function to resolve flavor references
-const resolveFlavorReferences = async (flavors) => {
-    const flavorIds = [];
-    const flavorValues = flavors.map(flavor => 
-        typeof flavor === 'string' ? flavor.toLowerCase() : flavor
+async function resolveFlavorReferences(flavors) {
+  const ids = [];
+  const values = new Set();
+  for (const flavor of flavors) {
+    if (mongoose.isObjectIdOrHexString(flavor)) ids.push(flavor);
+    else if (typeof flavor === 'string' && flavor.trim()) values.add(flavor.trim().toLowerCase());
+  }
+  if (!ids.length && !values.size) return [];
+
+  const existing = await Flavor.find({ $or: [{ _id: { $in: ids } }, { value: { $in: [...values] } }] });
+  const existingValues = new Set(existing.map(flavor => flavor.value));
+  const flavorIds = existing.map(flavor => flavor._id);
+  for (const value of values) {
+    if (existingValues.has(value)) continue;
+    const flavor = await Flavor.findOneAndUpdate(
+      { value },
+      {
+        $setOnInsert: {
+          name: value.charAt(0).toUpperCase() + value.slice(1),
+          value,
+          color: getFlavorColor(value),
+          status: 'active',
+        },
+      },
+      { upsert: true, new: true, runValidators: true }
     );
-    
-    // Find existing flavors
-    const existingFlavors = await Flavor.find({
-        $or: [
-            { _id: { $in: flavors.filter(f => typeof f !== 'string') } },
-            { value: { $in: flavorValues.filter(v => typeof v === 'string') } }
-        ]
-    });
-    
-    // Map existing flavors
-    const existingFlavorValues = existingFlavors.map(flavor => flavor.value);
-    flavorIds.push(...existingFlavors.map(flavor => flavor._id));
-    
-    // Create new flavors (only if they match predefined flavor profile?)
-    const newFlavorValues = flavorValues.filter(value => 
-        typeof value === 'string' && !existingFlavorValues.includes(value)
-    );
-    
-    for (const flavorValue of newFlavorValues) {
-        const newFlavor = await Flavor.create({
-            name: flavorValue.charAt(0).toUpperCase() + flavorValue.slice(1),
-            value: flavorValue,
-            color: getFlavorColor(flavorValue),
-            status: 'active'
-        });
-        flavorIds.push(newFlavor._id);
-    }
-    
-    return flavorIds;
-};
+    flavorIds.push(flavor._id);
+  }
+  return flavorIds;
+}
 
 module.exports = resolveFlavorReferences;

@@ -135,10 +135,11 @@ refreshTokenSchema.statics.revoke = async function (jti, revokedBy = null, reaso
  * @param {ObjectId} [revokedBy]
  * @param {string} [reason]
  */
-refreshTokenSchema.statics.revokeAllForUser = async function (userId, revokedBy = null, reason = 'security_incident') {
+refreshTokenSchema.statics.revokeAllForUser = async function (userId, revokedBy = null, reason = 'security_incident', { session } = {}) {
   return this.updateMany(
     { user: userId, revokedAt: null },
-    { $set: { revokedAt: new Date(), revokedBy, revokeReason: reason } }
+    { $set: { revokedAt: new Date(), revokedBy, revokeReason: reason } },
+    { session }
   );
 };
 

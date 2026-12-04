@@ -142,3 +142,11 @@ test('unsent fields stay out of the update entirely', () => {
   // An edit that only renames the tenant must not reset anything else
   assert.deepStrictEqual(flattenForUpdate(buildTenantData({ name: 'Renamed' }, true)), { name: 'Renamed' });
 });
+
+test('only the move into approved counts as an approval (one invite, not one per save)', () => {
+  const { isApprovalTransition } = require('../controllers/tenant.controller');
+  assert.strictEqual(isApprovalTransition({ status: 'pending' }, { status: 'approved' }), true);
+  assert.strictEqual(isApprovalTransition({ status: 'suspended' }, { status: 'approved' }), true);
+  assert.strictEqual(isApprovalTransition({ status: 'approved' }, { status: 'approved' }), false);
+  assert.strictEqual(isApprovalTransition({ status: 'pending' }, { name: 'Renamed' }), false);
+});

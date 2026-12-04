@@ -14,15 +14,47 @@ exports.getCatalogueOffers = asyncHandler(async (req, res) => {
   successResponse(res, { offers: await getWhatsappOffers([...new Set(ids)]) }, 'Catalogue offers retrieved');
 });
 
+exports.validateCatalogueItems = asyncHandler(async (req, res) => {
+  const { items } = req.body || {};
+  const validId = value => typeof value === 'string' && /^[a-f0-9]{24}$/i.test(value);
+  if (!Array.isArray(items) || !items.length || items.length > 60 || items.some(item =>
+    !validId(item?.subProductId) || !validId(item?.sizeId) || !Number.isSafeInteger(item.quantity) || item.quantity < 1 ||
+    (item.price !== null && item.price !== undefined && !Number.isFinite(item.price)))) {
+    throw new ValidationError('Provide between 1 and 60 valid WhatsApp order variants');
+  }
+  const results = await require('../services/cart.service').validateCartItems(items, { whatsapp: true });
+  successResponse(res, { items: results }, 'WhatsApp order items validated');
+});
+
 // POST /api/whatsapp-orders/:id/invoice — issue or re-send the invoice (super_admin)
 exports.issueInvoice = asyncHandler(async (req, res) => {
-  const out = await svc.issueInvoice(req.params.id, req.user, { force: req.body?.force === true });
+  const out = await svc.issueInvoice(req.params.id, req.user, { force: req.body?.force === true, preferCustomerLink: true });
   successResponse(res, {
     invoiceUrl: out.invoiceUrl,
-    reference: out.order.invoice.paymentReference,
+    reference: out.order.invoice?.paymentReference,
+    customerPaymentUrl: out.customerPaymentUrl,
     authorizationUrl: out.authorizationUrl,
     resendOnly: out.resendOnly,
+    invoice: out.order.invoice,
   }, out.resendOnly ? 'Invoice re-sent' : 'Invoice issued');
+});
+
+exports.generateKorapayLink = asyncHandler(async (req, res) => {
+  const result = await svc.issueInvoice(req.params.id, req.user, { provider: 'korapay', send: false, preferCustomerLink: true });
+  successResponse(res, {
+    invoiceUrl: result.invoiceUrl,
+    reference: result.order.invoice?.paymentReference,
+    customerPaymentUrl: result.customerPaymentUrl,
+    authorizationUrl: result.authorizationUrl,
+    resendOnly: result.resendOnly,
+    invoice: result.order.invoice,
+  }, 'KoraPay link ready');
+});
+
+exports.verifyKorapayPayment = asyncHandler(async (req, res) => {
+  const order = await svc.verifyKorapayForOrder(req.params.id, req.body?.reference, req.user);
+  const { paymentStatus, paymentMethod, paymentDetails, paymentReference, paidAt, status, whatsappPaymentReceipts } = order;
+  successResponse(res, { payment: { paymentStatus, paymentMethod, paymentDetails, paymentReference, paidAt, status, whatsappPaymentReceipts } }, 'KoraPay payment verified');
 });
 
 // GET /api/whatsapp-orders/:id/invoice?token= — public, token-gated page data
@@ -45,7 +77,7 @@ exports.verifyPayment = asyncHandler(async (req, res) => {
     await svc.publicInvoice(req.params.id, token);
   }
   const saved = await svc.verifyAndAttach(req.params.id, reference);
-  successResponse(res, { paid: true, orderNumber: saved.orderNumber, paymentStatus: saved.paymentStatus }, 'Payment confirmed');
+  successResponse(res, { paid: saved.paymentStatus === 'paid', orderNumber: saved.orderNumber, paymentStatus: saved.paymentStatus }, 'Payment confirmed');
 });
 
 const customers = require('../services/whatsappCustomers');

@@ -30,14 +30,13 @@ exports.getBannersByPlacement = async (req, res) => {
     const { placement } = req.params;
     const { limit, type, device } = req.query;
 
-    let banners = await bannerService.getActiveBannersForPlacement(placement, {
+    const banners = await bannerService.getActiveBannersForPlacement(placement, {
       tenant: req.tenant?._id,
-      limit: limit ? parseInt(limit, 10) : undefined,
+      limit: typeof limit === 'string' && /^\d+$/.test(limit) ? Number(limit) : undefined,
+      type,
       visibleTo: req.user ? 'authenticated' : undefined,
       device: DEVICE_KEYS.includes(device) ? device : undefined,
     });
-
-    if (type) banners = banners.filter((b) => b.type === type);
 
     return successResponse(res, banners, 'Banners fetched');
   } catch (err) {

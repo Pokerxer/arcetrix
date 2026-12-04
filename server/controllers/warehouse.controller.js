@@ -6,7 +6,9 @@ const SubProduct = require('../models/SubProduct');
 const User = require('../models/User');
 const { logAudit } = require('../utils/auditLog');
 const asyncHandler = require('../utils/asyncHandler');
-const { ValidationError, NotFoundError } = require('../utils/errors');
+const { ValidationError, NotFoundError, ForbiddenError } = require('../utils/errors');
+const { loadWarehouseAccess } = require('../services/warehouseAccess');
+const { quantityReport, quantityReportCsv } = require('../services/warehouseStockReport');
 
 // Resolve whether a stock mutation on this sub-product should write the batch
 // sub-ledger: the tenant master switch (batchTrackingEnabled) AND the product's
@@ -67,6 +69,18 @@ const requireTenant = (req) => {
   return tenantId;
 };
 
+async function staffStockScope(req, res) {
+  const adjustment = req.query.purpose === 'adjustment';
+  if (adjustment && !req.user.customPermissions?.includes('inventory:adjust')) {
+    throw new ForbiddenError('Inventory adjustment permission is required');
+  }
+  const access = await loadWarehouseAccess(req.user, adjustment ? ['stock:view', 'stock:adjust'] : ['stock:view']);
+  res.set('Cache-Control', 'private, no-store');
+  return adjustment
+    ? access['stock:view'].filter(id => access['stock:adjust'].includes(id))
+    : access['stock:view'];
+}
+
 const createWarehouse = asyncHandler(async (req, res) => {
   const tenantId = requireTenant(req);
   const data = await warehouseService.createWarehouse(req.body, req.user._id, tenantId);
@@ -76,12 +90,16 @@ const createWarehouse = asyncHandler(async (req, res) => {
 const getWarehouses = asyncHandler(async (req, res) => {
   const tenantId = resolveTenantId(req);
   const filters = {};
+  if (req.user.role === 'tenant_staff') {
+    filters.warehouseIds = await staffStockScope(req, res);
+    filters.publicFields = true;
+  }
   if (req.query.isActive !== undefined) filters.isActive = req.query.isActive === 'true';
   if (req.query.type) filters.type = req.query.type;
   const data = await warehouseService.getWarehouses(tenantId, filters);
   // The service returns lean rows; managers are resolved here (static populate
   // works on plain objects) so list/detail reads expose who runs each place.
-  await Warehouse.populate(data, { path: 'managers', select: 'name email' });
+  if (!filters.publicFields) await Warehouse.populate(data, { path: 'managers', select: 'name email' });
   res.json({ success: true, data });
 });
 
@@ -114,10 +132,19 @@ const getWarehouseStock = asyncHandler(async (req, res) => {
 const getAllWarehouseStock = asyncHandler(async (req, res) => {
   const tenantId = requireTenant(req);
   const settings = await getTenantWarehouseSettings(tenantId);
+  const csv = req.query.format === 'csv';
+  const warehouseIds = req.user.role === 'tenant_staff'
+    ? await staffStockScope(req, res)
+    : csv ? (await loadWarehouseAccess(req.user, ['stock:view']))['stock:view'] : undefined;
   const data = await warehouseService.getAllStock(tenantId, settings, {
     includeUnstocked: req.query.includeUnstocked === 'true',
+    warehouseIds,
   });
-  res.json({ success: true, data });
+  if (warehouseIds) res.set('Cache-Control', 'private, no-store');
+  const canReadInventory = req.user.customPermissions?.includes('inventory:read');
+  const rows = csv || (warehouseIds && !canReadInventory) ? quantityReport(data) : data;
+  if (csv) return res.attachment('warehouse-stock.csv').type('text/csv').send(quantityReportCsv(rows));
+  res.json({ success: true, data: rows });
 });
 
 const getWarehouseBatches = asyncHandler(async (req, res) => {
@@ -375,6 +402,10 @@ const updateWarehouseSettings = asyncHandler(async (req, res) => {
     throw new ValidationError('Invalid warehouse settings');
   }
 
+  if (Object.hasOwn(warehouseSettings, 'defaultWarehouse') && !WAREHOUSE_SETTING_VALIDATORS.defaultWarehouse(warehouseSettings.defaultWarehouse)) {
+    throw new ValidationError('Select a valid default warehouse');
+  }
+
   for (const key of ['marketplaceWarehouse', 'marketplaceWarehouses']) {
     if (Object.hasOwn(warehouseSettings, key) && !WAREHOUSE_SETTING_VALIDATORS[key](warehouseSettings[key])) {
       throw new ValidationError('Select valid, distinct DrinksHarbour marketplace warehouses');
@@ -394,12 +425,13 @@ const updateWarehouseSettings = asyncHandler(async (req, res) => {
     const owned = await Warehouse.findOne({
       _id: dw,
       tenant: tenantId,
+      isActive: true,
     })
       .select('_id')
       .lean();
     if (!owned) {
       throw new ValidationError(
-        'Default warehouse must belong to your organisation'
+        'Default warehouse must be active and belong to your organisation'
       );
     }
   }

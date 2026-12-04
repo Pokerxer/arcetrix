@@ -34,7 +34,17 @@ function bannerInput(req, body) {
       data[field] = Object.fromEntries(['url', 'publicId', 'alt', 'width', 'height'].filter(k => image[k] != null).map(k => [k, image[k]]));
     }
   }
-  for (const field of ['startDate', 'endDate']) if (data[field] === '') data[field] = null;
+  for (const field of ['startDate', 'endDate']) {
+    const value = data[field];
+    if (value === '') data[field] = null;
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      const date = new Date(`${value}T${field === 'endDate' ? '23:59:59.999' : '00:00:00.000'}Z`);
+      if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
+        throw new ValidationError('Enter a valid banner schedule date');
+      }
+      data[field] = date;
+    }
+  }
   if (scope.tenant) { data.tenant = scope.tenant; data.isGlobal = false; }
   else if (PLATFORM.includes(req.user?.role)) {
     if (body.tenant) data.tenant = body.tenant;

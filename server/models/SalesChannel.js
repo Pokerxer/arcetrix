@@ -2,7 +2,7 @@
 const mongoose = require('mongoose');
 const { Schema } = mongoose;
 const owner = new Schema({ type: { type: String, enum: ['tenant', 'platform'], required: true }, reference: { type: String, required: true } }, { _id: false });
-const paymentOwner = new Schema({ type: { type: String, enum: ['tenant', 'platform'], required: true }, reference: { type: String, required: true }, provider: { type: String, enum: ['paystack', 'korapay', 'stripe', 'wallet', 'gift_card', 'cash_on_delivery', 'bank_transfer', 'cash', 'manual'], required: true }, account: { type: String, required: true } }, { _id: false });
+const paymentOwner = new Schema({ type: { type: String, enum: ['tenant', 'platform'], required: true }, reference: { type: String, required: true }, provider: { type: String, enum: ['paystack', 'korapay', 'opay', 'stripe', 'wallet', 'gift_card', 'cash_on_delivery', 'bank_transfer', 'cash', 'manual'], required: true }, account: { type: String, required: true } }, { _id: false });
 const pricingPolicy = new Schema({ code: { type: String, required: true }, version: { type: Number, required: true, min: 1 }, termsReference: { type: String, required: true } }, { _id: false });
 const schema = new Schema({
   tenant: { type: Schema.Types.ObjectId, ref: 'Tenant', default: null, immutable: true },

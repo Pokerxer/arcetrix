@@ -20,7 +20,7 @@ const { escapeRegex } = require('../utils/escapeRegex');
 const { subProductPageCache } = require('./subProductPageCache');
 const { getSubProductStats } = require('./subproductStats');
 const { SUBPRODUCT_LIST_FIELDS, SIZE_LIST_FIELDS } = require('./subproduct-list-fields');
-const { assessSubProductDeletion } = require('./warehouseStock.helpers');
+const { assessSubProductDeletion, availableQty, warehouseAvailabilityMap } = require('./warehouseStock.helpers');
 const { assertSizesDeletable, sizeDeletionStatus, removedSizes } = require('./size-deletion');
 const { assertSubProductDeletable } = require('./subproduct-deletion');
 const { prepareSizeBarcode } = require('./size-barcode');
@@ -186,10 +186,19 @@ const getMySubProducts = async (tenantId, options) => {
     order = 'desc',
     isSuperAdmin = false,
     warehouseId = null,
+    stockAt = null,
     fresh = false,
     view,
     includeArchived = false,
   } = options;
+  // stockAt (multi-shop Phase 3): report stock at one location without
+  // narrowing the catalogue — unlike warehouseId, which keeps only listings
+  // stocked there. Validated before any work so a foreign id never leaks.
+  if (stockAt) {
+    if (!tenantId) throw new ValidationError('Choose a business before choosing a location');
+    if (!mongoose.isObjectIdOrHexString(stockAt)) throw new ValidationError('Invalid location');
+    if (!await Warehouse.exists({ _id: stockAt, tenant: tenantId })) throw new NotFoundError('Location not found');
+  }
   const listView = view === 'list';
 
   // Validate pagination
@@ -293,7 +302,7 @@ const getMySubProducts = async (tenantId, options) => {
     SubProduct.countDocuments(query),
     SubProduct.find(query)
       .populate(populateOptions)
-      .select(listView ? SUBPRODUCT_LIST_FIELDS : '-embeddingOverride')
+      .select(listView ? `${SUBPRODUCT_LIST_FIELDS} tenantLabel` : '-embeddingOverride')
       .sort(sortOptions)
       .skip(skip)
       .limit(limitNum)
@@ -311,13 +320,9 @@ const getMySubProducts = async (tenantId, options) => {
       tenant: tenantId,
       warehouse: warehouseId,
       subProduct: { $in: subProducts.map((sp) => sp._id) },
-    }).select('subProduct size currentQuantity').lean();
-    const whMap = new Map();
-    for (const r of whStockRows) {
-      const spKey = String(r.subProduct);
-      if (!whMap.has(spKey)) whMap.set(spKey, new Map());
-      whMap.get(spKey).set(String(r.size), r.currentQuantity);
-    }
+    }).select('subProduct size currentQuantity reservedQuantity').lean();
+    // Sellable units at this location: on-hand minus reserved.
+    const whMap = warehouseAvailabilityMap(whStockRows);
     for (const sp of subProducts) {
       const spStock = whMap.get(String(sp._id)) || new Map();
       if (sp.sizes && sp.sizes.length) {
@@ -326,6 +331,30 @@ const getMySubProducts = async (tenantId, options) => {
         }
       }
       sp.availableStock = [...spStock.values()].reduce((sum, q) => sum + q, 0);
+    }
+  }
+
+  if (stockAt && subProducts.length > 0) {
+    const rows = await WarehouseStock.find({
+      tenant: tenantId, warehouse: stockAt, subProduct: { $in: subProducts.map(sp => sp._id) },
+    }).select('subProduct size currentQuantity reservedQuantity').lean();
+    const onHand = new Map();
+    for (const row of rows) {
+      const key = `${row.subProduct}:${row.size}`;
+      onHand.set(key, (onHand.get(key) ?? 0) + (row.currentQuantity || 0));
+    }
+    const available = warehouseAvailabilityMap(rows);
+    for (const sp of subProducts) {
+      const spAvailable = available.get(String(sp._id)) || new Map();
+      let total = 0;
+      for (const size of sp.sizes ?? []) {
+        if (!size || typeof size !== 'object') continue;
+        size.stock = onHand.get(`${sp._id}:${size._id}`) ?? 0;
+        size.availableStock = spAvailable.get(String(size._id)) ?? 0;
+        total += size.stock;
+      }
+      sp.totalStock = total;
+      sp.availableStock = [...spAvailable.values()].reduce((sum, q) => sum + q, 0);
     }
   }
 
@@ -694,14 +723,33 @@ const createSubProductCore = async (data, tenantId, user, session = null) => {
     // ────────────────────────────────────────────────────────────────────────
     const escapeRegexLocal = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const catalogueScope = require('../constants/catalogScope');
-    const existingProductByName = await Product.findOne({
-      name: new RegExp(`^${escapeRegexLocal(newProductData.name.trim())}$`, 'i'),
-      $or: [
-        { status: 'approved', publicationScope: { $ne: catalogueScope.TENANT_PRIVATE } },
-        { owningTenant: tenantObjectId },
-        { submittingTenant: tenantObjectId },
-      ],
+    const trimmedName = String(newProductData.name || '').trim();
+    const nameRegex = new RegExp(`^${escapeRegexLocal(trimmedName)}$`, 'i');
+    const scopeConditions = [
+      { status: 'approved', publicationScope: { $ne: catalogueScope.TENANT_PRIVATE } },
+      { owningTenant: tenantObjectId },
+      { submittingTenant: tenantObjectId },
+    ];
+    // Step 1 — canonical name match (pre-existing behaviour).
+    let existingProductByName = await Product.findOne({
+      name: nameRegex,
+      $or: scopeConditions,
     }).select('_id name status publicationScope owningTenant').lean();
+
+    // Step 2 — rename chain (spec 2026-11-17): a platform-admin rename must
+    // not orphan the old name. Only when no canonical name matched, look at
+    // nameAliases/submittedName under the SAME tenant-scope conditions, so
+    // typing a previous name still links to the renamed identity instead of
+    // creating a duplicate central Product. Exact name wins deterministically
+    // because step 2 only runs when step 1 missed.
+    if (!existingProductByName) {
+      existingProductByName = await Product.findOne({
+        $and: [
+          { $or: [{ nameAliases: nameRegex }, { submittedName: nameRegex }] },
+          { $or: scopeConditions },
+        ],
+      }).select('_id name status publicationScope owningTenant').lean();
+    }
 
     if (existingProductByName) {
       console.log(
@@ -740,6 +788,9 @@ const createSubProductCore = async (data, tenantId, user, session = null) => {
       && newProductData.isAlcoholic !== false;
     const productPayload = {
       name: newProductData.name,
+      // Provenance (spec 2026-11-17): keep exactly what the tenant typed so
+      // review edits and notifications can reference the original name.
+      submittedName: String(newProductData.name || '').trim(),
       slug: `${slug}-${Date.now()}`,
       type: newProductData.type,
       // The Product model enforces registered stock kinds. Legacy types can
@@ -922,6 +973,11 @@ const createSubProductCore = async (data, tenantId, user, session = null) => {
     customKeywords,
     embeddingOverride,
     tenantNotes,
+    // Tenant's own label (spec 2026-11-17): the typed name follows the
+    // listing even if a platform admin later renames the central Product.
+    // Only set when the form carried a typed name (newProductData present) —
+    // linking to an existing product keeps the label empty (= canonical name).
+    tenantLabel: newProductData ? String(newProductData.name || '').trim() : null,
     // Status & visibility
     status: isPublished ? 'active' : status,
     isFeaturedByTenant,
@@ -1354,12 +1410,12 @@ const getSubProduct = async (subProductId, tenantId, options = {}) => {
       tenant: tenantId,
       warehouse: warehouseId,
       subProduct: subProductId,
-    }).select('size currentQuantity').lean();
-    const bySize = new Map(whRows.map((r) => [String(r.size), r.currentQuantity]));
+    }).select('size currentQuantity reservedQuantity').lean();
+    const bySize = new Map(whRows.map((r) => [String(r.size), availableQty(r)]));
     for (const size of sizesWithPricing) {
       size.availableStock = bySize.get(String(size._id)) ?? 0;
     }
-    subProduct.availableStock = whRows.reduce((sum, r) => sum + (r.currentQuantity || 0), 0);
+    subProduct.availableStock = whRows.reduce((sum, r) => sum + availableQty(r), 0);
   }
 
   // Stamp LIVE history stats over the document's analytics counters.
@@ -1717,6 +1773,20 @@ const updateSubProduct = async (subProductId, updateData, tenantId, user = null)
 
   if (data.tenantNotes !== undefined) {
     subProduct.tenantNotes = data.tenantNotes;
+  }
+
+  // Null follows the canonical Product.name, including future renames.
+  // Empty labels clear the override; absent labels leave it untouched.
+  if (data.tenantLabel !== undefined) {
+    if (data.tenantLabel === null) {
+      subProduct.tenantLabel = null;
+    } else if (typeof data.tenantLabel === 'string') {
+      const trimmed = data.tenantLabel.trim();
+      if (trimmed.length > 200) {
+        throw new ValidationError('Listing label cannot exceed 200 characters');
+      }
+      subProduct.tenantLabel = trimmed || null;
+    }
   }
 
   // ========================================================================
@@ -2159,9 +2229,6 @@ const updateSubProduct = async (subProductId, updateData, tenantId, user = null)
             costPrice: sizeData.costPrice ?? existingSize.costPrice,
             wholesalePrice: sizeData.wholesalePrice ?? existingSize.wholesalePrice,
             currency: sizeData.currency || existingSize.currency || subProduct.currency,
-            stock: sizeData.stock ?? existingSize.stock,
-            reservedStock: sizeData.reservedStock ?? existingSize.reservedStock,
-            availableStock: sizeData.availableStock ?? existingSize.availableStock,
             lowStockThreshold: sizeData.lowStockThreshold ?? existingSize.lowStockThreshold,
             // `reorderPoint` is the form's name for the schema's `reorderLevel`.
             // Mongoose translates that alias when building a document but NOT when
@@ -2182,10 +2249,9 @@ const updateSubProduct = async (subProductId, updateData, tenantId, user = null)
             rank: sizeData.rank ?? existingSize.rank,
           });
           
-          // Avoid writing back a barcode that another request may have released
-          // since this edit loaded its size rows.
-          const sizeFields = { ...existingSize };
-          delete sizeFields.barcode;
+          // Leave stock counts to inventory operations. Only write the barcode
+          // when explicitly changed, as another request may have released it.
+          const { stock, reservedStock, availableStock, barcode: savedBarcode, ...sizeFields } = existingSize;
           if (barcodeChanged && barcode) sizeFields.barcode = barcode;
           const updated = await Size.findOneAndUpdate(
             { _id: existingSize._id, subproduct: subProductId, tenant: tenantObjectId },
@@ -2215,9 +2281,6 @@ const updateSubProduct = async (subProductId, updateData, tenantId, user = null)
             costPrice: sizeData.costPrice ?? subProduct.costPrice ?? 0,
             wholesalePrice: sizeData.wholesalePrice ?? null,
             currency: sizeData.currency || subProduct.currency,
-            stock: sizeData.stock ?? 0,
-            reservedStock: sizeData.reservedStock ?? 0,
-            availableStock: sizeData.availableStock ?? 0,
             lowStockThreshold: sizeData.lowStockThreshold ?? 10,
             reorderPoint: sizeData.reorderPoint ?? 5,
             reorderQuantity: sizeData.reorderQuantity ?? 50,

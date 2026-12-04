@@ -10,7 +10,7 @@ const {
 } = require('../middleware/auth.middleware');
 const { protectPOS, requirePOSPermission, protectPOSOrAdmin } = require('../middleware/pos.middleware');
 const { authorizeLegacyClose } = require('../controllers/pos/legacy-session.controller');
-const { checkStaffLimit, checkShopLimit } = require('../middleware/plan.middleware');
+const { checkStaffLimit, checkShopLimit, checkRegisterMove } = require('../middleware/plan.middleware');
 const rateLimit = require('express-rate-limit');
 // IPv6-safe IP normaliser. express-rate-limit v8 refuses a keyGenerator that
 // uses req.ip verbatim (ERR_ERL_KEY_GEN_IPV6) because a raw IPv6 address lets a
@@ -334,7 +334,7 @@ router.patch('/tenant/settings',     tenantAdminOrSuperAdmin, updatePOSSettings)
 // +₦12,000/mo" add-on. checkShopLimit was written for this and wired nowhere,
 // so shops were unbounded on every plan.
 router.post('/shops',                tenantAdminOrSuperAdmin, checkShopLimit, createPOSShop);
-router.patch('/shops/:shopId',       tenantAdminOrSuperAdmin, updatePOSShop);
+router.patch('/shops/:shopId',       tenantAdminOrSuperAdmin, checkRegisterMove, updatePOSShop);
 router.delete('/shops/:shopId',      tenantAdminOrSuperAdmin, deletePOSShop);
 
 // ── Venue floor tables (back-office CRUD) ────────────────────────────────────

@@ -16,6 +16,7 @@
 
 const mongoose = require('mongoose');
 const Role = require('../models/Role');
+const WarehouseAccessGrant = require('../models/WarehouseAccessGrant');
 const User = require('../models/User');
 const {
   ValidationError,
@@ -24,6 +25,14 @@ const {
   ConflictError,
 } = require('../utils/errors');
 const { validatePermissions } = require('../config/permissions');
+const BASE_PERMISSIONS = require('../config/base-permissions');
+
+function assertTenantRoleDelegation(actorRole, permissions) {
+  if (actorRole !== 'tenant_admin' || !Array.isArray(permissions)) return;
+  if (permissions.some(permission => !BASE_PERMISSIONS.tenant_admin.includes(permission))) {
+    throw new ForbiddenError('Only the tenant owner can grant permissions outside the tenant admin role');
+  }
+}
 
 function assertValidId(id) {
   if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -105,6 +114,9 @@ async function createRole(payload = {}, actor = {}) {
     throw new ValidationError('scope must be "platform" or "tenant"');
   }
 
+  if (payload.permissions !== undefined && !Array.isArray(payload.permissions)) {
+    throw new ValidationError('Permissions must be an array');
+  }
   const check = validatePermissions(payload.permissions ?? [], scope);
   if (!check.ok) {
     if (check.unknown.length) {
@@ -114,6 +126,7 @@ async function createRole(payload = {}, actor = {}) {
       `Tenant roles cannot hold platform-only permissions: ${check.platformOnly.join(', ')}`
     );
   }
+  if (scope === 'tenant') assertTenantRoleDelegation(actor.role, payload.permissions);
 
   // Server-authoritative tenancy: the controller has already forced
   // scope/tenant for tenant callers; this re-checks the pairing.
@@ -170,6 +183,7 @@ async function updateRole(id, payload = {}, caller = {}) {
   }
 
   if (payload.permissions !== undefined) {
+    if (!Array.isArray(payload.permissions)) throw new ValidationError('Permissions must be an array');
     const check = validatePermissions(payload.permissions, existing.scope);
     if (!check.ok) {
       if (check.unknown.length) {
@@ -180,6 +194,19 @@ async function updateRole(id, payload = {}, caller = {}) {
       );
     }
     update.permissions = payload.permissions;
+  }
+
+  if (payload.isActive !== undefined && typeof payload.isActive !== 'boolean') {
+    throw new ValidationError('Role active status must be a boolean');
+  }
+  if (existing.scope === 'tenant' && (update.permissions !== undefined || payload.isActive === true)) {
+    assertTenantRoleDelegation(caller.role, update.permissions ?? existing.permissions);
+  }
+  if (existing.scope === 'tenant' && existing.isActive === false && payload.isActive === true
+      && caller.role !== 'tenant_owner' && await WarehouseAccessGrant.exists({
+        tenant: existing.tenant, subjectType: 'role', subject: existing._id,
+      })) {
+    throw new ForbiddenError('Only the tenant owner can reactivate a role with warehouse assignments');
   }
 
   // Scope and tenant are IMMUTABLE — moving a role between shelves or tenants
@@ -210,6 +237,7 @@ async function deleteRole(id, caller = {}) {
 }
 
 module.exports = {
+  assertTenantRoleDelegation,
   listRoles,
   listRolesWithCounts,
   presentRole,

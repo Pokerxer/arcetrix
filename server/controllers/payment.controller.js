@@ -154,7 +154,7 @@ const verifyPaystackPayment = asyncHandler(async (req, res) => {
 /**
  * @desc    Initialize Korapay payment (without order)
  * @route   POST /api/payments/korapay/initialize
- * @access  Private
+ * @access  Customer session or guest checkout key
  */
 const initializeKorapayPayment = asyncHandler(async (req, res) => {
   const { amount, email, metadata } = req.body;
@@ -166,7 +166,18 @@ const initializeKorapayPayment = asyncHandler(async (req, res) => {
     });
   }
 
-  const paymentData = await require('../services/marketplacePaymentTrust').initialize('korapay', req.user, amount, 'NGN', email, metadata, req.get('Idempotency-Key'));
+  const actor = require('../services/marketplaceCheckoutActor').checkoutActor(req, 'korapay');
+  const checkoutMetadata = actor?.guestCheckout
+    ? { customerName: metadata?.customerName, customerPhone: metadata?.customerPhone }
+    : metadata;
+  // The guest's pending checkout is stored on the storefront origin.
+  const origin = req.get('Origin');
+  const callbackUrl = actor?.guestCheckout && require('../config/cors').allowedOrigins.includes(origin)
+    ? `${origin}/payment/verify`
+    : undefined;
+  const paymentData = await require('../services/marketplacePaymentTrust').initialize(
+    'korapay', actor, amount, 'NGN', email, checkoutMetadata, req.get('Idempotency-Key'), { callbackUrl }
+  );
 
   successResponse(res, paymentData, 'Korapay payment initialized successfully');
 });
@@ -186,17 +197,25 @@ const verifyKorapayPayment = asyncHandler(async (req, res) => {
     });
   }
 
-  await require('../services/marketplacePaymentReads').authorize('korapay', reference, req.user);
-  const result = await paymentService.verifyKorapayCharge(reference);
+  const { authorize, publicReceipt } = require('../services/marketplacePaymentReads');
+  const actor = require('../services/marketplaceCheckoutActor').checkoutActor(req, 'korapay');
+  const claim = await authorize('korapay', reference, actor);
+  const { closeUnpaidAttempt, isUnpaidKorapayCharge } = require('../services/marketplacePaymentTrust');
+  const result = claim.state === 'allocated'
+    ? { success: true, data: claim.receipt }
+    : await paymentService.verifyKorapayCharge(reference, { timeout: 8000 });
 
   if (result.success) {
-    successResponse(res, require('../services/marketplacePaymentReads').publicReceipt(result.data), 'Payment verified successfully');
-  } else {
-    res.status(400).json({
-      success: false,
-      message: result.message || 'Payment verification failed',
-    });
+    return successResponse(res, publicReceipt(result.data), 'Payment verified successfully');
   }
+  const retryCheckout = isUnpaidKorapayCharge(result, reference) && await closeUnpaidAttempt(claim);
+  return res.status(400).json({
+    success: false,
+    retryCheckout,
+    message: retryCheckout
+      ? 'This payment link has ended. Return to checkout to start a new payment.'
+      : result.message || 'Payment verification failed',
+  });
 });
 
 /**
@@ -298,7 +317,12 @@ const handleKorapayWebhook = asyncHandler(async (req, res) => {
   if (typeof signature !== 'string' || !/^[a-f0-9]{64}$/i.test(signature) || !crypto.timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(signature, 'hex'))) {
     return res.status(401).json({ success: false, message: 'Invalid webhook signature' });
   }
-  if (req.body.event === 'charge.success') await require('../services/marketplaceWebhook').settle('korapay', req.body.data?.reference);
+  if (req.body.event === 'charge.success') {
+    const reference = req.body.data?.reference;
+    const ermBilling = require('../services/ermKorapayBilling.service');
+    if (ermBilling.isErmReference(reference)) await ermBilling.settleRenewal(reference);
+    else await require('../services/marketplaceWebhook').settle('korapay', reference);
+  }
   res.json({ received: true });
 });
 

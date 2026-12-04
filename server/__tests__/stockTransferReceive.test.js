@@ -138,3 +138,22 @@ test('rejects an unknown item index', async () => {
     /invalid/i
   );
 });
+
+test('receiving a held (dispatched) line consumes the source hold with the stock', async () => {
+  const { deps, calls } = makeDeps();
+  const base = deps.WarehouseStock;
+  deps.WarehouseStock = class extends base {
+    static async findOne(q) {
+      const row = await base.findOne(q);
+      if (row) row.reservedQuantity = 12; // 10 held by this transfer + 2 by others
+      return row;
+    }
+  };
+  const transfer = baseTransfer();
+  transfer.items[0].heldQty = 10;
+  await receiveStockTransferLines({ transfer, tenantId: 't1', userId: 'u1', lines: [{ itemIndex: 0, quantity: 6 }] }, deps);
+  const source = calls.stock.find(row => row.warehouse === 'srcW');
+  assert.equal(source.currentQuantity, 993);
+  assert.equal(source.reservedQuantity, 6);
+  assert.equal(transfer.items[0].heldQty, 4);
+});

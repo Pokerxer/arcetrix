@@ -68,8 +68,12 @@ function normalisePhone(phone) {
  * @returns {Promise<{ success: boolean; messageId?: string; error?: string }>}
  */
 function sendWhatsAppMessage(to, text) {
+  return sendWhatsAppPayload(to, { type: 'text', text: { body: text } });
+}
+
+function sendWhatsAppPayload(to, payload) {
   if (!whatsappReady) {
-    console.log('[WhatsApp] Dev mode — would send to', to, ':', text.slice(0, 80));
+    console.log('[WhatsApp] Dev mode — would send to', to);
     return Promise.resolve({ success: true, messageId: 'dev-mode' });
   }
 
@@ -77,8 +81,7 @@ function sendWhatsAppMessage(to, text) {
     const body = JSON.stringify({
       messaging_product: 'whatsapp',
       to,
-      type: 'text',
-      text: { body: text },
+      ...payload,
     });
 
     const req = https.request(
@@ -127,6 +130,21 @@ function sendWhatsAppMessage(to, text) {
     req.write(body);
     req.end();
   });
+}
+
+async function sendWhatsAppDocument(to, pdf, filename, caption) {
+  if (!whatsappReady) return { success: false };
+  const media = new FormData();
+  media.set('messaging_product', 'whatsapp');
+  media.set('file', new Blob([pdf], { type: 'application/pdf' }), filename);
+  const response = await fetch(`https://graph.facebook.com/${API_VERSION}/${PHONE_NUMBER_ID}/media`, {
+    method: 'POST', headers: { Authorization: `Bearer ${ACCESS_TOKEN}` }, body: media,
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!response.ok) return { success: false };
+  const { id } = await response.json();
+  if (!id) return { success: false };
+  return sendWhatsAppPayload(to, { type: 'document', document: { id, filename, caption } });
 }
 
 /**
@@ -244,7 +262,7 @@ async function sendOrderStatusWhatsApp(order, customer, newStatus) {
  * New order alert sent to a vendor/tenant.
  */
 async function sendNewOrderAlertWhatsApp(order, tenant) {
-  const phone = normalisePhone(tenant?.phone || tenant?.whatsapp);
+  const phone = normalisePhone(tenant?.contactPhone || tenant?.phone || tenant?.whatsapp);
   if (!phone) return;
 
   const num   = order.orderNumber || order._id?.toString().slice(-8).toUpperCase();
@@ -286,6 +304,7 @@ async function sendVerificationWhatsApp(phone, code, firstName) {
 
 module.exports = {
   sendWhatsAppMessage,
+  sendWhatsAppDocument,
   sendWhatsAppLongMessage,
   orderGiftCustomerLine,
   orderGiftTenantLine,

@@ -216,3 +216,44 @@ test('createGatewayTransaction routes to Korapay by default', async () => {
     stub.restore();
   }
 });
+
+test('signed-in marketplace checkout forwards only verification metadata', async () => {
+  const stub = stubAxiosPost();
+  try {
+    const binding = { kind: 'marketplace_order', userId: 'buyer', paymentAccount: 'platform', reference: 'ref-1' };
+    await paymentService.createKorapayCharge(4500, 'buyer@example.com', {
+      ...binding, customerName: 'Buyer', customerPhone: '08012345678',
+    }, { reference: binding.reference });
+    assert.deepStrictEqual(stub.get().metadata, binding);
+    assert.deepStrictEqual(stub.get().customer, { name: 'Buyer', email: 'buyer@example.com' });
+  } finally {
+    stub.restore();
+  }
+});
+
+test('WhatsApp payment links keep the order binding within KoraPay metadata limits', async () => {
+  const stub = stubAxiosPost();
+  try {
+    await paymentService.createKorapayCharge(4500, 'buyer@example.com', {
+      kind: 'marketplace_order', orderId: 'order-1', userId: 'issuer', paymentAccount: 'platform',
+      reference: 'ref-1', customerName: 'Buyer', customerPhone: '123',
+    }, { reference: 'ref-1' });
+    assert.deepStrictEqual(stub.get().metadata, {
+      kind: 'marketplace_order', orderId: 'order-1', userId: 'issuer', paymentAccount: 'platform',
+      reference: 'ref-1',
+    });
+  } finally {
+    stub.restore();
+  }
+});
+
+test('only a KoraPay charge-not-found response is classified as a missing charge', async t => {
+  let response = { status: 404, data: { status: false, message: 'Charge not found' } };
+  t.mock.method(axios, 'get', async () => { throw Object.assign(new Error('upstream error'), { response }); });
+  await assert.rejects(paymentService.verifyKorapayCharge('legacy-reference'), {
+    code: 'KORAPAY_CHARGE_NOT_FOUND',
+  });
+  response = { status: 503, data: { status: false, message: 'Charge not found' } };
+  await assert.rejects(paymentService.verifyKorapayCharge('legacy-reference'), error =>
+    error.code !== 'KORAPAY_CHARGE_NOT_FOUND');
+});

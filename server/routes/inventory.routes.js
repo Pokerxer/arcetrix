@@ -66,6 +66,10 @@ router.get('/next-po', readInventory, getNextPONumber);
 
 // Reports
 router.get('/low-stock', readInventory, getLowStockItems);
-router.get('/valuation', readInventory, cacheReport('inventory-valuation', { tenantRequired: true }), getInventoryValuation);
+const cacheInventoryValuation = cacheReport('inventory-valuation', { tenantRequired: true });
+router.get('/valuation', readInventory, (req, res, next) => {
+  if (req.user.role === 'tenant_staff') return next();
+  return cacheInventoryValuation(req, res, next);
+}, getInventoryValuation);
 
 module.exports = router;

@@ -68,6 +68,10 @@ async function applyOrderStatus(order, status, options = {}) {
     );
   }
 
+  if (status === 'cancelled' && order.whatsappPaymentReceipts?.length) {
+    const { ConflictError } = require('../utils/errors');
+    throw new ConflictError('Received payments require refund review before cancellation');
+  }
   const previousStatus = order.status;
   const changed = previousStatus !== status;
 

@@ -93,7 +93,8 @@ app.use(cors(corsOptions));
 // ────────────────────────────────────────────────
 // Request Logger
 // ────────────────────────────────────────────────
-app.use(require('./middleware/requestLogger'));
+const requestLogger = require('./middleware/requestLogger');
+app.use(requestLogger);
 
 // ────────────────────────────────────────────────
 // Security & Performance Middleware
@@ -210,7 +211,7 @@ app.use('/api', async (req, res, next) => {
     // which would only ever see the wrapper: the original name and stack are
     // what distinguishes an Atlas outage from an IP-allowlist rejection or a
     // bad URI, and losing them would trade one opaque failure for another.
-    console.error(`❌ DB unavailable for ${req.method} ${req.originalUrl}:`, err);
+    console.error(`❌ DB unavailable for ${req.method} ${requestLogger.routeLabel(req)}:`, err);
     res.set('Retry-After', dbUnavailable.RETRY_AFTER);
     next(new AppError(dbUnavailable.MESSAGE, dbUnavailable.STATUS, true));
   }
@@ -251,6 +252,7 @@ app.use('/api/venue-ops', require('./routes/venue-ops.routes'));
 app.use('/api/bookings',          bookingRoutes);
 app.use('/api/api-keys', require('./routes/apiKey.routes'));
 app.use('/api/integrations', require('./routes/integration.routes'));
+app.use('/api/partners/v1/celebut', require('./routes/celebutCatalogue.routes'));
 app.use('/api/venue-experience', require('./routes/venue-experience.routes'));
 app.use('/api/venues', require('./routes/venue.routes'));
 app.use('/api/drivers',            driverRoutes);
@@ -311,6 +313,10 @@ app.use('/api/appraisals',         appraisalRouters.appraisalRouter);
 app.use('/api/appraisal-feedback', appraisalRouters.feedbackRouter);
 app.use('/api/appraisal-templates', appraisalRouters.templateRouter);
 app.use('/api/occasion-requests', require('./routes/occasionRequest.routes'));
+app.use('/api/business', require('./routes/businessAccount.routes'));
+app.use('/api/business', require('./routes/businessRequest.routes'));
+app.use('/api/business', require('./routes/businessSourcing.routes'));
+app.use('/api/business', require('./routes/businessCommerce.routes'));
 app.use('/api/contacts',           require('./routes/contact.routes'));
 app.use('/api/sales-orders',       salesOrderRoutes);
 app.use('/api/scan',               scanRoutes);
@@ -380,7 +386,7 @@ process.on('uncaughtException', (err) => {
 app.use((req, res) => {
   res.status(404).json({
     success: false,
-    message: `Route ${req.method} ${req.originalUrl} not found`,
+    message: 'Route not found',
     availableRoutes: [
       'GET /health',
       'GET /api/ping',
@@ -405,7 +411,7 @@ app.use((err, req, res, next) => {
   console.error('\n❌ ERROR CAUGHT:');
   console.error('   Message:', err.message);
   console.error('   Status:', err.status || err.statusCode || 500);
-  console.error('   Path:', req.originalUrl);
+  console.error('   Route:', requestLogger.routeLabel(req));
   console.error('   Method:', req.method);
 
   // Always log the stack — the console is private, the response is not.
@@ -491,7 +497,7 @@ app.use((err, req, res, next) => {
     ...(err.isOperational && typeof err.code === 'string' ? { code: err.code } : {}),
     // Operational errors may attach structured `details` (e.g. the id of an
     // existing record a conflict points to) so the client can act on it.
-    ...(err.details ? { details: err.details } : {}),
+    ...(err.isOperational && err.details ? { details: err.details } : {}),
     ...(exposeDiagnostics ? { stack: err.stack?.split('\n').slice(0, 10) } : {}),
   });
 });

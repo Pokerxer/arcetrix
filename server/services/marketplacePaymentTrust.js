@@ -5,7 +5,83 @@ const Claim = require('../models/MarketplacePaymentClaim');
 const Order = require('../models/Order');
 const { ConflictError, ValidationError, NotFoundError } = require('../utils/errors');
 const { normalizePaymentMethod } = require('../utils/paymentMethods');
+const { subject, ownership, ownsClaim, supportsGuest } = require('./marketplaceCheckoutActor');
+const gatewayCustomer = actor => actor.guestCheckout ? 'guest' : String(actor._id);
 const key = (provider, reference) => `${provider}:platform:${reference}`;
+const referenceDigest = (provider, actor, requestKey) =>
+  crypto.createHash('sha256').update(`${subject(actor)}:${provider}:${requestKey}`).digest('hex');
+const checkoutReference = (provider, actor, requestKey) => {
+  const digest = referenceDigest(provider, actor, requestKey);
+  return `dhm-${supportsGuest(provider) ? digest.slice(0, 46) : digest}`;
+};
+
+async function findCheckoutClaim(provider, actor, requestKey) {
+  const reference = checkoutReference(provider, actor, requestKey);
+  const current = await Claim.findById(key(provider, reference)).lean();
+  if (current || provider !== 'korapay') return current;
+  const legacy = `dhm-${referenceDigest(provider, actor, requestKey)}`;
+  return Claim.findById(key(provider, legacy)).lean();
+}
+
+function isLegacyKorapayRetry(claim) {
+  return claim?.provider === 'korapay' && claim.state === 'uncertain' &&
+    /^dhm-[a-f0-9]{64}$/.test(claim.reference) &&
+    !claim.initialization && !claim.receipt && !claim.order;
+}
+
+const gatewayRejectedInitialization = 'Gateway rejected initialization';
+async function confirmKorapayChargeMissing(claim) {
+  try {
+    await require('./payment.service').verifyKorapayCharge(claim.reference, { timeout: 8000 });
+  } catch (error) {
+    if (error.code === 'KORAPAY_CHARGE_NOT_FOUND') return true;
+  }
+  return false;
+}
+const isUnpaidKorapayCharge = (result, reference) => !result.success && result.reference === reference &&
+  ['failed', 'expired'].includes(result.gatewayStatus);
+
+async function closeUnpaidAttempt(claim) {
+  if (claim.receipt || claim.order || claim.quotation) return false;
+  if (claim.state === 'closed') return true;
+  if (!['ready', 'uncertain'].includes(claim.state)) return false;
+  const result = await Claim.updateOne({
+    _id: claim._id, state: claim.state, updatedAt: claim.updatedAt,
+    receipt: { $exists: false }, order: { $exists: false },
+  }, { $set: { state: 'closed' } });
+  return result.modifiedCount === 1;
+}
+
+async function requireNewPaymentAttempt(funding, actor, requestKey) {
+  const provider = funding.method;
+  const claim = supportsGuest(provider) && await findCheckoutClaim(provider, actor, requestKey);
+  const owned = ownsClaim(actor, claim) && claim.account === 'platform' && !claim.quotation && !claim.order;
+  if (owned && !claim.receipt && ['ready', 'uncertain', 'closed'].includes(claim.state)) {
+    let unpaid = claim.state === 'closed';
+    try {
+      if (!unpaid && provider === 'korapay') {
+        const status = await require('./payment.service').verifyKorapayCharge(claim.reference, { timeout: 8000 });
+        unpaid = isUnpaidKorapayCharge(status, claim.reference);
+      } else if (!unpaid && provider === 'opay') {
+        const status = await require('./opayCashier').verifyCharge(claim);
+        unpaid = !status.success && ['FAIL', 'CLOSE'].includes(status.gatewayStatus);
+      }
+    } catch (error) {
+      unpaid = provider === 'korapay' && error.code === 'KORAPAY_CHARGE_NOT_FOUND' &&
+        !claim.initialization && (claim.issue === gatewayRejectedInitialization || isLegacyKorapayRetry(claim));
+    }
+    if (unpaid && await closeUnpaidAttempt(claim)) {
+      throw Object.assign(new ConflictError('The previous payment ended without a charge. Start a new payment attempt.'), {
+        code: 'CHECKOUT_PAYMENT_RESTART',
+      });
+    }
+  }
+
+  throw Object.assign(new ConflictError('Check your previous payment before switching methods.'), {
+    code: 'CHECKOUT_PAYMENT_IN_PROGRESS',
+    ...(owned && claim.initialization ? { details: { provider, reference: claim.reference } } : {}),
+  });
+}
 const minor = n => Math.round(Number(n) * 100);
 function fingerprint(data) {
   return crypto.createHash('sha256').update(JSON.stringify({ user: String(data.user || ''), items: data.items.map(i => ({
@@ -13,38 +89,71 @@ function fingerprint(data) {
   })), amount: data.totalAmount, currency: data.currency, shipping: data.shippingAddress, coupon: String(data.coupon || ''), channelSnapshot: data.channelSnapshot })).digest('hex');
 }
 async function initialize(provider, actor, amount, currency, email, metadata = {}, requestKey, extraMetadata = null) {
-  if (!actor?._id || !Number.isFinite(Number(amount)) || Number(amount) <= 0 || minor(amount) <= 0) throw new ValidationError('Invalid payment amount');
+  if (!subject(actor) || (actor.guestCheckout && !supportsGuest(provider)) || !Number.isFinite(Number(amount)) || Number(amount) <= 0 || minor(amount) <= 0) throw new ValidationError('Invalid payment amount');
   currency = String(currency || 'NGN').toUpperCase();
   if (currency !== 'NGN') throw new ValidationError('Marketplace checkout currently requires NGN');
   if (typeof requestKey !== 'string' || !requestKey || requestKey.length > 128) throw new ValidationError('Idempotency-Key is required for payment initialization');
-  const reference = `dhm-${crypto.createHash('sha256').update(`${actor._id}:${provider}:${requestKey}`).digest('hex')}`;
+  const reference = checkoutReference(provider, actor, requestKey);
+  const quotation = extraMetadata?.quotationId;
   const Funding = require('../models/CheckoutDebit');
   const fundingId = crypto.createHash('sha256').update(`${actor._id}:${requestKey}`).digest('hex');
-  const funding = await Funding.findById(fundingId).lean();
-  if (funding && funding.method !== provider) throw new ConflictError('Checkout key already funds another payment method');
-  const prior = await Claim.findById(key(provider, reference)).lean();
-  if (prior) {
-    if (minor(prior.amount) !== minor(amount) || prior.currency !== currency) throw new ConflictError('Payment key already used for another amount');
-    if (prior.initialization) return prior.initialization;
-    throw new ConflictError('Payment initialization outcome requires reconciliation; do not initialize another charge');
+  const funding = actor.guestCheckout ? null : await Funding.findById(fundingId).lean();
+  if (funding && funding.method !== provider) {
+    if (extraMetadata?.orderId || quotation || metadata.purpose) throw new ConflictError('Checkout key already funds another payment method');
+    await requireNewPaymentAttempt(funding, actor, requestKey);
   }
-  const channelSnapshot = await require('./marketCommitment').collectionSnapshot(provider, currency);
-  if (!funding) {
+  const commitment = require('./marketCommitment');
+  const prior = await findCheckoutClaim(provider, actor, requestKey);
+  let retryRejected = false;
+  if (prior) {
+    if (prior.state === 'closed') throw Object.assign(new ConflictError('Start a new payment attempt.'), { code: 'CHECKOUT_PAYMENT_RESTART' });
+    if (minor(prior.amount) !== minor(amount) || prior.currency !== currency) throw new ConflictError('Payment key already used for another amount');
+    if (prior.quotation !== quotation) throw new ConflictError('Payment key belongs to another checkout');
+    if (prior.initialization) {
+      if (extraMetadata?.orderId && (extraMetadata.orderChannelSnapshot || prior.channelSnapshot)) {
+        commitment.assertBinding(prior.channelSnapshot, extraMetadata.orderChannelSnapshot);
+      }
+      return prior.initialization;
+    }
+    retryRejected = provider === 'korapay' && prior.reference === reference &&
+      prior.state === 'uncertain' && prior.issue === gatewayRejectedInitialization &&
+      !prior.receipt && !prior.order && !extraMetadata?.orderId &&
+      ownsClaim(actor, prior);
+    if (!(retryRejected || isLegacyKorapayRetry(prior)) || !await confirmKorapayChargeMissing(prior)) {
+      throw new ConflictError('Your previous payment attempt is being checked. Nothing was charged twice — pay from your DH Wallet, send a bank transfer, or contact support to complete this order.');
+    }
+  }
+  const channelSnapshot = retryRejected ? prior.channelSnapshot : await commitment.collectionSnapshot(provider, currency);
+  if (extraMetadata?.orderId && (extraMetadata.orderChannelSnapshot || channelSnapshot)) {
+    commitment.assertBinding(channelSnapshot, extraMetadata.orderChannelSnapshot);
+  }
+  if (!actor.guestCheckout && !funding) {
     try { await Funding.create({ _id: fundingId, user: actor._id, method: provider, reference, channelSnapshot }); }
     catch (error) { if (error.code === 11000) throw new ConflictError('Checkout funding is in progress; retry the same key'); throw error; }
   }
   let row;
-  try { row = await Claim.create({ _id: key(provider, reference), provider, reference, user: actor._id,
-    amount: Number(amount), currency, channelSnapshot, state: 'initializing', expiresAt: new Date(Date.now() + 86400000) }); } catch (error) {
-    if (error.code === 11000) throw new ConflictError('Payment initialization in progress; retry with same key');
-    throw error;
+  const expiresAt = new Date(Date.now() + (quotation ? 30 : 1) * 86400000);
+  if (retryRejected) {
+    const claimed = await Claim.updateOne({ _id: prior._id, state: 'uncertain', issue: gatewayRejectedInitialization,
+      updatedAt: prior.updatedAt, initialization: { $exists: false }, receipt: { $exists: false }, order: { $exists: false } },
+    { $set: { state: 'initializing', expiresAt }, $unset: { issue: 1 } });
+    if (!claimed.modifiedCount) throw new ConflictError('Payment initialization changed; retry with same key');
+    row = prior;
+  } else {
+    try { row = await Claim.create({ _id: key(provider, reference), provider, reference, ...ownership(actor),
+      amount: Number(amount), currency, channelSnapshot, state: 'initializing', expiresAt,
+      ...(quotation ? { quotation } : {}), ...(extraMetadata?.orderId ? { order: extraMetadata.orderId } : {}) }); } catch (error) {
+      if (error.code === 11000) throw new ConflictError('Payment initialization in progress; retry with same key');
+      throw error;
+    }
   }
   const trusted = { customerName: metadata.customerName, customerPhone: metadata.customerPhone,
-    kind: 'marketplace_order', userId: String(actor._id), paymentAccount: 'platform', reference };
+    kind: 'marketplace_order', userId: gatewayCustomer(actor), paymentAccount: 'platform', reference };
   // Manual-intake invoices bind the charge to an existing order so both the
   // redirect return and the webhook can find it. Only orderId is honoured —
   // kind/userId/paymentAccount stay trust-controlled.
-  if (extraMetadata && extraMetadata.orderId) trusted.orderId = String(extraMetadata.orderId);
+  if (extraMetadata?.orderId) trusted.orderId = String(extraMetadata.orderId);
+  if (quotation) trusted.quotationId = quotation;
   // Ad wallet top-ups ride this same charge path. The gateway metadata is the
   // only durable carrier of purpose/tenant (verify + webhook echo it), and the
   // controller is required to have stamped tenantId from the JWT (Workstream A).
@@ -55,33 +164,43 @@ async function initialize(provider, actor, amount, currency, email, metadata = {
   }
   try {
     const service = require('./payment.service');
+    const createCharge = { opay: require('./opayCashier').createCharge, paystack: service.createPaystackTransaction, korapay: service.createKorapayCharge };
     const result = provider === 'stripe' ? await service.createStripePaymentIntent(Number(amount), currency, trusted)
-      : await (provider === 'paystack' ? service.createPaystackTransaction : service.createKorapayCharge)(Number(amount), email, trusted,
-          { reference, ...(extraMetadata?.callbackUrl ? { callbackUrl: extraMetadata.callbackUrl } : {}) });
+      : await createCharge[provider](Number(amount), email, trusted,
+          { reference, ...(extraMetadata?.callbackUrl ? { callbackUrl: extraMetadata.callbackUrl } : {}),
+            ...(quotation && !extraMetadata?.callbackUrl ? { stayOnCheckout: true } : {}) });
     if (provider === 'stripe') {
       // Stripe assigns the identity; retain the initialized reference as trusted metadata.
       await Claim.create({ ...row.toObject(), _id: key(provider, result.paymentIntentId), reference: result.paymentIntentId, state: 'ready', initialization: result });
-      await Claim.updateOne({ _id: row._id }, { $set: { state: 'ready', initialization: result } });
+      await Claim.updateOne({ _id: row._id, state: 'initializing' }, { $set: { state: 'ready', initialization: result } });
     } else {
       if (result.reference !== reference) throw new ConflictError('Provider returned a different payment reference');
-      await Claim.updateOne({ _id: row._id }, { $set: { state: 'ready', initialization: result } });
+      await Claim.updateOne({ _id: row._id, state: 'initializing' }, { $set: { state: 'ready', initialization: result } });
     }
     return result;
   } catch (error) {
-    await Claim.updateOne({ _id: row._id }, { $set: { state: 'uncertain', issue: 'Initialization outcome requires reconciliation' } });
+    await Claim.updateOne({ _id: row._id, state: 'initializing' }, { $set: { state: 'uncertain', issue: error.code === 'KORAPAY_INITIALIZATION_REJECTED'
+      ? gatewayRejectedInitialization : 'Initialization outcome requires reconciliation' } });
     throw error;
   }
 }
 async function evidence(details, actor, orderData) {
   const provider = details?.method, reference = details?.reference || details?.transactionId;
-  if (!actor?._id || !['paystack', 'korapay', 'stripe', 'wallet', 'gift_card'].includes(provider) || typeof reference !== 'string' || !reference) {
-    throw new ValidationError('Verified payment receipt and signed-in customer required');
+  if (!subject(actor) || (actor.guestCheckout && !supportsGuest(provider)) || !['paystack', 'korapay', 'opay', 'stripe', 'wallet', 'gift_card'].includes(provider) || typeof reference !== 'string' || !reference) {
+    throw new ValidationError('Verified payment receipt and checkout authorization required');
   }
   const identity = key(provider, reference);
   let claim = await Claim.findById(identity).lean();
-  if (claim && String(claim.user) !== String(actor._id)) throw new NotFoundError('Payment not found');
+  if ((claim?.quotation || orderData.quotationId) && (!claim?.quotation || claim.quotation !== orderData.quotationId)) {
+    throw new NotFoundError('Payment not found');
+  }
+  if (claim && !ownsClaim(actor, claim)) throw new NotFoundError('Payment not found');
+  if (claim?.state === 'closed') throw new ConflictError('This payment attempt was closed');
   if (claim?.state === 'needs_review') throw new ConflictError('Payment requires reconciliation');
   if (claim?.state === 'allocated') return { claim, identity, receipt: claim.receipt };
+  if (claim?.order && String(claim.order) !== String(orderData._id)) {
+    throw new ConflictError('Payment is reserved for another order');
+  }
   let receipt;
   if (['wallet', 'gift_card'].includes(provider)) {
     if (!mongoose.isValidObjectId(reference)) throw new ValidationError('Invalid stored-value receipt');
@@ -101,29 +220,38 @@ async function evidence(details, actor, orderData) {
     if (!claim || claim.provider !== provider || claim.account !== 'platform') throw new NotFoundError('Payment not found');
     const service = require('./payment.service');
     let result;
-    try { result = await (provider === 'stripe' ? service.confirmStripePayment : provider === 'paystack' ? service.verifyPaystackTransaction : service.verifyKorapayCharge)(reference); }
+    try {
+      result = provider === 'opay' ? await require('./opayCashier').verifyCharge(claim)
+        : provider === 'korapay' ? await service.verifyKorapayCharge(reference, { timeout: 8000 })
+        : await (provider === 'stripe' ? service.confirmStripePayment : service.verifyPaystackTransaction)(reference);
+    }
     catch (error) {
       await Claim.updateOne({ _id: identity, state: { $ne: 'allocated' } }, { $set: { state: 'uncertain', issue: 'Verification unavailable; reconcile saved reference' } });
       throw error;
     }
     const data = provider === 'stripe' ? { ...result, reference: result.paymentIntentId } : result.data;
-    if (!result.success || !data || data.reference !== reference || data.metadata?.kind !== 'marketplace_order' ||
-        data.metadata?.userId !== String(actor._id) || data.metadata?.paymentAccount !== 'platform' ||
+    // OPay does not echo merchant metadata. Its signed status lookup is bound
+    // to the platform merchant and the owned, server-created claim above.
+    const metadataMatches = provider === 'opay' || (data?.metadata?.kind === 'marketplace_order' &&
+      data.metadata.userId === gatewayCustomer(actor) && data.metadata.paymentAccount === 'platform');
+    if (!result.success || !data || !metadataMatches || data.reference !== reference ||
         minor(data.amount) !== minor(claim.amount) || String(data.currency).toUpperCase() !== claim.currency) throw new ConflictError('Payment evidence does not match checkout');
     // Prepaid ad spend is not order money: a top-up must never fund an order,
     // otherwise the same receipt could be spent twice (order + wallet credit).
+    if (claim.quotation && data.metadata?.quotationId !== claim.quotation) throw new ConflictError('Payment evidence does not match quotation');
     if (data.metadata?.purpose === 'ad_wallet') throw new ConflictError('Ad wallet top-ups cannot fund orders');
     receipt = { method: provider, reference, transactionId: String(data.transactionId || reference), amount: Number(data.amount),
       currency: String(data.currency).toUpperCase(), paidAt: data.paidAt || new Date(), channel: data.channel };
   }
   if (!claim.expiresAt || new Date(claim.expiresAt) <= new Date()) {
-    await Claim.updateOne({ _id: identity, state: { $ne: 'allocated' } }, { $set: { provider, reference, user: actor._id, amount: receipt.amount, currency: receipt.currency, receipt, state: 'needs_review', issue: 'Payment proof expired; reconciliation required' } }, { upsert: true });
+    await Claim.updateOne({ _id: identity, state: { $ne: 'allocated' } }, { $set: { provider, reference, ...ownership(actor), amount: receipt.amount, currency: receipt.currency, receipt, state: 'needs_review', issue: 'Payment proof expired; reconciliation required' } }, { upsert: true });
     throw new ConflictError('Payment proof expired; reconciliation required');
   }
   if (minor(receipt.amount) !== minor(orderData.totalAmount) || receipt.currency !== orderData.currency) throw new ConflictError('Payment amount or currency does not match order');
   return { identity, claim, receipt };
 }
 async function claimReceipt(proof, data, session, requestFingerprint) {
+  if (proof.claim.quotation) throw new ConflictError('Quotation payments must be reconciled against their quotation');
   if (proof.claim.channelSnapshot || data.channelSnapshot) require('./marketCommitment').assertBinding(proof.claim.channelSnapshot, data.channelSnapshot);
   const fp = fingerprint(data);
   const row = await Claim.findById(proof.identity).session(session);
@@ -133,18 +261,23 @@ async function claimReceipt(proof, data, session, requestFingerprint) {
     if (!prior) throw new ConflictError('Allocated payment requires reconciliation');
     return prior;
   }
+  if (row?.order && String(row.order) !== String(data._id)) {
+    throw new ConflictError('Payment is reserved for another order');
+  }
+  if (row?.state === 'closed') throw new ConflictError('This payment attempt was closed');
   if (row?.state === 'needs_review') throw new ConflictError('Payment requires reconciliation');
   const saved = { provider: proof.receipt.method, reference: proof.receipt.reference, account: 'platform', user: data.user ?? proof.claim.user,
+    ...(proof.claim.guestCheckout ? { guestCheckout: proof.claim.guestCheckout } : {}),
     amount: proof.receipt.amount, currency: proof.receipt.currency, receipt: proof.receipt, requestFingerprint, channelSnapshot: proof.claim.channelSnapshot, state: 'allocated', order: data._id, fingerprint: fp };
   if (row) { row.set(saved); await row.save({ session }); }
   else await Claim.create([{ _id: proof.identity, ...saved }], { session });
   return null;
 }
-async function createOrder(data, tenantConfigs, details, actor, requestKey, requestFingerprint, { requireDefaultWarehouse = false } = {}) {
+async function createOrder(data, tenantConfigs, details, actor, requestKey, requestFingerprint, options = {}) {
   const proof = details ? await evidence(details, actor, data) : null;
   const Request = require('../models/OrderCheckoutRequest');
   if (!proof && (typeof requestKey !== 'string' || !requestKey || requestKey.length > 128)) throw new ValidationError('Idempotency-Key is required for unpaid checkout');
-  const requestId = requestKey ? crypto.createHash('sha256').update(`${actor?._id || 'guest'}:${requestKey}`).digest('hex') : null;
+  const requestId = requestKey ? crypto.createHash('sha256').update(`${subject(actor) || 'guest'}:${requestKey}`).digest('hex') : null;
   const session = await mongoose.startSession(); let order;
   data._id = new mongoose.Types.ObjectId();
   try {
@@ -168,7 +301,8 @@ async function createOrder(data, tenantConfigs, details, actor, requestKey, requ
       }
       order = await require('./storefrontLocationOrders').createMappedOrder(data, tenantConfigs, {
         session,
-        requireDefaultWarehouse,
+        requireDefaultWarehouse: options.requireDefaultWarehouse,
+        whatsappWarehouseFallback: options.whatsappWarehouseFallback,
       });
       if (!order) {
         await require('./storefrontStock').reserveStock(data.items, session);
@@ -212,4 +346,4 @@ async function attach(order, details, actor) {
   await require('./accounting.orders').captureOrderAccounting(saved);
   return saved;
 }
-module.exports = { initialize, evidence, createOrder, attach, claimReceipt, fingerprint };
+module.exports = { checkoutReference, findCheckoutClaim, isLegacyKorapayRetry, initialize, evidence, createOrder, attach, claimReceipt, fingerprint, closeUnpaidAttempt, isUnpaidKorapayCharge };

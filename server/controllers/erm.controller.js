@@ -10,12 +10,11 @@ const {
   getCommissionRate,
   getAddOnConfig,
   addOnQuantity,
-  addOnAllowance,
-  countedShops,
 } = require('../config/erm-plans');
+const { locationAllowance, REGISTERS_PER_SHOP } = require('../services/locationBilling.service');
 const { resolveEntitlements, readOnlyMessage } = require('../services/entitlements.service');
 const industries = require('../constants/industries');
-const { getUsage } = require('../services/ermUsage.service');
+const { getUsage, getLocationUsage } = require('../services/ermUsage.service');
 const {
   initializeSubscription,
   initializeAddOnSubscription,
@@ -36,6 +35,7 @@ const getPlans = (req, res) => {
       skuLimit: cfg.skuLimit === Infinity ? null : cfg.skuLimit,
       staffLimit: cfg.staffLimit === Infinity ? null : cfg.staffLimit,
       warehouseLimit: cfg.warehouseLimit === Infinity ? null : cfg.warehouseLimit,
+      shopLimit: cfg.shopLimit === Infinity ? null : cfg.shopLimit,
       posLimit: cfg.posLimit === Infinity ? null : cfg.posLimit,
       commissionRate: cfg.commissionRate,
       features: cfg.features,
@@ -51,6 +51,8 @@ const getPlans = (req, res) => {
   res.json({ success: true, data: plans, addOns });
 };
 
+const ermBillingProvider = () => (process.env.ERM_BILLING_PROVIDER === 'paystack' ? 'paystack' : 'korapay');
+
 const getStatus = async (req, res) => {
   const tenant = req.tenant;
   const plan = getPlanConfig(tenant.plan);
@@ -64,31 +66,30 @@ const getStatus = async (req, res) => {
   // may DO — plan, subscriptionStatus, writesAllowed, entitlementMessage — is
   // still derived from the freshly loaded `req.tenant`, so the banner is never
   // stale and a tenant who pays stops seeing it on their next page load.
-  const { skus: skuCount, staff: staffCount, warehouses: warehouseCount } =
-    await getUsage(tenant._id);
+  const [{ skus: skuCount, staff: staffCount }, locations] =
+    await Promise.all([getUsage(tenant._id), getLocationUsage(tenant)]);
 
-  // countedShops, not a filter written out again here: this number and the one
-  // checkShopLimit enforces have to be the same or the screen promises a slot
-  // the gate refuses. Every row counts, inactive included — README §5.
-  const shopCount = countedShops(tenant);
+  // Location billing (Phase 6): shops, plain warehouses and registers are
+  // classified by services/locationBilling.service.js — the same function the
+  // gates enforce with, so the screen cannot promise a slot the gate refuses.
+  // Every row counts, inactive included — README §5.
+  const allowance = locationAllowance(tenant);
+  const finite = value => (Number.isFinite(value) ? value : null);
 
   // Same resolver the gates use, so the screen cannot promise access the
   // middleware then refuses — including the read-only state a past_due or
   // elapsed-trial tenant is now in.
   const entitlements = resolveEntitlements(tenant);
 
-  // Reported through addOnAllowance for the same reason: the number shown here
-  // and the number checkWarehouseLimit/checkShopLimit enforce are one function.
   const addOns = ADD_ON_TYPES.map((type) => ({
     type,
     label: ADD_ONS[type].label,
     priceMonthly: ADD_ONS[type].priceMonthly,
     purchased: addOnQuantity(tenant, type),
     pendingCancellation: (tenant.addOns || []).filter(row => row.type === type && row.cancelAtPeriodEnd).length,
-    used: type === 'extra_warehouse' ? warehouseCount : shopCount,
-    included: Number.isFinite(type === 'extra_warehouse' ? plan.warehouseLimit : plan.posLimit)
-      ? (type === 'extra_warehouse' ? plan.warehouseLimit : plan.posLimit) : null,
-    allowance: Number.isFinite(addOnAllowance(tenant, type)) ? addOnAllowance(tenant, type) : null,
+    used: type === 'extra_warehouse' ? locations.warehouses : locations.shops,
+    included: finite(type === 'extra_warehouse' ? plan.warehouseLimit : plan.shopLimit),
+    allowance: finite(type === 'extra_warehouse' ? allowance.warehouses : allowance.shops),
   }));
 
   res.json({
@@ -99,6 +100,9 @@ const getStatus = async (req, res) => {
       subscriptionStatus: tenant.subscriptionStatus,
       trialEndsAt: tenant.trialEndsAt,
       currentPeriodEnd: tenant.currentPeriodEnd,
+      // Which checkout the billing page offers; Paystack plans are not set up.
+      billingProvider: ermBillingProvider(),
+      paidVia: tenant.billingProvider || null,
       commissionRate: tenant.commissionPercentage ?? plan.commissionRate * 100,
       addOnsAllowed: plan.addOnsAllowed,
       writesAllowed: entitlements.writesAllowed,
@@ -122,8 +126,10 @@ const getStatus = async (req, res) => {
       usage: {
         skus: { used: skuCount, limit: plan.skuLimit === Infinity ? null : plan.skuLimit },
         staff: { used: staffCount, limit: plan.staffLimit === Infinity ? null : plan.staffLimit },
-        warehouses: { used: warehouseCount, limit: addOnAllowance(tenant, 'extra_warehouse') },
-        shops: { used: shopCount, limit: addOnAllowance(tenant, 'extra_shop') },
+        warehouses: { used: locations.warehouses, limit: allowance.warehouses },
+        shops: { used: locations.shops, limit: allowance.shops },
+        // Registers ride on shop slots (REGISTERS_PER_SHOP each).
+        registers: { used: locations.registers, limit: finite(allowance.registers), perShop: REGISTERS_PER_SHOP },
       },
       addOns,
     },

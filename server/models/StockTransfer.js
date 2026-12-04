@@ -61,6 +61,10 @@ const StockTransferItemSchema = new Schema(
     // Units never received when a transfer is closed with shortage
     // (quantity − receivedQty at close time).
     shortfallQty: { type: Number, default: 0, min: 0 },
+    // Units dispatched but not yet received or released: held as
+    // WarehouseStock.reservedQuantity at the source so it can't sell them.
+    // Receipt consumes the hold; cancel / short-close releases it.
+    heldQty: { type: Number, default: 0, min: 0 },
   },
   { _id: true }
 );
@@ -124,6 +128,9 @@ const StockTransferSchema = new Schema(
     // Source-side dispatch freeze.
     dispatchedBy: { type: ObjectId, ref: "User" },
     dispatchedAt: { type: Date },
+    // Set when dispatch placed in-transit holds. Absent on transfers
+    // dispatched before holds existed — those deduct the source on receipt.
+    stockHeldAt: { type: Date },
 
     // Destination-side goods receipts (partial receiving). Each entry posts
     // stock + revaluation at write time; quantities land on items[].receivedQty.
@@ -131,6 +138,7 @@ const StockTransferSchema = new Schema(
       {
         receivedBy: { type: ObjectId, ref: "User" },
         receivedAt: { type: Date, default: Date.now },
+        requestId: { type: String, maxlength: 100 },
         lines: [
           {
             itemIndex: { type: Number, required: true, min: 0 },

@@ -50,6 +50,7 @@ test('updateSubProduct deletes no-stock size rows omitted from the payload', { s
   // Second save — the tenant removed the 75cl row in the edit form. The payload
   // (shape of transformFormData) now carries only the kept row, including its _id.
   const kept = afterCreate.find(s => s.size === '35cl');
+  await Size.collection.updateOne({ _id: kept._id }, { $set: { stock: 84, reservedStock: 4, availableStock: 80 } });
   await service.updateSubProduct(String(sp._id), {
     product: String(product),
     sku: 'SIZE_DELETE_PERSIST',
@@ -59,7 +60,7 @@ test('updateSubProduct deletes no-stock size rows omitted from the payload', { s
     sizes: [{
       _id: String(kept._id),
       size: '35cl', displayName: '35cl', sizeCategory: 'standard', basePrice: 1000, costPrice: 500,
-      stock: 0, currency: 'NGN', markupPercentage: 25, roundUp: '100', saleDiscountPercentage: 0,
+      stock: 1, reservedStock: 0, availableStock: 1, currency: 'NGN', markupPercentage: 25, roundUp: '100', saleDiscountPercentage: 0,
       isDefault: true, rank: 1,
     }],
   }, String(tenant), actor);
@@ -67,6 +68,9 @@ test('updateSubProduct deletes no-stock size rows omitted from the payload', { s
   const afterDelete = await Size.find({ subproduct: sp._id }).lean();
   assert.equal(afterDelete.length, 1, 'removed size must be deleted from the database');
   assert.equal(afterDelete[0].size, '35cl');
+  assert.equal(afterDelete[0].stock, 84);
+  assert.equal(afterDelete[0].reservedStock, 4);
+  assert.equal(afterDelete[0].availableStock, 80);
 
   const reloaded = await SubProduct.findById(sp._id).lean();
   assert.deepEqual(reloaded.sizes.map(String), [String(kept._id)], 'subProduct.sizes must not reference the deleted size');

@@ -77,11 +77,9 @@ const MAX_IDLE_TIME_MS = Number(process.env.MONGO_MAX_IDLE_TIME_MS) || 60000;
 // simultaneously on /api/products/search, /trending and /slug on 2026-11-08
 // (those requests all started ~5 min before their shared kill time).
 //
-// Bounding the wait turns the queue-overflow case into an immediate
-// MongooseServerSelectionError, which the /api connectDB middleware already
-// maps to a 503 with `Retry-After` — otherwise-identical failure semantics,
-// 300s sooner. Aligned with SERVER_SELECTION_TIMEOUT_MS so nothing inside a
-// container can block longer than acquiring a connection could have.
+// At the checkout deadline the driver raises MongoWaitQueueTimeoutError.
+// The global HTTP handler maps it to 503 with Retry-After. The connectDB
+// guard handles a separate failure mode: initial connection establishment.
 const WAIT_QUEUE_TIMEOUT_MS =
   Number(process.env.MONGO_WAIT_QUEUE_TIMEOUT_MS) ||
   (process.env.VERCEL ? 10000 : 30000);

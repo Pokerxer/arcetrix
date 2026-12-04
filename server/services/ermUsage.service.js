@@ -112,11 +112,31 @@ async function getUsage(tenantId, now = Date.now()) {
 function invalidateUsage(tenantId) {
   if (!tenantId) return;
   cache.delete(keyOf(tenantId));
+  locationCache.delete(keyOf(tenantId));
+}
+
+/** tenantId → { expiresAt, usage } — shops / plain warehouses / registers, for the meters only. */
+const locationCache = new Map();
+
+/**
+ * Location billing usage (services/locationBilling.service.js) for the billing
+ * screen, cached like the other meters. The gates call loadLocationUsage live.
+ */
+async function getLocationUsage(tenant, now = Date.now()) {
+  const key = keyOf(tenant._id);
+  const hit = locationCache.get(key);
+  if (hit && hit.expiresAt > now) return hit.usage;
+  const { loadLocationUsage } = require('./locationBilling.service');
+  const { shops, warehouses, registers } = await loadLocationUsage(tenant);
+  const usage = { shops, warehouses, registers };
+  locationCache.set(key, { expiresAt: now + USAGE_TTL_MS, usage });
+  return usage;
 }
 
 /** Drop everything. For tests, and for a process that wants a clean slate. */
 function clearUsageCache() {
   cache.clear();
+  locationCache.clear();
 }
 
 /** Entries currently held. For tests and for the measurement script. */
@@ -129,6 +149,7 @@ module.exports = {
   STAFF_ROLES,
   countUsage,
   getUsage,
+  getLocationUsage,
   invalidateUsage,
   clearUsageCache,
   usageCacheSize,

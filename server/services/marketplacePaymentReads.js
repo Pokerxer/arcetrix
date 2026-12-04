@@ -1,9 +1,10 @@
 'use strict';
 const Claim = require('../models/MarketplacePaymentClaim');
 const { NotFoundError } = require('../utils/errors');
+const { ownsClaim } = require('./marketplaceCheckoutActor');
 async function authorize(provider, reference, actor) {
   const row = await Claim.findById(`${provider}:platform:${reference}`).lean();
-  if (!row || !actor || String(row.user) !== String(actor._id)) throw new NotFoundError('Payment not found');
+  if (!ownsClaim(actor, row)) throw new NotFoundError('Payment not found');
   return row;
 }
 function publicReceipt(data) {

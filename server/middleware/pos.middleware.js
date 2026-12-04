@@ -43,6 +43,9 @@ const protectPOS = asyncHandler(async (req, res, next) => {
     return res.status(401).json({ success: false, message: 'Tenant not found or inactive' });
   }
   req.tenant = tenant;
+  // Location-scoped POS access (multi-shop Phase 2): which registers this
+  // cashier may use. null = not enforced (owner/admin, or tenant not opted in).
+  await require('../services/posShopScope.service').loadPOSLocationAccess(req);
 
   next();
 });
@@ -98,6 +101,7 @@ const protectPOSOrAdmin = asyncHandler(async (req, res, next) => {
       return res.status(401).json({ success: false, message: 'Tenant not found or inactive' });
     }
     req.tenant = tenant;
+    await require('../services/posShopScope.service').loadPOSLocationAccess(req);
   } else {
     // ── Admin JWT path ───────────────────────────────────────────────────────
     const userId = decoded.userId || decoded.id;
@@ -127,6 +131,9 @@ const protectPOSOrAdmin = asyncHandler(async (req, res, next) => {
       return res.status(401).json({ success: false, message: 'Tenant not found or inactive' });
     }
     req.tenant = tenant;
+    // Back-office staff (e.g. tenant_staff) are location-scoped like cashiers
+    // once the tenant has opted in; owners/admins stay unrestricted.
+    await require('../services/posShopScope.service').loadPOSLocationAccess(req);
   }
 
   // Neither path lets the caller name a tenant: the id always comes from the

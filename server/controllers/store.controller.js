@@ -47,8 +47,10 @@ exports.getStores = asyncHandler(async (req, res) => {
   const skip = (page - 1) * limit;
 
   // Public visibility contract matches getTenantBySlug: approved tenants only.
+  // The DrinksHarbour house seller (Tenant.isPlatformSeller) is not a vendor.
   const filter = {
     status: 'approved',
+    isPlatformSeller: { $ne: true },
   };
 
   const literal = value => typeof value === 'string'
@@ -126,6 +128,7 @@ exports.getStoreBySlug = asyncHandler(async (req, res) => {
   const tenant = await Tenant.findOne({
     slug: req.params.slug,
     status: 'approved',
+    isPlatformSeller: { $ne: true },
   })
     .select(PUBLIC_TENANT_FIELDS)
     .lean();

@@ -73,7 +73,13 @@ function compareProducts(a, b, sortBy = 'nearest') {
 }
 function resolveProximityProducts(products, options) {
   const resolved = products.map(product => decorateProduct(product, options)).filter(Boolean);
-  resolved.sort((a, b) => compareProducts(a, b, options.sortBy));
+  const { interestScores, sortBy } = options;
+  if (interestScores) {
+    resolved.sort((a, b) => Number(!a.shoppingOffer) - Number(!b.shoppingOffer) ||
+      (interestScores.get(id(b)) ?? 0) - (interestScores.get(id(a)) ?? 0) || compareProducts(a, b, sortBy));
+  } else {
+    resolved.sort((a, b) => compareProducts(a, b, sortBy));
+  }
   const page = options.page || 1, limit = options.limit || resolved.length || 1;
   return { products: resolved.slice((page - 1) * limit, page * limit), totalResults: resolved.length };
 }

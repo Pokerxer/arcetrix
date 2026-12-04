@@ -107,6 +107,15 @@ const productSchema = new Schema(
       maxlength: [200, 'Name alias cannot exceed 200 characters'],
     }],
 
+    // Earlier URL slugs, captured on every slug change (utils/slugHistory.js).
+    // The storefront 301s /product/<old-slug> to the current slug instead of
+    // 404ing. Indexed for the redirect lookup.
+    previousSlugs: {
+      type: [{ type: String, trim: true, lowercase: true }],
+      default: undefined,
+      index: true,
+    },
+
     // ════════════════════════════════════════════════════════════
     // BEVERAGE-SPECIFIC CORE ATTRIBUTES
     // ════════════════════════════════════════════════════════════
@@ -755,6 +764,19 @@ const productSchema = new Schema(
       index: true,
     },
     isFeatured: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    // Homepage Featured Products shelves ("Staff picks" / "Gift-ready").
+    // Platform-admin curation flags, set in the admin product form. Unrelated
+    // to isGiftPackaging, which marks the paid gift-wrap SKU.
+    isStaffPick: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    isGiftReady: {
       type: Boolean,
       default: false,
       index: true,

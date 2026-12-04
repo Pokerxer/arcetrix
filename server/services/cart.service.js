@@ -652,7 +652,8 @@ const clearCart = async (userId) => {
  * Validate cart items against current stock & pricing (pre-checkout safety check).
  * Public — works for guest and logged-in carts alike, no userId needed.
  */
-const validateCartItems = async (items, { checkout = false } = {}) => {
+const validateCartItems = async (items, { checkout = false, whatsapp = false } = {}) => {
+  const { whatsappListingMatch, isWhatsappProduct, isWhatsappTenant } = require('../constants/whatsappCatalogue');
   const defaults = new Map();
   function getDefault(tenant) {
     const key = String(tenant._id);
@@ -668,16 +669,18 @@ const validateCartItems = async (items, { checkout = false } = {}) => {
       priceDiff: -oldPrice, stockStatus: 'unavailable', maxQuantity: 0, isLowStock: false, ...extra,
     });
 
-    const subProduct = await SubProduct.findOne({ _id: subProductId, status: { $in: ['active', 'low_stock', 'out_of_stock'] } })
-      .populate({ path: 'tenant', select: `${selectionFields} ${defaultWarehouseField} status subscriptionStatus revenueModel sellingPriceMarkupPercentage markupPercentage commissionPercentage packMarkupPercentage packCommissionPercentage packRateMinUnits` })
-      .populate({ path: 'product', select: 'type platformMarkup platformDiscount' });
+    const subProduct = await SubProduct.findOne({ _id: subProductId, ...(whatsapp
+      ? whatsappListingMatch() : { status: { $in: ['active', 'low_stock', 'out_of_stock'] } }) })
+      .populate({ path: 'tenant', select: `${selectionFields} ${defaultWarehouseField} status isActive subscriptionStatus revenueModel sellingPriceMarkupPercentage markupPercentage commissionPercentage packMarkupPercentage packCommissionPercentage packRateMinUnits` })
+      .populate({ path: 'product', select: 'type status publicationScope platformMarkup platformDiscount' });
     // NOTE: the sale fields (isOnSale/saleType/saleDiscountValue/sale dates) are
     // read off `subProduct` below. They are on the document itself, so no select
     // narrows them away here — but a projection added to this findOne must keep
     // them, or every sale item silently reverts to its pre-sale price.
 
     if (!subProduct || !subProduct.tenant ||
-        (subProduct.status && subProduct.status !== 'active' && !selection(subProduct.tenant).length) ||
+        (!whatsapp && subProduct.status && subProduct.status !== 'active' && !selection(subProduct.tenant).length) ||
+        (whatsapp && (!isWhatsappProduct(subProduct.product) || !isWhatsappTenant(subProduct.tenant))) ||
         subProduct.tenant.status !== 'approved' ||
         !['active', 'trialing'].includes(subProduct.tenant.subscriptionStatus)) {
       return unavailable();
@@ -727,7 +730,14 @@ const validateCartItems = async (items, { checkout = false } = {}) => {
       priceBeforeSale: sizePricing.priceBeforeSale ?? sizePricing.finalPrice,
     };
     let locationStock;
-    if (checkout) {
+    if (whatsapp) {
+      if (String(size.tenant) !== String(subProduct.tenant._id)) return unavailable();
+      const { whatsappWarehouseStock, maxWhatsappStock } = require('./whatsappWarehouseStock');
+      const locationsFor = await whatsappWarehouseStock([{
+        _id: subProduct._id, tenant: subProduct.tenant, sizes: [{ _id: size._id, status: size.status }],
+      }]);
+      locationStock = maxWhatsappStock(locationsFor(subProduct.tenant, subProduct, size));
+    } else if (checkout) {
       const defaultWarehouse = await getDefault(subProduct.tenant);
       if (!defaultWarehouse) return unavailable({ stockStatus: 'checkout_warehouse_unavailable' });
       locationStock = await cartSizeStock(

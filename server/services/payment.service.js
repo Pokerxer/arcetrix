@@ -205,6 +205,8 @@ const verifyPaystackTransaction = async (reference, options = {}) => {
           status: 'failed',
           providerStatus: data.status,
           message: `Payment ${data.status}`,
+          gatewayStatus: data.status,
+          reference: data.reference,
           ...(options.includeFailureIdentity ? {data:{reference:data.reference,transactionId:data.id,amountMinor:data.amount,currency:data.currency}} : {}),
         };
       }
@@ -245,22 +247,28 @@ const createKorapayCharge = async (amount, email, metadata = {}, options = {}) =
         ? 'DrinksHarbour wallet funding'
         : metadata.kind === 'gift_card_purchase'
           ? 'DrinksHarbour gift card'
-          : 'DrinksHarbour order payment',
+          : metadata.kind === 'erm_subscription'
+            ? 'DrinksHarbour business subscription'
+            : 'DrinksHarbour order payment',
       customer: {
         email,
         ...(metadata.customerName ? { name: metadata.customerName } : {}),
       },
-      metadata: {
-        ...metadata,
-        createdAt: new Date().toISOString(),
-      },
+      // Kora accepts five metadata keys. Keep the fields used to verify and
+      // reconcile checkout, and send the buyer's name in customer above.
+      metadata: metadata.kind === 'marketplace_order' && metadata.purpose !== 'ad_wallet'
+        ? { kind: metadata.kind, userId: metadata.userId, paymentAccount: metadata.paymentAccount,
+            reference: metadata.reference,
+            ...(metadata.quotationId ? { quotationId: metadata.quotationId }
+              : metadata.orderId ? { orderId: metadata.orderId } : {}) }
+        : { ...metadata, createdAt: new Date().toISOString() },
       // Without an explicit list Korapay only offers the card channel, whose
       // per-transaction limit is too low for premium-liquor carts (error AA021).
       // bank_transfer carries a much higher limit.
       channels: ['card', 'bank_transfer'],
       // Korapay 400s the whole charge ("redirect_url must be a valid uri") if this
       // isn't absolute, so normalise the caller URL / env value before sending.
-      redirect_url: normalizeUrl(options.callbackUrl) || frontendUrl('/payment/verify'),
+      ...(options.stayOnCheckout ? {} : { redirect_url: normalizeUrl(options.callbackUrl) || frontendUrl('/payment/verify') }),
     };
 
     const response = await axios.post(`${KORAPAY_BASE_URL}/charges/initialize`, payload, {
@@ -296,10 +304,13 @@ const createKorapayCharge = async (amount, email, metadata = {}, options = {}) =
       const limitText = maxLimit
         ? `₦${maxLimit.toLocaleString()} per transaction`
         : 'the per-transaction limit';
-      throw new ValidationError(
+      const rejection = new ValidationError(
         `This order total (₦${Math.round(amount).toLocaleString()}) is above ${limitText} for online card/bank payments. ` +
         `You can fund your DH Wallet in smaller amounts and pay from the wallet, or contact support to complete this order.`
       );
+      rejection.code = 'KORAPAY_INITIALIZATION_REJECTED';
+      rejection.gatewayCode = kpErr.code;
+      throw rejection;
     }
 
     // Korapay's validation message ("One or more fields are invalid") names
@@ -310,7 +321,9 @@ const createKorapayCharge = async (amount, email, metadata = {}, options = {}) =
         .map(([field, info]) => info?.message || `${field} is invalid`)
         .join('; ');
       if (details) {
-        throw new ValidationError(`Payment could not be initialized (${details})`);
+        const rejection = new ValidationError(`Payment could not be initialized (${details})`);
+        rejection.code = 'KORAPAY_INITIALIZATION_REJECTED';
+        throw rejection;
       }
     }
 
@@ -339,9 +352,10 @@ const deriveKorapayChannel = (data = {}) => {
 /**
  * Verify Korapay charge. Same return shape as verifyPaystackTransaction.
  */
-const verifyKorapayCharge = async (reference) => {
+const verifyKorapayCharge = async (reference, { timeout } = {}) => {
   try {
-    const response = await axios.get(`${KORAPAY_BASE_URL}/charges/${reference}`, {
+    const response = await axios.get(`${KORAPAY_BASE_URL}/charges/${encodeURIComponent(reference)}`, {
+      timeout,
       headers: {
         Authorization: `Bearer ${process.env.KORAPAY_SECRET_KEY}`,
       },
@@ -368,6 +382,7 @@ const verifyKorapayCharge = async (reference) => {
             // channel is unreadable — the caller must not invent one.
             paymentMethod: normalizePaymentMethod(channel),
             metadata: data.metadata,
+            customerEmail: data.customer?.email,
           },
         };
       } else {
@@ -375,14 +390,23 @@ const verifyKorapayCharge = async (reference) => {
           success: false,
           status: 'failed',
           message: `Payment ${data.status}`,
+          gatewayStatus: data.status,
+          reference: data.reference,
         };
       }
     } else {
-      throw new ValidationError(response.data.message || 'Verification failed');
+      throw Object.assign(new Error(response.data.message || 'Verification failed'), { response });
     }
   } catch (error) {
     console.error('Korapay verify error:', error.response?.data || error.message);
-    throw new ValidationError(error.response?.data?.message || error.message || 'Failed to verify payment');
+    const response = error.response;
+    if ([200, 400, 404].includes(response?.status) && response?.data?.status === false &&
+        /^charge not found[.!]?$/i.test(response.data.message?.trim() || '')) {
+      const notFound = new NotFoundError('Charge not found');
+      notFound.code = 'KORAPAY_CHARGE_NOT_FOUND';
+      throw notFound;
+    }
+    throw new ValidationError(response?.data?.message || error.message || 'Failed to verify payment');
   }
 };
 

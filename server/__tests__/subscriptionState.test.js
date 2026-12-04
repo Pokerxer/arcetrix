@@ -84,108 +84,111 @@ test('a missing or non-array addOns reads as zero rather than throwing', () => {
 });
 
 test('allowance includes plan capacity plus paid add-ons', () => {
+  // Phase 6 (2026-12-03): extra_shop = shops (pro includes 1), extra_warehouse
+  // = PLAIN warehouses (pro includes 1).
   const tenant = { plan: 'pro', addOns: [{ type: 'extra_warehouse', quantity: 2 }] };
-  assert.strictEqual(addOnAllowance(tenant, 'extra_warehouse'), 4);
-  assert.strictEqual(addOnAllowance(tenant, 'extra_shop'), 2);
+  assert.strictEqual(addOnAllowance(tenant, 'extra_warehouse'), 3);
+  assert.strictEqual(addOnAllowance(tenant, 'extra_shop'), 1);
 });
 
-test('plans that cannot buy add-ons get the free unit and nothing more', () => {
+test('plans that cannot buy add-ons get their included units and nothing more', () => {
   // Even with rows on the document — a tenant who downgrades keeps the rows
   // until the subscriptions actually lapse, and must not keep the slots.
   for (const plan of ['free_trial', 'starter', 'growth']) {
     const tenant = { plan, addOns: [{ type: 'extra_warehouse', quantity: 5 }] };
-    assert.strictEqual(addOnAllowance(tenant, 'extra_warehouse'), 1, plan);
+    assert.strictEqual(addOnAllowance(tenant, 'extra_warehouse'), 0, plan);
   }
   for (const plan of ['pro', 'enterprise', 'venue', 'custom']) {
     const tenant = { plan, addOns: [{ type: 'extra_warehouse', quantity: 5 }] };
-    const included = plan === 'pro' ? 2 : plan === 'enterprise' ? 3 : plan === 'venue' ? 3 : Infinity;
+    const included = plan === 'pro' ? 1 : plan === 'enterprise' ? 1 : plan === 'venue' ? 0 : Infinity;
     assert.strictEqual(addOnAllowance(tenant, 'extra_warehouse'), included + 5, plan);
   }
 });
 
 // ─── The quota gates ─────────────────────────────────────────────────────────
+// Locations are classified by services/locationBilling.service.js: a store or a
+// location with a register is a SHOP; anything else a PLAIN warehouse.
 
-const warehouseGate = (tenant, count) => {
+const DEFAULT = new mongoose.Types.ObjectId();
+async function withLocations(locations, fn) {
   const Warehouse = require('../models/Warehouse');
-  const original = Warehouse.countDocuments;
-  Warehouse.countDocuments = async () => count;
-  return run(checkWarehouseLimit, { user: tenantUser, tenant, method: 'POST' })
-    .finally(() => { Warehouse.countDocuments = original; });
-};
+  const { find, findOne } = Warehouse;
+  Warehouse.find = () => ({ select: () => ({ lean: async () => locations }) });
+  Warehouse.findOne = () => { const q = { sort: () => q, select: () => q, lean: async () => ({ _id: DEFAULT }) }; return q; };
+  try { return await fn(); } finally { Warehouse.find = find; Warehouse.findOne = findOne; }
+}
+const plainWarehouses = n => [{ _id: DEFAULT, type: 'store' }, ...Array.from({ length: n }, () => ({ _id: new mongoose.Types.ObjectId(), type: 'warehouse' }))];
+const warehouseGate = (tenant, plainCount, body = { type: 'warehouse' }) =>
+  withLocations(plainWarehouses(plainCount), () => run(checkWarehouseLimit, { user: tenantUser, tenant, method: 'POST', body }));
 
-test('the included warehouses are allowed and the next is refused', async () => {
+test('the included plain warehouses are allowed and the next is refused', async () => {
   const tenant = { _id: new mongoose.Types.ObjectId(), plan: 'pro', addOns: [] };
-
-  const first = await warehouseGate(tenant, 0);
-  assert.strictEqual(first.passed, true);
-
-  const second = await warehouseGate(tenant, 1);
-  assert.strictEqual(second.passed, true);
-  const third = await warehouseGate(tenant, 2);
-  assert.strictEqual(third.passed, false);
-  assert.strictEqual(third.error.code, 'ADD_ON_LIMIT_REACHED');
-  assert.strictEqual(third.error.details.allowance, 2);
+  assert.strictEqual((await warehouseGate(tenant, 0)).passed, true);
+  const next = await warehouseGate(tenant, 1);
+  assert.strictEqual(next.passed, false);
+  assert.strictEqual(next.error.code, 'ADD_ON_LIMIT_REACHED');
+  assert.strictEqual(next.error.details.addOn, 'extra_warehouse');
+  assert.strictEqual(next.error.details.allowance, 1);
 });
 
 test('buying an add-on actually raises the warehouse cap', async () => {
-  // The whole point of the feature: before addOns[] was ever written, this
-  // tenant was refused at one warehouse no matter what they had paid for.
-  const tenant = {
-    _id: new mongoose.Types.ObjectId(),
-    plan: 'pro',
-    addOns: [{ type: 'extra_warehouse', quantity: 1 }],
-  };
-
-  const second = await warehouseGate(tenant, 2);
-  assert.strictEqual(second.passed, true, 'the paid-for second warehouse must be allowed');
-
+  const tenant = { _id: new mongoose.Types.ObjectId(), plan: 'pro', addOns: [{ type: 'extra_warehouse', quantity: 1 }] };
+  assert.strictEqual((await warehouseGate(tenant, 1)).passed, true, 'the paid-for second warehouse must be allowed');
   const third = await warehouseGate(tenant, 2);
-  assert.strictEqual(third.passed, true);
-  const fourth = await warehouseGate(tenant, 3);
-  assert.strictEqual(fourth.passed, false);
-  assert.strictEqual(fourth.error.details.allowance, 3);
+  assert.strictEqual(third.passed, false);
+  assert.strictEqual(third.error.details.allowance, 2);
 });
 
 test('an add-on of the wrong type does not raise the cap', async () => {
-  const tenant = {
-    _id: new mongoose.Types.ObjectId(),
-    plan: 'pro',
-    addOns: [{ type: 'extra_shop', quantity: 3 }],
-  };
-  const second = await warehouseGate(tenant, 2);
+  const tenant = { _id: new mongoose.Types.ObjectId(), plan: 'pro', addOns: [{ type: 'extra_shop', quantity: 3 }] };
+  const second = await warehouseGate(tenant, 1);
   assert.strictEqual(second.passed, false);
-  assert.strictEqual(second.error.details.allowance, 2);
+  assert.strictEqual(second.error.details.allowance, 1);
+});
+
+test('a shop is not charged as a warehouse, and a new store needs a shop slot', async () => {
+  const tenant = { _id: new mongoose.Types.ObjectId(), plan: 'pro', addOns: [] };
+  // Pro: 1 shop (the default store) is used; its plain-warehouse slot is free.
+  const store = await warehouseGate(tenant, 0, { type: 'store' });
+  assert.strictEqual(store.passed, false);
+  assert.strictEqual(store.error.details.addOn, 'extra_shop');
+  const paid = { ...tenant, addOns: [{ type: 'extra_shop', quantity: 1 }] };
+  assert.strictEqual((await warehouseGate(paid, 0, { type: 'store' })).passed, true);
 });
 
 test('a starter tenant is told to upgrade, not to buy an add-on', async () => {
   const tenant = { _id: new mongoose.Types.ObjectId(), plan: 'starter', addOns: [] };
-  const { error } = await warehouseGate(tenant, 1);
+  const { error } = await warehouseGate(tenant, 0);
   assert.match(error.message, /upgrade to pro/i);
 });
 
-test('shops count all rows, and the add-on raises that cap too', async () => {
-  const shops = (n, extra = []) => ({
-    _id: new mongoose.Types.ObjectId(),
-    plan: 'pro',
-    addOns: extra,
-    posSettings: { shops: Array.from({ length: n }, () => ({ active: true })) },
+test('registers count every row (2 per shop slot), and the add-on raises that cap too', async () => {
+  const withRegisters = (n, extra = []) => ({
+    _id: new mongoose.Types.ObjectId(), plan: 'pro', addOns: extra,
+    posSettings: { shops: Array.from({ length: n }, () => ({ active: true, warehouse: DEFAULT })) },
   });
+  const register = tenant => withLocations(plainWarehouses(0), () =>
+    run(checkShopLimit, { user: tenantUser, tenant, method: 'POST', body: { warehouse: String(DEFAULT) } }));
 
-  const one = await run(checkShopLimit, { user: tenantUser, tenant: shops(2), method: 'POST' });
-  assert.strictEqual(one.passed, false, 'a third shop needs the add-on');
+  assert.strictEqual((await register(withRegisters(0))).passed, true, 'Retail + one more = the 2 included');
+  const third = await register(withRegisters(1));
+  assert.strictEqual(third.passed, false, 'a third register needs the add-on');
+  assert.strictEqual((await register(withRegisters(1, [{ type: 'extra_shop', quantity: 1 }]))).passed, true);
 
-  const paid = await run(checkShopLimit, {
-    user: tenantUser,
-    tenant: shops(0, [{ type: 'extra_shop', quantity: 1 }]),
-    method: 'POST',
-  });
-  assert.strictEqual(paid.passed, true);
+  // A deactivated register still occupies a slot.
+  const withClosed = withRegisters(0);
+  withClosed.posSettings.shops.push({ active: false, warehouse: DEFAULT });
+  assert.strictEqual((await register(withClosed)).passed, false, 'the inactive row still occupies a slot');
+});
 
-  // A deactivated shop still occupies a slot.
-  const withClosed = shops(2);
-  withClosed.posSettings.shops.push({ active: false });
-  const closed = await run(checkShopLimit, { user: tenantUser, tenant: withClosed, method: 'POST' });
-  assert.strictEqual(closed.passed, false, 'the inactive row still occupies a slot');
+test('a register placed at a plain warehouse needs a free shop slot', async () => {
+  const plain = new mongoose.Types.ObjectId();
+  const tenant = { _id: new mongoose.Types.ObjectId(), plan: 'pro', addOns: [], posSettings: { shops: [] } };
+  const locations = [{ _id: DEFAULT, type: 'store' }, { _id: plain, type: 'warehouse' }];
+  const result = await withLocations(locations, () =>
+    run(checkShopLimit, { user: tenantUser, tenant, method: 'POST', body: { warehouse: String(plain) } }));
+  assert.strictEqual(result.passed, false);
+  assert.strictEqual(result.error.details.addOn, 'extra_shop');
 });
 
 test('platform staff are exempt from the add-on quotas', async () => {

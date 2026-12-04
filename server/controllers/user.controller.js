@@ -69,7 +69,8 @@ exports.loginUser = asyncHandler(async (req, res) => {
     });
   }
 
-  const result = await userService.loginUser(email, password, {
+  const result = await userService.loginUser(req.savedEmail || email, password, {
+    legacyEmail: email,
     ipAddress: req.ip,
     userAgent: req.get('User-Agent'),
   });
@@ -208,7 +209,9 @@ exports.requestPasswordReset = asyncHandler(async (req, res) => {
     });
   }
 
-  const result = await userService.requestPasswordReset(email);
+  const result = await userService.requestPasswordReset(req.savedEmail || email, {
+    legacyEmail: email, redirect: req.body.redirect,
+  });
 
   successResponse(res, result, 'Password reset instructions sent');
 });

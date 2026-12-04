@@ -12,7 +12,7 @@ const { refundRestockPlan } = require('../services/linkedReturns.helpers');
 
 const mongoose = require('mongoose');
 const POSSession = require('../models/POSSession');
-const { shopFilter, resolveOpeningShop, resolveSaleSession, assertNoLegacyDrawer } = require('../services/posShopScope.service');
+const { shopFilter, resolveOpeningShop, resolveSaleSession, assertNoLegacyDrawer, assertLinkedOrderLocation, permittedShops } = require('../services/posShopScope.service');
 const Order = require('../models/Order');
 const POSTable = require('../models/POSTable');
 const asyncHandler = require('../utils/asyncHandler');
@@ -1189,8 +1189,11 @@ exports.listPOSShops = asyncHandler(async (req, res) => {
   const tenant = await Tenant.findById(tenantId)
     .select('posSettings.shops')
     .populate('posSettings.shops.warehouse', 'name code');
-  const shops = (tenant?.posSettings?.shops || []).filter(s => s.active !== false);
-  res.json({ success: true, data: { shops } });
+  const shops = permittedShops(req, (tenant?.posSettings?.shops || []).filter(s => s.active !== false));
+  // The built-in Retail register is not in posSettings.shops; tell the till
+  // whether this user may use it so it can hide the tab (server refuses it anyway).
+  const retailAllowed = permittedShops(req, [{ _id: 'retail' }]).length > 0;
+  res.json({ success: true, data: { shops, retailAllowed } });
 });
 
 exports.createPOSShop = asyncHandler(async (req, res) => {
@@ -1600,14 +1603,11 @@ exports.getPOSProducts = asyncHandler(async (req, res) => {
       tenant: tenantId,
       warehouse: warehouseId,
       subProduct: { $in: subProducts.map((sp) => sp._id) },
-    }).select('subProduct size currentQuantity').lean();
+    }).select('subProduct size currentQuantity reservedQuantity').lean();
 
-    stockMap = new Map();
-    for (const row of stockRows) {
-      const spKey = String(row.subProduct);
-      if (!stockMap.has(spKey)) stockMap.set(spKey, new Map());
-      stockMap.get(spKey).set(String(row.size), row.currentQuantity);
-    }
+    // Sellable units only: on-hand minus reserved (sales holds, transfers in
+    // transit, quarantine) — the same rule the stock deduction enforces.
+    stockMap = require('../services/warehouseStock.helpers').warehouseAvailabilityMap(stockRows);
   }
 
   // Expose tenant retail prices for the POS catalogue.
@@ -1970,6 +1970,10 @@ exports.createPOSOrder = asyncHandler(async (req, res) => {
     const soWarehouse = await SalesOrder.findOne({ _id: linkedSalesOrderId, tenant: tenantId })
       .select('warehouseId reservationVersion')
       .lean();
+    if (req.posLocationAccess && soWarehouse?.warehouseId && String(soWarehouse.warehouseId) !== String(session.warehouse)) {
+      const source = await Warehouse.findOne({ _id: soWarehouse.warehouseId, tenant: tenantId }).select('name').lean();
+      assertLinkedOrderLocation(req, soWarehouse.warehouseId, session.warehouse, source?.name);
+    }
     reservationOrder=soWarehouse;
     warehouseId = soWarehouse?.warehouseId
       ? await requirePOSLocation(tenantId, soWarehouse.warehouseId)

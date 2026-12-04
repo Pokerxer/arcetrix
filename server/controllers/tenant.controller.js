@@ -14,6 +14,7 @@ const emailService = require('../services/email.service');
 const { logPrivilegedAction } = require('../utils/auditLog');
 const { isVenueBusinessType } = require('../services/posVenue.service');
 const { TRIAL_DAYS } = require('../config/erm-plans');
+const { sendTenantOwnerAccess } = require('../services/tenantOwnerAccess.service');
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -385,9 +386,9 @@ exports.createAdminTenant = asyncHandler(async (req, res) => {
       name: req.body.ownerName,
       phone: req.body.ownerPhone,
     });
-    tenant.admin = owner.user._id;
+    tenant.admin = owner._id;
     await tenant.save();
-    ownerInvite = { email: owner.user.email, emailSent: owner.emailSent };
+    ownerInvite = await sendTenantOwnerAccess({ tenant, reason: 'created' });
   }
 
   // Audit: platform admin created a tenant
@@ -401,12 +402,9 @@ exports.createAdminTenant = asyncHandler(async (req, res) => {
 });
 
 /**
- * Create the tenant_owner User for a tenant and email them a set-password link.
- *
- * The account is created with an unguessable random password; the invite is a
- * standard password-reset token, so the owner sets their own password on first
- * use. A failed email is reported back rather than thrown — the account exists
- * either way and the admin can re-send.
+ * Create the tenant_owner User for a tenant with an unguessable password.
+ * The caller links it as tenant.admin and then sends the set-password email
+ * through sendTenantOwnerAccess (admin host, 7-day link).
  */
 async function provisionTenantOwner({ tenant, email, name, phone }) {
   const tempPassword = crypto.randomBytes(32).toString('hex');
@@ -415,7 +413,7 @@ async function provisionTenantOwner({ tenant, email, name, phone }) {
   const [firstName, ...lastNameParts] = String(name || '').trim().split(/\s+/);
   const lastName = lastNameParts.join(' ');
 
-  const user = await User.create({
+  return User.create({
     email,
     passwordHash,
     firstName: firstName || 'Owner',
@@ -427,24 +425,13 @@ async function provisionTenantOwner({ tenant, email, name, phone }) {
     status: 'active',
     isEmailVerified: false,
   });
-
-  const resetToken = user.generatePasswordResetToken();
-  await user.save();
-
-  let emailSent = false;
-  try {
-    await emailService.sendPasswordResetEmail({
-      email: user.email,
-      firstName: user.firstName,
-      resetToken,
-    });
-    emailSent = true;
-  } catch (err) {
-    console.error('[Tenant] Failed to send owner invite email:', err.message);
-  }
-
-  return { user, emailSent };
 }
+
+/** True only on the move INTO approved — re-saving an approved tenant sends nothing. */
+function isApprovalTransition(before, updateData) {
+  return updateData.status === 'approved' && before.status !== 'approved';
+}
+exports.isApprovalTransition = isApprovalTransition;
 
 /**
  * @route PUT /api/tenants/admin/:id
@@ -483,7 +470,8 @@ exports.updateAdminTenant = asyncHandler(async (req, res) => {
   }
 
   // Stamp the approval on the transition, not on every save of an approved tenant
-  if (updateData.status === 'approved' && before.status !== 'approved') {
+  const approvedNow = isApprovalTransition(before, updateData);
+  if (approvedNow) {
     updateData.approvedAt = new Date();
     updateData.approvedBy = req.user?._id;
     if (!before.onboardedAt) updateData.onboardedAt = new Date();
@@ -532,7 +520,48 @@ exports.updateAdminTenant = asyncHandler(async (req, res) => {
     changes: { before, after: tenant.toObject() },
   });
 
-  res.status(200).json({ success: true, data: { tenant } });
+  // The applicant was promised login instructions on approval — send them.
+  // A failed email does not fail the approval; the admin sees it and can resend.
+  const ownerInvite = approvedNow
+    ? await sendTenantOwnerAccess({ tenant, reason: 'approved' })
+    : undefined;
+
+  res.status(200).json({ success: true, data: { tenant, ...(ownerInvite && { ownerInvite }) } });
+});
+
+/**
+ * Email the owner a fresh 7-day set-password link.
+ * @route POST /api/tenants/admin/:id/resend-invite
+ * @access Private (admin)
+ */
+exports.resendOwnerInvite = asyncHandler(async (req, res) => {
+  const tenant = await Tenant.findById(req.params.id);
+  if (!tenant) {
+    return res.status(404).json({ success: false, message: 'Tenant not found' });
+  }
+  if (tenant.status !== 'approved') {
+    return res.status(409).json({
+      success: false,
+      message: 'Approve the tenant before sending the owner an invite.',
+    });
+  }
+
+  const ownerInvite = await sendTenantOwnerAccess({ tenant, reason: 'resend' });
+  if (ownerInvite.reason === 'no_owner') {
+    return res.status(409).json({
+      success: false,
+      message: 'This tenant has no owner account. Add an owner email in Edit tenant first.',
+    });
+  }
+
+  logPrivilegedAction(req, 'TENANT_OWNER_INVITE_RESEND', 'update', {
+    targetType: 'Tenant',
+    targetId: tenant._id,
+    targetTenantId: tenant._id,
+    changes: { email: ownerInvite.email, emailSent: ownerInvite.emailSent },
+  });
+
+  res.status(200).json({ success: true, data: { ownerInvite } });
 });
 
 /**

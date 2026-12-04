@@ -29,16 +29,19 @@ async function resolveDefaults(tenants, session = null) {
 }
 
 /**
- * Checkout's reservation warehouse: the configured/default-flagged location
- * first, then — for tenants that only used the marketplace-warehouse picker —
- * the first ACTIVE warehouse in their `marketplaceWarehouses` selection.
- * Reservation must not dead-end on `checkout_warehouse_unavailable` while the
- * picker configuration is valid and stocked (2026-11-14 report); that answer
- * is reserved for tenants with NEITHER a default NOR an active selection.
+ * Checkout uses the explicit active default, or in Automatic mode the active
+ * default-flagged warehouse followed by the first active selected location.
  */
 async function resolveCheckoutDefault(tenant, session = null) {
   const [configured] = (await resolveDefaults([tenant], session)).values();
   if (configured) return configured;
+  return resolveSelectedCheckoutWarehouse(tenant, session);
+}
+
+async function resolveSelectedCheckoutWarehouse(tenant, session = null) {
+  // An invalid explicit choice needs correction. Automatic fallback is for
+  // tenants who have never configured a default or cleared their selection.
+  if (tenant.warehouseSettings?.defaultWarehouse) return null;
   const selected = selection(tenant);
   if (!selected.length) return null;
   const row = await Warehouse.findOne({
@@ -49,4 +52,4 @@ async function resolveCheckoutDefault(tenant, session = null) {
   return row?._id ?? null;
 }
 
-module.exports = { resolveDefaults, resolveCheckoutDefault, defaultWarehouseField };
+module.exports = { resolveDefaults, resolveCheckoutDefault, resolveSelectedCheckoutWarehouse, defaultWarehouseField };

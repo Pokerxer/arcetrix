@@ -161,6 +161,30 @@ test('customRole:null clears an assignment on employee PATCH', async (t) => {
   });
 });
 
+test('tenant admins cannot assign themselves a role with restricted permissions', async (t) => {
+  await withEmployeeApp(async (app) => {
+    const actor = ROLE_USERS.tenant_admin;
+    const token = mockAuthUser(t, actor);
+    mockTenantContext(t);
+
+    const employee = fakeEmployeeDoc({ _id: actor._id, role: 'tenant_admin' });
+    t.mock.method(User, 'findOne', () => ({ select: () => employee }));
+    const roleId = new mongoose.Types.ObjectId();
+    t.mock.method(Role, 'findById', async () => ({
+      _id: roleId,
+      scope: 'tenant',
+      tenant: TENANT_ID,
+      permissions: ['settings:write'],
+    }));
+
+    const res = await jsonFetch(app.url(`/api/employees/${employee._id}`), 'PATCH', token, {
+      customRole: roleId.toString(),
+    });
+    assert.strictEqual(res.status, 403);
+    assert.strictEqual(employee.customRole, null);
+  });
+});
+
 // ─── Platform surface: userService.updateUser ────────────────────────────────
 
 function fakePlatformUser(overrides = {}) {

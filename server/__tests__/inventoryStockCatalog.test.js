@@ -56,6 +56,38 @@ function fixture(t) {
   });
   return seen;
 }
+
+test('a scoped stock report queries only assigned warehouses and skips catalogue-wide placeholders', async t => {
+  const expected = { tenant: 'tenant', warehouse: { $in: ['assigned'] } };
+  const cursor = { select() { return this; }, populate() { return this; }, async lean() { return []; } };
+  const stockRead = t.mock.method(WarehouseStock, 'find', query => {
+    assert.deepEqual(query, expected);
+    return cursor;
+  });
+  const batchRead = t.mock.method(WarehouseBatch, 'find', query => {
+    assert.deepEqual(query, { ...expected, quantity: { $gt: 0 } });
+    return cursor;
+  });
+  const catalogueRead = t.mock.method(SubProduct, 'find', () => assert.fail('Scoped reports must not read unassigned stock'));
+  assert.deepEqual(await getAllStock('tenant', null, { warehouseIds: [], includeUnstocked: true }), []);
+  assert.equal(stockRead.mock.callCount(), 0);
+  assert.deepEqual(await getAllStock('tenant', null, { warehouseIds: ['assigned'], includeUnstocked: true }), []);
+  assert.equal(stockRead.mock.callCount(), 1);
+  assert.equal(batchRead.mock.callCount(), 1);
+  assert.equal(catalogueRead.mock.callCount(), 0);
+});
+
+test('the quantity export excludes financial fields and escapes spreadsheet formulas', () => {
+  const { quantityReport, quantityReportCsv } = require('../services/warehouseStockReport');
+  const rows = quantityReport([{
+    warehouseName: 'North', sku: '=HYPERLINK("example")', productName: 'Wine',
+    sizeName: '75cl', currentQuantity: 7, reservedQuantity: 2, costPrice: 1250,
+  }]);
+  assert.equal(Object.hasOwn(rows[0], 'costPrice'), false);
+  assert.equal(quantityReportCsv(rows),
+    '"Warehouse","SKU","Product","Size","On hand","Reserved"\r\n' +
+    '"North","\'=HYPERLINK(""example"")","Wine","75cl",7,2\r\n');
+});
 test('stock catalog includes nonpositive warehouse quantities and missing product sizes at zero', async (t) => {
   const seen = fixture(t);
   const rows = await getAllStock('tenant', {}, { includeUnstocked: true });

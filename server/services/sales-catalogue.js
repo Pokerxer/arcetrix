@@ -19,7 +19,7 @@ const values = (input) =>
 const pageNumber = (value, fallback, max) =>
   Math.min(max, Math.max(1, Number.parseInt(value, 10) || fallback));
 
-function facet(path, collection) {
+function facet(path, collection, extraFields = {}) {
   return [
     { $group: { _id: path } },
     { $match: { _id: { $ne: null } } },
@@ -32,7 +32,7 @@ function facet(path, collection) {
       },
     },
     { $unwind: '$label' },
-    { $project: { _id: 0, id: '$_id', name: '$label.name' } },
+    { $project: { _id: 0, id: '$_id', name: '$label.name', ...extraFields } },
     { $sort: { name: 1, id: 1 } },
   ];
 }
@@ -52,6 +52,7 @@ function buildCataloguePipeline(tenantId, options = {}) {
   }
   for (const [key, path] of [
     ['categories', 'product.category'],
+    ['subcategories', 'product.subCategory'],
     ['brands', 'product.brand'],
   ]) {
     const selected = values(options[key]);
@@ -106,6 +107,7 @@ function buildCataloguePipeline(tenantId, options = {}) {
               type: 1,
               brand: 1,
               category: 1,
+              subCategory: 1,
               isAlcoholic: 1,
               abv: 1,
               images: { $slice: [{ $ifNull: ['$images', []] }, 1] },
@@ -204,6 +206,9 @@ function buildCataloguePipeline(tenantId, options = {}) {
   };
   if (options.facets === 'true') {
     facets.categories = facet('$product.category', 'categories');
+    facets.subcategories = facet('$product.subCategory', 'subcategories', {
+      categoryId: '$label.parent',
+    });
     facets.brands = facet('$product.brand', 'brands');
     facets.types = [
       { $group: { _id: '$product.type' } },
@@ -249,6 +254,7 @@ async function getSalesCatalogue(tenantId, options) {
       ? {
           facets: {
             categories: result.categories || [],
+            subcategories: result.subcategories || [],
             brands: result.brands || [],
             types: result.types || [],
           },

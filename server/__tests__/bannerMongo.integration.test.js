@@ -120,6 +120,20 @@ test('real MongoDB tenant banner lifecycle and API feed', { skip: !uri }, async 
     }
     const banners = await service.getActiveBannersForPlacement('popup', { tenant: String(tenant._id) });
     assert.deepEqual(banners.map((b) => b.priority), ['high', 'medium', 'low']);
+    const tenantBanners = await feed.listBanners(tenant, { placement: 'popup' });
+    assert.deepEqual(tenantBanners.map(b => b.priority), ['high', 'medium', 'low']);
+  });
+
+  await t.test('tenant feed respects the position, display order and explicit device opt-out', async () => {
+    await Banner.collection.insertMany([
+      rawBanner('First in footer', { tenant: tenant._id, placement: 'footer', displayOrder: 0, priorityWeight: 1, deviceTargeting: undefined, contentPosition: 'top-right' }),
+      rawBanner('Urgent second in footer', { tenant: tenant._id, placement: 'footer', displayOrder: 1, priorityWeight: 4, deviceTargeting: { mobile: true } }),
+      rawBanner('Desktop only in footer', { tenant: tenant._id, placement: 'footer', displayOrder: 0, priorityWeight: 4, deviceTargeting: { mobile: false } }),
+    ]);
+    const rows = await feed.listBanners(tenant, { placement: 'footer', device: 'mobile', limit: 2 });
+    assert.deepEqual(rows.map(b => b.title), ['First in footer', 'Urgent second in footer']);
+    assert.equal(rows[0].contentPosition, 'top-right');
+    assert.equal(rows[0].deviceTargeting.mobile, true);
   });
   await t.test('device targeting filters the placement feed', async () => {
     const platformReq = { user: { _id: actor, role: 'super_admin' } };

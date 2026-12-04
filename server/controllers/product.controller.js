@@ -17,6 +17,7 @@ const cloudinaryService = require('../services/cloudinary.service');
 const notificationService = require('../services/notification.service');
 const { logPrivilegedAction } = require('../utils/auditLog');
 const catalogKind = require('../constants/catalogKind');
+const { SHOP_INTEREST_HEADER, parseShopInterests } = require('../services/shopInterestRanking');
 
 /**
  * @desc    Create a new product (central catalog)
@@ -1354,7 +1355,7 @@ const getAllProductsAdmin = asyncHandler(async (req, res) => {
  */
 const searchProductsPublic = asyncHandler(async (req, res) => {
   const {
-    page = 1, limit = 12, q, query,
+    page = 1, limit = 12, q, query, matchCatalogueTerms,
     category, subCategory,
     brand,
     // Normalize client-side param names → service param names
@@ -1369,7 +1370,8 @@ const searchProductsPublic = asyncHandler(async (req, res) => {
   const searchParams = {
     ...filters,
     inStock: filters.inStock !== 'false',
-    query: query || q || '',
+    query: [query, q].find(value => typeof value === 'string' && value) || '',
+    matchCatalogueTerms: matchCatalogueTerms === 'true',
     page: parseInt(page, 10),
     limit: parseInt(limit, 10),
     category: category ? (Array.isArray(category) ? category : category.split(',')) : undefined,
@@ -1396,7 +1398,8 @@ const searchProductsPublic = asyncHandler(async (req, res) => {
     catalogChannel: 'retail',
   };
 
-  const result = await withDbRetry(() => productService.searchProducts(searchParams));
+  const shopInterests = parseShopInterests(req.headers?.[SHOP_INTEREST_HEADER]);
+  const result = await withDbRetry(() => productService.searchProducts(searchParams, { shopInterests }));
 
   res.status(200).json({
     success: true,

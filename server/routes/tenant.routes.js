@@ -105,6 +105,7 @@ router.get('/admin', protect, authorize(...adminRoles), tenantController.getAdmi
 router.get('/admin/:id', protect, authorize(...adminRoles), tenantController.getAdminTenantById);
 router.post('/admin', protect, authorize(...adminRoles), uploadBrandImages, tenantController.createAdminTenant);
 router.put('/admin/:id', protect, authorize(...adminRoles), uploadBrandImages, tenantController.updateAdminTenant);
+router.post('/admin/:id/resend-invite', protect, authorize(...adminRoles), tenantController.resendOwnerInvite);
 // Tenant deletion — super_admin only (most destructive operation)
 router.delete('/admin/:id', protect, authorize('super_admin'), superAdminOnly, tenantController.deleteAdminTenant);
 

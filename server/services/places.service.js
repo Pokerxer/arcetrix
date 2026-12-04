@@ -22,13 +22,16 @@ const transformGoogleResult = (result) => {
 };
 
 const fetchMapsScript = async (callback, libraries) => {
+  const key = process.env.GOOGLE_MAPS_API_KEY;
+  if (!key) throw new Error('Google Maps API key is missing');
   const params = new URLSearchParams({
-    key: process.env.GOOGLE_MAPS_API_KEY || '',
+    key,
     v: 'weekly',
     callback: callback || '',
     libraries: libraries || '',
   });
-  const res = await fetch(`${GOOGLE_BASE}/js?${params}`);
+  const res = await fetch(`${GOOGLE_BASE}/js?${params}`, { signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error(`Google Maps script request returned HTTP ${res.status}`);
   return res.text();
 };
 

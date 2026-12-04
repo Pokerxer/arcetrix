@@ -16,11 +16,10 @@ const SITE_URL = () => frontendBaseUrl();
 // Staff-facing links live on the admin host when BACKEND_URL is set.
 const ADMIN_URL = () => normalizeUrl(process.env.BACKEND_URL) || frontendBaseUrl();
 
-// ─── Logo (base64-embedded so it renders in all email clients regardless of env) ─
-const LOGO_PATH = path.join(__dirname, '../../client/apps/platform/public/images/logo.png');
-const LOGO_SRC  = fs.existsSync(LOGO_PATH)
-  ? 'data:image/png;base64,' + fs.readFileSync(LOGO_PATH).toString('base64')
-  : `${SITE_URL()}/images/logo.png`;
+// ─── Logo (hosted URL — a 900 KB base64 logo made every email ~2.4 MB, which
+// SMTP servers reject and spam filters punish; the platform serves the same
+// file at /images/logo.png) ─
+const LOGO_SRC = () => `${SITE_URL()}/images/logo.png`;
 
 // Email sending status
 let emailServiceReady = false;
@@ -488,6 +487,7 @@ const sendEmail = async (options) => {
       to: options.to,
       subject: options.subject,
       html: options.html,
+      attachments: options.attachments,
       text: options.text || options.html.replace(/<[^>]*>/g, ''),
     };
 
@@ -531,7 +531,7 @@ const emailShell = ({ accentColor, accentLabel, accentSubtitle, body, footerNote
           <tr>
             <td style="background-color:#ffffff;padding:26px 40px 22px;text-align:center;">
               <a href="${SITE_URL()}" style="display:inline-block;text-decoration:none;">
-                <img src="${LOGO_SRC}"
+                <img src="${LOGO_SRC()}"
                      alt="DrinksHarbour"
                      width="210"
                      style="display:block;margin:0 auto;width:210px;max-width:210px;height:auto;border:0;outline:none;" />
@@ -560,7 +560,7 @@ const emailShell = ({ accentColor, accentLabel, accentSubtitle, body, footerNote
           <!-- ④ Footer -->
           <tr>
             <td style="background-color:#171310;padding:30px 40px;text-align:center;">
-              <img src="${LOGO_SRC}"
+              <img src="${LOGO_SRC()}"
                    alt="DrinksHarbour"
                    width="132"
                    style="display:block;margin:0 auto 16px;width:132px;max-width:132px;height:auto;opacity:0.55;filter:grayscale(1) brightness(2);" />
@@ -1298,24 +1298,25 @@ const sendPurchaseOrderToVendor = async (purchaseOrder, vendor, tenant) => {
 
 // ─── 6. Password reset email ─────────────────────────────────────────────────
 
-const sendPasswordResetEmail = async ({ email, firstName, resetToken, resetUrl: storeResetUrl }) => {
+const sendPasswordResetEmail = async ({ email, firstName, resetToken, resetUrl: storeResetUrl, setup = false }) => {
   const frontendUrl = SITE_URL();
   const resetUrl = storeResetUrl || `${frontendUrl}/reset-password?token=${resetToken}`;
 
+  const action = setup ? 'Set Up Your Password' : 'Reset Your Password';
   const html = emailShell({
     accentColor:    '#dc2626',
-    accentLabel:    '&#128272; Reset Your Password',
+    accentLabel:    `&#128272; ${action}`,
     accentSubtitle: 'Secure your DrinksHarbour account',
     body: `
       <p style="font-size:16px;color:#374151;margin:0 0 16px 0;">Hello <strong>${firstName || 'there'}</strong>,</p>
       <p style="font-size:14px;color:#6b7280;line-height:1.7;margin:0 0 24px 0;">
-        We received a request to reset your DrinksHarbour account password. Click the button below to choose a new password.
+        ${setup ? 'Choose a password to sign in to the DrinksHarbour account associated with this email.' : 'We received a request to reset your DrinksHarbour account password. Click the button below to choose a new password.'}
       </p>
       <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
         <tr>
           <td style="text-align:center;">
             <a href="${resetUrl}" style="display:inline-block;background:linear-gradient(135deg,#dc2626,#991b1b);color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;padding:14px 36px;border-radius:8px;box-shadow:0 4px 14px rgba(220,38,38,0.30);">
-              Reset Password
+              ${action}
             </a>
           </td>
         </tr>
@@ -1338,7 +1339,7 @@ const sendPasswordResetEmail = async ({ email, firstName, resetToken, resetUrl: 
 
   return sendEmail({
     to: email,
-    subject: '&#128272; Reset Your Password - DrinksHarbour',
+    subject: `${action} - DrinksHarbour`,
     html,
   });
 };
@@ -1473,6 +1474,74 @@ const sendTenantApplicationReceivedEmail = async ({ email, firstName, businessNa
   return sendEmail({
     to: email,
     subject: `&#9989; Application Received — ${businessName} | DrinksHarbour`,
+    html,
+  });
+};
+
+// ─── 10b. Tenant owner access (approval / created / resend invite) ───────────
+// Sent by services/tenantOwnerAccess.service.js. setupUrl is null when an
+// already-active owner is told about an approval — they just sign in.
+
+const sendTenantOwnerAccessEmail = async ({
+  email, firstName, businessName, slug, approved, setupUrl, signInUrl, expiresInDays,
+}) => {
+  if (!emailServiceReady) {
+    console.log('⚠️  Email service not ready, skipping tenant owner access email');
+    return { success: false, message: 'Email service not configured' };
+  }
+
+  const name = escapeHtmlText(firstName || 'there');
+  const business = escapeHtmlText(businessName);
+  const store = escapeHtmlText(`${slug}.drinksharbour.com`);
+  const button = (href, label) => `
+      <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
+        <tr><td style="text-align:center;">
+          <a href="${href}" style="display:inline-block;background:linear-gradient(135deg,#dc2626,#991b1b);color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;padding:14px 36px;border-radius:8px;">${label}</a>
+        </td></tr>
+      </table>`;
+
+  const intro = approved
+    ? `Good news — <strong>${business}</strong> has been approved on DrinksHarbour. Your business dashboard is ready.`
+    : `A DrinksHarbour business dashboard has been set up for <strong>${business}</strong>.`;
+
+  const access = setupUrl
+    ? `${button(setupUrl, 'Set Your Password')}
+      <p style="font-size:13px;color:#9ca3af;text-align:center;margin:0 0 20px 0;">
+        This link expires in <strong style="color:#dc2626;">${expiresInDays} days</strong>.
+        After that, use <a href="${signInUrl}" style="color:#dc2626;">Forgot password</a> on the sign-in page.
+      </p>
+      <p style="font-size:13px;color:#6b7280;line-height:1.7;margin:0 0 16px 0;">
+        If the button doesn't work, copy this link into your browser:<br/>
+        <a href="${setupUrl}" style="color:#dc2626;word-break:break-all;">${setupUrl}</a>
+      </p>`
+    : button(signInUrl, 'Sign In to Your Dashboard');
+
+  const html = emailShell({
+    accentColor:    '#16a34a',
+    accentLabel:    approved ? '&#127881; You\'re Approved' : '&#128273; Your Dashboard Is Ready',
+    accentSubtitle: business,
+    body: `
+      <p style="font-size:16px;color:#374151;margin:0 0 16px 0;">Hello <strong>${name}</strong>,</p>
+      <p style="font-size:14px;color:#6b7280;line-height:1.7;margin:0 0 24px 0;">${intro}</p>
+      ${access}
+      <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:16px;background:#f9fafb;border-radius:12px;">
+        <tr><td style="padding:20px;">
+          <p style="font-size:12px;color:#6b7280;text-transform:uppercase;letter-spacing:1px;margin:0 0 8px 0;">Getting started</p>
+          <p style="font-size:14px;color:#374151;line-height:1.6;margin:0 0 6px 0;"><strong>1.</strong> Sign in at <a href="${signInUrl}" style="color:#dc2626;">${signInUrl}</a></p>
+          <p style="font-size:14px;color:#374151;line-height:1.6;margin:0 0 6px 0;"><strong>2.</strong> Add your products under Sub-Products.</p>
+          <p style="font-size:14px;color:#374151;line-height:1.6;margin:0 0 6px 0;"><strong>3.</strong> Choose your plan under Settings &rarr; Billing.</p>
+          <p style="font-size:14px;color:#374151;line-height:1.6;margin:0;"><strong>4.</strong> Your store: <strong>${store}</strong></p>
+        </td></tr>
+      </table>
+    `,
+    footerNote: 'Didn\'t expect this email? Contact support@drinksharbour.com',
+  });
+
+  return sendEmail({
+    to: email,
+    subject: approved
+      ? `You're approved — ${businessName} | DrinksHarbour`
+      : `Your DrinksHarbour dashboard — ${businessName}`,
     html,
   });
 };
@@ -1787,6 +1856,9 @@ module.exports = {
   sendEmail,
   initializeEmailService,
   isEmailServiceReady,
+  // Branded shell — shared with the Business procurement emails
+  // (services/businessEmails.js) so they match the house template.
+  emailShell,
   // Revenue-math helpers — exported so scripts/tests can assert the money split
   // identities (itemSubtotal == vendorShare + commission, splitCheck/totalCheck).
   calculateVendorTotals,
@@ -1804,6 +1876,7 @@ module.exports = {
   sendPurchaseOrderToVendor,
   sendGiftCardEmail,
   sendTenantApplicationReceivedEmail,
+  sendTenantOwnerAccessEmail,
   sendTenantApplicationNotificationToAdmin,
   sendAppraisalNudgeEmail,
   sendTrialEndingEmail,

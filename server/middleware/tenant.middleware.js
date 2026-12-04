@@ -11,7 +11,7 @@ const { resolveEntitlements, readOnlyMessage } = require('../services/entitlemen
 // custom tenant silently falls back to the default set, and the add-on quota
 // reads as "one, free" for everyone regardless of what they bought.
 const TENANT_SELECT_FIELDS =
-  '_id name slug status subscriptionStatus revenueModel sellingPriceMarkupPercentage markupPercentage commissionPercentage packMarkupPercentage packCommissionPercentage packRateMinUnits platformMarkupPercentage defaultCurrency enforceAgeVerification primaryColor logo plan trialEndsAt addOns customCapabilities businessType industries businessCapabilities venueSettings venueSubscriptionReadOnlySince posSettings.isBarRestaurant posSettings.shops posSettings.retailWarehouse posSettings.taxEnabled posSettings.taxRate posSettings.showTaxOnReceipt email businessName paystackCustomerId paystackSubscriptionCode currentPeriodEnd cancelAtPeriodEnd';
+  '_id name slug status subscriptionStatus revenueModel sellingPriceMarkupPercentage markupPercentage commissionPercentage packMarkupPercentage packCommissionPercentage packRateMinUnits platformMarkupPercentage defaultCurrency enforceAgeVerification primaryColor logo plan trialEndsAt addOns customCapabilities businessType industries businessCapabilities venueSettings venueSubscriptionReadOnlySince posSettings.isBarRestaurant posSettings.shops posSettings.retailWarehouse posSettings.taxEnabled posSettings.taxRate posSettings.showTaxOnReceipt email businessName paystackCustomerId paystackSubscriptionCode currentPeriodEnd cancelAtPeriodEnd billingProvider';
 const ADMIN_ROLES = ['super_admin', 'admin'];
 const RESERVED_SUBDOMAINS = ['www', 'drinksharbour', 'localhost', 'admin', 'platform', 'api'];
 
@@ -90,7 +90,7 @@ function assertWritesAllowed(req) {
  * Non-blocking: sets req.tenant if resolvable, leaves null otherwise.
  * Super_admin/admin with no target tenant = platform-wide scope (req.tenant = null is intentional).
  */
-const resolveTenantContext = async (req, res, next) => {
+const resolveTenantContext = async (req, res, next, publicBannerDisplay = false) => {
   // 1. AUTHORITY: JWT-embedded tenant (validated in protect via DB lookup)
   if (req.user?.tenant) {
     try {
@@ -132,12 +132,19 @@ const resolveTenantContext = async (req, res, next) => {
   if (!req.user) {
     const host = req.headers.host || '';
     const subdomain = host.split('.')[0].toLowerCase();
-    if (subdomain && !RESERVED_SUBDOMAINS.includes(subdomain)) {
+    // The storefront's banner proxy terminates on a separate API hostname.
+    // Only the dedicated public banner routes opt into this display selector.
+    const slugHeader = publicBannerDisplay ? req.headers['x-tenant-slug'] : undefined;
+    const proxySlug = typeof slugHeader === 'string' && slugHeader.length <= 63 &&
+      /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slugHeader) ? slugHeader : undefined;
+    const candidates = new Set([subdomain, proxySlug]);
+    for (const slug of candidates) {
+      if (!slug || RESERVED_SUBDOMAINS.includes(slug)) continue;
       try {
         // Same silent-projection hazard as TENANT_SELECT_FIELDS: anything that
         // resolves entitlements from this document reads an absent trialEndsAt
         // or customCapabilities as "no trial, default set" without error.
-        const tenant = await Tenant.findOne({ slug: subdomain, status: 'approved' })
+        const tenant = await Tenant.findOne({ slug, status: 'approved' })
           .select('_id name slug status subscriptionStatus defaultCurrency enforceAgeVerification primaryColor logo plan trialEndsAt customCapabilities')
           .lean();
         // A past_due storefront stays up on purpose. Taking a merchant's shop
@@ -146,6 +153,7 @@ const resolveTenantContext = async (req, res, next) => {
         // the tenant's own writes, enforced by the guards below.
         if (tenant && contextStatusAllowed(req, tenant.subscriptionStatus)) {
           req.tenant = tenant;
+          break;
         }
       } catch (_) {
         // Non-blocking
@@ -155,6 +163,8 @@ const resolveTenantContext = async (req, res, next) => {
 
   next();
 };
+
+const resolvePublicBannerTenant = (req, res, next) => resolveTenantContext(req, res, next, true);
 
 /**
  * Require tenant context (use after resolveTenantContext).
@@ -294,6 +304,7 @@ const notFoundOrForeign = (resource = 'Resource') => {
 
 module.exports = {
   resolveTenantContext,
+  resolvePublicBannerTenant,
   requireTenant,
   requireOwnTenant,
   notFoundOrForeign,

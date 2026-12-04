@@ -309,8 +309,12 @@ const searchProducts = async (searchParams = {}) => {
     if (isFeatured !== undefined) baseQuery.isFeatured = isFeatured === 'true' || isFeatured === true;
     if (minRating) baseQuery.averageRating = { $gte: parseFloat(minRating) };
     // Gift-packaging discovery: the checkout gift section filters on this flag
-    // instead of relying on a text match against the SKU's name.
-    if (isGiftPackaging !== undefined) baseQuery.isGiftPackaging = isGiftPackaging === 'true' || isGiftPackaging === true;
+    // instead of relying on a text match against the SKU's name. `false` also
+    // matches documents where the field is absent (older products) — plain
+    // `false` would silently drop them.
+    if (isGiftPackaging !== undefined) baseQuery.isGiftPackaging = (isGiftPackaging === 'true' || isGiftPackaging === true)
+      ? true
+      : { $ne: true };
 
     // ============================================================
     // STEP 2: Build Text Search Query (Multi-Strategy)

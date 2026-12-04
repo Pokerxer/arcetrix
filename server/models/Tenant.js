@@ -86,6 +86,9 @@ const tenantSchema = new Schema(
     paystackSubscriptionCode: { type: String, sparse: true },
     paystackPlanCode: { type: String, sparse: true },
     cancelAtPeriodEnd: { type: Boolean, default: false },
+    // Which gateway pays the current period. 'korapay' periods are prepaid and
+    // expire by date (entitlements.service), not by webhook.
+    billingProvider: { type: String, enum: ['paystack', 'korapay'] },
     billingRevision: { type: Number, default: 0 },
     billingMutationLock: String,
     billingCheckout: {
@@ -268,6 +271,17 @@ const tenantSchema = new Schema(
       type: Boolean,
       default: false,
       index: true,
+    },
+
+    // DrinksHarbour's own house seller (e.g. the /occasions event services).
+    // Sells through the marketplace like any tenant, but is not a vendor: it is
+    // left out of the public vendors directory (/api/stores) and has no users,
+    // billing provider or payout account. Distinct from isSystemTenant, which
+    // picks the tenant super-admin catalogue creation defaults to.
+    // Created by scripts/create-platform-seller-tenant.js.
+    isPlatformSeller: {
+      type: Boolean,
+      default: false,
     },
 
     approvedAt: Date,

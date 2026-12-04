@@ -103,7 +103,7 @@ exports.createRole = asyncHandler(async (req, res) => {
     payload.scope = 'tenant';
   }
 
-  const role = await roleService.createRole(payload, { id: req.user._id });
+  const role = await roleService.createRole(payload, { id: req.user._id, role: caller.role });
 
   await logPrivilegedAction(req, 'ROLE_CREATE', 'create', {
     targetType: 'Role',

@@ -169,3 +169,17 @@ test('relevance ranks appellation above country, and both above prose', () => {
   assert.ok(weightFor('region') > weightFor('originCountry'));
   assert.ok(weightFor('originCountry') > weightFor('description'));
 });
+
+test('procurement catalogue matches any phrase or identifier independently', () => {
+  const { splitCatalogueTerms, buildCatalogueTextQuery } = require('../services/semanticSearch.service');
+  const terms = splitCatalogueTerms('Möet, Indian Tonic; 501001\nSKU+12, Möet');
+  assert.deepStrictEqual(terms, ['Möet', 'Indian Tonic', '501001', 'SKU+12']);
+  const match = buildCatalogueTextQuery(terms);
+  assert.ok(docMatches(match, { name: 'Moet Imperial' }));
+  assert.ok(docMatches(match, { name: 'Premium Indian Tonic Water' }));
+  assert.ok(docMatches(match, { barcode: '005010019' }));
+  assert.ok(docMatches(match, { sku: 'SKU+12-BOTTLE' }));
+  assert.ok(!docMatches(match, { name: 'Premium Indian Whisky', sku: 'SKUU12' }));
+  assert.equal(buildCatalogueTextQuery(splitCatalogueTerms(' , ; ')), null);
+  assert.equal(splitCatalogueTerms('a,b,c,d,e,f,g,h,i').length, 8);
+});

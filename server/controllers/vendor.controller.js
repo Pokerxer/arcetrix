@@ -2,6 +2,7 @@
 const asyncHandler = require('express-async-handler');
 const Vendor = require('../models/Vendor');
 const { NotFoundError, ValidationError, ForbiddenError } = require('../utils/errors');
+const { escapeRegex } = require('../utils/escapeRegex');
 
 /**
  * Helper to get tenant ID
@@ -57,26 +58,63 @@ const createVendor = asyncHandler(async (req, res) => {
 // @route   GET /api/vendors/search
 // @access  Private (Tenant admin)
 const searchVendors = asyncHandler(async (req, res) => {
-  const { q, limit = 10 } = req.query;
+  const { q = '', limit = 10, page } = req.query;
   const tenantId = await resolveTenantId(req);
+  if (typeof q !== 'string' || q.length > 100) {
+    throw new ValidationError('Vendor search must be 100 characters or less.');
+  }
+  const query = q.trim();
+  const pageSize = Math.max(1, Math.min(50, parseInt(limit, 10) || 10));
 
-  if (!q || q.trim().length < 2) {
+  if (page !== undefined) {
+    const pageNumber = Number(page);
+    const offset = (pageNumber - 1) * pageSize;
+    if (typeof page !== 'string' || !Number.isSafeInteger(pageNumber) ||
+      pageNumber < 1 || !Number.isSafeInteger(offset)) {
+      throw new ValidationError('Vendor search page must be a positive integer.');
+    }
+    const filter = { tenant: tenantId, isActive: true };
+    if (query) {
+      const fields = [
+        'name', 'email', 'phone', 'contactPerson.name', 'contactPerson.email',
+        'contactPerson.phone', 'address.city', 'address.state',
+      ];
+      filter.$and = query.split(/\s+/).map((term) => {
+        const pattern = new RegExp(escapeRegex(term), 'i');
+        return { $or: fields.map((field) => ({ [field]: { $regex: pattern } })) };
+      });
+    }
+    const results = await Vendor.find(filter)
+      .sort({ name: 1, _id: 1 })
+      .skip(offset)
+      .limit(pageSize + 1)
+      .select('name email phone paymentTerms contactPerson address.city address.state')
+      .lean();
+    return res.status(200).json({
+      success: true,
+      vendors: results.slice(0, pageSize),
+      hasMore: results.length > pageSize,
+    });
+  }
+
+  if (query.length < 2) {
     return res.status(200).json({
       success: true,
       vendors: [],
     });
   }
 
+  const pattern = new RegExp(escapeRegex(query), 'i');
   const vendors = await Vendor.find({
     tenant: tenantId,
     isActive: true,
     $or: [
-      { name: { $regex: new RegExp(q.trim(), 'i') } },
-      { email: { $regex: new RegExp(q.trim(), 'i') } },
-      { phone: { $regex: new RegExp(q.trim(), 'i') } },
+      { name: { $regex: pattern } },
+      { email: { $regex: pattern } },
+      { phone: { $regex: pattern } },
     ],
   })
-    .limit(parseInt(limit) || 10)
+    .limit(pageSize)
     .lean();
 
   res.status(200).json({

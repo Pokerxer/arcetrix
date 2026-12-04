@@ -115,8 +115,9 @@ test('pos_till_acceptance_exact_retail_variants', { skip: !uri }, async t => {
     assert.deepEqual(
       { green: [green.colorName, green.colorHexCode, green.optionName, green.sku, green.availableStock],
         amber: [amber.colorName, amber.colorHexCode, amber.optionName, amber.sku, amber.availableStock] },
-      { green: ['Green', '#046A38', 'Green bottle', 'VAR-GRN', 10],
-        amber: ['Amber', '#FFBF00', 'Amber bottle', 'VAR-AMB', 10] },
+      // Sellable stock: 10 on hand − 2 reserved = 8.
+      { green: ['Green', '#046A38', 'Green bottle', 'VAR-GRN', 8],
+        amber: ['Amber', '#FFBF00', 'Amber bottle', 'VAR-AMB', 8] },
       'till cart labels must distinguish the two exact-retail variants');
     assert.equal(green.sellingPrice, 1000);
     assert.equal(amber.sellingPrice, 1000);

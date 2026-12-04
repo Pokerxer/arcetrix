@@ -55,19 +55,27 @@ async function run(mw, req) {
 }
 
 /** Stub the three counted collections; restore afterwards. */
-async function withCounts({ skus = 0, staff = 0, warehouses = 0 }, fn) {
+// Location billing (Phase 6) classifies locations with Warehouse.find/findOne;
+// `locations` defaults to the one default store every tenant starts with.
+const DEFAULT_LOCATION = new mongoose.Types.ObjectId();
+async function withCounts({ skus = 0, staff = 0, warehouses = 0, locations = [{ _id: DEFAULT_LOCATION, type: 'store' }] }, fn) {
   const originals = [
     [SubProduct, SubProduct.countDocuments],
     [User, User.countDocuments],
     [Warehouse, Warehouse.countDocuments],
   ];
+  const { find, findOne } = Warehouse;
   SubProduct.countDocuments = async () => skus;
   User.countDocuments = async () => staff;
   Warehouse.countDocuments = async () => warehouses;
+  Warehouse.find = () => ({ select: () => ({ lean: async () => locations }) });
+  Warehouse.findOne = () => { const q = { sort: () => q, select: () => q, lean: async () => ({ _id: DEFAULT_LOCATION }) }; return q; };
   try {
     return await fn();
   } finally {
     for (const [model, original] of originals) model.countDocuments = original;
+    Warehouse.find = find;
+    Warehouse.findOne = findOne;
   }
 }
 
@@ -110,31 +118,24 @@ test('deactivating a shop does not free the slot', async () => {
   };
   assert.strictEqual(addOnAllowance(tenant, 'extra_shop'), 1);
 
-  const { passed, error } = await run(checkShopLimit, { tenant, user: { role: 'tenant_admin' } });
+  // Phase 6: registers are capped at 2 per shop slot; Retail + 2 rows = 3.
+  const { passed, error } = await withCounts({}, () => run(checkShopLimit, { tenant, user: { role: 'tenant_admin' } }));
   assert.strictEqual(passed, false);
   assert.strictEqual(error.code, 'ADD_ON_LIMIT_REACHED');
-  assert.strictEqual(error.details.used, 3, 'the inactive shop still occupies the slot');
+  assert.strictEqual(error.details.used, 3, 'the inactive register still occupies the slot');
 });
 
-test('the shop count is read from countedShops in both places, not re-filtered', () => {
-  // The gate enforces this number and GET /api/erm/status reports it. When they
-  // were two hand-written expressions they disagreed, and the billing screen
-  // offered a slot the middleware refused. This fails if either grows its own
-  // copy of the filter back.
-  const files = [
-    path.join(__dirname, '..', 'middleware', 'plan.middleware.js'),
-    path.join(__dirname, '..', 'controllers', 'erm.controller.js'),
-  ];
-  for (const file of files) {
-    const src = fs.readFileSync(file, 'utf8');
-    assert.ok(
-      src.includes('countedShops('),
-      `${path.basename(file)} must count shops through countedShops`
-    );
-    assert.ok(
-      !/shops\s*\|\|\s*\[\]\)\s*\.filter/.test(src),
-      `${path.basename(file)} must not re-filter the shops array itself`
-    );
+test('shops, registers and warehouses are counted by one classifier in both places', () => {
+  // The gates enforce these numbers and GET /api/erm/status reports them. When
+  // they were two hand-written expressions they disagreed, and the billing
+  // screen offered a slot the middleware refused. Both now go through
+  // services/locationBilling.service.js (Phase 6).
+  const gate = fs.readFileSync(path.join(__dirname, '..', 'middleware', 'plan.middleware.js'), 'utf8');
+  const status = fs.readFileSync(path.join(__dirname, '..', 'controllers', 'erm.controller.js'), 'utf8');
+  assert.ok(gate.includes('loadLocationUsage(') && gate.includes('locationAllowance('));
+  assert.ok(status.includes('getLocationUsage(') && status.includes('locationAllowance('));
+  for (const src of [gate, status]) {
+    assert.ok(!/shops\s*\|\|\s*\[\]\)\s*\.filter/.test(src), 'must not re-filter the shops array itself');
   }
 });
 
@@ -295,14 +296,16 @@ test('checkStaffLimit lets a starter seat be reused once the incumbent is delete
   assert.deepStrictEqual(full.error.details, { used: 1, limit: 1, currentPlan: 'starter' });
 });
 
-for (const [plan, warehouses, terminals] of [['growth', 1, 2], ['pro', 2, 2], ['enterprise', 3, 3], ['venue', 3, 5]]) {
-  test(`${plan} allows creation up to its included POS capacity`, async () => {
-    const tenant = { _id: TENANT_ID, plan, posSettings: { shops: Array.from({ length: terminals - 2 }, () => ({ active: true })) } };
+// Phase 6 included capacity: [plan, plain warehouses, shops, registers].
+for (const [plan, warehouses, shops, registers] of [['growth', 0, 1, 2], ['pro', 1, 1, 2], ['enterprise', 1, 2, 4], ['venue', 0, 3, 6]]) {
+  test(`${plan} allows registers up to its included capacity`, async () => {
+    const tenant = { _id: TENANT_ID, plan, posSettings: { shops: Array.from({ length: registers - 2 }, () => ({ active: true, warehouse: DEFAULT_LOCATION })) } };
     assert.equal(addOnAllowance(tenant, 'extra_warehouse'), warehouses);
-    assert.equal(addOnAllowance(tenant, 'extra_shop'), terminals);
-    assert.equal((await run(checkShopLimit, { tenant, user: { role: 'tenant_admin' } })).passed, true);
-    tenant.posSettings.shops.push({ active: true });
-    assert.equal((await run(checkShopLimit, { tenant, user: { role: 'tenant_admin' } })).passed, false);
+    assert.equal(addOnAllowance(tenant, 'extra_shop'), shops);
+    const gate = () => withCounts({}, () => run(checkShopLimit, { tenant, user: { role: 'tenant_admin' }, body: { warehouse: String(DEFAULT_LOCATION) } }));
+    assert.equal((await gate()).passed, true);
+    tenant.posSettings.shops.push({ active: true, warehouse: DEFAULT_LOCATION });
+    assert.equal((await gate()).passed, false);
   });
 }
 
@@ -310,16 +313,19 @@ test('billing status reports actual Enterprise usage separately from included an
   clearUsageCache();
   const { getStatus } = require('../controllers/erm.controller');
   let body;
-  await withCounts({ warehouses: 2 }, () => getStatus({
+  await withCounts({}, () => getStatus({
     user: { role: 'tenant_owner' }, tenant: {
       _id: TENANT_ID, plan: 'enterprise', subscriptionStatus: 'active',
-      posSettings: { shops: [{ active: true }] },
+      posSettings: { shops: [{ active: true, warehouse: DEFAULT_LOCATION }] },
       addOns: [{ type: 'extra_shop', quantity: 1 }],
     },
   }, { json(value) { body = value.data; } }));
-  assert.deepEqual(body.usage.shops, { used: 2, limit: 4 });
-  const pos = body.addOns.find(row => row.type === 'extra_shop');
-  assert.equal(pos.included, 3);
-  assert.equal(pos.purchased, 1);
-  assert.equal(pos.allowance, 4);
+  // Phase 6: one shop (the default store, Retail + 1 register), 2 included + 1 paid shop slots.
+  assert.deepEqual(body.usage.shops, { used: 1, limit: 3 });
+  assert.deepEqual(body.usage.registers, { used: 2, limit: 6, perShop: 2 });
+  assert.deepEqual(body.usage.warehouses, { used: 0, limit: 1 });
+  const shop = body.addOns.find(row => row.type === 'extra_shop');
+  assert.equal(shop.included, 2);
+  assert.equal(shop.purchased, 1);
+  assert.equal(shop.allowance, 3);
 });

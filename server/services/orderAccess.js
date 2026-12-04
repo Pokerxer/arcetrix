@@ -9,6 +9,7 @@ function permit(actor, action) {
 }
 function access(order, actor) {
   if (!order || !actor) throw new NotFoundError('Order not found');
+  if (order.businessQuote && !platform(actor)) throw new NotFoundError('Order not found');
   if (actor.guestOrder === id(order._id) && !order.user) return 'guest';
   if (platform(actor)) { permit(actor, 'orders:read'); return 'platform'; }
   if (staff(actor) && id(actor.tenant) && (order.items || []).some(i => id(i.tenant) === id(actor.tenant))) {
@@ -19,6 +20,7 @@ function access(order, actor) {
 }
 function assertMutation(order, actor, { customer = false } = {}) {
   const scope = access(order, actor);
+  if (order.businessQuote) throw new ConflictError('Manage this order in DrinksHarbour Business');
   if (scope === 'guest') throw new ForbiddenError('Sign in or contact support for order changes');
   if (scope === 'customer' && !customer) throw new ForbiddenError('Order operation not permitted');
   if (scope !== 'customer') permit(actor, 'orders:write');

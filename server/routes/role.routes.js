@@ -10,14 +10,20 @@
 const express = require('express');
 const router = express.Router();
 const c = require('../controllers/role.controller');
-const { protect, attachTenant } = require('../middleware/auth.middleware');
+const { protect, attachTenant, requireOwnTenant } = require('../middleware/auth.middleware');
 const { requireMfa } = require('../middleware/mfa.middleware');
+const warehouseAccess = require('../controllers/warehouseAccess.controller');
 
 router.use(protect);
 router.use(attachTenant);
 
 // The catalog backs the create/edit checkbox grid; any dashboard role may read it.
 router.get('/permissions/catalog', c.requireDashboardAccess, c.getCatalog);
+
+router.route('/warehouse-access')
+  .get(requireOwnTenant, warehouseAccess.list)
+  .put(requireOwnTenant, requireMfa, warehouseAccess.replace)
+  .delete(requireOwnTenant, requireMfa, warehouseAccess.revoke);
 
 router.route('/')
   .get(c.requireDashboardAccess, c.listRoles)

@@ -7,6 +7,9 @@ const Brand = require('../models/Brand');
 const Tenant = require('../models/Tenant');
 const { NotFoundError, ValidationError, AuthorizationError } = require('../utils/errors');
 const mongoose = require('mongoose');
+const { BANNER_PLACEMENTS, BANNER_TYPES, BANNER_DISPLAY_SORT, bannerAvailabilityFilter, computeScheduledStatus } = require('./banner.helpers');
+const { safeLink } = require('./bannerOwnership');
+const { escapeRegex } = require('../utils/escapeRegex');
 
 /**
  * Create a new banner
@@ -140,14 +143,14 @@ const getAllBanners = async (queryParams = {}, scope = {}) => {
   }
 
   if (search) {
-    const searchRegex = new RegExp(search, 'i');
-    query.$or = [
+    const searchRegex = new RegExp(escapeRegex(String(search).slice(0, 120)), 'i');
+    (query.$and ??= []).push({ $or: [
       { title: searchRegex },
       { subtitle: searchRegex },
       { description: searchRegex },
       { slug: searchRegex },
       { ctaText: searchRegex },
-    ];
+    ] });
   }
 
   // Build sort
@@ -156,7 +159,7 @@ const getAllBanners = async (queryParams = {}, scope = {}) => {
 
   switch (sortBy) {
     case 'displayOrder':
-      sort = { displayOrder: sortOrder, priorityWeight: -1 };
+      sort = { ...BANNER_DISPLAY_SORT, displayOrder: sortOrder };
       break;
     case 'priority':
       sort = { priorityWeight: sortOrder, displayOrder: 1 };
@@ -180,7 +183,7 @@ const getAllBanners = async (queryParams = {}, scope = {}) => {
       sort = { title: sortOrder };
       break;
     default:
-      sort = { [sortBy]: sortOrder };
+      sort = { ...BANNER_DISPLAY_SORT };
   }
 
   // Execute query
@@ -194,7 +197,7 @@ const getAllBanners = async (queryParams = {}, scope = {}) => {
       .populate('tenant', 'name slug logo primaryColor')
       .populate('createdBy', 'firstName lastName email avatar')
       .populate('updatedBy', 'firstName lastName email avatar')
-      .sort(sort)
+      .sort({ ...sort, _id: 1 })
       .skip(skip)
       .limit(parseInt(limit))
       .lean(),
@@ -377,19 +380,22 @@ const archiveBanner = async (bannerId, userId, scope = {}) => {
  * Get active banners for placement
  */
 const getActiveBannersForPlacement = async (placement, options = {}) => {
-  const { tenant, visibleTo, device, limit = 10 } = options;
+  const { tenant, visibleTo, device, type } = options;
+  if (!BANNER_PLACEMENTS.includes(placement) || (type && !BANNER_TYPES.includes(type))) return [];
+  const requestedLimit = options.limit;
+  const limit = Number.isSafeInteger(requestedLimit) && requestedLimit > 0 ? Math.min(requestedLimit, 100) : 10;
 
   const query = {
+    ...bannerAvailabilityFilter(),
     placement,
-    isActive: true,
-    status: 'active',
+    visibleTo: visibleTo ? { $in: ['all', visibleTo] } : { $in: ['all', 'guests'] },
   };
 
-  const andConditions = [];
+  if (type) query.type = type;
 
   // Tenant filter — show tenant-specific OR global banners
   if (tenant) {
-    andConditions.push({
+    query.$and.push({
       $or: [
         { tenant: new mongoose.Types.ObjectId(tenant) },
         { tenant: null, isGlobal: true },
@@ -397,63 +403,22 @@ const getActiveBannersForPlacement = async (placement, options = {}) => {
     });
   }
   if (!tenant) query.tenant = null;
-  // Anonymous browsing cannot infer authenticated/VIP customer audiences.
-  if (!visibleTo) query.visibleTo = { $in: ['all', 'guests'] };
-
-  // Visibility filter
-  if (visibleTo) {
-    andConditions.push({
-      $or: [{ visibleTo: 'all' }, { visibleTo }],
-    });
-  }
-
-  // Device filter
-  if (device) {
-    query[`deviceTargeting.${device}`] = true;
-  }
-
-  // Schedule filter
-  const now = new Date();
-  andConditions.push({
-    $or: [
-      { isScheduled: false },
-      {
-        isScheduled: true,
-        $and: [
-          {
-            $or: [
-              { startDate: { $exists: false } },
-              { startDate: null },
-              { startDate: { $lte: now } },
-            ],
-          },
-          {
-            $or: [
-              { endDate: { $exists: false } },
-              { endDate: null },
-              { endDate: { $gte: now } },
-            ],
-          },
-        ],
-      },
-    ],
-  });
-
-  if (andConditions.length > 0) {
-    query.$and = andConditions;
-  }
+  if (['desktop', 'mobile', 'tablet'].includes(device)) query[`deviceTargeting.${device}`] = { $ne: false };
 
   const banners = await Banner.find(query)
+    .select('-notes -createdBy -updatedBy -publishedBy -targetAudience -customCSS')
     .populate('targetProduct', 'name slug images priceRange')
     .populate('targetCategory', 'name slug icon color')
     .populate('targetBrand', 'name slug logo')
     .populate('targetCollection', 'name slug')
     .populate('tenant', 'name slug logo')
-    .sort({ displayOrder: 1, priorityWeight: -1, createdAt: -1 })
+    .sort(BANNER_DISPLAY_SORT)
     .limit(limit)
     .lean();
 
-  return banners.map(banner => enrichBannerData(banner));
+  return banners.map(banner => enrichBannerData({
+    ...banner, ctaLink: safeLink(banner.ctaLink) ? banner.ctaLink : null,
+  }));
 };
 
 /**
@@ -488,7 +453,7 @@ const trackImpression = async (bannerId, scope = {}) => {
     throw new ValidationError('Invalid banner ID format');
   }
 
-  const banner = await Banner.findOne({ _id: bannerId, isActive: true, status: 'active', ...scope });
+  const banner = await Banner.findOne({ _id: bannerId, ...bannerAvailabilityFilter(), ...scope });
 
   if (!banner) {
     throw new NotFoundError('Banner not found');
@@ -514,7 +479,7 @@ const trackClick = async (bannerId, scope = {}) => {
     throw new ValidationError('Invalid banner ID format');
   }
 
-  const banner = await Banner.findOne({ _id: bannerId, isActive: true, status: 'active', ...scope });
+  const banner = await Banner.findOne({ _id: bannerId, ...bannerAvailabilityFilter(), ...scope });
 
   if (!banner) {
     throw new NotFoundError('Banner not found');
@@ -541,7 +506,7 @@ const trackConversion = async (bannerId, scope = {}) => {
     throw new ValidationError('Invalid banner ID format');
   }
 
-  const banner = await Banner.findOne({ _id: bannerId, isActive: true, status: 'active', ...scope });
+  const banner = await Banner.findOne({ _id: bannerId, ...bannerAvailabilityFilter(), ...scope });
 
   if (!banner) {
     throw new NotFoundError('Banner not found');
@@ -609,10 +574,10 @@ const updateBannerStatus = async (bannerId, status, userId, scope = {}) => {
   banner.updatedBy = userId;
 
   // Update isActive based on status
-  if (status === 'active') {
+  if (status === 'active' || status === 'scheduled') {
     banner.isActive = true;
-    if (!banner.publishedAt) {
-      banner.publishedAt = new Date();
+    if (!banner.publishedAt && (status === 'active' || banner.isScheduled) &&
+      (!banner.isScheduled || computeScheduledStatus(banner) === 'active')) {
       banner.publishedBy = userId;
     }
   } else if (['paused', 'expired', 'archived'].includes(status)) {
@@ -622,7 +587,7 @@ const updateBannerStatus = async (bannerId, status, userId, scope = {}) => {
   await banner.save();
 
   return {
-    message: `Banner status updated from ${previousStatus} to ${status}`,
+    message: `Banner status updated from ${previousStatus} to ${banner.status}`,
     banner: enrichBannerData(banner.toObject()),
   };
 };
@@ -644,14 +609,18 @@ const bulkUpdateBannerStatus = async (bannerIds, status, userId, scope = {}) => 
     updatedBy: userId,
   };
 
-  if (status === 'active') {
+  if (status === 'active' || status === 'scheduled') {
     updateData.isActive = true;
   } else if (['paused', 'expired', 'archived'].includes(status)) {
     updateData.isActive = false;
   }
 
   const result = await Banner.updateMany(
-    { _id: { $in: validIds }, ...scope },
+    {
+      _id: { $in: validIds },
+      ...(status === 'scheduled' ? { isScheduled: true, startDate: { $type: 'date' } } : {}),
+      ...scope,
+    },
     updateData
   );
 
@@ -1102,10 +1071,10 @@ function enrichBannerData(banner) {
     ...banner,
     
     // Status indicators
-    isCurrentlyActive: banner.isActive && banner.status === 'active' && 
-      (!banner.isScheduled || 
-        (!banner.startDate || now >= new Date(banner.startDate)) &&
-        (!banner.endDate || now <= new Date(banner.endDate))),
+    isCurrentlyActive: Boolean(banner.isActive && (banner.isScheduled
+      ? (banner.status === 'active' || (banner.status === 'scheduled' && banner.startDate))
+        && computeScheduledStatus(banner, now) === 'active'
+      : banner.status === 'active')),
     
     // Time remaining
     daysUntilExpiration: banner.endDate 

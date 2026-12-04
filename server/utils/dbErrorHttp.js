@@ -30,10 +30,16 @@ const DB_UNAVAILABLE_MESSAGE = 'Database temporarily unavailable. Please retry.'
  * @returns {{ status: number, retryAfter: string, message: string } | null}
  */
 function transientDbFailure(err, statusCode) {
-  if (!isTransientConnectionError(err)) return null;
   // A transient name alone is not enough — never rewrite a sub-5xx status
   // that a handler or AppError already chose deliberately.
   if (Number.isFinite(statusCode) && statusCode < 500) return null;
+
+  // Handle checkout pressure only at the HTTP boundary. Retrying inside the
+  // function would send more work to the same saturated pool.
+  const checkoutTimeout = err?.name === 'MongoWaitQueueTimeoutError' ||
+    (err?.name === 'MongoOperationTimeoutError' && err.cause?.name === 'MongoWaitQueueTimeoutError');
+  if (!checkoutTimeout && !isTransientConnectionError(err)) return null;
+
   return {
     status: DB_UNAVAILABLE_STATUS,
     retryAfter: DB_UNAVAILABLE_RETRY_AFTER,

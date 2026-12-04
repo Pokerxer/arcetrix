@@ -167,6 +167,24 @@ test('facts without any source do not count as found', async () => {
 
   assert.strictEqual(brief.found, false, 'unsourced facts are model recall, not research');
   assert.deepStrictEqual(brief.sources, []);
+  assert.deepStrictEqual(brief.facts, {});
+  assert.equal(applyBriefToProduct({}, brief).data.abv, null);
+});
+
+test('a truncated research reply does not keep bad data or prevent a retry', async () => {
+  const content = [
+    searchResultBlock([{ title: 'Producer', url: 'https://producer.example/whisky' }]),
+    textBlock({ found: true, abv: 40 }),
+  ];
+  const client = stubClient([{ content, stop_reason: 'max_tokens' }, { content }]);
+  const query = { name: 'Truncation Probe' };
+
+  const truncated = await researchProduct(query, { client });
+  assert.equal(truncated.found, false);
+  assert.deepStrictEqual(truncated.facts, {});
+  const retried = await researchProduct(query, { client });
+  assert.equal(retried.facts.abv, 40);
+  assert.equal(client.calls, 2);
 });
 
 test('malformed JSON yields a not-found brief instead of throwing', async () => {
@@ -492,7 +510,7 @@ test('research sends Haiku 5.5 adaptive thinking and keeps source-backed results
 
   assert.strictEqual(params.model, 'claude-haiku-5-5');
   assert.deepStrictEqual(params.thinking, { type: 'adaptive' });
-  assert.deepStrictEqual(params.output_config, { effort: 'low' });
+  assert.deepStrictEqual(params.output_config, { effort: 'medium' });
   assert.strictEqual(brief.facts.abv, 40);
   assert.deepStrictEqual(brief.sources, [{ title: 'Src', url: 'https://src.example/p' }]);
 });

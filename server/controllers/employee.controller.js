@@ -9,8 +9,10 @@ const { platformIdentity } = require('../utils/customerIdentity');
 // req.tenant._id so one tenant can never see or touch another's staff.
 
 const bcrypt = require('bcryptjs');
+const { Types } = require('mongoose');
 const User = require('../models/User');
 const Role = require('../models/Role');
+const { assertTenantRoleDelegation } = require('../services/role.service');
 const asyncHandler = require('../utils/asyncHandler');
 const {
   EMPLOYEE_ROLES,
@@ -267,13 +269,15 @@ exports.updateEmployee = asyncHandler(async (req, res) => {
         message: 'That custom role is not available for your organisation',
       });
     }
+    assertTenantRoleDelegation(req.user.role, customRole.permissions);
   }
 
-  Object.assign(user, built.changes);
-
-  if (built.changes.customRole !== undefined) {
+  if (built.changes.customRole !== undefined
+      && String(user.customRole?._id ?? user.customRole ?? '') !== String(built.changes.customRole ?? '')) {
+    user.customRoleAssignmentId = new Types.ObjectId();
     user.markModified('customRole');
   }
+  Object.assign(user, built.changes);
 
   // Avatar set/clear: a URL/object sets it, '' or null removes it.
   if ('avatar' in req.body) {

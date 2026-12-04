@@ -49,7 +49,7 @@ const protect = asyncHandler(async (req, res, next) => {
     // JWT payload uses userId, not id
     const userId = decoded.userId || decoded.id;
     req.user = await User.findById(userId)
-      .select('_id email role tenant status firstName lastName passwordChangedAt mfaEnabled customRole venueDeniedActions')
+      .select('_id email role tenant status firstName lastName passwordChangedAt mfaEnabled customRole +customRoleAssignmentId venueDeniedActions')
       .lean();
 
     if (!req.user) {

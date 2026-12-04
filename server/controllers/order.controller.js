@@ -11,6 +11,7 @@ const Tenant = require('../models/Tenant');
 const SubProduct = require('../models/SubProduct');
 const Product = require('../models/Product');
 const Size = require('../models/Size');
+const { whatsappListingMatch, publicListingMatch, isWhatsappProduct, isWhatsappTenant } = require('../constants/whatsappCatalogue');
 const asyncHandler = require('../utils/asyncHandler');
 const { generateOrderNumber, resolveOrderRecipient } = require('../utils/orderUtils');
 const { resolveRevenueRates, resolveLineRates, resolveEffectiveUnitPrice, calculateSizePricing, applySubProductSale } = require('../utils/pricing');
@@ -83,6 +84,7 @@ exports.createOrder = asyncHandler(async (req, res) => {
     throw new ForbiddenError('Only platform admins can create manual orders');
   }
   const isManual = Boolean(manualOrder);
+  const whatsappWarehouseFallback = isManual && Boolean(manualOrder?.customerId);
   const manualFee = manualOrder?.deliveryFeeOverride;
   if (manualFee !== undefined && (!Number.isSafeInteger(manualFee) || manualFee < 0)) {
     throw new ValidationError('Enter a non-negative whole-naira delivery fee');
@@ -141,7 +143,7 @@ exports.createOrder = asyncHandler(async (req, res) => {
 
   const [subProducts, sizes] = await Promise.all([
     subProductIds.length
-      ? SubProduct.find({ _id: { $in: subProductIds }, isPublished: true, status: { $in: ['active', 'low_stock', 'out_of_stock'] }, visibleInOnlineStore: { $ne: false } })
+      ? SubProduct.find({ _id: { $in: subProductIds }, ...(whatsappWarehouseFallback ? whatsappListingMatch() : publicListingMatch()) })
           .select('_id status costPrice baseSellingPrice sellingPriceMarkupOverridePct commissionPriceOverride platformMarkupOverridePct tenant product sellWithoutSizeVariants isOnSale saleDiscountValue saleType saleStartDate saleEndDate')
           .lean()
       : Promise.resolve([]),
@@ -178,16 +180,20 @@ exports.createOrder = asyncHandler(async (req, res) => {
     subProducts.map(sp => sp.tenant?.toString()).filter(Boolean)
   )];
   const tenants = await Tenant.find({ _id: { $in: resolvedTenantIds } })
-    .select('_id name revenueModel sellingPriceMarkupPercentage markupPercentage commissionPercentage platformMarkupPercentage packMarkupPercentage packCommissionPercentage packRateMinUnits storefrontIntegrationEnabled warehouseSettings.marketplaceWarehouses warehouseSettings.marketplaceWarehouse')
+    .select('_id name status isActive subscriptionStatus revenueModel sellingPriceMarkupPercentage markupPercentage commissionPercentage platformMarkupPercentage packMarkupPercentage packCommissionPercentage packRateMinUnits storefrontIntegrationEnabled warehouseSettings.marketplaceWarehouses warehouseSettings.marketplaceWarehouse')
     .lean();
   const tenantMap = new Map(tenants.map(t => [t._id.toString(), t]));
 
   // Product docs are needed to recompute the authoritative platform price
   const orderProductIds = [...new Set(subProducts.map(sp => sp.product?.toString()).filter(Boolean))];
   const orderProducts = orderProductIds.length
-    ? await Product.find({ _id: { $in: orderProductIds } }).select('_id type platformMarkup platformDiscount').lean()
+    ? await Product.find({ _id: { $in: orderProductIds } }).select('_id type status publicationScope platformMarkup platformDiscount').lean()
     : [];
   const productMap = new Map(orderProducts.map(p => [p._id.toString(), p]));
+  if (whatsappWarehouseFallback && subProducts.some(listing =>
+    !isWhatsappProduct(productMap.get(String(listing.product))) || !isWhatsappTenant(tenantMap.get(String(listing.tenant))))) {
+    throw new ValidationError('One or more items are unavailable for WhatsApp orders');
+  }
 
   // ── Build orderItems ─────────────────────────────────────────────────────
   //
@@ -206,7 +212,7 @@ exports.createOrder = asyncHandler(async (req, res) => {
     const tenantId      = sp?.tenant?.toString() || item.tenantId || null;
     const tenant        = tenantMap.get(tenantId);
     if (!tenant) throw new ValidationError('Tenant revenue agreement is unavailable');
-    if (sp.status && sp.status !== 'active' && !require('../services/marketplaceWarehouseStock').selection(tenant).length) {
+    if (!whatsappWarehouseFallback && sp.status && sp.status !== 'active' && !require('../services/marketplaceWarehouseStock').selection(tenant).length) {
       throw new ValidationError('One or more items are unavailable or no longer in stock');
     }
     const revenueModel  = tenant.revenueModel ?? 'markup';
@@ -405,6 +411,9 @@ exports.createOrder = asyncHandler(async (req, res) => {
     ...(isManual ? {
       source: 'manual',
       originChannel: manualOrder.originChannel,
+      // Manual intake flavour: 'business' marks procurement orders staff took
+      // for businesses that are not (yet) registered on the platform.
+      ...(manualOrder.customerType === 'business' ? { customerType: 'business' } : {}),
       placedBy: req.user._id,
     } : {}),
     ...(printLines ? { printLines } : {}),
@@ -450,10 +459,12 @@ exports.createOrder = asyncHandler(async (req, res) => {
   await marketIngress.assertLines(orderItems, orderProducts, tenants);
   if (marketContext.enabled()) orderData.channelSnapshot = await marketIngress.snapshot({
     kind: 'marketplace', currency: orderData.currency,
-    provider: paymentDetails?.method || canonicalPaymentMethod, account: 'platform',
+    provider: paymentDetails?.method || (isManual ? 'korapay' : canonicalPaymentMethod), account: 'platform',
   });
-  const order = await require('../services/marketplacePaymentTrust').createOrder(orderData, tenants, paymentDetails, req.user, req.get('Idempotency-Key'), recovery.requestFingerprint(req.body), {
+  const paymentActor = require('../services/marketplaceCheckoutActor').checkoutActor(req, paymentDetails?.method);
+  const order = await require('../services/marketplacePaymentTrust').createOrder(orderData, tenants, paymentDetails, paymentActor, req.get('Idempotency-Key'), recovery.requestFingerprint(req.body), {
     requireDefaultWarehouse: !isManual || Boolean(manualOrder?.customerId),
+    whatsappWarehouseFallback,
   });
 
   if (order.$locals.checkoutReplayed) return res.status(200).json({ success: true, data: { guestAccessToken: require('../services/guestOrderProof').issue(order), order: {
@@ -593,7 +604,10 @@ exports.createOrder = asyncHandler(async (req, res) => {
           }
 
           await Promise.allSettled([
-            tenant.email
+            // Tenant stores contactEmail / contactPhone; `email` / `phone` /
+            // `whatsapp` are not schema fields, so gating on them alone meant
+            // no seller was ever alerted.
+            (tenant.email || tenant.contactEmail)
               ? sendNewOrderNotificationToTenant(tenantView, tenant, customer)
                   .then(r => r?.success
                     ? console.log(`✅ Order email → tenant: ${tenant.name}`)
@@ -601,7 +615,7 @@ exports.createOrder = asyncHandler(async (req, res) => {
                   .catch(e  => console.error(`❌ Email to tenant ${tenant.name} failed:`, e.message))
               : Promise.resolve(),
 
-            (tenant.phone || tenant.whatsapp)
+            (tenant.contactPhone || tenant.phone || tenant.whatsapp)
               ? sendNewOrderAlertWhatsApp(tenantView, tenant)
                   .then(r => r?.success && console.log(`✅ Order WhatsApp → tenant: ${tenant.name}`))
                   .catch(e => console.error(`❌ WhatsApp to tenant ${tenant.name} failed:`, e.message))
@@ -840,7 +854,7 @@ exports.getOrder = asyncHandler(async (req, res) => {
     .populate('items.size', orderAccess.platform(req.user)
       ? 'displayName size sellingPrice wholesalePrice currency tenant subproduct'
       : 'displayName size sellingPrice')
-    .populate('items.tenant', 'name')
+    .populate('items.tenant', 'name businessName')
     .populate('posStaff', 'firstName lastName posName email')
     .populate('coupon', 'code discountType discountValue');
 
@@ -981,7 +995,7 @@ exports.cancelOrder = asyncHandler(async (req, res) => {
   const isPlatformAdmin = scope === 'platform';
   const isTenantStaff = scope === 'tenant';
   await orderAccess.audit(order, req.user, 'order_cancel');
-  if (order.paymentStatus === 'paid') throw new ConflictError('Paid order requires refund review before cancellation');
+  if (order.paymentStatus === 'paid' || order.whatsappPaymentReceipts?.length) throw new ConflictError('Received payments require refund review before cancellation');
 
   require('../services/venue/legacy-guards').rejectCanonicalOrder(order);
   if (order.integrationCheckout) throw new ConflictError('Use the website checkout cancellation API');
@@ -1105,6 +1119,11 @@ exports.updatePaymentStatus = asyncHandler(async (req, res) => {
   orderAccess.assertMutation(order, req.user);
   require('../services/merchantFulfillment/identity').assertLegacy(order, 'Use owned merchant collection or refund reconciliation');
   await orderAccess.audit(order, req.user, 'order_updatePaymentStatus');
+  if (order.source === 'celebut') {
+    const settled = await require('../services/celebutSettlement').confirmSettlement(order, req.user, req.body);
+    return res.json({ success: true, message: 'Celebut settlement recorded',
+      data: { order: orderAccess.project(settled, req.user) } });
+  }
 
   require('../services/venue/legacy-guards').rejectCanonicalOrder(order);
   if (order.integrationCheckout) {

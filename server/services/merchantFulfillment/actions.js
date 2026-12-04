@@ -104,7 +104,7 @@ async function act(childId, input, actor) {
         throw new ConflictError("Verified payment required before shipment");
       if (
         input.action === "cancel" &&
-        parent.paymentStatus !== "pending" &&
+        (parent.paymentStatus !== "pending" || parent.whatsappPaymentReceipts?.length) &&
         child.refundedMinor < child.totalMinor
       )
         throw new ConflictError(

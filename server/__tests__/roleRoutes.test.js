@@ -23,6 +23,8 @@ const mongoose = require('mongoose');
 
 const Role = require('../models/Role');
 const User = require('../models/User');
+const Warehouse = require('../models/Warehouse');
+const WarehouseAccessGrant = require('../models/WarehouseAccessGrant');
 const AuditLog = require('../models/AuditLog');
 const roleRouter = require('../routes/role.routes');
 const {
@@ -209,6 +211,129 @@ test('POST platform-scope is refused for a tenant admin', async (t) => {
       permissions: ['users:read'],
     });
     assert.strictEqual(res.status, 403);
+  });
+});
+
+test('tenant admins cannot create roles that grant workspace settings changes', async (t) => {
+  mockAudit(t);
+  await withApp(async (app) => {
+    const token = mockAuthUser(t, ROLE_USERS.tenant_admin);
+    mockTenantContext(t);
+    t.mock.method(Role, 'findOne', async () => null);
+    const create = t.mock.method(Role, 'create', async () => makeRole());
+
+    const res = await jsonFetch(app.url('/api/roles'), 'POST', token, {
+      name: 'Settings Manager',
+      scope: 'tenant',
+      permissions: ['settings:write'],
+    });
+
+    assert.strictEqual(res.status, 403);
+    assert.strictEqual(create.mock.callCount(), 0);
+  });
+});
+
+test('tenant owners can create roles that grant workspace settings changes', async (t) => {
+  mockAudit(t);
+  await withApp(async (app) => {
+    const token = mockAuthUser(t, ROLE_USERS.tenant_owner);
+    mockTenantContext(t);
+    t.mock.method(Role, 'findOne', async () => null);
+    const create = t.mock.method(Role, 'create', async payload => makeRole(payload));
+
+    const res = await jsonFetch(app.url('/api/roles'), 'POST', token, {
+      name: 'Settings Manager',
+      scope: 'tenant',
+      permissions: ['settings:write'],
+    });
+
+    assert.strictEqual(res.status, 201);
+    assert.strictEqual(create.mock.callCount(), 1);
+  });
+});
+
+test('tenant admins cannot reactivate a role with restricted permissions', async (t) => {
+  mockAudit(t);
+  await withApp(async (app) => {
+    const token = mockAuthUser(t, ROLE_USERS.tenant_admin);
+    mockTenantContext(t);
+    const existing = makeRole({ isActive: false, permissions: ['settings:write'] });
+    t.mock.method(Role, 'findById', async () => existing);
+    const update = t.mock.method(Role, 'findByIdAndUpdate', async () => existing);
+
+    const res = await jsonFetch(app.url(`/api/roles/${existing._id}`), 'PUT', token, {
+      isActive: true,
+    });
+
+    assert.strictEqual(res.status, 403);
+    const coerced = await jsonFetch(app.url(`/api/roles/${existing._id}`), 'PUT', token, {
+      isActive: 'true',
+    });
+    assert.strictEqual(coerced.status, 400);
+    const edited = await jsonFetch(app.url(`/api/roles/${existing._id}`), 'PUT', token, {
+      permissions: ['settings:write'],
+    });
+    assert.strictEqual(edited.status, 403);
+    const scalar = await jsonFetch(app.url(`/api/roles/${existing._id}`), 'PUT', token, {
+      permissions: 'settings:write',
+    });
+    assert.strictEqual(scalar.status, 400);
+    assert.strictEqual(update.mock.callCount(), 0);
+  });
+});
+
+test('warehouse grants are owner/admin-only and always use the caller’s tenant', async (t) => {
+  const warehouse = new mongoose.Types.ObjectId();
+  const payload = {
+    tenant: OTHER_TENANT_ID, warehouse, subjectType: 'user', subject: ROLE_USERS.tenant_staff._id,
+    actions: ['stock:view'],
+  };
+  const audit = t.mock.method(AuditLog, 'create', async () => ({}));
+  const save = t.mock.method(WarehouseAccessGrant, 'findOneAndUpdate', (filter, operation) => {
+    assert.equal(String(filter.tenant), String(TENANT_ID));
+    assert.equal(String(operation.$set.tenant), String(TENANT_ID));
+    return { lean: async () => operation.$set };
+  });
+  const warehouseLookup = t.mock.method(Warehouse, 'exists', async filter =>
+    String(filter._id) === String(warehouse) && String(filter.tenant) === String(TENANT_ID));
+  t.mock.method(User, 'exists', async filter => String(filter.tenant) === String(TENANT_ID));
+  mockTenantContext(t);
+  await withApp(async app => {
+    const staff = mockAuthUser(t, ROLE_USERS.tenant_staff);
+    const url = app.url('/api/roles/warehouse-access');
+    for (const method of ['GET', 'PUT', 'DELETE']) {
+      assert.equal((await jsonFetch(url, method, staff, method === 'GET' ? undefined : payload)).status, 403);
+    }
+    assert.equal(warehouseLookup.mock.callCount(), 0);
+    const owner = mockAuthUser(t, ROLE_USERS.tenant_owner);
+    assert.equal((await jsonFetch(url, 'PUT', owner, { ...payload, warehouse: OTHER_TENANT_ID })).status, 404);
+    assert.equal((await jsonFetch(url, 'PUT', owner, payload)).status, 200);
+    // Owner decision 2026-12-03: tenant admins set staff location permissions too.
+    const admin = mockAuthUser(t, ROLE_USERS.tenant_admin);
+    assert.equal((await jsonFetch(url, 'PUT', admin, payload)).status, 200);
+    assert.equal(save.mock.callCount(), 2);
+    assert.equal(audit.mock.calls[0].arguments[0].action, 'WAREHOUSE_ACCESS_GRANT');
+  });
+});
+
+test('tenant admins cannot reactivate a role with a warehouse grant', async (t) => {
+  mockAudit(t);
+  const existing = makeRole({ isActive: false });
+  t.mock.method(Role, 'findById', async () => existing);
+  t.mock.method(WarehouseAccessGrant, 'exists', async filter => {
+    assert.deepEqual(filter, { tenant: TENANT_ID, subjectType: 'role', subject: existing._id });
+    return { _id: 'grant' };
+  });
+  const update = t.mock.method(Role, 'findByIdAndUpdate', async () => existing);
+  mockTenantContext(t);
+  await withApp(async app => {
+    const admin = mockAuthUser(t, ROLE_USERS.tenant_admin);
+    const endpoint = app.url(`/api/roles/${existing._id}`);
+    assert.equal((await jsonFetch(endpoint, 'PUT', admin, { isActive: true })).status, 403);
+    assert.equal(update.mock.callCount(), 0);
+    const owner = mockAuthUser(t, ROLE_USERS.tenant_owner);
+    assert.equal((await jsonFetch(endpoint, 'PUT', owner, { isActive: true })).status, 200);
+    assert.equal(update.mock.callCount(), 1);
   });
 });
 

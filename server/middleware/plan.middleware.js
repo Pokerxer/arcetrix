@@ -2,15 +2,11 @@
 
 const SubProduct = require('../models/SubProduct');
 const User = require('../models/User');
-const Warehouse = require('../models/Warehouse');
 const Tenant = require('../models/Tenant');
 const {
   getPlanConfig,
   isPlanAtLeast,
   cheapestPlanWith,
-  addOnAllowance,
-  getAddOnConfig,
-  countedShops,
   ERM_PLANS,
 } = require('../config/erm-plans');
 const { resolveEntitlements, readOnlyMessage } = require('../services/entitlements.service');
@@ -222,43 +218,23 @@ async function checkStaffLimit(req, res, next) {
   }
 }
 
-/**
- * Add-on quotas. The pricing page sells "extra shop +₦12,000/mo, extra
- * warehouse +₦20,000/mo — first of each is free", and Tenant.addOns[] exists
- * to record what was bought, but nothing counted against it: both were
- * unbounded. One free, plus however many the tenant is paying for.
- *
- * Plans that cannot buy add-ons (free_trial → growth) get the one free unit
- * and no more.
- *
- * The arithmetic itself is `addOnAllowance` in config/erm-plans.js, because
- * GET /api/erm/status has to report the same number this gate enforces — two
- * copies of it would drift and the billing screen would promise a slot the
- * middleware then refuses.
- */
-function checkAddOnLimit(type, countDocs) {
+// ── Location billing (Phase 6, owner decisions 2026-12-03) ──────────────────
+// A shop (₦12k slot, 2 registers each) is a location with a register or a
+// 'store'; anything else is a plain warehouse (₦20k slot). See
+// services/locationBilling.service.js. Every gate counts live, never cached.
+function locationGate(changeFor) {
   return async (req, res, next) => {
     try {
       if (isPlatformUser(req)) return next();
       const tenant = req.tenant;
       if (!tenant) return next();
-      invalidateUsage(tenant._id); // see checkSkuLimitFor
-
-      const plan = getPlanConfig(tenant.plan);
-      const allowance = addOnAllowance(tenant, type);
-      const count = await countDocs(tenant);
-
-      if (count >= allowance) {
-        const noun = getAddOnConfig(type)?.noun ?? 'unit';
-        const err = new ForbiddenError(
-          plan.addOnsAllowed
-            ? `You have used all ${allowance} of your ${noun} slots. Add an extra ${noun} add-on to create another.`
-            : `The ${plan.label} plan includes ${allowance} ${noun}${allowance === 1 ? '' : 's'}. Upgrade to Pro or above to add more.`
-        );
-        err.code = 'ADD_ON_LIMIT_REACHED';
-        err.details = { addOn: type, used: count, allowance, currentPlan: tenant.plan };
-        throw err;
-      }
+      invalidateUsage(tenant._id);
+      const billing = require('../services/locationBilling.service');
+      const usage = await billing.loadLocationUsage(tenant);
+      const change = await changeFor(req, usage);
+      if (!change) return next();
+      const err = billing.locationLimitError(usage, billing.locationAllowance(tenant), change, tenant);
+      if (err) throw err;
       next();
     } catch (err) {
       next(err);
@@ -266,18 +242,23 @@ function checkAddOnLimit(type, countDocs) {
   };
 }
 
-const checkWarehouseLimit = checkAddOnLimit('extra_warehouse', (tenant) =>
-  Warehouse.countDocuments({ tenant: tenant._id })
-);
+const isPlainLocation = (usage, id) => Boolean(id) && usage.plainIds.has(String(id._id ?? id));
 
-/**
- * POS shops live as a subdocument array on the tenant, not their own model.
- *
- * Counted by `countedShops`, which counts EVERY row — see README §5. This used
- * to filter on `active !== false` and was the only one of the four sold limits
- * that let a tenant free a slot by deactivating rather than deleting.
- */
-const checkShopLimit = checkAddOnLimit('extra_shop', async (tenant) => countedShops(tenant));
+// POST /api/warehouses — a 'store' takes a shop slot, any other type a warehouse slot.
+const checkWarehouseLimit = locationGate(req => ({ add: req.body?.type === 'store' ? 'shop' : 'warehouse' }));
+
+// PATCH /api/warehouses/:id — turning a plain warehouse into a store takes a shop
+// slot. (A store with registers stays a shop whatever its type.)
+const checkLocationTypeChange = locationGate((req, usage) =>
+  req.body?.type === 'store' && isPlainLocation(usage, req.params.id) ? { add: 'shop' } : null);
+
+// POST /api/pos/shops — every register takes a register; one placed at a plain
+// warehouse also turns it into a shop.
+const checkShopLimit = locationGate((req, usage) => ({ register: true, intoPlain: isPlainLocation(usage, req.body?.warehouse) }));
+
+// PATCH /api/pos/shops/:shopId — moving a register onto a plain warehouse makes it a shop.
+const checkRegisterMove = locationGate((req, usage) =>
+  isPlainLocation(usage, req.body?.warehouse) ? { add: 'shop' } : null);
 
 module.exports = {
   requirePlan,
@@ -287,5 +268,7 @@ module.exports = {
   skuBudgetFor,
   checkStaffLimit,
   checkWarehouseLimit,
+  checkLocationTypeChange,
   checkShopLimit,
+  checkRegisterMove,
 };

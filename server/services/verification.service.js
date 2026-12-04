@@ -1,15 +1,17 @@
 // services/verification.service.js
-const crypto = require('crypto');
+const { randomInt } = require('node:crypto');
 
-// In-memory store for verification codes (use Redis in production)
+// The store is local to the process and codes expire after ten minutes.
 const verificationStore = new Map();
+const VALIDITY_MS = 10 * 60 * 1000;
+const keyFor = (email, scope) => `${scope}:${email.toLowerCase()}`;
 
 /**
  * Generate a 6-digit verification code
  * @returns {string} 6-digit code
  */
 const generateVerificationCode = () => {
-  return Math.floor(100000 + Math.random() * 900000).toString();
+  return String(randomInt(100000, 1000000));
 };
 
 /**
@@ -18,21 +20,14 @@ const generateVerificationCode = () => {
  * @param {string} code - Verification code
  * @param {object} userData - Temporary user data
  */
-const storeVerificationCode = (email, code, userData = null) => {
-  const key = email.toLowerCase();
-  const expiresAt = Date.now() + 10 * 60 * 1000; // 10 minutes
-  
-  verificationStore.set(key, {
-    code,
-    userData,
-    expiresAt,
-    attempts: 0,
-  });
-  
-  // Auto-cleanup after expiration
+const storeVerificationCode = (email, code, userData = null, scope = 'account') => {
+  const key = keyFor(email, scope);
+  const record = { code, userData, expiresAt: Date.now() + VALIDITY_MS, attempts: 0 };
+  verificationStore.set(key, record);
+
   setTimeout(() => {
-    verificationStore.delete(key);
-  }, 10 * 60 * 1000);
+    if (verificationStore.get(key) === record) verificationStore.delete(key);
+  }, VALIDITY_MS).unref();
 };
 
 /**
@@ -41,15 +36,15 @@ const storeVerificationCode = (email, code, userData = null) => {
  * @param {string} code - Verification code
  * @returns {object|null} User data if verified, null otherwise
  */
-const verifyCode = (email, code) => {
-  const key = email.toLowerCase();
+const verifyCode = (email, code, scope = 'account') => {
+  const key = keyFor(email, scope);
   const record = verificationStore.get(key);
   
   if (!record) {
     return { valid: false, message: 'Verification code expired. Please request a new one.' };
   }
   
-  if (record.expiresAt < Date.now()) {
+  if (record.expiresAt <= Date.now()) {
     verificationStore.delete(key);
     return { valid: false, message: 'Verification code expired. Please request a new one.' };
   }
@@ -77,40 +72,22 @@ const verifyCode = (email, code) => {
  * @param {string} email - User email
  * @returns {object|null} Verification record
  */
-const getVerificationData = (email) => {
-  return verificationStore.get(email.toLowerCase()) || null;
+const getVerificationData = (email, scope = 'account') => {
+  const record = verificationStore.get(keyFor(email, scope));
+  return record?.expiresAt > Date.now() ? record : null;
 };
 
-/**
- * Check if email has pending verification
- * @param {string} email - User email
- * @returns {boolean}
- */
-const hasPendingVerification = (email) => {
-  const record = verificationStore.get(email.toLowerCase());
-  return record && record.expiresAt > Date.now();
-};
+const hasPendingVerification = (email, scope = 'account') =>
+  Boolean(getVerificationData(email, scope));
 
-/**
- * Resend verification code
- * @param {string} email - User email
- * @returns {object} New code info
- */
-const resendVerificationCode = (email) => {
-  const key = email.toLowerCase();
-  const record = verificationStore.get(key);
-  
+const resendVerificationCode = (email, scope = 'account') => {
+  const record = getVerificationData(email, scope);
   if (!record) {
     return { success: false, message: 'No pending verification found. Please register again.' };
   }
-  
-  // Generate new code
-  const newCode = generateVerificationCode();
-  record.code = newCode;
-  record.expiresAt = Date.now() + 10 * 60 * 1000; // Reset to 10 minutes
-  record.attempts = 0;
-  
-  return { success: true, code: newCode };
+  const code = generateVerificationCode();
+  storeVerificationCode(email, code, record.userData, scope);
+  return { success: true, code };
 };
 
 module.exports = {

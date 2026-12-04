@@ -1,6 +1,7 @@
 'use strict';
 const mongoose = require('mongoose');
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const uri = process.env.DRINKSHARBOUR_VENUE_TEST_MONGO_URI;
 async function connectVenueMongo(t, suffix) {
   assert.match(uri || '', /^mongodb:\/\/127\.0\.0\.1:29127\/drinks_venue_test_[\w]+\?replicaSet=venuePhase0$/);
@@ -13,9 +14,16 @@ async function connectVenueMongo(t, suffix) {
     await admin.command({ replSetInitiate: { _id: 'venuePhase0', members: [{ _id: 0, host: '127.0.0.1:29127' }] } });
   }
   await mongoose.disconnect();
-  const ownedUri = uri.replace('?', `_${suffix}_${process.pid}?`);
+  const databaseName = `${new URL(uri).pathname.slice(1)}_${suffix}_${process.pid}`;
+  const uniqueName = databaseName.length <= 63
+    ? databaseName
+    : `${databaseName.slice(0, 46)}_${createHash('sha256').update(databaseName).digest('hex').slice(0, 16)}`;
+  const ownedUri = `mongodb://127.0.0.1:29127/${uniqueName}?replicaSet=venuePhase0`;
   await mongoose.connect(ownedUri, { serverSelectionTimeoutMS: 15000, autoIndex: false });
-  t.after(async () => { await mongoose.connection.dropDatabase(); await mongoose.disconnect(); });
+  t.after(async () => {
+    try { await mongoose.connection.dropDatabase(); }
+    finally { await mongoose.disconnect(); }
+  });
 }
 async function fixture() {
   const oid = () => new mongoose.Types.ObjectId();

@@ -4,6 +4,14 @@ const asyncHandler = require('express-async-handler');
 const inventoryService = require('../services/inventory.service');
 const SubProduct = require('../models/SubProduct');
 const { ForbiddenError, ValidationError } = require('../utils/errors');
+const { loadWarehouseAccess } = require('../services/warehouseAccess');
+
+async function reportWarehouseIds(req, res) {
+  if (req.user.role !== 'tenant_staff') return undefined;
+  const access = await loadWarehouseAccess(req.user, ['stock:view']);
+  res.set('Cache-Control', 'private, no-store');
+  return access['stock:view'];
+}
 
 /**
  * Helper to get tenant ID - for super_admin, resolve from SubProduct if no tenant context
@@ -64,6 +72,7 @@ const getMovements = asyncHandler(async (req, res) => {
   const tenantId = await resolveTenantId(req, subProductId);
   
   const result = await inventoryService.getMovements(tenantId, {
+    warehouseIds: await reportWarehouseIds(req, res),
     subProductId,
     type,
     category,
@@ -90,7 +99,8 @@ const getInventorySummary = asyncHandler(async (req, res) => {
 
   const tenantId = await resolveTenantId(req, subProductId);
   
-  const summary = await inventoryService.getInventorySummary(tenantId, subProductId);
+  const warehouseIds = await reportWarehouseIds(req, res);
+  const summary = await inventoryService.getInventorySummary(tenantId, subProductId, { warehouseIds });
 
   res.status(200).json({
     success: true,
@@ -104,6 +114,13 @@ const getInventorySummary = asyncHandler(async (req, res) => {
 const adjustInventory = asyncHandler(async (req, res) => {
   const { getTenantId } = require('../utils/tenantContext');
   const { postStockAdjustment } = require('../services/stockAdjustment');
+  if (req.user.role === 'tenant_staff') {
+    const access = await loadWarehouseAccess(req.user, ['stock:adjust']);
+    const warehouse = typeof req.body?.warehouseId === 'string' ? req.body.warehouseId.toLowerCase() : '';
+    if (!access['stock:adjust'].includes(warehouse)) {
+      throw new ForbiddenError('Stock adjustment access is required for this warehouse');
+    }
+  }
   const movement = await postStockAdjustment(req.body, req.user._id, getTenantId(req));
   res.status(201).json({ success: true, data: movement });
 });
@@ -204,7 +221,8 @@ const getLowStockItems = asyncHandler(async (req, res) => {
     throw new ForbiddenError('Tenant context required for low stock report');
   }
   
-  const items = await inventoryService.getLowStockItems(req.tenant._id);
+  const warehouseIds = await reportWarehouseIds(req, res);
+  const items = await inventoryService.getLowStockItems(req.tenant._id, { warehouseIds });
 
   res.status(200).json({
     success: true,
@@ -222,7 +240,8 @@ const getInventoryValuation = asyncHandler(async (req, res) => {
     throw new ForbiddenError('Tenant context required for inventory valuation');
   }
   
-  const valuation = await inventoryService.getInventoryValuation(req.tenant._id);
+  const warehouseIds = await reportWarehouseIds(req, res);
+  const valuation = await inventoryService.getInventoryValuation(req.tenant._id, { warehouseIds });
 
   res.status(200).json({
     success: true,

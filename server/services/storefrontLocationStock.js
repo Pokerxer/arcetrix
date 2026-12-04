@@ -40,8 +40,8 @@ async function reserve(items, orderId, session, options = {}) {
     let allocations = [];
     if (master.tracksBatch !== false) {
       allocations = await require('./batch.service').depleteBatchesFefo({ tenantId: key.tenant, warehouseId: key.warehouse,
-        subProduct: key.subProduct, size: key.size, quantity, excludeExpired: true }, session);
-      if (allocations.reduce((sum, a) => sum + a.quantity, 0) !== quantity) throw new ConflictError('Eligible batches do not cover this order');
+        subProduct: key.subProduct, size: key.size, quantity, excludeExpired: true,
+        coverage: options.allowUnbatched ? 'if_batched' : 'required' }, session);
     }
     const holdId = crypto.createHash('sha256').update(`${id(orderId)}:${identity}`).digest('hex');
     await Hold.create([{ _id: holdId, ...group, order: orderId, state: 'reserved', batchAllocations: allocations, ...(options.version === 2 ? { reservationVersion: 2, merchantOrder: crypto.createHash('sha256').update(`${id(orderId)}:${id(group.tenant)}:${id(group.warehouse)}`).digest('hex'), fulfillmentLineId, consumedQuantity: 0, releasedQuantity: 0, unitDispositions: [] } : {}) }], { session });

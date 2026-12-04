@@ -15,22 +15,26 @@ const { computeScheduledStatus, MANAGED_STATUSES } = require('../services/banner
  */
 async function scanScheduledBanners(now = new Date()) {
   const banners = await Banner.find({
+    isScheduled: true,
     status: { $in: MANAGED_STATUSES },
     $or: [{ startDate: { $ne: null } }, { endDate: { $ne: null } }],
   })
-    .select('_id status startDate endDate')
+    .select('_id status startDate endDate publishedAt')
     .lean();
 
   const ops = [];
   for (const b of banners) {
     const target = computeScheduledStatus(b, now);
     if (target && target !== b.status) {
-      ops.push({ updateOne: { filter: { _id: b._id }, update: { $set: { status: target } } } });
+      ops.push({ updateOne: {
+        filter: { _id: b._id, isScheduled: true, status: b.status, startDate: b.startDate ?? null, endDate: b.endDate ?? null },
+        update: { $set: { status: target, ...(target === 'active' && !b.publishedAt && { publishedAt: now }) } },
+      } });
     }
   }
 
-  if (ops.length) await Banner.bulkWrite(ops);
-  return { scanned: banners.length, updated: ops.length };
+  const result = ops.length ? await Banner.bulkWrite(ops) : null;
+  return { scanned: banners.length, updated: result?.modifiedCount ?? 0 };
 }
 
 /** Start the schedule cron (guarded by the caller). Runs every 5 minutes. */

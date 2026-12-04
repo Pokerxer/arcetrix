@@ -61,7 +61,10 @@ async function getWarehouses(tenantId, filters = {}) {
   const query = { tenant: tenantId };
   if (filters.isActive !== undefined) query.isActive = filters.isActive;
   if (filters.type) query.type = filters.type;
-  return Warehouse.find(query).sort({ isDefault: -1, name: 1 }).lean();
+  if (filters.warehouseIds) query._id = { $in: filters.warehouseIds };
+  const warehouses = Warehouse.find(query).sort({ isDefault: -1, name: 1 });
+  if (filters.publicFields) warehouses.select('name code type isActive isDefault');
+  return warehouses.lean();
 }
 
 async function getWarehouseById(id, tenantId) {
@@ -513,10 +516,12 @@ async function getMovements(
  * earliest expiry among its still-stocked batches, so the client can attribute
  * stock value and expiry buckets without extra round-trips.
  */
-async function getAllStock(tenantId, settings = null, { includeUnstocked = false } = {}) {
+async function getAllStock(tenantId, settings = null, { includeUnstocked = false, warehouseIds } = {}) {
   const WarehouseBatch = require('../models/WarehouseBatch');
+  if (warehouseIds?.length === 0) return [];
+  const scope = { tenant: tenantId, ...(warehouseIds && { warehouse: { $in: warehouseIds } }) };
   const [rows, batches] = await Promise.all([
-    WarehouseStock.find({ tenant: tenantId })
+    WarehouseStock.find(scope)
       .select('+automaticMinimum')
       .populate({
         path: 'subProduct',
@@ -532,7 +537,7 @@ async function getAllStock(tenantId, settings = null, { includeUnstocked = false
       .populate('warehouse', 'name code')
       .lean(),
     WarehouseBatch.find({
-      tenant: tenantId,
+      ...scope,
       quantity: { $gt: 0 },
     })
       .select('warehouse subProduct size expiryDate quantity unitCost receivedDate quarantined')
@@ -614,7 +619,8 @@ async function getAllStock(tenantId, settings = null, { includeUnstocked = false
       ),
     };
   });
-  return includeUnstocked
+  // Synthetic unstocked rows rely on catalogue-wide location information.
+  return includeUnstocked && !warehouseIds
     ? require('./inventoryStockCatalog').includeUnstockedRows(stockRows, tenantId, settings)
     : stockRows;
 }

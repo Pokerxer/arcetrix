@@ -168,3 +168,28 @@ test('approveProduct adds nothing when the name was never changed', async (t) =>
   await productService.approveProduct(String(id), actor);
   assert.deepEqual(doc.nameAliases, []);
 });
+
+// docs/seo/gsc-404-trace-2026-12-01.md: a rename must keep the old slug so the
+// storefront can 301 /product/<old-slug> instead of 404ing.
+test('rename records the retired slug in previousSlugs', async (t) => {
+  const doc = fakeDoc();
+  stubLookups(t, doc);
+  await productService.updateProduct(String(id), { name: 'New Name' }, actor);
+  assert.notEqual(doc.slug, 'old-name');
+  assert.deepEqual(doc.previousSlugs, ['old-name']);
+});
+
+test('an explicit slug change records the retired slug', async (t) => {
+  const doc = fakeDoc();
+  stubLookups(t, doc);
+  await productService.updateProduct(String(id), { slug: 'brand-new-slug' }, actor);
+  assert.equal(doc.slug, 'brand-new-slug');
+  assert.deepEqual(doc.previousSlugs, ['old-name']);
+});
+
+test('same-name update records no slug history', async (t) => {
+  const doc = fakeDoc();
+  stubLookups(t, doc);
+  await productService.updateProduct(String(id), { name: 'Old Name' }, actor);
+  assert.equal(doc.previousSlugs, undefined);
+});

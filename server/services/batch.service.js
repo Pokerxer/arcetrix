@@ -1,7 +1,7 @@
 // server/services/batch.service.js — DB operations for the WarehouseBatch sub-ledger.
 const WarehouseBatch = require('../models/WarehouseBatch');
 const { buildBatchNumber, nextBatchSeq, formatBatchDate, allocateFefo } = require('./batch.helpers');
-const { ValidationError } = require('../utils/errors');
+const { ValidationError, ConflictError } = require('../utils/errors');
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -95,9 +95,11 @@ async function receiveBatch(
  * `order` ('fefo'|'fifo') and `excludeExpired` honour the tenant's fefoPicking
  * and blockExpiredStock settings; when expired batches are excluded they are
  * left untouched in the sub-ledger rather than depleted.
+ * Online checkout requires full coverage, except marketplace ledger stock
+ * with no open non-quarantined lots ('if_batched').
  */
 async function depleteBatchesFefo(
-  { tenantId, warehouseId, subProduct, size, quantity, order = 'fefo', excludeExpired = false },
+  { tenantId, warehouseId, subProduct, size, quantity, order = 'fefo', excludeExpired = false, coverage },
   session = null
 ) {
   let query = WarehouseBatch.find({
@@ -106,7 +108,10 @@ async function depleteBatchesFefo(
   if (session) query = query.session(session);
   const batches = await query.lean();
 
-  const { allocations } = allocateFefo(batches, quantity, { order, excludeExpired });
+  const { allocations, remainder } = allocateFefo(batches, quantity, { order, excludeExpired });
+  if (remainder && (coverage === 'required' || (coverage === 'if_batched' && batches.length))) {
+    throw new ConflictError('Eligible batches do not cover this order');
+  }
   for (const a of allocations) {
     const update = WarehouseBatch.updateOne({ _id: a.batch, tenant: tenantId, warehouse: warehouseId, subProduct, size, quantity: { $gte: a.quantity }, quarantined: { $ne: true } }, { $inc: { quantity: -a.quantity } });
     if (session) update.session(session);

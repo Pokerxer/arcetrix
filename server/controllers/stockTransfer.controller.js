@@ -10,15 +10,28 @@ const {
   hasExplicitUnitCost,
 } = require("../services/stockTransfer.helpers");
 const { computeTransferMoney } = require("../services/stockTransfer.money");
-const {
-  receiveStockTransferLines,
-} = require("../services/stockTransferReceive");
+const { postTransferReceipt } = require("../services/postTransferReceipt");
 const { captureDocumentTax, reverseDocumentTax, effectiveTaxForFlow } = require("../services/tax.service");
 const { getTenantWarehouseSettings } = require("./warehouse.controller");
-const { NotFoundError, ValidationError, ForbiddenError } = require("../utils/errors");
+const { NotFoundError, ValidationError, ForbiddenError, ConflictError } = require("../utils/errors");
 
 const resolveTenantId = require('../utils/tenantContext').getTenantId;
 const { CREATOR_FIELDS, withTransferCreatorName } = require('../services/stockTransfer.creator');
+const { loadWarehouseAccess } = require('../services/warehouseAccess');
+const mongoose = require('mongoose');
+const { Types, Error: MongooseError } = mongoose;
+const { holdTransferStock, releaseTransferHold } = require('../services/stockTransferHold');
+const { availableQty } = require('../services/warehouseStock.helpers');
+
+// Release any in-transit hold and save the transfer in one transaction.
+async function saveReleasingHold(transfer, tenantId) {
+  if (!transfer.items.some(item => (item.heldQty || 0) > 0)) return transfer.save();
+  return mongoose.connection.transaction(async session => {
+    await releaseTransferHold({ transfer, tenantId, session });
+    await transfer.save({ session });
+  });
+}
+const { escapeRegex } = require('../utils/escapeRegex');
 
 // Two-sided workflow: source managers dispatch, destination managers receive.
 // These roles always bypass the per-warehouse manager check.
@@ -34,6 +47,14 @@ function isWarehouseSideUser(warehouse, req) {
 
 async function assertWarehouseSide(warehouseId, tenantId, req, label) {
   if (TENANT_BYPASS_ROLES.includes(req.user.role)) return;
+  if (req.user.role === 'tenant_staff') {
+    const action = label === 'source' ? 'transfer:dispatch' : 'transfer:receive';
+    const access = await loadWarehouseAccess(req.user, [action]);
+    if (!access[action].includes(String(warehouseId))) {
+      throw new ForbiddenError(`Transfer access is required for the ${label} warehouse`);
+    }
+    return;
+  }
   const wh = await Warehouse.findOne({ _id: warehouseId, tenant: tenantId })
     .select("managers")
     .lean();
@@ -42,6 +63,18 @@ async function assertWarehouseSide(warehouseId, tenantId, req, label) {
       `Only a manager of the ${label} warehouse (or a tenant admin) can do this`
     );
   }
+}
+
+async function staffTransferScope(req, res, actions) {
+  if (req.user?.role !== 'tenant_staff') return {};
+  res.set('Cache-Control', 'private, no-store');
+  const access = await loadWarehouseAccess(req.user, actions);
+  const allowed = [...new Set(actions.flatMap(action => access[action]))].map(id => new Types.ObjectId(id));
+  return { $or: [{ sourceWarehouse: { $in: allowed } }, { destinationWarehouse: { $in: allowed } }] };
+}
+
+function warehouseRef(path, tenant, scoped) {
+  return { path, match: { tenant }, select: scoped ? 'name code type' : 'name code type address contact managers' };
 }
 
 const {
@@ -271,15 +304,25 @@ const getStockTransfers = asyncHandler(async (req, res) => {
   const tenantId = resolveTenantId(req);
   const { status, page = 1, limit = 20, search } = req.query;
 
-  const query = { tenant: tenantId };
+  const scope = await staffTransferScope(req, res, ['transfer:view']);
+  const query = { tenant: tenantId, ...scope };
   if (status) query.status = status;
-  if (search) query.transferNumber = new RegExp(search, "i");
+  if (typeof search === 'string' && search) query.transferNumber = new RegExp(escapeRegex(search.slice(0, 120)), "i");
+  // ?warehouse=<id>: transfers into or out of one location (the location page's Transfers tab).
+  if (req.query.warehouse !== undefined) {
+    if (!Types.ObjectId.isValid(String(req.query.warehouse))) throw new ValidationError('Invalid warehouse.');
+    const here = new Types.ObjectId(String(req.query.warehouse));
+    query.$and = [{ $or: [{ sourceWarehouse: here }, { destinationWarehouse: here }] }];
+  }
 
-  const skip = (Number(page) - 1) * Number(limit);
+  const pageNumber = Math.max(1, Number.parseInt(page, 10) || 1);
+  const requestedPageSize = Math.max(1, Number.parseInt(limit, 10) || 20);
+  const pageSize = scope.$or ? Math.min(200, requestedPageSize) : requestedPageSize;
+  const skip = (pageNumber - 1) * pageSize;
   const [transfers, total, stats] = await Promise.all([
     StockTransfer.find(query)
-      .populate("sourceWarehouse", "name code type address contact managers")
-      .populate("destinationWarehouse", "name code type address contact managers")
+      .populate(warehouseRef('sourceWarehouse', tenantId, Boolean(scope.$or)))
+      .populate(warehouseRef('destinationWarehouse', tenantId, Boolean(scope.$or)))
       .populate("createdBy", CREATOR_FIELDS)
       .populate("confirmedBy", "name")
       .populate("completedBy", "name")
@@ -288,11 +331,11 @@ const getStockTransfers = asyncHandler(async (req, res) => {
     .populate("rejectedBy", "name")
       .sort({ createdAt: -1 })
       .skip(skip)
-      .limit(Number(limit))
+      .limit(pageSize)
       .lean(),
     StockTransfer.countDocuments(query),
     StockTransfer.aggregate([
-      { $match: { tenant: tenantId } },
+      { $match: { tenant: scope.$or ? new Types.ObjectId(tenantId) : tenantId, ...scope } },
       { $group: { _id: "$status", count: { $sum: 1 } } },
     ]),
   ]);
@@ -304,10 +347,10 @@ const getStockTransfers = asyncHandler(async (req, res) => {
     success: true,
     data: transfers.map(withTransferCreatorName),
     pagination: {
-      page: Number(page),
-      limit: Number(limit),
+      page: pageNumber,
+      limit: pageSize,
       total,
-      pages: Math.ceil(total / Number(limit)),
+      pages: Math.ceil(total / pageSize),
     },
     stats: statsMap,
   });
@@ -351,12 +394,14 @@ async function attachTransferSizeIdentity(transfer, tenantId) {
 // GET /api/stock-transfers/:id
 const getStockTransfer = asyncHandler(async (req, res) => {
   const tenantId = resolveTenantId(req);
+  const scope = await staffTransferScope(req, res, ['transfer:view']);
   const transfer = await StockTransfer.findOne({
     _id: req.params.id,
     tenant: tenantId,
+    ...scope,
   })
-    .populate("sourceWarehouse", "name code type address contact managers")
-    .populate("destinationWarehouse", "name code type address contact managers")
+    .populate(warehouseRef('sourceWarehouse', tenantId, Boolean(scope.$or)))
+    .populate(warehouseRef('destinationWarehouse', tenantId, Boolean(scope.$or)))
     .populate("createdBy", CREATOR_FIELDS)
     .populate("confirmedBy", "name")
     .populate("completedBy", "name")
@@ -369,6 +414,13 @@ const getStockTransfer = asyncHandler(async (req, res) => {
     .lean();
   if (!transfer) throw new NotFoundError("Stock transfer not found");
   await attachTransferSizeIdentity(transfer, tenantId);
+  if (req.user?.role === 'tenant_staff') {
+    const access = await loadWarehouseAccess(req.user, ['transfer:dispatch', 'transfer:receive']);
+    transfer.warehouseAccess = {
+      dispatch: access['transfer:dispatch'].includes(String(transfer.sourceWarehouse?._id)),
+      receive: access['transfer:receive'].includes(String(transfer.destinationWarehouse?._id)),
+    };
+  }
   res.json({ success: true, data: withTransferCreatorName(transfer) });
 });
 
@@ -490,7 +542,7 @@ async function assertSourceStock(transfer, tenantId, WarehouseStock) {
     };
     if (item.sizeId) q.size = item.sizeId;
     const stock = await WarehouseStock.findOne(q).lean();
-    const available = stock?.currentQuantity ?? 0;
+    const available = availableQty(stock);
     if (available < item.quantity) {
       throw new ValidationError(
         `Insufficient stock for "${item.subProductName}"${item.sizeName ? ` (${item.sizeName})` : ""}: ` +
@@ -605,7 +657,8 @@ const updateStockTransferStatus = asyncHandler(async (req, res) => {
   }
 
   transfer.status = status;
-  await transfer.save();
+  if (status === "cancelled") await saveReleasingHold(transfer, tenantId);
+  else await transfer.save();
 
   if (status === "cancelled") {
     reverseDocumentTax({ sourceType: 'stock_transfer', doc: transfer, userId });
@@ -621,65 +674,60 @@ const sendStockTransfer = asyncHandler(async (req, res) => {
     _id: req.params.id, tenant: tenantId,
   });
   if (!transfer) throw new NotFoundError("Stock transfer not found");
+  await assertWarehouseSide(transfer.sourceWarehouse, tenantId, req, "source");
   if (transfer.status !== "confirmed")
     throw new ValidationError("Only confirmed transfers can be sent");
-  await assertWarehouseSide(transfer.sourceWarehouse, tenantId, req, "source");
 
   const WarehouseStock = require("../models/WarehouseStock");
-  await assertSourceStock(transfer, tenantId, WarehouseStock);
+  try {
+    await assertSourceStock(transfer, tenantId, WarehouseStock);
+  } catch (error) {
+    if (req.user.role === 'tenant_staff' && error instanceof ValidationError) {
+      throw new ValidationError('Source stock is insufficient for this transfer');
+    }
+    throw error;
+  }
 
   applyTransferMoney(transfer);
   transfer.dispatchedBy = req.user._id;
   transfer.dispatchedAt = new Date();
   transfer.status = "in_transit";
-  await transfer.save();
+  transfer.$where = {
+    tenant: transfer.tenant, status: "confirmed", sourceWarehouse: transfer.sourceWarehouse,
+    destinationWarehouse: transfer.destinationWarehouse,
+  };
+  try {
+    // Hold the sent units at the source (in transit) and mark the transfer
+    // dispatched together: both happen or neither does.
+    await mongoose.connection.transaction(async session => {
+      await holdTransferStock({ transfer, tenantId, session });
+      await transfer.save({ session });
+    });
+  } catch (error) {
+    if (req.user.role === 'tenant_staff' && error instanceof ValidationError) {
+      throw new ValidationError('Source stock is insufficient for this transfer');
+    }
+    if (!(error instanceof MongooseError.DocumentNotFoundError || error instanceof MongooseError.VersionError)) throw error;
+    throw new ConflictError('The transfer changed. Reload it before dispatching.');
+  }
   res.json({ success: true, data: transfer, message: "Transfer dispatched" });
 });
 
 // POST /api/stock-transfers/:id/receive — destination side books a receipt.
 const receiveStockTransfer = asyncHandler(async (req, res) => {
   const tenantId = resolveTenantId(req);
-  const transfer = await StockTransfer.findOne({
-    _id: req.params.id, tenant: tenantId,
+  const { transfer, posted } = await postTransferReceipt({
+    id: req.params.id,
+    tenantId,
+    userId: req.user._id,
+    lines: req.body?.lines,
+    requestId: req.body?.requestId,
+    authorize: doc => assertWarehouseSide(doc.destinationWarehouse, tenantId, req, "destination"),
   });
-  if (!transfer) throw new NotFoundError("Stock transfer not found");
-  if (!["in_transit", "partially_received"].includes(transfer.status))
-    throw new ValidationError("Only dispatched transfers can be received");
-  await assertWarehouseSide(transfer.destinationWarehouse, tenantId, req, "destination");
-
-  const lines = Array.isArray(req.body.lines) ? req.body.lines : [];
-  if (!lines.length) throw new ValidationError("At least one received quantity is required");
-
-  await receiveStockTransferLines({ transfer, tenantId, userId: req.user._id, lines });
-
-  for (const l of lines) {
-    const item = transfer.items[Number(l.itemIndex)];
-    item.receivedQty = (item.receivedQty || 0) + Number(l.quantity);
-    item.transferredQty = item.receivedQty; // legacy alias
-  }
-  transfer.receipts.push({
-    receivedBy: req.user._id,
-    receivedAt: new Date(),
-    lines: lines.map((l) => ({
-      itemIndex: Number(l.itemIndex),
-      quantity: Number(l.quantity),
-      ...(l.note ? { note: String(l.note).slice(0, 300) } : {}),
-    })),
-  });
-
-  const allIn = transfer.items.every(
-    (it) => (it.receivedQty || 0) >= (it.quantity || 0)
-  );
-  transfer.status = allIn ? "completed" : "partially_received";
-  if (allIn) {
-    transfer.completedDate = new Date();
-    transfer.completedBy = req.user._id;
-  }
-  await transfer.save();
-  if (allIn) {
-    // Full receipt completes the transfer here rather than via /close —
-    // capture the tax snapshot on this path too.
-    captureDocumentTax({ sourceType: 'stock_transfer', doc: transfer, postedBy: req.user._id });
+  const allIn = transfer.status === "completed";
+  if (posted && allIn) {
+    await captureDocumentTax({ sourceType: 'stock_transfer', doc: transfer, postedBy: req.user._id })
+      .catch(error => console.error('[stockTransfer] Receipt tax capture failed:', error.message));
   }
   res.json({
     success: true, data: transfer,
@@ -715,7 +763,7 @@ const closeStockTransfer = asyncHandler(async (req, res) => {
   transfer.completedDate = new Date();
   transfer.completedBy = req.user._id;
   transfer.status = "completed";
-  await transfer.save();
+  await saveReleasingHold(transfer, tenantId);
   captureDocumentTax({ sourceType: 'stock_transfer', doc: transfer, postedBy: req.user._id });
   res.json({ success: true, data: transfer, message: "Transfer closed" });
 });

@@ -2,6 +2,7 @@
 
 const express = require('express');
 const router = express.Router();
+const { verifyEmailLimit, sendEmailCodeLimit } = require('../middleware/emailVerificationLimits');
 const rateLimit = require('express-rate-limit');
 const userController = require('../controllers/user.controller');
 const mfaController = require('../controllers/mfa.controller');
@@ -140,11 +141,18 @@ const createUserValidation = [
     .withMessage('Please provide a valid Nigerian phone number (e.g. 07035609301 or +2347035609301)'),
 ];
 
+// Keep the exact address supplied by the customer while retaining the legacy
+// canonical address for accounts created through normalized signup.
+const savedEmailValidation = () => body('email').trim().isEmail()
+  .withMessage('Please provide a valid email')
+  .custom((email, { req }) => {
+    req.savedEmail = email.toLowerCase();
+    return true;
+  })
+  .normalizeEmail();
+
 const loginValidation = [
-  body('email')
-    .isEmail()
-    .normalizeEmail()
-    .withMessage('Please provide a valid email'),
+  savedEmailValidation(),
   body('password')
     .notEmpty()
     .withMessage('Password is required'),
@@ -242,7 +250,7 @@ router.post(
 router.post(
   '/forgot-password',
   forgotPasswordLimiter,
-  [body('email').isEmail().normalizeEmail().withMessage('Please provide a valid email')],
+  [savedEmailValidation()],
   validate,
   userController.requestPasswordReset
 );
@@ -267,6 +275,7 @@ router.post(
  */
 router.post(
   '/verify-email',
+  verifyEmailLimit,
   [
     body('email').isEmail().normalizeEmail().withMessage('Please provide a valid email'),
     body('code').isLength({ min: 6, max: 6 }).isNumeric().withMessage('Verification code must be 6 digits'),
@@ -281,6 +290,7 @@ router.post(
  */
 router.post(
   '/resend-verification',
+  sendEmailCodeLimit,
   [body('email').isEmail().normalizeEmail().withMessage('Please provide a valid email')],
   validate,
   userController.resendEmailVerification
@@ -326,12 +336,22 @@ router.use(protect);
  * @route GET /api/users/me
  */
 router.get('/me', userController.getMyProfile);
-router.get('/me/permissions', (req, res) => {
+const { accountShopInterests } = require('../services/accountShopInterests');
+const shopInterestsHandler = require('../utils/asyncHandler')(async (req, res) => {
+  const change = req.method === 'PATCH' ? req.body || {} : null;
+  res.set('Cache-Control', 'private, no-store');
+  res.json({ success: true, data: await accountShopInterests(req.user, change) });
+});
+router.get('/me/shop-interests', shopInterestsHandler);
+router.patch('/me/shop-interests', shopInterestsHandler);
+router.get('/me/permissions', require('../utils/asyncHandler')(async (req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json({ success: true, data: { role: req.user.role,
     customPermissions: req.user.customPermissions || [],
-    effectivePermissions: require('../services/effectivePermissions.service').effectivePermissions(req.user) } });
-});
+    effectivePermissions: require('../services/effectivePermissions.service').effectivePermissions(req.user),
+    // Staff location grants held anywhere (e.g. purchase:view) — gates staff screens.
+    locationActions: await require('../services/warehouseAccess').grantedLocationActions(req.user) } });
+}));
 
 /**
  * Update current user profile

@@ -126,6 +126,9 @@ test('payment settings use the authenticated tenant subscription', async t => {
 test('staff can see billing status, custom capabilities and projected renewal date', async t => {
   clearUsageCache();
   for (const model of [User, SubProduct, Warehouse]) t.mock.method(model, 'countDocuments', async () => 0);
+  // Location billing (Phase 6) classifies locations with find/findOne.
+  t.mock.method(Warehouse, 'find', () => ({ select: () => ({ lean: async () => [] }) }));
+  t.mock.method(Warehouse, 'findOne', () => { const q = { sort: () => q, select: () => q, lean: async () => null }; return q; });
   const result = await request(t, 'tenant_staff', '/status', 'GET', {
     plan: 'custom', customCapabilities: ['inventory'], currentPeriodEnd: new Date('2026-10-01T00:00:00Z'),
   });

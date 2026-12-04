@@ -247,11 +247,13 @@ test('pos_till_acceptance_five_retail_types', { skip: !uri }, async t => {
       // colorName/colorHexCode, Restaurant portion rows carry optionName only,
       // Wine Merchant volume/pack rows carry no identity at all (the shape
       // real beverage rows have). Quantity/pricing semantics are shared.
+      // The till shows SELLABLE stock: 10 on hand − 2 reserved = 8.
+      const sellable = 8;
       const expectedIdentity = (i) => def.flavour === 'beverage'
-        ? [undefined, undefined, undefined, `${def.sku}-${i === 0 ? 'A' : 'B'}`, 10]
+        ? [undefined, undefined, undefined, `${def.sku}-${i === 0 ? 'A' : 'B'}`, sellable]
         : def.flavour === 'restaurant'
-          ? [undefined, undefined, def.variants[i].optionName, `${def.sku}-${i === 0 ? 'A' : 'B'}`, 10]
-          : [...def.colours[i], `${def.sku}-${i === 0 ? 'A' : 'B'}`, 10];
+          ? [undefined, undefined, def.variants[i].optionName, `${def.sku}-${i === 0 ? 'A' : 'B'}`, sellable]
+          : [...def.colours[i], `${def.sku}-${i === 0 ? 'A' : 'B'}`, sellable];
       assert.deepEqual(
         { a: [a.colorName, a.colorHexCode, a.optionName, a.sku, a.availableStock],
           b: [b.colorName, b.colorHexCode, b.optionName, b.sku, b.availableStock] },

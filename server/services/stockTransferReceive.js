@@ -5,15 +5,13 @@
 // (receipts[], receivedQty, status) stay in the controller — this module only
 // touches inventory, so it can be exercised without MongoDB.
 //
-// No mongoose transaction: matches the existing document workflow (single-
-// writer endpoints, ordered per-line operations). If a line throws midway the
-// caller's request fails wholesale; stock ops here are individually atomic.
+// The receipt workflow supplies the same session it uses to save the transfer.
 
 const { ValidationError } = require('../utils/errors');
 const { computeTransferMoney } = require('./stockTransfer.money');
 
 async function receiveStockTransferLines(
-  { transfer, tenantId, userId, lines },
+  { transfer, tenantId, userId, lines, session },
   deps = {}
 ) {
   const {
@@ -26,6 +24,8 @@ async function receiveStockTransferLines(
 
   const money = computeTransferMoney(transfer.items, transfer.deliveryCharge);
   const touched = new Set();
+  const inSession = query => session ? query.session(session) : query;
+  const writeOptions = session ? { session, ordered: true } : undefined;
 
   for (const line of lines) {
     const i = Number(line.itemIndex);
@@ -41,28 +41,29 @@ async function receiveStockTransferLines(
     }
 
     const eff = money.lines[i].effectiveUnitCost;
-    await batchService.transferBatchesFefo({
-      tenantId,
-      subProduct: item.subProductId,
-      size: item.sizeId || undefined,
-      fromWarehouse: transfer.sourceWarehouse,
-      toWarehouse: transfer.destinationWarehouse,
-      quantity: qty,
-      destUnitCost: eff,
-    });
-
     const srcQ = { tenant: tenantId, warehouse: transfer.sourceWarehouse, subProduct: item.subProductId };
     if (item.sizeId) srcQ.size = item.sizeId;
-    const src = await WarehouseStock.findOne(srcQ);
+    const src = await inSession(WarehouseStock.findOne(srcQ));
     if (!src || src.currentQuantity < qty) {
       throw new ValidationError(`Insufficient stock for "${item.subProductName}"`);
     }
+    await batchService.transferBatchesFefo({
+      tenantId, subProduct: item.subProductId, size: item.sizeId || src.size,
+      fromWarehouse: transfer.sourceWarehouse, toWarehouse: transfer.destinationWarehouse,
+      quantity: qty, destUnitCost: eff,
+    }, session);
     src.currentQuantity -= qty;
-    await src.save();
+    // Dispatched lines were held at the source (stockTransferHold.js); the
+    // units now leave for real, so the matching part of the hold goes too.
+    const held = Math.min(qty, Number(item.heldQty) || 0);
+    if (held > 0) {
+      src.reservedQuantity = Math.max(0, (src.reservedQuantity || 0) - held);
+      item.heldQty -= held;
+    }
+    await src.save(session ? { session } : undefined);
 
-    const dstQ = { tenant: tenantId, warehouse: transfer.destinationWarehouse, subProduct: item.subProductId };
-    if (item.sizeId) dstQ.size = item.sizeId;
-    let dst = await WarehouseStock.findOne(dstQ);
+    const dstQ = { tenant: tenantId, warehouse: transfer.destinationWarehouse, subProduct: item.subProductId, size: src.size };
+    let dst = await inSession(WarehouseStock.findOne(dstQ));
     if (!dst) {
       dst = new WarehouseStock({
         tenant: tenantId, warehouse: transfer.destinationWarehouse,
@@ -70,7 +71,7 @@ async function receiveStockTransferLines(
       });
     }
     dst.currentQuantity += qty;
-    await dst.save();
+    await dst.save(session ? { session } : undefined);
 
     await WarehouseMovement.create([
       { tenant: tenantId, warehouse: transfer.sourceWarehouse, subProduct: item.subProductId,
@@ -81,11 +82,10 @@ async function receiveStockTransferLines(
         size: dst.size, type: 'transfer_in', quantity: qty,
         balanceAfter: dst.currentQuantity,
         reference: `Transfer ${transfer.transferNumber}`, performedBy: userId },
-    ]);
+    ], writeOptions);
 
     // Mirror the pair into the unified product ledger (what History tabs read),
-    // matching the lightweight transferStock path in warehouse.service.js. A
-    // history-write failure must not roll back a completed transfer — log only.
+    // A failed ledger write aborts a transactional receipt along with its stock.
     try {
       const base = {
         tenant: tenantId,
@@ -119,15 +119,16 @@ async function receiveStockTransferLines(
           quantityBefore: dst.currentQuantity - qty,
           quantityAfter: dst.currentQuantity,
         },
-      ]);
+      ], writeOptions);
     } catch (err) {
+      if (session) throw err;
       console.error(`[stockTransferReceive] InventoryMovement mirror failed: ${err.message}`);
     }
 
     touched.add(String(item.subProductId));
   }
 
-  for (const subId of touched) await recalcSubProductStock(subId);
+  for (const subId of touched) await recalcSubProductStock(subId, session, tenantId);
 }
 
 module.exports = { receiveStockTransferLines };

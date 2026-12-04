@@ -67,6 +67,8 @@ test(
       otherWarehouse = oid(),
       foreignWarehouse = oid();
     const category = oid(),
+      whisky = oid(),
+      foreignSubcategory = oid(),
       brand = oid(),
       otherBrand = oid(),
       rare = oid();
@@ -83,6 +85,10 @@ test(
     await db
       .collection('categories')
       .insertOne({ _id: category, name: 'Spirits' });
+    await db.collection('subcategories').insertMany([
+      { _id: whisky, parent: category, name: 'Whisky' },
+      { _id: foreignSubcategory, parent: category, name: 'Foreign only' },
+    ]);
     const products = [],
       subproducts = [],
       sizes = [],
@@ -97,6 +103,7 @@ test(
         type: 'spirit',
         brand: i < 4 ? otherBrand : i === 80 ? rare : brand,
         category,
+        subCategory: i === 80 ? whisky : i === 84 ? foreignSubcategory : undefined,
         description: 'heavy field'.repeat(10000),
         images: [{ url: 'https://example.com/bottle.jpg' }],
       });
@@ -174,6 +181,9 @@ test(
       first.facets.brands.some((option) => String(option.id) === String(rare)),
     );
     assert.equal(first.facets.brands.some(option => String(option.id) === String(otherBrand)), false);
+    assert.deepEqual(first.facets.subcategories, [
+      { id: whisky, name: 'Whisky', categoryId: category },
+    ]);
     const allLocations = await getSalesCatalogue(String(tenant), {
       ...options, warehouseId: undefined,
     });
@@ -200,6 +210,12 @@ test(
     });
     assert.equal(found.pagination.total, 1);
     assert.equal(found.subProducts[0].product.name, 'Bottle 080');
+    const bySubcategory = await getSalesCatalogue(String(tenant), {
+      ...options,
+      subcategories: String(whisky),
+    });
+    assert.equal(bySubcategory.pagination.total, 1);
+    assert.equal(bySubcategory.subProducts[0].product.name, 'Bottle 080');
     const barcode = await getSalesCatalogue(String(tenant), {
       ...options,
       search: 'BAR-83',
@@ -254,4 +270,33 @@ test('tenant catalogue size projection includes wholesale price for selected pri
  const rows=pipeline.at(-1).$facet.products;
  const lookup=rows.find(stage=>stage.$lookup?.from==='sizes').$lookup;
  assert.equal(lookup.pipeline.find(stage=>stage.$project).$project.wholesalePrice,1);
+});
+
+test('subcategory filtering applies before pagination and exposes scoped facet options', async (t) => {
+  const tenant = oid();
+  const category = oid();
+  const subcategory = oid();
+  const { pipeline } = buildCataloguePipeline(String(tenant), {
+    subcategories: String(subcategory),
+    categories: String(category),
+    facets: 'true',
+  });
+  const facets = pipeline.at(-1).$facet;
+  const match = {
+    'product.category': { $in: [category] },
+    'product.subCategory': { $in: [subcategory] },
+  };
+  assert.deepEqual(facets.products[0], { $match: match });
+  assert.deepEqual(facets.count[0], { $match: match });
+  assert.equal(facets.subcategories[0].$group._id, '$product.subCategory');
+  assert.equal(facets.subcategories.find((stage) => stage.$lookup).$lookup.from, 'subcategories');
+  assert.throws(() => buildCataloguePipeline(String(tenant), { subcategories: 'invalid' }), /Invalid catalogue filter/);
+
+  const options = [{ id: subcategory, name: 'Whisky', categoryId: category }];
+  const SubProduct = require('../models/SubProduct');
+  t.mock.method(SubProduct, 'aggregate', () => ({
+    collation: async () => [{ subcategories: options }],
+  }));
+  const result = await getSalesCatalogue(String(tenant), { facets: 'true' });
+  assert.deepEqual(result.facets.subcategories, options);
 });

@@ -68,6 +68,14 @@ function trialHasElapsed(tenant, now) {
  * @returns {{ capabilities: string[], writesAllowed: boolean, reason: string,
  *             plan: string, degraded: boolean }}
  */
+const KORAPAY_GRACE_MS = 3 * 24 * 60 * 60 * 1000;
+
+function korapayPeriodLapsed(tenant, now) {
+  if (tenant.billingProvider !== 'korapay' || tenant.subscriptionStatus !== 'active') return false;
+  if (!tenant.currentPeriodEnd) return false;
+  return now.getTime() > new Date(tenant.currentPeriodEnd).getTime() + KORAPAY_GRACE_MS;
+}
+
 function resolveEntitlements(tenant, now = new Date()) {
   if (!tenant) {
     return {
@@ -115,6 +123,19 @@ function resolveEntitlements(tenant, now = new Date()) {
       capabilities: [...getPlanCapabilities('free_trial')],
       writesAllowed: false,
       reason: 'trial_expired',
+      plan,
+      degraded: true,
+    };
+  }
+
+  // Korapay has no subscription to send a "payment failed" webhook, so a
+  // prepaid period's expiry is computed here: full access for KORAPAY_GRACE_MS
+  // after currentPeriodEnd, then the same read-only state as past_due.
+  if (korapayPeriodLapsed(tenant, now)) {
+    return {
+      capabilities: base,
+      writesAllowed: false,
+      reason: 'subscription_past_due',
       plan,
       degraded: true,
     };

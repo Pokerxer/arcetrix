@@ -3,28 +3,25 @@
 const SubProduct = require('../models/SubProduct');
 const { retailSizeWhereClause } = require('../constants/sizeChannels');
 const { calculateSizePricing, applySubProductSale } = require('../utils/pricing');
-const { resolveCheckoutDefault, defaultWarehouseField } = require('./marketplaceDefaultWarehouse');
-const { scopeOffers, selection, selectionFields } = require('./marketplaceWarehouseStock');
+const { defaultWarehouseField } = require('./marketplaceDefaultWarehouse');
+const { selectionFields } = require('./marketplaceWarehouseStock');
+const { whatsappWarehouseStock, maxWhatsappStock } = require('./whatsappWarehouseStock');
+const { whatsappListingMatch, isWhatsappProduct, isWhatsappTenant } = require('../constants/whatsappCatalogue');
 
 async function getWhatsappOffers(productIds) {
   const listings = await SubProduct.find({
     product: { $in: productIds },
-    isPublished: true,
-    status: { $in: ['active', 'low_stock', 'out_of_stock'] },
-    visibleInOnlineStore: { $ne: false },
+    ...whatsappListingMatch(),
   }).select('product tenant sizes status costPrice baseSellingPrice isOnSale saleDiscountValue saleType saleStartDate saleEndDate')
     .populate([
-      { path: 'product', select: 'type platformMarkup platformDiscount' },
-      { path: 'tenant', select: 'name businessName status subscriptionStatus revenueModel sellingPriceMarkupPercentage markupPercentage commissionPercentage packMarkupPercentage packCommissionPercentage packRateMinUnits ' + selectionFields + ' ' + defaultWarehouseField },
+      { path: 'product', select: 'type status publicationScope platformMarkup platformDiscount' },
+      { path: 'tenant', select: 'name businessName status isActive subscriptionStatus revenueModel sellingPriceMarkupPercentage markupPercentage commissionPercentage packMarkupPercentage packCommissionPercentage packRateMinUnits ' + selectionFields + ' ' + defaultWarehouseField },
       { path: 'sizes', match: retailSizeWhereClause() },
     ]).lean();
 
-  const defaults = new Map();
   const candidates = await Promise.all(listings.map(async listing => {
     const { tenant, product } = listing;
-    if (!product || tenant?.status !== 'approved' ||
-        !['active', 'trialing'].includes(tenant.subscriptionStatus) ||
-        (listing.status !== 'active' && !selection(tenant).length)) return null;
+    if (!isWhatsappProduct(product) || !isWhatsappTenant(tenant)) return null;
     const sizes = (listing.sizes || []).filter(size =>
       size && (!size.status || size.status === 'active') &&
       String(size.tenant) === String(tenant._id) &&
@@ -38,20 +35,14 @@ async function getWhatsappOffers(productIds) {
       });
       if (!access.allowed) return null;
     }
-    const tenantId = String(tenant._id);
-    if (!defaults.has(tenantId)) defaults.set(tenantId, resolveCheckoutDefault(tenant));
-    const warehouse = await defaults.get(tenantId);
-    if (!warehouse) return null;
-    return {
-      ...listing, sizes,
-      tenant: { ...tenant, warehouseSettings: { marketplaceWarehouses: [warehouse] } },
-    };
+    return { ...listing, sizes };
   }));
 
-  const scoped = await scopeOffers(candidates.filter(Boolean));
-  return scoped.flatMap(listing => {
+  const eligible = candidates.filter(Boolean);
+  const locationsFor = await whatsappWarehouseStock(eligible);
+  return eligible.flatMap(listing => {
     const sizes = listing.sizes.flatMap(size => {
-      const stock = size.availableStock ?? 0;
+      const stock = maxWhatsappStock(locationsFor(listing.tenant, listing, size));
       const availableStock = size.maxOrderQuantity > 0 ? Math.min(stock, size.maxOrderQuantity) : stock;
       if (!(availableStock > 0)) return [];
       const { finalPrice } = applySubProductSale(calculateSizePricing(

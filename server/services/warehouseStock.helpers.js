@@ -124,7 +124,25 @@ function assessSubProductDeletion(rows) {
   };
 }
 
+/** Pure: units at one location that can still be sold (on-hand minus reserved). */
+function availableQty(row) {
+  return Math.max(0, num(row?.currentQuantity, 0) - num(row?.reservedQuantity, 0));
+}
+
+/** Pure: Map<subProductId, Map<sizeId, available>> from WarehouseStock rows. */
+function warehouseAvailabilityMap(rows = []) {
+  const map = new Map();
+  for (const row of rows) {
+    const key = String(row.subProduct);
+    if (!map.has(key)) map.set(key, new Map());
+    map.get(key).set(String(row.size), availableQty(row));
+  }
+  return map;
+}
+
 module.exports = {
+  availableQty,
+  warehouseAvailabilityMap,
   computeRollup,
   recalcSubProductStock,
   computeStockFlags,

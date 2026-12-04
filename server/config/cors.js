@@ -46,6 +46,7 @@ const corsOptions = {
     'Origin',
     'x-tenant-slug',
     'x-shopping-location',
+    'x-shop-interests',
     'x-market-code',
     'x-is-tenant-site',
     'x-mfa-token',

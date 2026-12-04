@@ -22,6 +22,24 @@ const ENHANCE_GOALS = ['urgency', 'engagement', 'trust', 'conversions'];
 // Statuses the scheduling cron is allowed to auto-transition. draft/paused/
 // archived are explicit human states the cron must never touch.
 const MANAGED_STATUSES = ['scheduled', 'active', 'expired'];
+const BANNER_DISPLAY_SORT = Object.freeze({ displayOrder: 1, priorityWeight: -1, createdAt: -1, _id: 1 });
+
+function bannerAvailabilityFilter(now = new Date()) {
+  return {
+    isActive: true,
+    status: { $in: ['active', 'scheduled'] },
+    $and: [
+      { $or: [{ status: 'active' }, { status: 'scheduled', isScheduled: true, startDate: { $lte: now } }] },
+      { $or: [
+        { isScheduled: { $ne: true } },
+        { $and: [
+          { $or: [{ startDate: null }, { startDate: { $lte: now } }] },
+          { $or: [{ endDate: null }, { endDate: { $gte: now } }] },
+        ] },
+      ] },
+    ],
+  };
+}
 
 const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
 
@@ -212,6 +230,8 @@ module.exports = {
   TEXT_ALIGNMENTS,
   FIELD_LIMITS,
   MANAGED_STATUSES,
+  BANNER_DISPLAY_SORT,
+  bannerAvailabilityFilter,
   computeScheduledStatus,
   isEnhanceableField,
   snapEnum,

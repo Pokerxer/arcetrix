@@ -1,6 +1,7 @@
 // routes/verification.routes.js
 const express = require('express');
 const router = express.Router();
+const { verifyEmailLimit, sendEmailCodeLimit } = require('../middleware/emailVerificationLimits');
 const verificationController = require('../controllers/verification.controller');
 const { validate } = require('../middleware/validation.middleware');
 const { body, param } = require('express-validator');
@@ -65,6 +66,7 @@ const checkStatusValidation = [
  */
 router.post(
   '/send-code',
+  sendEmailCodeLimit,
   sendCodeValidation,
   validate,
   verificationController.sendVerificationCode
@@ -77,6 +79,7 @@ router.post(
  */
 router.post(
   '/verify-code',
+  verifyEmailLimit,
   verifyCodeValidation,
   validate,
   verificationController.verifyCodeAndRegister
@@ -89,6 +92,7 @@ router.post(
  */
 router.post(
   '/resend-code',
+  sendEmailCodeLimit,
   resendCodeValidation,
   validate,
   verificationController.resendVerificationCode

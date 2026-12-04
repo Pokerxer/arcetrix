@@ -16,6 +16,7 @@ mock.method(research, 'researchProduct', async () => ({ found: true, facts, sour
 const Category = require('../models/Category');
 const SubCategory = require('../models/SubCategory');
 const Product = require('../models/Product');
+const Brand = require('../models/Brand');
 const query = data => ({select(){return this;}, populate(){return this;},lean:async()=>data});
 mock.method(Category, 'find', () => query([{_id:'category1',name:'Furniture',industry:'home'}]));
 mock.method(SubCategory, 'find', () => query([{_id:'sub1',name:'Chairs',parent:'category1',industry:'home'}]));
@@ -46,7 +47,7 @@ for (const [type,field,value] of [
   assert.match(prompt, /No beverage attributes/);
 });
 test('beverages retain verified ABV, volume and original full output',async()=>{
- facts={abv:40,volumeMl:700};generated={name:'Spirit',type:'whisky',description:'Whisky',tastingNotes:{nose:['oak']}};
+ facts={abv:40,volumeMl:700,officialTastingNotes:{nose:'oak'}};generated={name:'Spirit',type:'whisky',description:'Whisky',tastingNotes:{nose:['oak']}};
  const result=await call(generateProductDetails,{name:'Spirit',type:'whisky'});
  assert.equal(result.data.abv,40);assert.equal(result.data.proof,80);assert.equal(result.data.volumeMl,700);
  assert.deepEqual(result.data.tastingNotes.nose,['oak']);
@@ -56,6 +57,21 @@ test('edit-header generator uses the same business flow and preserves identity',
  facts={specifications:{material:'Oak'}};generated={name:'Renamed',slug:'changed',type:'wine',description:'Chair'};
  const result=await call(generateProductFromSubProducts,{productId:'69d1f1970aef5189677bf137'});
  assert.equal(result.data.name,'Chair');assert.equal(result.data.slug,'chair');assert.equal(result.data.type,'home_furniture');assert.equal(result.data.specifications.material,'Oak');
+});
+test('edit-header draft links a verified catalogue brand and leaves absent taxonomy untouched', async (t) => {
+  mock.method(Product, 'findById', () => query({
+    name: 'Chair', slug: 'chair', type: 'home_furniture', category: 'saved-category',
+  }));
+  facts = { brand: 'Example Maker' };
+  generated = { name: 'Chair', description: 'Oak dining chair.' };
+  t.mock.method(Brand, 'findOne', (filter) => {
+    assert.deepEqual(filter, { name: 'Example Maker', status: 'active' });
+    return query({ _id: 'catalogue-brand' });
+  });
+
+  const result = await call(generateProductFromSubProducts, { productId: '69d1f1970aef5189677bf137' });
+  assert.equal(result.data.brand, 'catalogue-brand');
+  assert.equal(result.data.category, null);
 });
 test('tenant cannot invoke central edit-header generation',async()=>{
  await assert.rejects(call(generateProductFromSubProducts,{productId:'69d1f1970aef5189677bf137'},'tenant_admin'),/platform administrators/);

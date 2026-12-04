@@ -414,6 +414,19 @@ function buildExpandedTextQuery(rawQuery) {
   return { $or: clauses };
 }
 
+function splitCatalogueTerms(query) {
+  if (typeof query !== 'string') return [];
+  return [...new Set(query.slice(0, 1000).split(/[,;\n]/)
+    .map(term => term.trim().slice(0, 120)).filter(Boolean))].slice(0, 8);
+}
+
+function buildCatalogueTextQuery(terms) {
+  if (!terms.length) return null;
+  const names = new RegExp(terms.map(toSearchPattern).join('|'), 'i');
+  const identifiers = new RegExp(terms.map(escapeRegex).join('|'), 'i');
+  return { $or: [{ name: names }, { sku: identifiers }, { barcode: identifiers }] };
+}
+
 /**
  * Detect intent modifiers from a raw query string.
  * Returns an object that can be merged into searchParams.
@@ -511,6 +524,8 @@ function buildRelevanceScore(rawQuery, hasSemanticBoost = false) {
 module.exports = {
   preprocessQuery,
   buildExpandedTextQuery,
+  splitCatalogueTerms,
+  buildCatalogueTextQuery,
   detectIntents,
   buildRelevanceScore,
   SYNONYMS,

@@ -43,9 +43,9 @@ function setupMocks(t, { matchedUser = null } = {}) {
     unitsPerPack: 1,
   }] }) }));
   t.mock.method(Tenant, 'find', () => ({ select: () => ({ lean: async () => [{
-    _id: tenantId, name: 'Test Tenant', revenueModel: 'markup', markupPercentage: 50,
+    _id: tenantId, name: 'Test Tenant', status: 'approved', subscriptionStatus: 'active', revenueModel: 'markup', markupPercentage: 50,
   }] }) }));
-  t.mock.method(Product, 'find', () => ({ select: () => ({ lean: async () => [] }) }));
+  t.mock.method(Product, 'find', () => ({ select: () => ({ lean: async () => [{ _id: productId, status: 'approved' }] }) }));
   // The tenant-alert loop runs Tenant.findById per resolved tenant — no DB here.
   t.mock.method(Tenant, 'findById', async () => null);
 
@@ -178,6 +178,22 @@ test('a super_admin whose JWT carries a tenant snapshot can still create manual 
   assert.strictEqual(m.captured().source, 'manual');
 });
 
+test('manual order with business customerType is recorded for the business queue', async (t) => {
+  const m = setupMocks(t);
+  const { createOrder } = require('../controllers/order.controller');
+  const body = reqBody({ subProductId: String(m.ids.subId), sizeId: String(m.ids.sizeId) });
+  body.manualOrder.customerType = 'business';
+  const req = { body, user: ADMIN, get: () => 'idem-key-business' };
+  let json;
+  const res = { status() { return this; }, json(b) { json = b; } };
+  await createOrder(req, res, (e) => { throw e; });
+
+  assert.strictEqual(json.success, true);
+  const data = m.captured();
+  assert.strictEqual(data.customerType, 'business');
+  assert.strictEqual(data.originChannel, 'whatsapp');
+});
+
 test('manual order must use the invoice payment method and no coupons', async (t) => {
   const m = setupMocks(t, { matchedUser: CUSTOMER_USER });
   const { createOrder } = require('../controllers/order.controller');
@@ -261,7 +277,7 @@ test('WhatsApp staff fee override rejects a negative amount', async (t) => {
   assert.equal(m.captured(), null);
 });
 
-test('manual order attaches the selected platform customer by ID', async (t) => {
+test('a selected-customer WhatsApp order can use an active unpublished listing', async (t) => {
   const m = setupMocks(t);
   const User = require('../models/User');
   t.mock.method(User, 'findOne', async (query) => {
@@ -273,8 +289,18 @@ test('manual order attaches the selected platform customer by ID', async (t) => 
   const body = reqBody({ subProductId: String(m.ids.subId), sizeId: String(m.ids.sizeId) });
   body.manualOrder.customerId = String(CUSTOMER_USER._id);
   const { createOrder } = require('../controllers/order.controller');
+  const SubProduct = require('../models/SubProduct');
+  const findListing = t.mock.method(SubProduct, 'find', query => {
+    assert.deepEqual(query.$or[0], { status: 'active' });
+    assert.equal(query.isPublished, undefined);
+    return { select: () => ({ lean: async () => [{
+      _id: m.ids.subId, tenant: m.ids.tenantId, product: m.ids.productId, status: 'active',
+      isPublished: false, visibleInOnlineStore: false, costPrice: 1000,
+    }] }) };
+  });
   const res = { status() { return this; }, json() {} };
   await createOrder({ body, user: ADMIN, get: () => 'manual-selected' }, res, (e) => { throw e; });
   assert.equal(String(m.captured().user), String(CUSTOMER_USER._id));
   assert.equal(m.options().requireDefaultWarehouse, true);
+  assert.equal(findListing.mock.callCount(), 1);
 });

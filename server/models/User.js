@@ -17,6 +17,8 @@ const userSchema = new Schema(
       // Uniqueness is enforced by email + derived loginScope below.
     },
     loginScope: { type: String, required: true, default: 'platform', index: true },
+    platformContactNotes: { type: String, select: false, maxlength: 5000 },
+    marketplacePaymentLink: { type: String, select: false },
     passwordHash: {
       type: String,
       select: false,
@@ -98,6 +100,7 @@ const userSchema = new Schema(
       sparse: true,
       index: true,
     },
+    customRoleAssignmentId: { type: ObjectId, select: false },
 
     tenant: {
       type: ObjectId,
@@ -347,6 +350,8 @@ const userSchema = new Schema(
         max: { type: Number },
       },
     },
+
+    shopInterestSync: { type: Schema.Types.Mixed, select: false },
 
     // ────────────────────────────────────────────────
     // Recently Viewed Products (for customers)
@@ -599,7 +604,7 @@ userSchema.methods.generateEmailVerificationToken = function () {
  * Generate a secure password reset token
  * @returns {string} The plain text reset token
  */
-userSchema.methods.generatePasswordResetToken = function () {
+userSchema.methods.generatePasswordResetToken = function (ttlMs = 60 * 60 * 1000) {
   const crypto = require('crypto');
   
   // Generate a random token
@@ -611,8 +616,8 @@ userSchema.methods.generatePasswordResetToken = function () {
     .update(resetToken)
     .digest('hex');
   
-  // Set expiration (1 hour from now)
-  this.passwordResetExpires = new Date(Date.now() + 60 * 60 * 1000);
+  // Expiration: 1 hour for a self-service reset; owner invites pass a longer TTL
+  this.passwordResetExpires = new Date(Date.now() + ttlMs);
   
   return resetToken;
 };

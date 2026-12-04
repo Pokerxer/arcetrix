@@ -37,6 +37,7 @@ const getMySubProducts = asyncHandler(async (req, res) => {
     order,
     isSuperAdmin: ['super_admin', 'admin'].includes(req.user?.role),
     warehouseId: req.query.warehouseId || null,
+    stockAt: req.query.stockAt || null,
     fresh: req.query.refresh === 'true',
     view: req.query.view === 'list' ? 'list' : undefined,
     includeArchived: req.query.includeArchived === 'true',

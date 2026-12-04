@@ -8,10 +8,15 @@ const orderItemSchema = new Schema({
   fulfillmentLineId: { type: String, immutable: true, default: undefined },
   venueLineId: { type: String, immutable: true },
   venueLineRevision: { type: Number, immutable: true },
+  businessRequestItem: { type: ObjectId, immutable: true },
+  productName: { type: String, immutable: true },
+  sizeName: { type: String, immutable: true },
+  packaging: { type: String, immutable: true },
+  unit: { type: String, immutable: true },
   product: {
     type: ObjectId,
     ref: 'Product',           // central product for description / images / ABV
-    required: true,
+    required() { return !this.businessRequestItem; },
   },
 
   subproduct: {
@@ -284,6 +289,15 @@ const orderSchema = new Schema(
       index: true,
     },
 
+    // Verified installments on a single platform WhatsApp invoice.
+    whatsappPaymentReceipts: {
+      type: [{
+        _id: false, method: String, reference: String, transactionId: String,
+        amount: Number, currency: String, paidAt: Date, channel: String,
+      }],
+      default: undefined,
+    },
+
     stripePaymentIntentId: {
       type: String,
       sparse: true,
@@ -489,9 +503,23 @@ const orderSchema = new Schema(
     // ────────────────────────────────────────────────
     source: {
       type: String,
-      enum: ['web', 'pos', 'app', 'manual'],
+      enum: ['web', 'pos', 'app', 'manual', 'celebut'],
       default: 'web',
       index: true,
+    },
+
+    celebut: {
+      type: new Schema({
+        reference: { type: String, immutable: true },
+        fingerprint: { type: String, immutable: true, select: false },
+        customerPaymentReference: { type: String, immutable: true },
+        settlementReference: String,
+        alertAfter: Date,
+        alertedAt: Date,
+        webhookAfter: Date,
+        webhookThrough: Date,
+      }, { _id: false }),
+      default: undefined,
     },
 
     // ── Manual intake (platform staff transcribing an order, e.g. WhatsApp) ──
@@ -500,10 +528,23 @@ const orderSchema = new Schema(
     // branch of order.controller.createOrder (see that file).
     originChannel: {
       type: String,
-      enum: ['whatsapp'],
+      enum: ['whatsapp', 'business'],
       default: null,
       index: true,
     },
+    // Manual intake flavour: 'business' marks procurement orders staff took
+    // for businesses that are not (yet) registered on the platform.
+    customerType: {
+      type: String,
+      enum: ['retail', 'business'],
+      default: 'retail',
+    },
+    businessOrganization: { type: ObjectId, ref: 'BusinessAccount', immutable: true },
+    businessRequest: { type: ObjectId, ref: 'BusinessRequest', immutable: true },
+    businessQuote: { type: String, ref: 'WhatsAppQuotation', immutable: true },
+    businessPaymentReceipts: { type: [require('./businessCommerceQuoteFields').paymentReceipt], default: undefined },
+    businessInvoiceNumber: { type: String, immutable: true },
+    packagingFee: { type: Number, default: undefined },
     placedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
@@ -648,7 +689,25 @@ orderSchema.virtual('isMultiTenant').get(function () {
 // Indexes (removed duplicate - orderNumber already has index from unique:true)
 // ────────────────────────────────────────────────
 
+orderSchema.pre('validate', function () {
+  if (this.originChannel === 'business') {
+    if (!this.businessOrganization || !this.businessRequest || !this.businessQuote ||
+        !this.items.length || this.items.some(item => !item.businessRequestItem)) {
+      this.invalidate('businessQuote', 'Business orders require their organization, request, quotation, and request items');
+    }
+  } else if (this.businessQuote || this.items.some(item => item.businessRequestItem)) {
+    this.invalidate('businessQuote', 'Business references are reserved for business orders');
+  }
+});
+orderSchema.index({ businessQuote: 1 }, { unique: true, partialFilterExpression: { businessQuote: { $type: 'string' } } });
+orderSchema.index({ businessOrganization: 1, placedAt: -1 }, {
+  partialFilterExpression: { businessOrganization: { $type: 'objectId' } },
+});
 orderSchema.index({ user: 1, placedAt: -1 });
+orderSchema.index({ source: 1, 'celebut.alertAfter': 1 });
+orderSchema.index({ 'celebut.settlementReference': 1 }, {
+  unique: true, partialFilterExpression: { 'celebut.settlementReference': { $type: 'string' } },
+});
 orderSchema.index({ status: 1, paymentStatus: 1 });
 orderSchema.index({ 'items.tenant': 1, status: 1 });
 orderSchema.index({ tenant: 1, venueBillForSession: 1 }, { unique: true, partialFilterExpression: { venueBillForSession: { $type: 'objectId' } } });

@@ -13,6 +13,7 @@
 const PAYMENT_METHODS = [
   'card',
   'bank_transfer',
+  'opay',
   'mobile_money',
   'cash_on_delivery',
   'cash',
@@ -62,6 +63,7 @@ function normalizePaymentMethod(value) {
 const PAYMENT_METHOD_LABELS = {
   card: 'Card Payment',
   bank_transfer: 'Bank Transfer',
+  opay: 'OPay',
   mobile_money: 'Mobile Money',
   cash_on_delivery: 'Cash on Delivery',
   cash: 'Cash',

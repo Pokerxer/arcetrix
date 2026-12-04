@@ -32,6 +32,7 @@ const {
   generateAllergens,
   generateIngredients,
   generateMetaTitle,
+  generateSeoH1,
   generateMetaDescription,
   generateKeywords,
   generateDietary,
@@ -270,6 +271,7 @@ router.post('/ingredients', generateIngredients);
  * @access  Private
  */
 router.post('/meta-title', generateMetaTitle);
+router.post('/seo-h1', generateSeoH1);
 
 /**
  * @route   POST /api/gemini/meta-description

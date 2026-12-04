@@ -38,8 +38,8 @@ const PERMISSION_CATALOG = [
   { key: 'products:delete', label: 'Delete products', group: 'products', description: 'Remove products from the catalog.' },
 
   // ── subproducts ───────────────────────────────────────────────────────────
-  { key: 'subproducts:read', label: 'View store listings', group: 'subproducts', description: 'Read tenant SubProducts (price, stock, variants).' },
-  { key: 'subproducts:write', label: 'Create & edit listings', group: 'subproducts', description: 'Link products and configure selling price, stock and variants.' },
+  { key: 'subproducts:read', label: 'View store listings', group: 'subproducts', description: 'Read tenant listing details. Staff stock quantities require a warehouse grant.' },
+  { key: 'subproducts:write', label: 'Edit store listings', group: 'subproducts', description: 'Staff can edit listing descriptions and search metadata. Tenant managers also have listing management tools.' },
   { key: 'subproducts:delete', label: 'Delete listings', group: 'subproducts', description: 'Remove tenant SubProducts.' },
 
   // ── orders ────────────────────────────────────────────────────────────────

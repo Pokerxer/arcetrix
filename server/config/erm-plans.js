@@ -70,14 +70,20 @@ const EXTRA_CAPABILITIES = [
   'merchandising_manual',
 ];
 
+// Location billing (owner decision 2026-12-03, docs/superpowers/plans/2026-12-02-multi-shop-locations.md
+// Phase 6): `shopLimit` = included SHOPS (a location with a POS register, or a
+// 'store'); `posLimit` = included registers = 2 per shop slot; `warehouseLimit`
+// = included PLAIN warehouses (no register, not a store). A location is billed
+// as one or the other, never both. Enforced in services/locationBilling.service.js.
 const ERM_PLANS = {
   free_trial: {
     label: 'Free Trial',
     priceMonthly: 0,
     skuLimit: 50,
     staffLimit: 1,
-    warehouseLimit: 1,
-    posLimit: 1,
+    warehouseLimit: 0,
+    shopLimit: 1,
+    posLimit: 2,
     commissionRate: 0.13,
     paystackPlanCode: null,
     features: ['storefront', 'inventory', 'orders', 'pos_single'],
@@ -88,8 +94,9 @@ const ERM_PLANS = {
     priceMonthly: 15000,
     skuLimit: 100,
     staffLimit: 1,
-    warehouseLimit: 1,
-    posLimit: 1,
+    warehouseLimit: 0,
+    shopLimit: 1,
+    posLimit: 2,
     commissionRate: 0.13,
     paystackPlanCode: process.env.PAYSTACK_PLAN_STARTER,
     features: ['storefront', 'inventory', 'orders', 'pos_single', 'sales_invoicing'],
@@ -100,7 +107,8 @@ const ERM_PLANS = {
     priceMonthly: 35000,
     skuLimit: 500,
     staffLimit: 3,
-    warehouseLimit: 1,
+    warehouseLimit: 0,
+    shopLimit: 1,
     posLimit: 2,
     commissionRate: 0.11,
     paystackPlanCode: process.env.PAYSTACK_PLAN_GROWTH,
@@ -112,7 +120,8 @@ const ERM_PLANS = {
     priceMonthly: 65000,
     skuLimit: 2000,
     staffLimit: 10,
-    warehouseLimit: 2,
+    warehouseLimit: 1,
+    shopLimit: 1,
     posLimit: 2,
     commissionRate: 0.10,
     paystackPlanCode: process.env.PAYSTACK_PLAN_PRO,
@@ -124,8 +133,9 @@ const ERM_PLANS = {
     priceMonthly: 85000,
     skuLimit: Infinity,
     staffLimit: Infinity,
-    warehouseLimit: 3,
-    posLimit: 3,
+    warehouseLimit: 1,
+    shopLimit: 2,
+    posLimit: 4,
     commissionRate: 0.09,
     paystackPlanCode: process.env.PAYSTACK_PLAN_ENTERPRISE,
     features: ['storefront', 'inventory', 'orders', 'pos_multi', 'sales_invoicing', 'crm_advanced', 'purchase_orders', 'multi_location', 'advanced_reports', 'api_access', 'custom_integrations', 'priority_support', 'merchandising_manual'],
@@ -136,8 +146,9 @@ const ERM_PLANS = {
     priceMonthly: 150000,
     skuLimit: Infinity,
     staffLimit: Infinity,
-    warehouseLimit: 3,
-    posLimit: 5,
+    warehouseLimit: 0,
+    shopLimit: 3,
+    posLimit: 6,
     commissionRate: 0.09,
     paystackPlanCode: process.env.PAYSTACK_PLAN_VENUE,
     // pos_multi is required by the comparison table; pos_realtime is the venue
@@ -164,6 +175,7 @@ const ERM_PLANS = {
     skuLimit: Infinity,
     staffLimit: Infinity,
     warehouseLimit: Infinity,
+    shopLimit: Infinity,
     posLimit: Infinity,
     commissionRate: 0.09,
     paystackPlanCode: null,
@@ -256,7 +268,7 @@ function addOnQuantity(tenant, type) {
  */
 function addOnAllowance(tenant, type) {
   const plan = getPlanConfig(tenant?.plan);
-  const included = type === 'extra_warehouse' ? plan.warehouseLimit : plan.posLimit;
+  const included = type === 'extra_warehouse' ? plan.warehouseLimit : plan.shopLimit;
   return included + (plan.addOnsAllowed ? addOnQuantity(tenant, type) : 0);
 }
 

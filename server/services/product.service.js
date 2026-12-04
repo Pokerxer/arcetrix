@@ -23,6 +23,7 @@ const catalogKindForType = catalogKind.catalogKindForType;
 // the canonical alcoholic→true / otherwise→false derivation.
 const { AGE_RESTRICTED_TYPES } = require('../constants/productTypes');
 const { resolveProximityProducts, rankOffers, selectShoppingOffer } = require('./marketplaceProximity');
+const { buildShopInterestScore } = require('./shopInterestRanking');
 // services/product.service.js
 
 const Brand = require('../models/Brand');
@@ -33,6 +34,7 @@ const { calcPlatformCostPrice, calcPlatformSellingPrice, calcPlatformMargin, res
 const { ValidationError, ConflictError, NotFoundError, ForbiddenError } = require('../utils/errors');
 const { buildRatingSummary } = require('./review.helpers');
 const resolveTagReferences = require('../helpers/resolveTagReferences.helper');
+const { canonicalProductFlavor } = require('../helpers/normalizeProductFlavor.helper');
 const resolveFlavorReferences = require('../helpers/resolveFlavorReference.helper');
 const Product = require('../models/Product');
 const Category = require('../models/Category');
@@ -57,6 +59,8 @@ const { parseCSV, generateCSV } = require('../utils/csvParser');
 const { generateEmbedding } = require('../utils/embeddings');
 const {
   buildExpandedTextQuery,
+  splitCatalogueTerms,
+  buildCatalogueTextQuery,
   detectIntents,
   buildRelevanceScore,
   toSearchPattern,
@@ -131,33 +135,7 @@ const VALID_TYPES = [
   'gift',
 ];
 
-const VALID_STANDARD_SIZES = [
-  ...require('../constants/productTypes').BEVERAGE_SIZE_CODES,
-  // Wine & Champagne
-  '10cl', '18.7cl', '20cl', '25cl', '37.5cl', '50cl',
-  '75cl', '100cl', '150cl', '300cl', '450cl', '600cl', '900cl', '1200cl', '1500cl',
-  
-  // Spirits
-  '5cl', '10cl', '20cl', '35cl', '50cl', '70cl', '1L', '1.5L', '1.75L', '3L',
-  
-  // Beer & Cider
-  '33cl', '35cl', '44cl', '50cl', '56.8cl', '66cl',
-  'can-250ml', 'can-330ml', 'can-440ml', 'can-473ml', 'can-500ml', 'can-568ml',
-  'bottle-275ml', 'bottle-330ml', 'bottle-355ml', 'bottle-500ml', 'bottle-600ml', 'bottle-750ml',
-  'nip-50ml', 'half-pint', 'pint', 'quart',
-  
-  // Soft Drinks & Water
-  '200ml', '250ml', '300ml', '330ml', '500ml', '600ml', '1L', '1.5L', '2L', '3L', '5L',
-  
-  // Kegs & Bulk
-  '5L', '10L', '20L', '30L', '50L', 'keg', 'mini-keg', 'barrel',
-  
-  // Packs & Sets
-  'pack-4', 'pack-6', 'pack-8', 'pack-12', 'pack-24', 'case-12', 'case-24',
-  
-  // Other
-  'unit', 'kg-1', 'set'
-];
+const VALID_STANDARD_SIZES = Product.schema.path('standardSizes').embeddedSchemaType.enumValues;
 
 const VALID_SIZE_ENUMS = [
   '10cl', '20cl', '25cl', '30cl', '33cl', '35cl', '37.5cl', '50cl',
@@ -166,48 +144,14 @@ const VALID_SIZE_ENUMS = [
   'jeroboam', 'pack-6', 'pack-12', 'unit-single', 'set-4', 'kg-0.5', 'kg-1'
 ];
 
-const VALID_FLAVOR_PROFILES = [
-  // Fruity
-  'fruity', 'citrus', 'tropical', 'berry', 'apple', 'pear', 'peach', 'cherry', 'plum', 'stone_fruit',
-  'dried_fruit', 'raisins', 'prunes', 'figs', 'blackberry', 'cassis', 'dark_cherry', 'red_berry',
-  'raspberry', 'strawberry', 'blueberry', 'cranberry', 'redcurrant', 'white_peach', 'nectarine', 'apricot',
-  'melon', 'watermelon', 'guava', 'passion_fruit', 'lychee', 'mango', 'pineapple', 'banana', 'orange', 'lemon', 'lime', 'grapefruit',
-  'date',
-  
-  // Sweet
-  'vanilla', 'caramel', 'chocolate', 'honey', 'sweet', 'butterscotch', 'toffee', 'maple', 'sugar',
-  'dark_chocolate', 'cocoa', 'molasses', 'sugary', 'candy',
-  
-  // Spicy
-  'spicy', 'cinnamon', 'ginger', 'herbal', 'mint', 'pepper', 'cloves', 'nutmeg', 'cardamom', 'spice',
-  'peppery', 'clove', 'anise', 'licorice', 'basil', 'thyme', 'rosemary', 'sage',
-  
-  // Floral
-  'floral', 'rose', 'lavender', 'blossom', 'perfumed', 'flower', 'jasmine', 'elderflower',
-  'honeysuckle', 'violet', 'hibiscus', 'chamomile',
-  
-  // Woody
-  'oak', 'woody', 'tobacco', 'leather', 'cedar', 'sandalwood', 'oaky', 'pine',
-  
-  // Nutty
-  'nutty', 'almond', 'hazelnut', 'walnut', 'pecan', 'peanuts',
-  
-  // Earthy
-  'earthy', 'mineral', 'wet_stone', 'mushroom', 'forest_floor', 'moss', 'slate', 'chalk', 'petrol', 'truffle',
-  
-  // Smoky
-  'smoky', 'peaty', 'fire', 'charcoal', 'tar', 'medicinal', 'charred', 'burnt', 'ash', 'campfire', 'bacon', 'bbq',
-  
-  // Creamy
-  'creamy', 'buttery', 'dairy', 'custard', 'cream', 'milky', 'yogurt', 'cheese',
-  
-  // Other
-  'dry', 'bitter', 'sour', 'crisp', 'fresh', 'rich', 'full', 'complex', 'balanced', 'smooth',
-  'elegant', 'delicate', 'bold', 'intense', 'subtle', 'zesty', 'lively', 'refreshing', 'soft',
-  'round', 'velvety', 'tannic', 'astringent', 'bright', 'deep', 'light', 'medium', 'roasted', 'tart',
-  'acidic', 'salty', 'savory', 'umami', 'clean', 'malty', 'grainy', 'biscuit', 'bread', 'toast',
-  'coffee', 'espresso'
-];
+const VALID_FLAVOR_PROFILES = Product.schema.path('flavorProfile').embeddedSchemaType.enumValues;
+
+function validateProductFlavors(values) {
+  const normalized = [...new Set(values.map(canonicalProductFlavor))];
+  const invalid = normalized.filter(value => !VALID_FLAVOR_PROFILES.includes(value));
+  if (invalid.length) throw new ValidationError(`Invalid flavor profiles: ${invalid.join(', ')}`);
+  return normalized;
+}
 
 const NON_BEVERAGE_TYPES = ['accessory', 'snack', 'gift'];
 
@@ -240,6 +184,8 @@ const createProduct = async (inputData, user, tenant = null) => {
     volumeMl,
     volume,
     standardSizes = [],
+    servingSize,
+    servingsPerContainer,
     originCountry,
     region,
     producer,
@@ -291,6 +237,8 @@ const createProduct = async (inputData, user, tenant = null) => {
 
     // Settings
     isFeatured = false,
+    isStaffPick = false,
+    isGiftReady = false,
     allowReviews = true,
     requiresAgeVerification,
     isPublished = false,
@@ -329,14 +277,7 @@ const createProduct = async (inputData, user, tenant = null) => {
   // ============================================================
   // STEP 3: Validate Flavor Profiles
   // ============================================================
-  if (flavorProfile.length > 0) {
-    const invalidProfiles = flavorProfile.filter(fp => !VALID_FLAVOR_PROFILES.includes(fp));
-    if (invalidProfiles.length > 0) {
-      throw new ValidationError(
-        `Invalid flavor profiles: ${invalidProfiles.join(', ')}`
-      );
-    }
-  }
+  const savedFlavorProfile = validateProductFlavors(flavorProfile);
 
   // ============================================================
   // STEP 4: Beverage-Specific Validations
@@ -723,7 +664,7 @@ const createProduct = async (inputData, user, tenant = null) => {
     finalDescription,
     shortDescription,
     subType,
-    flavorProfile.join(' '),
+    savedFlavorProfile.join(' '),
     tastingNotes.aroma?.join(' '),
     tastingNotes.palate?.join(' '),
     servingSuggestions.glassware,
@@ -777,6 +718,8 @@ const createProduct = async (inputData, user, tenant = null) => {
     volumeMl,
     volume,
     standardSizes,
+    servingSize,
+    servingsPerContainer,
     originCountry,
     region,
     producer,
@@ -805,7 +748,7 @@ const createProduct = async (inputData, user, tenant = null) => {
     tastingNotes,
     servingSuggestions,
     foodPairings,
-    flavorProfile,
+    flavorProfile: savedFlavorProfile,
 
     // Additional details
     ingredients,
@@ -834,6 +777,8 @@ const createProduct = async (inputData, user, tenant = null) => {
 
     // Settings
     isFeatured: ['super_admin', 'admin'].includes(user.role) ? isFeatured : false,
+    isStaffPick: ['super_admin', 'admin'].includes(user.role) ? isStaffPick === true : false,
+    isGiftReady: ['super_admin', 'admin'].includes(user.role) ? isGiftReady === true : false,
     allowReviews,
     requiresAgeVerification: autoRequiresAgeVerification,
     discontinuedAt: discontinuedAtInput || null,
@@ -1318,6 +1263,32 @@ const createSizeVariants = async (
 // UPDATE PRODUCT
 // ============================================================
 
+// Shared rename path for updateProduct and bulkUpdateProducts (spec
+// 2026-11-17): captures the previous name into nameAliases and regenerates a
+// unique slug when the caller did not supply an explicit slug. Returns the
+// previous name so callers can audit/notify.
+const applyProductRename = async (product, newName, { slug } = {}) => {
+  const previousName = product.name;
+  const previousSlug = product.slug;
+  product.name = String(newName || '').trim();
+  if (slug === undefined || slug === null || slug === '') {
+    product.slug = await generateUniqueSlug(
+      product.name,
+      async (testSlug) => {
+        const exists = await Product.findOne({
+          slug: testSlug,
+          _id: { $ne: product._id },
+          status: { $in: ['pending', 'approved'] },
+        }).lean();
+        return !!exists;
+      }
+    );
+  }
+  require('../utils/nameAliases').captureNameAlias(product, previousName);
+  require('../utils/slugHistory').captureSlugHistory(product, previousSlug);
+  return previousName;
+};
+
 /**
  * Update existing product with validation and authorization
  * @param {string} productId - Product ID to update
@@ -1445,6 +1416,8 @@ const updateProduct = async (productId, updateData, user, tenant = null) => {
     canonicalUrl,
     externalLinks,
     isFeatured,
+    isStaffPick,
+    isGiftReady,
     allowReviews,
     requiresAgeVerification,
     isPublished: isPublishedInput,
@@ -1466,23 +1439,8 @@ const updateProduct = async (productId, updateData, user, tenant = null) => {
   // STEP 6: Update Name & Slug
   // ============================================================
   if (name !== undefined && name !== product.name) {
-    product.name = name.trim();
     shouldRegenerateEmbedding = true;
-
-    // Auto-generate new slug if no slug provided
-    if (!slug) {
-      product.slug = await generateUniqueSlug(
-        name,
-        async (testSlug) => {
-          const exists = await Product.findOne({
-            slug: testSlug,
-            _id: { $ne: productId },
-            status: { $in: ['pending', 'approved'] },
-          }).lean();
-          return !!exists;
-        }
-      );
-    }
+    await applyProductRename(product, name, { slug });
   }
 
   if (slug !== undefined) {
@@ -1500,7 +1458,9 @@ const updateProduct = async (productId, updateData, user, tenant = null) => {
         throw new ConflictError('Product with this slug already exists');
       }
 
+      const previousSlug = product.slug;
       product.slug = newSlug;
+      require('../utils/slugHistory').captureSlugHistory(product, previousSlug);
     }
   }
 
@@ -1838,11 +1798,7 @@ const updateProduct = async (productId, updateData, user, tenant = null) => {
   }
 
   if (flavorProfile !== undefined) {
-    const invalidProfiles = flavorProfile.filter(fp => !VALID_FLAVOR_PROFILES.includes(fp));
-    if (invalidProfiles.length > 0) {
-      throw new ValidationError(`Invalid flavor profiles: ${invalidProfiles.join(', ')}`);
-    }
-    product.flavorProfile = flavorProfile;
+    product.flavorProfile = validateProductFlavors(flavorProfile);
     shouldRegenerateEmbedding = true;
   }
 
@@ -1930,6 +1886,9 @@ const updateProduct = async (productId, updateData, user, tenant = null) => {
   if (isFeatured !== undefined && isSuperAdmin) {
     product.isFeatured = isFeatured;
   }
+  // Homepage shelf curation flags — platform admins only, like isFeatured.
+  if (isStaffPick !== undefined && isSuperAdmin) product.isStaffPick = isStaffPick === true || isStaffPick === 'true';
+  if (isGiftReady !== undefined && isSuperAdmin) product.isGiftReady = isGiftReady === true || isGiftReady === 'true';
 
   // Allow platform admins to directly toggle published state
   if (isPublishedInput !== undefined && isSuperAdmin) {
@@ -2610,6 +2569,12 @@ const approveProduct = async (productId, user) => {
     product.owningTenant = undefined;
   }
 
+  // Rename provenance (spec 2026-11-17): when the final approved name differs
+  // from what the tenant submitted, keep the submitted name findable by the
+  // link-by-name guard. No-op when equal; idempotent with captures made
+  // during review edits.
+  require('../utils/nameAliases').captureNameAlias(product, product.submittedName);
+
   await product.save();
   await require('./productDecisionNotification').notifyProductDecision(product, user._id);
 
@@ -2750,8 +2715,13 @@ const bulkUpdateProducts = async (updates, user) => {
         continue;
       }
 
-      // Apply updates
+      // Name changes take the shared rename path (spec 2026-11-17): alias
+      // capture + unique slug regeneration. Everything else stays raw.
+      if (updateData.name !== undefined && updateData.name !== product.name) {
+        await applyProductRename(product, updateData.name);
+      }
       Object.keys(updateData).forEach((key) => {
+        if (key === 'name') return; // handled by applyProductRename above
         if (updateData[key] !== undefined) {
           product[key] = updateData[key];
         }
@@ -3943,15 +3913,15 @@ const getProductRecommendations = async (productId, limit = 10) => {
  * URL slug can't accidentally widen), this matches substrings — a shopper
  * typing "barton" should reach Thomas Barton.
  *
- * @param {string} rawQuery
+ * @param {string[]} terms
  * @returns {Promise<object[]>} clauses to append to the text-search `$or`
  */
-const buildTaxonomyQueryClauses = async (rawQuery) => {
-  const term = (rawQuery || '').trim();
-  if (term.length < 2) return [];
+const buildTaxonomyQueryClauses = async (terms) => {
+  const patterns = terms.filter(term => term.length >= 2).map(toSearchPattern);
+  if (!patterns.length) return [];
 
   // Accent-folded, so "moet" reaches the Moët brand.
-  const re = new RegExp(toSearchPattern(term), 'i');
+  const re = new RegExp(patterns.join('|'), 'i');
 
   const [brands, categories, subCategories] = await Promise.all([
     Brand.find({ name: re }).select('_id').limit(25).lean().catch(() => []),
@@ -3993,6 +3963,104 @@ const buildTaxonomyQueryClauses = async (rawQuery) => {
  *   independently of status: pending products are unpublished by definition, so
  *   widening status alone still hides them.
  */
+
+/**
+ * `?flavor=` clause for the product search. A flavour id matches the `flavors`
+ * refs; a flavour NAME also matches the product's own `flavorProfile` enum
+ * list. The `flavors` refs are empty across the live catalogue while ~80% of
+ * approved products carry a flavorProfile (2026-12-01), so without this the
+ * shop's taste chips (?flavor=smoky,peaty) always answered zero products.
+ */
+function buildFlavorFilterClause({ flavorIds = [], names = [] } = {}) {
+  const idClause = { flavors: { $in: flavorIds } };
+  const profileNames = [...new Set(names.map(n => String(n).trim().toLowerCase()).filter(Boolean))];
+  return profileNames.length
+    ? { $or: [idClause, { flavorProfile: { $in: profileNames } }] }
+    : idClause;
+}
+
+/**
+ * `?minPrice=` / `?maxPrice=` on the product search. A blank, non-numeric or
+ * infinite value means "no bound" (it always did in effect: NaN comparisons
+ * kept every product), so it must not switch the search onto the slower
+ * price-filtered path either.
+ */
+function parsePriceBound(value) {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value === 'string' && !value.trim()) return undefined;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+/** A product matches when any of its website prices falls inside the bounds (inclusive). */
+function priceRangeMatches(range, { minPrice, maxPrice } = {}) {
+  if (minPrice !== undefined && range.max < minPrice) return false;
+  if (maxPrice !== undefined && range.min > maxPrice) return false;
+  return true;
+}
+
+/**
+ * Website prices are computed per tenant in JS, after the aggregation, so a
+ * price-filtered search prices the WHOLE sorted match, filters it, and only
+ * then takes the page — keeping `totalResults` and every page true to the
+ * range. (It used to filter one Mongo page: 936 results reported, part-empty
+ * pages served.) Order is preserved; `rangeOf` reads an item's {min,max}.
+ */
+function paginateByPrice(items, { minPrice, maxPrice, page = 1, limit = 20, rangeOf }) {
+  const matching = items.filter(item => priceRangeMatches(rangeOf(item), { minPrice, maxPrice }));
+  const skip = (page - 1) * limit;
+  return { items: matching.slice(skip, skip + limit), totalResults: matching.length };
+}
+
+/**
+ * With a price bound, a product qualifies through ANY size in range, so its
+ * card should show that size, not the default. Returns the cheapest in-range
+ * size across all offers as { subProductId, sizeId, size, websitePrice }, or
+ * null when no bound is set or nothing is in range (card stays as before).
+ */
+function pickInRangeSize(subProducts = [], { minPrice, maxPrice } = {}) {
+  if (minPrice === undefined && maxPrice === undefined) return null;
+  let best = null;
+  for (const sp of subProducts || []) {
+    for (const size of sp?.sizes || []) {
+      const price = size?.pricing?.websitePrice;
+      if (!Number.isFinite(price)) continue;
+      if (!priceRangeMatches({ min: price, max: price }, { minPrice, maxPrice })) continue;
+      if (!best || price < best.websitePrice) {
+        best = { subProductId: sp._id, sizeId: size._id, size: size.size, websitePrice: price };
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * The card shows `availableAt[0]` (or the first on-sale offer) and that
+ * offer's `sizes[0]`. With a price bound, keep only offers that have a size in
+ * range, move each offer's cheapest in-range size to the front, and put the
+ * offer holding the overall cheapest in-range size first — so the card shows a
+ * price that qualified the product (Campari 20cl ₦7,200, not the 1L ₦27,000).
+ * Every size of a kept offer stays selectable. No bound → the same array.
+ */
+function orderOffersForPriceBound(availableAt = [], { minPrice, maxPrice } = {}) {
+  const best = pickInRangeSize(availableAt, { minPrice, maxPrice });
+  if (!best) return availableAt;
+  const inRange = size => Number.isFinite(size?.pricing?.websitePrice) &&
+    priceRangeMatches({ min: size.pricing.websitePrice, max: size.pricing.websitePrice }, { minPrice, maxPrice });
+  const offers = [];
+  for (const offer of availableAt) {
+    const sizes = offer?.sizes || [];
+    let lead = -1;
+    sizes.forEach((size, i) => {
+      if (inRange(size) && (lead < 0 || size.pricing.websitePrice < sizes[lead].pricing.websitePrice)) lead = i;
+    });
+    if (lead < 0) continue;
+    offers.push({ ...offer, sizes: [sizes[lead], ...sizes.filter((_, i) => i !== lead)] });
+  }
+  const first = offers.findIndex(offer => offer._id === best.subProductId);
+  return first > 0 ? [offers[first], ...offers.filter((_, i) => i !== first)] : offers;
+}
+
 function buildCatalogueVisibilityQuery({ status = 'approved', includeUnpublished = false } = {}) {
   const query = {};
 
@@ -4006,10 +4074,11 @@ function buildCatalogueVisibilityQuery({ status = 'approved', includeUnpublished
   return query;
 }
 
-const searchProducts = async (searchParams = {}) => {
+const searchProducts = async (searchParams = {}, { shopInterests = [] } = {}) => {
   const {
     shoppingLocation = null,
     query = '',
+    matchCatalogueTerms = false,
     page = 1,
     limit = 20,
     sortBy = 'relevance',
@@ -4021,8 +4090,8 @@ const searchProducts = async (searchParams = {}) => {
     brand,
     tags,
     flavors,
-    minPrice,
-    maxPrice,
+    minPrice: rawMinPrice,
+    maxPrice: rawMaxPrice,
     minAbv,
     maxAbv,
     isAlcoholic,
@@ -4030,7 +4099,7 @@ const searchProducts = async (searchParams = {}) => {
     region,
     type,
     subType,
-    
+
     // Availability
     inStock = true,
     tenantId,
@@ -4042,6 +4111,8 @@ const searchProducts = async (searchParams = {}) => {
     
     // Features
     isFeatured,
+    isStaffPick,
+    isGiftReady,
     onSale,
     saleType,
     minRating,
@@ -4086,6 +4157,15 @@ const searchProducts = async (searchParams = {}) => {
     catalogChannel,
   } = searchParams;
 
+  // Website prices are computed per tenant in JS (STEP 8), so a price bound
+  // cannot be matched in Mongo. Without a shopping location, a price-filtered
+  // search therefore fetches the whole sorted match (like the location path),
+  // filters it in STEP 9 and pages it in JS — see `paginateByPrice`.
+  const minPrice = parsePriceBound(rawMinPrice);
+  const maxPrice = parsePriceBound(rawMaxPrice);
+  const pagesPriceInJs = !shoppingLocation && (minPrice !== undefined || maxPrice !== undefined);
+  const rankByInterest = shopInterests.length > 0 && !query.trim() && !searchParams.explicitSort &&
+    sortBy === 'relevance' && !(onSale === true || onSale === 'true') && !saleType;
   const currentDate = new Date();
   const skip = (page - 1) * limit;
   const sizeLabel = (size || volume || '').toString().trim() || null;
@@ -4201,8 +4281,9 @@ const searchProducts = async (searchParams = {}) => {
   let effectiveMinRating = minRating;
   let effectiveMinAbv = minAbv;
   let effectiveMaxAbv = maxAbv;
-  let textSearchQuery = null;
-  if (query && query.trim()) {
+  const terms = matchCatalogueTerms === true ? splitCatalogueTerms(query) : [];
+  let textSearchQuery = buildCatalogueTextQuery(terms);
+  if (!matchCatalogueTerms && query && query.trim()) {
     // detectIntents may add sort/filter modifiers based on the query phrasing
     // (e.g. "cheap whiskey" → sortBy = price_low)
     // We only apply them when the caller hasn't already set those params explicitly.
@@ -4225,16 +4306,12 @@ const searchProducts = async (searchParams = {}) => {
 
     // Build synonym-expanded regex $or clause
     textSearchQuery = buildExpandedTextQuery(query);
+  }
 
-    // Widen it to products whose brand / category / subcategory NAME matches.
-    // Those live behind $lookups that run after this $match, so they have to be
-    // resolved to ids here or they can never match.
-    if (textSearchQuery) {
-      const taxonomyClauses = await buildTaxonomyQueryClauses(query);
-      if (taxonomyClauses.length) {
-        textSearchQuery = { $or: [...textSearchQuery.$or, ...taxonomyClauses] };
-      }
-    }
+  // Taxonomy names are resolved to IDs before the aggregation joins.
+  if (textSearchQuery) {
+    const taxonomyClauses = await buildTaxonomyQueryClauses(matchCatalogueTerms ? terms : [query.trim()]);
+    textSearchQuery.$or.push(...taxonomyClauses);
   }
 
   // Tags filter
@@ -4266,9 +4343,14 @@ const searchProducts = async (searchParams = {}) => {
       resolvedIds = matched.map(f => f._id);
     }
 
-    baseQuery.flavors = {
-      $in: [...objectIds.map(id => new mongoose.Types.ObjectId(id)), ...resolvedIds],
-    };
+    // Under `$and` because the channel gate already owns `baseQuery.$or`.
+    baseQuery.$and = [
+      ...(baseQuery.$and || []),
+      buildFlavorFilterClause({
+        flavorIds: [...objectIds.map(id => new mongoose.Types.ObjectId(id)), ...resolvedIds],
+        names,
+      }),
+    ];
   }
 
   // ABV range (may be overridden by intent detection)
@@ -4323,11 +4405,18 @@ const searchProducts = async (searchParams = {}) => {
   if (isFeatured !== undefined) {
     baseQuery.isFeatured = isFeatured === 'true' || isFeatured === true;
   }
+  // Homepage shelf filters. Only `true` narrows; anything else is ignored.
+  if (isStaffPick === 'true' || isStaffPick === true) baseQuery.isStaffPick = true;
+  if (isGiftReady === 'true' || isGiftReady === true) baseQuery.isGiftReady = true;
 
   // Gift-packaging filter (boolean, accepts 'true'/'false' strings like the
-  // other query-string filters).
+  // other query-string filters). `false` must also match documents where the
+  // field is ABSENT (older products predate the field; the schema default only
+  // applies at save time) — `isGiftPackaging: false` would silently drop them.
   if (isGiftPackaging !== undefined) {
-    baseQuery.isGiftPackaging = isGiftPackaging === 'true' || isGiftPackaging === true;
+    baseQuery.isGiftPackaging = (isGiftPackaging === 'true' || isGiftPackaging === true)
+      ? true
+      : { $ne: true };
   }
 
   // Rating filter (may be overridden by intent detection)
@@ -4371,7 +4460,7 @@ const searchProducts = async (searchParams = {}) => {
   // relying on each controller to remember.
   const wantsEmbeddings = useEmbeddings === true || useEmbeddings === 'true';
 
-  if (semanticEnabled && wantsEmbeddings && query && query.trim() && (searchMode === 'semantic' || searchMode === 'hybrid')) {
+  if (!matchCatalogueTerms && semanticEnabled && wantsEmbeddings && query && query.trim() && (searchMode === 'semantic' || searchMode === 'hybrid')) {
     try {
       // Generate embedding for search query
       const queryEmbedding = await generateEmbedding(query.trim());
@@ -4786,7 +4875,7 @@ const searchProducts = async (searchParams = {}) => {
         },
         // Calculate relevance score (via semanticSearch.service)
         relevanceScore: buildRelevanceScore(
-          query,
+          matchCatalogueTerms ? (terms.length === 1 ? terms[0] : '') : query,
           Object.keys(semanticBoost).length > 0,
         ),
       },
@@ -4847,6 +4936,10 @@ const searchProducts = async (searchParams = {}) => {
   // page 2 could repeat products from page 1 while others were unreachable on
   // any page. Harmless while the shop fetched the whole catalogue in one go;
   // fatal for ?page= pagination. `_id` is unique, so it makes the order total.
+  if (rankByInterest) {
+    pipeline.push({ $addFields: { shopInterestScore: buildShopInterestScore(shopInterests) } });
+    if (!shoppingLocation) sortStage = { shopInterestScore: -1, ...sortStage };
+  }
   pipeline.push({ $sort: { ...sortStage, _id: 1 } });
 
   // ============================================================
@@ -4861,11 +4954,13 @@ const searchProducts = async (searchParams = {}) => {
   // `$facet: { page: [skip, limit], count: [count] }` is semantically
   // identical: count still counts everything entering the facet, page still
   // takes its window after the sort. Shopping-location requests keep the old
-  // shape (they skip count and rank ALL candidates in JS).
+  // shape (they skip count and rank ALL candidates in JS), and so do
+  // price-filtered requests (they filter ALL candidates on computed prices,
+  // then page in STEP 9).
   // ============================================================
   let totalResults = 0;
   let searchResults;
-  if (shoppingLocation) {
+  if (shoppingLocation || pagesPriceInJs) {
     searchResults = await marketCatalog.productAggregate(pipeline);
   } else {
     const [facet] = await marketCatalog.productAggregate([
@@ -5122,21 +5217,10 @@ const searchProducts = async (searchParams = {}) => {
   // ============================================================
   // STEP 9: Apply Price Filters
   // ============================================================
+  // Price bounds: without a location they are applied, over the whole sorted
+  // match, at the end of this step (`pagesPriceInJs`); the shopping-location
+  // path applies them per offer/size in resolveProximityProducts (STEP 12).
   let filteredProducts = processedProducts;
-
-  if (minPrice !== undefined || maxPrice !== undefined) {
-    filteredProducts = processedProducts.filter(({ globalPriceRange }) => {
-      // Exclude only when the product's highest price is still below the filter minimum
-      if (minPrice !== undefined && globalPriceRange.max < parseFloat(minPrice)) {
-        return false;
-      }
-      // Exclude when the product's lowest price is above the filter maximum
-      if (maxPrice !== undefined && globalPriceRange.min > parseFloat(maxPrice)) {
-        return false;
-      }
-      return true;
-    });
-  }
 
   // Filter products on sale — sp.isOnSale is now date-validated (saleActive)
   // effectiveOnSale may be set by intent detection (e.g. "cheap whiskey on sale")
@@ -5154,6 +5238,12 @@ const searchProducts = async (searchParams = {}) => {
     filteredProducts = filteredProducts.filter(({ processedSubProducts }) => {
       return processedSubProducts.some(sp => sp.isOnSale === true && sp.saleType === saleType);
     });
+  }
+
+  if (pagesPriceInJs) {
+    ({ items: filteredProducts, totalResults } = paginateByPrice(filteredProducts, {
+      minPrice, maxPrice, page, limit, rangeOf: entry => entry.globalPriceRange,
+    }));
   }
 
   // ============================================================
@@ -5315,6 +5405,8 @@ const searchProducts = async (searchParams = {}) => {
       totalSold: product.totalSold || 0,
 
       isFeatured: product.isFeatured || false,
+      isStaffPick: product.isStaffPick === true,
+      isGiftReady: product.isGiftReady === true,
       requiresAgeVerification: product.requiresAgeVerification || product.isAlcoholic,
       status: product.status,
 
@@ -5322,7 +5414,12 @@ const searchProducts = async (searchParams = {}) => {
       updatedAt: product.updatedAt,
       publishedAt: product.publishedAt,
 
-      availableAt: processedSubProducts,
+      // With a price bound (no shopping location — that path narrows offers
+      // to in-range sizes itself) lead with the cheapest in-range size so the
+      // card's price is one that qualified the product.
+      availableAt: pagesPriceInJs
+        ? orderOffersForPriceBound(processedSubProducts, { minPrice, maxPrice })
+        : processedSubProducts,
 
       pricingInfo: {
         revenueModels: [...new Set(processedSubProducts.map((sp) => sp.tenant.revenueModel))],
@@ -5342,9 +5439,12 @@ const searchProducts = async (searchParams = {}) => {
   // STEP 12: Get Available Filters
   // ============================================================
   if (shoppingLocation) {
+    const interestScores = rankByInterest
+      ? new Map(searchResults.map(product => [String(product._id), product.shopInterestScore || 0]))
+      : null;
     const ranked = resolveProximityProducts(finalProducts, {
       shoppingLocation, sortBy: effectiveSortBy, minPrice, maxPrice,
-      onSale: effectiveOnSale, saleType, page, limit,
+      onSale: effectiveOnSale, saleType, page, limit, interestScores,
     });
     finalProducts = ranked.products;
     totalResults = ranked.totalResults;
@@ -5361,15 +5461,12 @@ const searchProducts = async (searchParams = {}) => {
   // totalResults 24 / totalPages 1 / hasNextPage false, so no caller could
   // paginate and the shop had to fetch the whole catalog to know its own size.
   //
-  // Caveat, stated rather than hidden: price filters
-  // in STEP 9 run in JS over the current page only, because they depend on
-  // per-tenant pricing computed after the aggregation. When one of those is
-  // active the count is an upper bound, flagged by `isExactCount: false`.
-  // General and typed sales match in Mongo before pagination, so counts are exact.
-  const isExactCount = !!shoppingLocation || !(
-    minPrice !== undefined ||
-    maxPrice !== undefined
-  );
+  // Price-filtered requests count the filtered whole match (STEP 9,
+  // `paginateByPrice`), and general and typed sales match in Mongo before
+  // pagination, so every count is exact. `isExactCount` stays in the response
+  // for callers that read it (it was false for price filters until 2026-12-03,
+  // when those ran over one page only).
+  const isExactCount = true;
   const totalPages = Math.ceil(totalResults / limit);
 
   return {
@@ -5440,11 +5537,12 @@ const searchProducts = async (searchParams = {}) => {
 const CARD_TOP_LEVEL = [
   '_id', 'id', 'sku', 'name', 'slug', 'shortDescription',
   'abv', 'volumeMl', 'isAlcoholic', 'originCountry', 'region', 'type', 'subType',
-  'badge', 'availability', 'status', 'isFeatured', 'isGiftPackaging',
+  'badge', 'availability', 'status', 'isFeatured', 'isStaffPick', 'isGiftReady', 'isGiftPackaging',
   'averageRating', 'reviewCount', 'totalSold', 'tenantCount',
   // `pricingInfo` is deliberately absent: it restates priceRange/hasDiscounts
   // and nothing on the storefront reads it.
-  'priceRange', 'stockInfo', 'sizes', 'tags', 'flavors', 'shoppingOffer', 'locationOrder',
+  // `flavorProfile` is a short enum list the card shows as two taste tags.
+  'priceRange', 'stockInfo', 'sizes', 'tags', 'flavors', 'flavorProfile', 'shoppingOffer', 'locationOrder',
   'shippingInfo', 'createdAt',
 ];
 
@@ -5953,9 +6051,10 @@ const getProductsByFlavors = async (flavorIds, filters = {}, pagination = {}) =>
  */
 const getTrendingProducts = async (limit = 10, dateRange = 7, categoryIds = null, options = {}) => {
   if (options.shoppingLocation) {
-    const candidates = await getTrendingProducts(2147483647, dateRange, categoryIds, { _fullCandidates: true });
+    const candidates = await getTrendingProducts(2147483647, dateRange, categoryIds, { idsOnly: true });
+    if (!candidates.length) return [];
     const result = await searchProducts({
-      productIds: (candidates).map(product => product._id),
+      productIds: candidates,
       shoppingLocation: options.shoppingLocation, tenantId: options.tenantId,
       sortBy: options.sortBy || 'nearest', useEmbeddings: false,
       page: 1, limit,
@@ -6109,43 +6208,57 @@ const getTrendingProducts = async (limit = 10, dateRange = 7, categoryIds = null
     }
   }
 
-  // Fetch SubProducts for each product to get sizes, tenants, and pricing details.
-  //
-  // Perf (2026-11-08 300s timeouts): the loop was serial `for...await`, and on
-  // every iteration it re-called `marketCatalog.listingFilter(product)` — which
-  // re-runs `eligibleGroups()` (a policy read per supply category) under the
-  // per-product filter. With 10 trending products × the categories × ~120ms
-  // round trips, the strip cost dozens of serial DB reads to show ten cards.
-  // Now: eligibility groups are resolved ONCE, the per-product filter applies
-  // the same `categoryFor(product)` mapping listingFilter uses, and the
-  // per-product fetches run in parallel with `Promise.all`.
-  const marketActive = marketCatalog.active();
-  let marketGroups = null;
-  if (marketActive) {
-    marketGroups = await marketCatalog.eligibleGroups();
+  if (productIds.length) {
+    const productsById = new Map(products.map(product => [String(product._id), product]));
+    products = productIds.map(id => productsById.get(String(id))).filter(Boolean);
   }
-  const listingFilterFor = (product) => marketActive
-    ? { $and: [{ tenant: { $in: marketGroups[categoryFor(product)] || [] } }] }
-    : {};
 
-  const detailsFor = async (product) => {
-    let subProducts = await SubProduct.find({
-    ...listingFilterFor(product),
-      product: product._id,
-      status: 'active',
-      visibleInOnlineStore: { $ne: false },
-    })
-      .populate('tenant', 'warehouseSettings.marketplaceWarehouses warehouseSettings.marketplaceWarehouse name slug logo city state country revenueModel sellingPriceMarkupPercentage markupPercentage commissionPercentage packMarkupPercentage packCommissionPercentage packRateMinUnits defaultCurrency primaryColor')
-      .populate({ path: 'sizes', match: retailSizeWhereClause(), select: 'volume unit displayName sellingPrice costPrice wholesalePrice unitsPerPack sellingPriceMarkupOverridePct commissionPriceOverride packCommissionPriceOverride platformMarkupOverridePct packPlatformMarkupOverridePct availableStock compareAtPrice discount discountType discountStart discountEnd currency sku isDefault status availability' })
-      .select(
-        'tenant baseSellingPrice costPrice discountPercentage finalPrice currency sizes stockQuantity availability minOrderQuantity maxOrderQuantity revenueModel isFeaturedByTenant isOnSale salePrice saleStartDate saleEndDate saleType saleDiscountValue'
-      )
-      .lean();
+  // Location search loads and scopes its own offers for these candidates.
+  if (options.idsOnly) return products.map(product => product._id);
+  if (!products.length) return [];
 
-    if (marketplaceStock()) subProducts = await scopeOffers(subProducts);
+  // Batch offer reads and population across the strip. Group by supply
+  // category so each product keeps the same tenant eligibility filter.
+  const marketActive = marketCatalog.active();
+  let offerFilter = { product: { $in: products.map(product => product._id) } };
+  if (marketActive) {
+    const marketGroups = await marketCatalog.eligibleGroups();
+    const productIdsByCategory = new Map();
+    for (const product of products) {
+      const category = categoryFor(product);
+      if (!productIdsByCategory.has(category)) productIdsByCategory.set(category, []);
+      productIdsByCategory.get(category).push(product._id);
+    }
+    offerFilter = { $or: Array.from(productIdsByCategory, ([category, ids]) => ({
+      product: { $in: ids },
+      tenant: { $in: marketGroups[category] || [] },
+    })) };
+  }
 
+  let offers = await SubProduct.find({
+    ...offerFilter,
+    status: 'active',
+    visibleInOnlineStore: { $ne: false },
+  })
+    .populate('tenant', 'warehouseSettings.marketplaceWarehouses warehouseSettings.marketplaceWarehouse name slug logo city state country revenueModel sellingPriceMarkupPercentage markupPercentage commissionPercentage packMarkupPercentage packCommissionPercentage packRateMinUnits defaultCurrency primaryColor')
+    .populate({ path: 'sizes', match: retailSizeWhereClause(), select: 'volume unit displayName sellingPrice costPrice wholesalePrice unitsPerPack sellingPriceMarkupOverridePct commissionPriceOverride packCommissionPriceOverride platformMarkupOverridePct packPlatformMarkupOverridePct availableStock compareAtPrice discount discountType discountStart discountEnd currency sku isDefault status availability' })
+    .select(
+      'product tenant baseSellingPrice costPrice discountPercentage finalPrice currency sizes stockQuantity availability minOrderQuantity maxOrderQuantity revenueModel isFeaturedByTenant isOnSale salePrice saleStartDate saleEndDate saleType saleDiscountValue'
+    )
+    .lean();
+
+  if (marketplaceStock()) offers = await scopeOffers(offers);
+  const offersByProduct = new Map();
+  for (const offer of offers) {
+    const id = String(offer.product);
+    if (!offersByProduct.has(id)) offersByProduct.set(id, []);
+    offersByProduct.get(id).push(offer);
+  }
+
+  const detailsFor = (product) => {
+    const subProducts = offersByProduct.get(String(product._id)) || [];
     // Process SubProducts with Website Pricing (same logic as getAllProducts)
-    const processedSubProducts = (subProducts || []).map((subProduct) => {
+    const processedSubProducts = subProducts.map((subProduct) => {
       const tenant = subProduct.tenant;
       const revenueModel = tenant.revenueModel ?? 'markup';
       const markupPct = tenant.markupPercentage ?? 25;
@@ -6496,18 +6609,7 @@ const getTrendingProducts = async (limit = 10, dateRange = 7, categoryIds = null
     return productResult;
   };
 
-  const productsWithDetails = (await Promise.all(products.map(detailsFor))).filter(Boolean);
-
-  // Sort by original trending order if we have trending data
-  if (productIds.length > 0) {
-    return productIds
-      .map((id) =>
-        productsWithDetails.find((p) => p._id.toString() === id.toString())
-      )
-      .filter(Boolean);
-  }
-
-  return productsWithDetails;
+  return products.map(detailsFor);
 };
 
 /**
@@ -13101,6 +13203,7 @@ const getAdminProductList = async ({ page = 1, limit = 500, search, status, cate
 };
 
 module.exports = {
+  projectProducts,
   createProduct,
   updateProduct,
   deleteProduct,
@@ -13141,6 +13244,12 @@ module.exports = {
   getReviewsPreview,
   searchProducts,
   buildCatalogueVisibilityQuery,
+  buildFlavorFilterClause,
+  parsePriceBound,
+  priceRangeMatches,
+  paginateByPrice,
+  pickInRangeSize,
+  orderOffersForPriceBound,
   getSearchSuggestions,
   getProductAvailability,
   getRelatedProducts,

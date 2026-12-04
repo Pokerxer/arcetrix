@@ -2,10 +2,38 @@
 const express = require('express');
 const router = express.Router();
 const c = require('../controllers/contact.controller');
-const { protect, attachTenant, tenantAdminOrSuperAdmin } = require('../middleware/auth.middleware');
+const { ForbiddenError } = require('../utils/errors');
+const { protect, authorize, attachTenant, tenantAdminOrSuperAdmin } = require('../middleware/auth.middleware');
 
 router.use(protect);
-router.use(attachTenant);
+
+const platform = require('../controllers/platformContact.controller');
+const platformOnly = authorize('super_admin', 'admin');
+router.use('/', function platformDirectory(req, res, next) {
+  if (req.path !== '/' || req.query.scope !== 'platform') return next();
+  const action = { GET: platform.list, POST: platform.create }[req.method];
+  if (!action) return res.sendStatus(405);
+  res.set('Cache-Control', 'private, no-store');
+  return platformOnly(req, res, () => action(req, res, next));
+});
+const platformRoutes = express.Router();
+platformRoutes.use(platformOnly, (req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  next();
+});
+platformRoutes.get('/:id', platform.detail);
+platformRoutes.patch('/:id', platform.update);
+platformRoutes.get('/:id/orders', platform.orders);
+platformRoutes.get('/:id/spending', platform.spending);
+platformRoutes.get('/:id/wallet', platform.wallet);
+platformRoutes.get('/:id/loyalty', platform.loyalty);
+platformRoutes.use((req, res) => res.sendStatus(404));
+router.use('/platform', platformRoutes);
+
+router.use(attachTenant, (req, res, next) => {
+  if (!req.tenant) throw new ForbiddenError('Tenant context required for this operation');
+  next();
+});
 // Contacts are the CRM surface: Basic CRM is Growth+, Advanced CRM is
 // Enterprise/Venue. ANY tier suffices — gating on crm_basic alone would refuse
 // Enterprise and Venue tenants, whose comparison row says Basic CRM is false

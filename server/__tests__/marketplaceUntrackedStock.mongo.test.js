@@ -5,10 +5,8 @@
 // tracksBatch:true on every model-created product), stocked them through the
 // warehouse adjustment/receipt paths (which create WarehouseStock rows but —
 // by the ledger's own "untracked slack" rule — NO WarehouseBatch rows), and
-// the marketplace pipeline answered out_of_stock because it sold
-// min(freeStock, eligibleBatchQty) = 0. Reservation (salesReservations/allocate)
-// and fulfillment (depleteBatchesFefo with no rows → no-op) are batch-agnostic:
-// the display pipeline was the only component gating on batches.
+// the marketplace pipeline used to report out_of_stock. Mapped checkout must
+// also reserve that stock, while retaining the cap when open batches exist.
 //
 // Also covers the checkout default-warehouse resolution: a tenant that selected
 // marketplace warehouses but never set warehouseSettings.defaultWarehouse (and
@@ -24,6 +22,48 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
 const uri = process.env.DRINKSHARBOUR_DIRECT_TEST_MONGO_URI;
+
+test('WhatsApp catalogue and reservation accept a stocked unpublished listing', { skip: !uri }, async t => {
+  assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:29128\/drinks_direct_test_[\w]+\?replicaSet=storefrontDirect$/);
+  await mongoose.connect(uri.replace('?', `_${process.pid}_whatsapp?`), { serverSelectionTimeoutMS: 5000 });
+  t.after(async () => { await mongoose.connection.dropDatabase(); await mongoose.disconnect(); });
+  const [tenant, product, subproduct, size, defaultWarehouse, selected, unselected, orderId] =
+    Array.from({ length: 8 }, () => new mongoose.Types.ObjectId());
+  const Tenant = require('../models/Tenant');
+  const Stock = require('../models/WarehouseStock');
+  const tenantDoc = { _id: tenant, status: 'approved', subscriptionStatus: 'active', revenueModel: 'markup', markupPercentage: 0,
+    warehouseSettings: { defaultWarehouse, marketplaceWarehouses: [selected] } };
+  await Tenant.collection.insertOne(tenantDoc);
+  await require('../models/Product').collection.insertOne({ _id: product, slug: 'whatsapp-stock', type: 'spirit', status: 'approved', tracksBatch: false });
+  const SubProduct = require('../models/SubProduct');
+  await SubProduct.collection.insertOne({ _id: subproduct, tenant, product, status: 'active', isPublished: false, visibleInOnlineStore: false, sizes: [size], costPrice: 5000 });
+  await require('../models/Size').collection.insertOne({ _id: size, tenant, subproduct, size: '70cl', status: 'active', availableStock: 0, costPrice: 5000 });
+  await require('../models/Warehouse').collection.insertMany([defaultWarehouse, selected, unselected].map((_id, index) => ({ _id, tenant, isActive: true, code: `WA-${index}` })));
+  const stockKey = { tenant, subProduct: subproduct, size };
+  await Stock.collection.insertMany([
+    { ...stockKey, warehouse: selected, currentQuantity: 10, reservedQuantity: 3 },
+    { ...stockKey, warehouse: unselected, currentQuantity: 100, reservedQuantity: 0 },
+  ]);
+
+  const [offer] = await require('../services/whatsappCatalogueOffers').getWhatsappOffers([product]);
+  assert.equal(offer.sizes[0].availableStock, 7);
+  const [preview] = await require('../services/cart.service').validateCartItems([{ subProductId: String(subproduct), sizeId: String(size), quantity: 4 }], { whatsapp: true });
+  assert.equal(preview.maxQuantity, 7);
+  assert.equal(await SubProduct.countDocuments({ _id: subproduct, ...require('../constants/whatsappCatalogue').publicListingMatch() }), 0);
+
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const items = await require('../services/whatsappWarehouseStock').assignWhatsappWarehouses([
+        { tenant, product, subproduct, size, quantity: 4 },
+      ], [tenantDoc], session);
+      assert.equal(String(items[0].warehouse), String(selected));
+      await require('../services/storefrontLocationStock').reserve(items, orderId, session, { allowUnbatched: true });
+    });
+    assert.equal((await Stock.findOne({ ...stockKey, warehouse: selected }).lean()).reservedQuantity, 7);
+    assert.equal((await Stock.findOne({ ...stockKey, warehouse: unselected }).lean()).reservedQuantity, 0);
+  } finally { await session.endSession(); }
+});
 
 test('untracked stock (no batch rows) sells as free stock; batch-capped SKUs stay capped', { skip: !uri }, async t => {
   assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:29128\/drinks_direct_test_[\w]+\?replicaSet=storefrontDirect$/);
@@ -87,6 +127,41 @@ test('untracked stock (no batch rows) sells as free stock; batch-capped SKUs sta
   assert.equal(batched.sizes[0].stock, 4, 'batches present → eligible (unexpired) quantity still caps the SKU');
 
   assert.equal(await stock.cartSizeStock({ _id: tenant, warehouseSettings: { marketplaceWarehouses: [warehouse, other] } }, subproduct, { _id: size, status: 'active' }), 40);
+
+  const Stock = require('../models/WarehouseStock');
+  const Hold = require('../models/OnlineStockReservation');
+  const locationStock = require('../services/storefrontLocationStock');
+  const line = { tenant, warehouse, product, subproduct, size, quantity: 3 };
+  const orderId = oid();
+  const session = await mongoose.startSession();
+  const stockKey = { tenant, warehouse, subProduct: subproduct, size };
+  try {
+    await session.withTransaction(() => locationStock.reserve([line], orderId, session, { allowUnbatched: true }));
+    const hold = await Hold.findOne({ order: orderId }).lean();
+    assert.deepEqual(hold.batchAllocations, []);
+    assert.equal(hold.quantity, 3);
+    assert.equal((await Stock.findOne(stockKey).lean()).reservedQuantity, 3);
+
+    await session.withTransaction(() => locationStock.transition({ _id: orderId, items: [line] }, 'release', session));
+    assert.equal((await Stock.findOne(stockKey).lean()).reservedQuantity, 0);
+    assert.equal((await Hold.findById(hold._id).lean()).state, 'released');
+
+    const batchedLine = { ...line, subproduct: batchedSub, size: batchedSize, product: batchedProduct, quantity: 5 };
+    await assert.rejects(
+      session.withTransaction(() => locationStock.reserve([batchedLine], oid(), session, { allowUnbatched: true })),
+      /Eligible batches do not cover/
+    );
+    assert.equal((await Batch.findOne({ tenant, batchNumber: 'LIVE' }).lean()).quantity, 4);
+    assert.equal((await Stock.findOne({ ...stockKey, subProduct: batchedSub, size: batchedSize }).lean()).reservedQuantity, 0);
+
+    await assert.rejects(
+      session.withTransaction(() => locationStock.reserve([line], oid(), session)),
+      /Eligible batches do not cover/
+    );
+    assert.equal((await Stock.findOne(stockKey).lean()).reservedQuantity, 0);
+  } finally {
+    await session.endSession();
+  }
 });
 
 test('checkout falls back to a selected active warehouse when no default is configured', { skip: !uri }, async t => {

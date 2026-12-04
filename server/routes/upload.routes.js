@@ -3,7 +3,7 @@
 const express = require('express');
 const router = express.Router();
 const uploadController = require('../controllers/upload.controller');
-const { authenticate } = require('../middleware/auth.middleware');
+const { authenticate, authorize } = require('../middleware/auth.middleware');
 
 // Lazy-load upload middleware to avoid serverless filesystem issues
 let uploadMiddleware;
@@ -16,6 +16,9 @@ const getUploadMiddleware = () => {
 
 // All upload routes require authentication
 router.use(authenticate);
+
+// Cloudinary assets are shared. Tenant listing editors remove their own references.
+const platformMediaWrite = authorize('super_admin', 'admin');
 
 /**
  * @route   POST /api/upload/image
@@ -76,14 +79,14 @@ router.post(
  * @desc    Delete single image from Cloudinary
  * @access  Private
  */
-router.delete('/image/:publicId', uploadController.deleteImage);
+router.delete('/image/:publicId', platformMediaWrite, uploadController.deleteImage);
 
 /**
  * @route   POST /api/upload/images/delete
  * @desc    Delete multiple images from Cloudinary
  * @access  Private
  */
-router.post('/images/delete', uploadController.deleteMultipleImages);
+router.post('/images/delete', platformMediaWrite, uploadController.deleteMultipleImages);
 
 /**
  * @route   POST /api/upload/transform

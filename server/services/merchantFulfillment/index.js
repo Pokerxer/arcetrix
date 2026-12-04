@@ -3,7 +3,7 @@ const Child = require('../../models/MerchantOrder'),
   Set = require('../../models/MerchantOrderSet');
 const { allocate, minor, hash, id } = require('./allocation');
 const { ConflictError } = require('../../utils/errors');
-async function prepare(order, { session } = {}) {
+async function prepare(order, { session, afterCelebutSettlement = false } = {}) {
   if (process.env.MERCHANT_FULFILLMENT_ENABLED !== 'true') return [];
   if (
     order.paymentStatus !== 'paid' ||
@@ -11,7 +11,7 @@ async function prepare(order, { session } = {}) {
   )
     return [];
   if (
-    !order.isNew ||
+    (!order.isNew && !(afterCelebutSettlement && order.source === 'celebut' && !order.merchantFulfillmentVersion)) ||
     order.onlineStockVersion !== 1 ||
     order.integrationCheckout ||
     order.source === 'pos' ||
@@ -27,7 +27,7 @@ async function prepare(order, { session } = {}) {
       'Merchant allocation requires owning order transaction'
     );
   for (const [index, line] of order.items.entries())
-    line.fulfillmentLineId = hash(id(order._id) + ':line:' + index).slice(
+    line.fulfillmentLineId ||= hash(id(order._id) + ':line:' + index).slice(
       0,
       24
     );

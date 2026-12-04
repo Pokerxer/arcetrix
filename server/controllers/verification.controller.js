@@ -6,6 +6,8 @@ const asyncHandler = require('../utils/asyncHandler');
 const { successResponse } = require('../utils/response');
 const { ValidationError, ConflictError } = require('../utils/errors');
 
+const REGISTRATION = 'registration';
+
 /**
  * @desc    Send verification code to email
  * @route   POST /api/verification/send-code
@@ -25,7 +27,7 @@ exports.sendVerificationCode = asyncHandler(async (req, res) => {
   }
 
   // Check if there's already a pending verification
-  if (verificationService.hasPendingVerification(email)) {
+  if (verificationService.hasPendingVerification(email, REGISTRATION)) {
     throw new ValidationError('A verification code has already been sent. Please wait 1 minute before requesting a new one.');
   }
 
@@ -41,7 +43,7 @@ exports.sendVerificationCode = asyncHandler(async (req, res) => {
     phoneNumber,
   };
 
-  verificationService.storeVerificationCode(email, code, userData);
+  verificationService.storeVerificationCode(email, code, userData, REGISTRATION);
 
   // Send email
   const emailResult = await emailService.sendVerificationCodeEmail({
@@ -51,14 +53,6 @@ exports.sendVerificationCode = asyncHandler(async (req, res) => {
   });
 
   if (!emailResult.success) {
-    // For development, return the code in response
-    if (process.env.NODE_ENV === 'development') {
-      return successResponse(res, {
-        email,
-        code, // Only in development!
-        message: 'Development mode: Email service not configured. Use this code.',
-      }, 'Verification code generated (development mode)');
-    }
     throw new Error('Failed to send verification email. Please try again.');
   }
 
@@ -81,7 +75,7 @@ exports.verifyCodeAndRegister = asyncHandler(async (req, res) => {
   }
 
   // Verify the code
-  const verification = verificationService.verifyCode(email, code);
+  const verification = verificationService.verifyCode(email, code, REGISTRATION);
 
   if (!verification.valid) {
     throw new ValidationError(verification.message);
@@ -121,14 +115,14 @@ exports.resendVerificationCode = asyncHandler(async (req, res) => {
     throw new ValidationError('Please provide email address');
   }
 
-  const result = verificationService.resendVerificationCode(email);
+  const result = verificationService.resendVerificationCode(email, REGISTRATION);
 
   if (!result.success) {
     throw new ValidationError(result.message);
   }
 
   // Get stored user data to send email
-  const verificationData = verificationService.getVerificationData(email);
+  const verificationData = verificationService.getVerificationData(email, REGISTRATION);
   if (!verificationData || !verificationData.userData) {
     throw new ValidationError('Registration data not found. Please register again.');
   }
@@ -140,13 +134,12 @@ exports.resendVerificationCode = asyncHandler(async (req, res) => {
     firstName: verificationData.userData.firstName,
   });
 
-  if (!emailResult.success && process.env.NODE_ENV !== 'development') {
+  if (!emailResult.success) {
     throw new Error('Failed to send verification email. Please try again.');
   }
 
   successResponse(res, {
     email,
-    code: process.env.NODE_ENV === 'development' ? result.code : undefined,
     message: 'New verification code sent. Please check your email.',
   }, 'Verification code resent');
 });
@@ -163,7 +156,7 @@ exports.checkVerificationStatus = asyncHandler(async (req, res) => {
     throw new ValidationError('Please provide email address');
   }
 
-  const hasPending = verificationService.hasPendingVerification(email);
+  const hasPending = verificationService.hasPendingVerification(email, REGISTRATION);
 
   successResponse(res, {
     email,

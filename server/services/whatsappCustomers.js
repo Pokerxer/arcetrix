@@ -81,14 +81,20 @@ async function saveCustomer(input = {}) {
   }
 }
 
-async function resolveOrderCustomer(customer, selectedId) {
+async function resolveQuotationCustomer(customer, selectedId) {
+  return resolveOrderCustomer(customer, selectedId, { allowMissingEmail: true });
+}
+
+async function resolveOrderCustomer(customer, selectedId, { allowMissingEmail = false } = {}) {
   const email = typeof customer?.email === 'string' ? customer.email.trim().toLowerCase() : '';
   if (selectedId !== undefined) {
     if (typeof selectedId !== 'string' || !mongoose.isObjectIdOrHexString(selectedId)) {
       throw new ValidationError('Select a valid customer');
     }
     const user = await User.findOne({ ...scope, _id: selectedId });
-    if (!user || user.email !== email) throw new ValidationError('Select the customer again to confirm their email');
+    if (!user || (user.email !== email && !(allowMissingEmail && !email))) {
+      throw new ValidationError('Select the customer again to confirm their email');
+    }
     return user;
   }
 
@@ -141,4 +147,4 @@ async function getCustomerContext(customerId) {
   return { customer: profile(customer), addresses };
 }
 
-module.exports = { listCustomers, saveCustomer, resolveOrderCustomer, getCustomerContext };
+module.exports = { listCustomers, saveCustomer, resolveOrderCustomer, resolveQuotationCustomer, getCustomerContext };

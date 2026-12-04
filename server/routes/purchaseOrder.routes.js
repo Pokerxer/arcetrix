@@ -29,7 +29,7 @@ const {
   protect,
   attachTenant,
   tenantAdminOrSuperAdmin,
-
+  tenantUserOnly,
   requireOwnTenant,
 } = require("../middleware/auth.middleware");
 
@@ -55,11 +55,12 @@ router.patch("/settings", tenantAdminOrSuperAdmin, updatePurchaseSettings);
 router
   .route("/")
   .post(tenantAdminOrSuperAdmin, createPurchaseOrder)
-  .get(tenantAdminOrSuperAdmin, getPurchaseOrders);
+  // Staff: narrowed to purchase:view / purchase:receive grants in the controller.
+  .get(tenantUserOnly, getPurchaseOrders);
 
 router
   .route("/:id")
-  .get(tenantAdminOrSuperAdmin, getPurchaseOrder)
+  .get(tenantUserOnly, getPurchaseOrder)
   .patch(tenantAdminOrSuperAdmin, updatePurchaseOrder)
   .delete(tenantAdminOrSuperAdmin, deletePurchaseOrder);
 
@@ -67,12 +68,14 @@ router
 router.patch("/:id/status", tenantAdminOrSuperAdmin, updatePurchaseOrderStatus);
 
 // Record a (partial) receipt — accumulates received qty; posting happens at validate
-router.post("/:id/receive", tenantAdminOrSuperAdmin, receivePurchaseOrder);
+// Staff need purchase:receive on the location (controller); posting stays at validate (admin).
+router.post("/:id/receive", tenantUserOnly, receivePurchaseOrder);
 
 // Receipt generation
 router.get(
   "/:id/receipt",
   tenantAdminOrSuperAdmin,
+  tenantUserOnly,
   generatePurchaseOrderReceipt,
 );
 

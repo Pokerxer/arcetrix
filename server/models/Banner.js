@@ -1,6 +1,7 @@
 // models/Banner.js
 
 const mongoose = require('mongoose');
+const { computeScheduledStatus } = require('../services/banner.helpers');
 
 const bannerSchema = new mongoose.Schema(
   {
@@ -71,6 +72,8 @@ const bannerSchema = new mongoose.Schema(
     displayOrder: {
       type: Number,
       default: 0,
+      min: [0, 'Display order cannot be negative'],
+      validate: { validator: Number.isSafeInteger, message: 'Display order must be a whole number' },
     },
 
     priority: {
@@ -470,22 +473,10 @@ bannerSchema.index({ tenant: 1, placement: 1, isActive: 1 });
 
 // Check if banner is currently active
 bannerSchema.virtual('isCurrentlyActive').get(function () {
-  if (!this.isActive || this.status !== 'active') {
-    return false;
-  }
-
-  const now = new Date();
-
-  if (this.isScheduled) {
-    if (this.startDate && now < this.startDate) {
-      return false;
-    }
-    if (this.endDate && now > this.endDate) {
-      return false;
-    }
-  }
-
-  return true;
+  if (!this.isActive) return false;
+  if (!this.isScheduled) return this.status === 'active';
+  return Boolean((this.status === 'active' || (this.status === 'scheduled' && this.startDate))
+    && computeScheduledStatus(this) === 'active');
 });
 
 // Days until expiration
@@ -635,17 +626,8 @@ bannerSchema.pre('save', async function () {
   }
 
   // Set publishedAt if status changes to active
-  if (this.isModified('status') && this.status === 'active' && !this.publishedAt) {
+  if (this.isActive && this.status === 'active' && !this.publishedAt) {
     this.publishedAt = new Date();
-  }
-});
-
-// Pre-save: Validate schedule dates
-bannerSchema.pre('save', async function () {
-  if (this.isScheduled && this.startDate && this.endDate) {
-    if (this.endDate <= this.startDate) {
-      throw new Error('End date must be after start date');
-    }
   }
 });
 
@@ -655,6 +637,13 @@ bannerSchema.pre('save', async function () {
 // deprecated in Mongoose 9 for exactly that reason), so freshly constructed
 // documents rely on the priorityWeight default above instead.
 bannerSchema.pre('validate', function () {
+  if (this.isScheduled && this.startDate && this.endDate && this.endDate <= this.startDate) {
+    this.invalidate('endDate', 'End date must be after start date');
+  }
+  if (this.status === 'scheduled' && (!this.isScheduled || !this.startDate) &&
+    (this.isNew || this.isModified('status') || this.isModified('isScheduled') || this.isModified('startDate'))) {
+    this.invalidate('startDate', 'Enable scheduling and select a start date for a scheduled banner');
+  }
   if (this.priority) {
     const weights = { low: 1, medium: 2, high: 3, urgent: 4 };
     this.priorityWeight = weights[this.priority] ?? 2;

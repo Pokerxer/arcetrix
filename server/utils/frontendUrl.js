@@ -9,6 +9,7 @@
 // wrapped in quotes, so normalise instead of trusting them.
 
 const DEFAULT_BASE_URL = 'http://localhost:3002';
+const PUBLIC_MARKETPLACE_ORIGIN = 'https://www.drinksharbour.com';
 
 /**
  * Coerce a config value into an absolute http(s) URL, or null if it can't be one.
@@ -66,4 +67,8 @@ const frontendUrl = (path = '') => {
   return suffix ? `${base}/${suffix}` : base;
 };
 
-module.exports = { normalizeUrl, frontendBaseUrl, frontendUrl, DEFAULT_BASE_URL };
+// Customer-facing marketplace payment URLs must work on a customer’s device,
+// including when a staff member generates the link from a local admin session.
+const publicMarketplaceUrl = path => `${PUBLIC_MARKETPLACE_ORIGIN}/${path.replace(/^\/+/, '')}`;
+
+module.exports = { normalizeUrl, frontendBaseUrl, frontendUrl, publicMarketplaceUrl, DEFAULT_BASE_URL };

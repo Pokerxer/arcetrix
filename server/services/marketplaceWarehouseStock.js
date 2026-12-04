@@ -143,7 +143,7 @@ function constrainStockLookups(stages) {
 
 const stockKey = (...parts) => parts.map(id).join(':');
 
-async function stockRows(offers) {
+async function stockRows(offers, session) {
   const selected = offers.filter(offer => selection(offer.tenant).length && offer.sizes?.length);
   if (!selected.length) return new Map();
 
@@ -154,18 +154,19 @@ async function stockRows(offers) {
   }));
   const rows = [];
   for (let start = 0; start < keys.length; start += 250) {
-    const result = await Stock.aggregate([
+    const query = Stock.aggregate([
       { $match: { $or: keys.slice(start, start + 250) } },
       { $lookup: { from: 'tenants', localField: 'tenant', foreignField: '_id', as: '_marketOwner', pipeline: tenantProjection } },
       ...availabilityStages({ $first: '$_marketOwner.warehouseSettings.blockExpiredStock' }, true),
     ]);
+    const result = await (session ? query.session(session) : query);
     rows.push(...result);
   }
   return new Map(rows.map(row => [stockKey(row.tenant, row.warehouse, row.subProduct, row.size), row.stock || 0]));
 }
 
-async function scopeOffers(offers) {
-  const stocks = await stockRows(offers);
+async function scopeOffers(offers, session) {
+  const stocks = await stockRows(offers, session);
   return offers.map(offer => {
     const warehouses = selection(offer.tenant);
     if (!warehouses.length) return offer;

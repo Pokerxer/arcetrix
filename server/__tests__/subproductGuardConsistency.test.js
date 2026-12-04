@@ -201,17 +201,26 @@ function routeLayers() {
     }));
 }
 
-test('every role-guarded endpoint uses tenantAdminOrSuperAdmin, not a narrower authorize()', () => {
+test('only delegated listing-details routes use the tenant staff audience', () => {
+  const delegatedRoutes = new Set(['GET /listing-details', 'PATCH /listing-details/:id']);
+  const audience = ['tenant_owner', 'tenant_admin', 'tenant_staff'];
   const offenders = routeLayers()
-    .filter(({ handlers }) =>
-      handlers.some((h) => h.authorizedRoles && h !== auth.tenantAdminOrSuperAdmin)
-    )
+    .filter(({ label, handlers }) => {
+      const guards = handlers.filter(handler => handler.authorizedRoles);
+      if (delegatedRoutes.has(label)) {
+        assert.equal(guards.length, 1, label);
+        assert.deepEqual(guards[0].authorizedRoles, audience, label);
+        assert.ok(handlers.includes(auth.requireOwnTenant), label);
+        return false;
+      }
+      return guards.some(guard => guard !== auth.tenantAdminOrSuperAdmin);
+    })
     .map(({ label }) => label);
 
   assert.deepStrictEqual(
     offenders,
     [],
-    'One guard shape for the whole file. These carry a different one:\n  ' +
+    'Ordinary SubProduct routes use tenantAdminOrSuperAdmin. These carry a different guard:\n  ' +
       offenders.join('\n  ')
   );
 });

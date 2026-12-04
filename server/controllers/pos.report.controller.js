@@ -3,6 +3,7 @@
 
 const asyncHandler = require('../utils/asyncHandler');
 const { shopFilter } = require('../services/posShopScope.service');
+const { reportLocationFilter, locationSessionCount } = require('../services/posReportLocation.service');
 const { summarizeSessionOrders, settled } = require('../services/posSessionTotals.service');
 const POSSession   = require('../models/POSSession');
 const Order        = require('../models/Order');
@@ -245,6 +246,7 @@ exports.getReportSummary = asyncHandler(async (req, res) => {
     ? new Date(req.query.dateFrom)
     : (() => { const d = new Date(); d.setDate(d.getDate() - 30); return d; })();
   const dateTo = req.query.dateTo ? new Date(req.query.dateTo) : new Date();
+  const location = reportLocationFilter(req);
 
   const sessions = await POSSession.find({
     tenant:   tenantId,
@@ -266,7 +268,7 @@ exports.getReportSummary = asyncHandler(async (req, res) => {
   }
 
   const sessionIds = sessions.map((s) => s._id);
-  const orders     = await Order.find({ posSessionId: { $in: sessionIds }, ...shopFilter(req), $or: [{ tenant: tenantId }, { 'items.tenant': tenantId }] })
+  const orders     = await Order.find({ posSessionId: { $in: sessionIds }, ...shopFilter(req), ...location.orders, $or: [{ tenant: tenantId }, { 'items.tenant': tenantId }] })
       .populate('items.product', 'name')
     .populate('items.size', 'displayName colorName optionName')
     .lean();
@@ -299,7 +301,7 @@ exports.getReportSummary = asyncHandler(async (req, res) => {
       dateFrom:    dateFrom.toISOString().slice(0, 10),
       dateTo:      dateTo.toISOString().slice(0, 10),
       totals: {
-        sessionCount:  sessions.length,
+        sessionCount:  location.applied ? locationSessionCount(orders) : sessions.length,
         totalOrders:   completed.length,
         voidedOrders:  voided.length,
         refundOrders:  refunds.length,

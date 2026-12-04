@@ -23,6 +23,8 @@ const Size              = require('../models/Size');
 const InventoryMovement = require('../models/InventoryMovement');
 const Warehouse         = require('../models/Warehouse');
 const WarehouseStock    = require('../models/WarehouseStock');
+const { computeRollup } = require('./warehouseStock.helpers');
+const { scopedMovement } = require('./warehouseStockReport');
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
@@ -729,7 +731,7 @@ async function createMovement(data, performedBy, tenantId) {
 async function getMovements(tenantId, options = {}) {
   const {
     subProductId, type, category, scope, startDate, endDate,
-    page = 1, limit = 50, sortBy = 'createdAt', sortOrder = 'desc',
+    page = 1, limit = 50, sortBy = 'createdAt', sortOrder = 'desc', warehouseIds,
   } = options;
 
   // Build query — tenant-scoped when tenantId provided, platform-wide when null (super_admin)
@@ -737,6 +739,7 @@ async function getMovements(tenantId, options = {}) {
   if (tenantId) {
     query.tenant = new mongoose.Types.ObjectId(tenantId.toString());
   }
+  if (warehouseIds) query.warehouse = { $in: warehouseIds };
   if (subProductId) query.subProduct = new mongoose.Types.ObjectId(subProductId.toString());
   if (type)         query.type       = type;
   if (category)     query.category   = category;
@@ -759,7 +762,9 @@ async function getMovements(tenantId, options = {}) {
     if (endDate)   query.createdAt.$lte = new Date(endDate);
   }
 
-  const sort = { [sortBy]: sortOrder === 'asc' ? 1 : -1 };
+  const safeSort = warehouseIds && !['createdAt', 'performedAt', 'type', 'category', 'quantity'].includes(sortBy)
+    ? 'createdAt' : sortBy;
+  const sort = { [safeSort]: sortOrder === 'asc' ? 1 : -1 };
   const skip = (page - 1) * limit;
 
   const [movements, total] = await Promise.all([
@@ -794,23 +799,25 @@ async function getMovements(tenantId, options = {}) {
     InventoryMovement.countDocuments(query),
   ]);
 
-  return {
-    data: { movements, total, page, limit, totalPages: Math.ceil(total / limit) },
-  };
+  const allowed = warehouseIds && new Set(warehouseIds);
+  const visibleMovements = allowed ? movements.map(row => scopedMovement(row, allowed)) : movements;
+  return { data: { movements: visibleMovements, total, page, limit, totalPages: Math.ceil(total / limit) } };
 }
 
 /**
  * Get full inventory summary for a subProduct.
  */
-async function getInventorySummary(tenantId, subProductId) {
+async function getInventorySummary(tenantId, subProductId, { warehouseIds } = {}) {
   const tId = new mongoose.Types.ObjectId(tenantId.toString());
   const spId = new mongoose.Types.ObjectId(subProductId.toString());
+  const scope = { tenant: tId, subProduct: spId };
+  if (warehouseIds) scope.warehouse = { $in: warehouseIds.map(id => new mongoose.Types.ObjectId(id)) };
 
-  const [sp, recentMovements, summary, stockFlow] = await Promise.all([
-    SubProduct.findById(subProductId)
-      .select('sku totalStock availableStock reservedStock stockStatus lowStockThreshold costPrice')
+  const [sp, recentMovements, summary, stockFlow, scopedStock] = await Promise.all([
+    SubProduct.findOne({ _id: spId, tenant: tId })
+      .select(warehouseIds ? 'sku lowStockThreshold costPrice' : 'sku totalStock availableStock reservedStock stockStatus lowStockThreshold costPrice')
       .lean(),
-    InventoryMovement.find({ tenant: tId, subProduct: spId })
+    InventoryMovement.find(scope)
       .sort({ createdAt: -1 })
       .limit(10)
       .populate('performedBy', 'firstName lastName displayName')
@@ -821,14 +828,13 @@ async function getInventorySummary(tenantId, subProductId) {
       .populate('destinationWarehouse', 'name code')
       .lean(),
     InventoryMovement.aggregate([
-      { $match: { tenant: tId, subProduct: spId, status: 'confirmed' } },
+      { $match: { ...scope, status: 'confirmed' } },
       { $group: { _id: '$type', totalQuantity: { $sum: '$quantity' }, count: { $sum: 1 }, totalCost: { $sum: '$totalCost' } } },
     ]),
     InventoryMovement.aggregate([
       {
         $match: {
-          tenant:    tId,
-          subProduct: spId,
+          ...scope,
           status:    'confirmed',
           createdAt: { $gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) },
         },
@@ -844,6 +850,7 @@ async function getInventorySummary(tenantId, subProductId) {
       },
       { $sort: { '_id.date': 1 } },
     ]),
+    warehouseIds?.length ? WarehouseStock.find(scope).select('currentQuantity reservedQuantity').lean() : [],
   ]);
 
   // Build totals from summary groups
@@ -858,7 +865,7 @@ async function getInventorySummary(tenantId, subProductId) {
 
   // Source breakdown (POS vs online vs manual)
   const sourceBreakdown = await InventoryMovement.aggregate([
-    { $match: { tenant: tId, subProduct: spId, status: 'confirmed', type: { $in: ['sold', 'shipped'] } } },
+    { $match: { ...scope, status: 'confirmed', type: { $in: ['sold', 'shipped'] } } },
     { $group: { _id: '$source', totalQuantity: { $sum: '$quantity' }, count: { $sum: 1 } } },
   ]);
 
@@ -869,7 +876,16 @@ async function getInventorySummary(tenantId, subProductId) {
     else                          sources.manual += row.totalQuantity;
   }
 
-  return { subProduct: sp, totals, sources, summary, recentMovements, stockFlow };
+  if (sp && warehouseIds?.length) {
+    Object.assign(sp, computeRollup(scopedStock));
+    sp.stockStatus = computeStockStatus(sp.availableStock, sp.lowStockThreshold);
+  }
+  const allowed = warehouseIds && new Set(warehouseIds);
+  return {
+    subProduct: sp, totals, sources, summary,
+    recentMovements: allowed ? recentMovements.map(row => scopedMovement(row, allowed)) : recentMovements,
+    stockFlow,
+  };
 }
 
 /**
@@ -920,7 +936,27 @@ async function getNextPONumber(tenantId) {
 /**
  * Get low stock items for a tenant.
  */
-async function getLowStockItems(tenantId) {
+async function getLowStockItems(tenantId, { warehouseIds } = {}) {
+  if (warehouseIds) {
+    if (!warehouseIds.length) return [];
+    const tenant = await require('../models/Tenant').findById(tenantId).select('warehouseSettings').lean();
+    const rows = await require('./warehouse.service').getAllStock(
+      tenantId, tenant?.warehouseSettings || {}, { warehouseIds },
+    );
+    return rows.filter(row => row.flags.lowStock || row.flags.outOfStockAlert).map(row => ({
+      _id: row._id,
+      subProductId: row.subProductId,
+      warehouseId: row.warehouseId,
+      warehouseName: row.warehouseName,
+      sku: row.sku,
+      product: { name: row.productName },
+      totalStock: row.currentQuantity,
+      availableStock: row.flags.available,
+      stockStatus: row.flags.status,
+      reorderPoint: row.flags.reorderPoint,
+      reorderQuantity: row.flags.reorderQuantity,
+    }));
+  }
   return SubProduct.find({
     tenant: tenantId,
     status: { $ne: 'archived' },
@@ -934,8 +970,11 @@ async function getLowStockItems(tenantId) {
 /**
  * Get inventory valuation for a tenant.
  */
-async function getInventoryValuation(tenantId) {
+async function getInventoryValuation(tenantId, { warehouseIds } = {}) {
   const tId = new mongoose.Types.ObjectId(tenantId.toString());
+  if (warehouseIds?.length === 0) {
+    return { totalItems: 0, totalUnits: 0, totalValue: 0, totalRetailValue: 0, potentialProfit: 0 };
+  }
 
   // Primary source: per-line warehouse stock, valued with the tenant's
   // valuation method (FIFO / average / standard via batch unit costs) and the
@@ -944,10 +983,10 @@ async function getInventoryValuation(tenantId) {
   const warehouseService = require('./warehouse.service'); // lazy: avoids a require cycle
   const Tenant = require('../models/Tenant');
   const tenant = await Tenant.findById(tId).select('warehouseSettings').lean();
-  const rows = await warehouseService.getAllStock(tId, tenant?.warehouseSettings || {});
+  const rows = await warehouseService.getAllStock(tId, tenant?.warehouseSettings || {}, { warehouseIds });
 
   // An archived-only ledger still exists, so keep its current valuation at zero.
-  if (rows.length > 0 || await WarehouseStock.exists({ tenant: tId })) {
+  if (warehouseIds || rows.length > 0 || await WarehouseStock.exists({ tenant: tId })) {
     const products = new Set();
     let totalUnits = 0;
     let totalValue = 0;

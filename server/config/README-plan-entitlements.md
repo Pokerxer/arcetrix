@@ -266,14 +266,32 @@ The pricing page sells extra shop **₦12,000/mo** and extra warehouse
 **₦20,000/mo**, *first of each free*. Nothing counted against that before —
 both were unbounded.
 
-Warehouse and POS allowances are plan-specific included capacities plus paid
-add-ons. Growth includes 1 warehouse and 2 POS terminals; Pro includes 2 and 2;
-Enterprise includes 2 and 3; Venue includes 3 and 5. Additional Retail or
-Wholesale terminals consume configured slots.
+### DECISION (owner, 2026-12-03) — ₦12k is a SHOP, not a register; no double charge
+
+- A **shop** is a location with a POS register (the built-in Retail one included)
+  or whose type is `store`. Anything else is a **plain warehouse**. A location is
+  billed as one or the other, never both.
+- `extra_shop` (₦12k) = one more shop. Each shop slot carries **2 POS registers**,
+  pooled across the tenant.
+- `extra_warehouse` (₦20k) = one more plain warehouse.
+- Included (shops / registers / plain warehouses): free_trial, starter, growth
+  1/2/0 · pro 1/2/1 · enterprise 2/4/1 · venue 3/6/0 · custom unlimited
+  (`shopLimit` / `posLimit` / `warehouseLimit` in `erm-plans.js`). Total included
+  locations per plan are unchanged and no plan lost register capacity.
+- Retail's location = `posSettings.retailWarehouse`, else the default location,
+  else the tenant's oldest location.
+- Gates (`plan.middleware.js`, classifier in `services/locationBilling.service.js`):
+  `checkWarehouseLimit` (POST /api/warehouses — a `store` takes a shop slot, other
+  types a warehouse slot), `checkLocationTypeChange` (PATCH /api/warehouses/:id to
+  `store`), `checkShopLimit` (POST /api/pos/shops — a register, plus a shop slot if
+  placed at a plain warehouse), `checkRegisterMove` (PATCH /api/pos/shops/:id onto a
+  plain warehouse). Gates only refuse NEW rows; nothing existing is removed.
+- Existing `extra_shop` buyers (bought as registers) are for MANUAL review, not
+  converted: `node server/scripts/auditLocationBilling.js` (read-only). On
+  2026-12-03 no tenant held an `extra_shop` add-on and none was over the new limits.
 
 Plans that cannot buy add-ons (`free_trial`, `starter`, `growth`) get those
-included units and no more. Enforced by `checkWarehouseLimit` and
-`checkShopLimit`.
+included units and no more.
 
 The arithmetic is `addOnAllowance` in `erm-plans.js` and nowhere else, because
 `GET /api/erm/status` reports the same number the middleware enforces. Two

@@ -15,6 +15,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { WaitQueueTimeoutError } = require('mongodb/lib/cmap/errors');
+const { MongoOperationTimeoutError } = require('mongoose').mongo;
+const { withDbRetry } = require('../utils/db-retry');
 
 const {
   DB_UNAVAILABLE_STATUS,
@@ -56,6 +59,22 @@ test('refuses to remap an error that might mean a write landed', () => {
   dup.name = 'MongoServerError';
   dup.code = 11000;
   assert.equal(transientDbFailure(dup, 500), null);
+});
+
+test('returns 503 for a pool checkout timeout without retrying the operation', async () => {
+  const checkout = new WaitQueueTimeoutError('Timed out during connection checkout', 'test:27017');
+  const wrapped = new MongoOperationTimeoutError('Timed out during checkout', { cause: checkout });
+  for (const error of [checkout, wrapped]) {
+    assert.equal(transientDbFailure(error, 500)?.status, 503);
+    assert.equal(transientDbFailure(error, 500)?.retryAfter, '5');
+    let attempts = 0;
+    await assert.rejects(withDbRetry(() => {
+      attempts++;
+      throw error;
+    }, { delayMs: 0 }), error);
+    assert.equal(attempts, 1);
+  }
+  assert.equal(transientDbFailure(new MongoOperationTimeoutError('Query timed out'), 500), null);
 });
 
 test('refuses non-errors', () => {

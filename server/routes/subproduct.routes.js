@@ -4,10 +4,13 @@ const express = require('express');
 const router = express.Router();
 const subProductController = require('../controllers/subproduct.controller');
 const subProductImportController = require('../controllers/subProductImport.controller');
+const listingDetailsAccess = require('../controllers/listingDetailsAccess.controller');
 const {
   authenticate,
   attachTenant,
+  authorize,
   tenantAdminOrSuperAdmin,
+  requireOwnTenant,
 } = require('../middleware/auth.middleware');
 const { 
   validateSubProductCreation,
@@ -22,6 +25,10 @@ const { logPrivilegedAction } = require('../utils/auditLog');
 // All SubProduct routes require authentication
 router.use(authenticate);
 router.use(attachTenant);
+
+const listingDetailsAudience = authorize('tenant_owner', 'tenant_admin', 'tenant_staff');
+router.get('/listing-details', listingDetailsAudience, requireOwnTenant, listingDetailsAccess.list);
+router.patch('/listing-details/:id', listingDetailsAudience, requireOwnTenant, listingDetailsAccess.update);
 
 // ── Bulk import (CSV/Excel parsed client-side into rows) ─────────────────────
 router.post('/import/preview', tenantAdminOrSuperAdmin, subProductImportController.previewImport);

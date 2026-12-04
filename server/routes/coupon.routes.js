@@ -130,6 +130,7 @@ const mongoIdValidation = [
  */
 router.post(
     '/validate',
+    optionalProtect,
     validateCouponValidation,
     validate,
     couponController.validateCoupon

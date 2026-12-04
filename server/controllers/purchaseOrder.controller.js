@@ -469,6 +469,8 @@ const createPurchaseOrder = asyncHandler(async (req, res) => {
 // @desc    Get purchase order by ID
 // @route   GET /api/purchase-orders/:id
 // @access  Private (Tenant admin)
+const purchaseAccess = require('../services/purchaseAccess');
+
 const getPurchaseOrder = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const tenantId = await resolveTenantId(req);
@@ -493,6 +495,11 @@ const getPurchaseOrder = asyncHandler(async (req, res) => {
 
   if (!purchaseOrder) {
     throw new NotFoundError("Purchase Order not found");
+  }
+  // Staff: only POs delivering to a location they may view or receive at.
+  const staffGrants = await purchaseAccess.loadPurchaseGrants(req.user);
+  if (staffGrants) {
+    purchaseAccess.assertPurchaseAccess(req.user, [...staffGrants.view, ...staffGrants.receive], purchaseOrder.warehouse);
   }
 
   // Surface each line's parent-product batch-tracking flags so the receiving UI
@@ -523,7 +530,7 @@ const getPurchaseOrder = asyncHandler(async (req, res) => {
 
   res.status(200).json({
     success: true,
-    data,
+    data: purchaseAccess.staffPurchaseView(req.user, data, staffGrants),
   });
 });
 
@@ -546,9 +553,24 @@ const getPurchaseOrders = asyncHandler(async (req, res) => {
   if (status) filter.status = status;
   if (vendor) filter.vendor = vendor;
   if (subProductId) filter['items.subProductId'] = subProductId;
+  // ?warehouse=<id>: orders delivering to one location (the location page's Purchases tab).
+  if (req.query.warehouse !== undefined) {
+    if (!mongoose.Types.ObjectId.isValid(String(req.query.warehouse))) {
+      return res.status(400).json({ success: false, message: 'Invalid warehouse.' });
+    }
+    filter.warehouse = new mongoose.Types.ObjectId(String(req.query.warehouse));
+  }
+  // Staff: narrowed to locations where they hold purchase:view / purchase:receive.
+  const staffGrants = await purchaseAccess.loadPurchaseGrants(req.user);
+  const staffWarehouses = purchaseAccess.purchaseListFilter(
+    req.user, staffGrants, req.query.warehouse);
+  if (staffWarehouses) {
+    filter.warehouse = staffWarehouses;
+    res.set('Cache-Control', 'private, no-store');
+  }
 
   const purchaseOrders = await PurchaseOrder.find(filter)
-    .sort({ createdAt: -1 })
+    .sort({ createdAt: -1, _id: -1 })
     .skip((page - 1) * limit)
     .limit(limit)
     .populate("vendor", "name email")
@@ -561,7 +583,7 @@ const getPurchaseOrders = asyncHandler(async (req, res) => {
 
   const totalCount = await PurchaseOrder.countDocuments(filter);
 
-  const documents = purchaseOrders.map(withDocumentCreatorName);
+  const documents = purchaseOrders.map(withDocumentCreatorName).map(po => purchaseAccess.staffPurchaseView(req.user, po, staffGrants));
   const data = req.query.analytics === 'true'
     ? await withPurchaseReceiptMetrics(documents, tenantId)
     : documents;
@@ -1119,6 +1141,12 @@ const receivePurchaseOrder = asyncHandler(async (req, res) => {
 
   const po = await PurchaseOrder.findOne({ _id: id, tenant: tenantId });
   if (!po) throw new NotFoundError("Purchase Order not found");
+  // Staff: purchase:receive on the PO's location AND on the location received into.
+  const staffGrants = await purchaseAccess.loadPurchaseGrants(req.user);
+  if (staffGrants) {
+    purchaseAccess.assertPurchaseAccess(req.user, staffGrants.receive, po.warehouse);
+    if (warehouseId) purchaseAccess.assertPurchaseAccess(req.user, staffGrants.receive, warehouseId);
+  }
   if (["cancelled", "cancel"].includes(po.status) || closedRFQStatuses.includes(po.rfqStatus)) {
     throw new ValidationError("Cannot receive against a closed purchase document");
   }

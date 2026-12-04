@@ -55,6 +55,36 @@ router.post('/renew', manageBilling, require('../utils/asyncHandler')(async (req
   res.json({ success: true });
 }));
 
+// Korapay prepaid periods (1/3/6/12 months, add-ons in the same payment).
+// See docs/superpowers/specs/RESUME-erm-korapay-billing.md.
+const korapayBilling = require('../services/ermKorapayBilling.service');
+const asyncRoute = require('../utils/asyncHandler');
+const renewalInput = (src) => ({
+  planKey: src.planKey,
+  months: src.months,
+  addOns: { extra_shop: src.extra_shop ?? src.addOns?.extra_shop, extra_warehouse: src.extra_warehouse ?? src.addOns?.extra_warehouse },
+});
+router.get('/korapay/quote', manageBilling, asyncRoute(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ success: true, data: korapayBilling.quoteRenewal(req.tenant, renewalInput(req.query)) });
+}));
+router.post('/korapay/checkout', manageBilling, asyncRoute(async (req, res) => {
+  const tenant = await require('../models/Tenant').findById(req.tenant._id);
+  const data = await korapayBilling.startRenewal(tenant, renewalInput(req.body || {}), {
+    payerEmail: req.user?.email,
+    userId: req.user?._id,
+  });
+  res.json({ success: true, data });
+}));
+router.get('/korapay/verify/:reference', manageBilling, asyncRoute(async (req, res) => {
+  const ErmPayment = require('../models/ErmPayment');
+  // Only this tenant's own payments: a reference is not an authorisation.
+  const own = await ErmPayment.exists({ reference: req.params.reference, tenant: req.tenant._id });
+  if (!own) return res.status(404).json({ success: false, message: 'Payment not found' });
+  res.set('Cache-Control', 'no-store');
+  res.json({ success: true, data: await korapayBilling.settleRenewal(req.params.reference) });
+}));
+
 // Add-ons: extra shop / extra warehouse, one unit per call.
 router.post('/add-ons', manageBilling, ctrl.subscribeAddOn);
 router.delete('/add-ons/:addOnType', manageBilling, ctrl.cancelAddOn);

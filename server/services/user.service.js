@@ -13,6 +13,7 @@ const { NotFoundError, ValidationError, AuthorizationError } = require('../utils
 const mongoose = require('mongoose');
 const emailService = require('./email.service');
 const verificationService = require('./verification.service');
+const { publicMarketplaceUrl } = require('../utils/frontendUrl');
 
 /**
  * Register a new user (public self-registration).
@@ -268,20 +269,25 @@ const createUserAsAdmin = async (userData, actor) => {
   };
 };
 
+async function platformLoginAccount(email, legacyEmail) {
+  const exactEmail = email.trim().toLowerCase();
+  const lookup = address => User.findOne({ email: address, ...platformIdentity() }).select('+passwordHash');
+  const account = await lookup(exactEmail);
+  if (account || !legacyEmail || legacyEmail === exactEmail) return account;
+  return lookup(legacyEmail);
+}
+
 /**
  * Login user
  */
 const loginUser = async (email, password, options = {}) => {
-  const { ipAddress, userAgent } = options;
-
-  // Find user
-  const user = await User.findOne({ email: email.toLowerCase(), ...platformIdentity() })
-    .select('+passwordHash')
-    .populate('tenant', 'name slug status subscriptionStatus logo primaryColor');
-
-  if (!user) {
+  const { ipAddress, userAgent, legacyEmail } = options;
+  const user = await platformLoginAccount(email, legacyEmail);
+  if (!user?.passwordHash) {
     throw new ValidationError('Invalid email or password');
   }
+
+  await user.populate('tenant', 'name slug status subscriptionStatus logo primaryColor');
 
   // Check if account is locked
   if (user.accountLockedUntil && user.accountLockedUntil > new Date()) {
@@ -742,6 +748,9 @@ const updateUser = async (userId, updateData, requestingUserId, requestingUserRo
   // Don't allow updating sensitive fields directly
   const protectedFields = [
     'venueDeniedActions',
+    'platformContactNotes',
+    'marketplacePaymentLink',
+    'shopInterestSync',
     'passwordHash',
     'loginScope',
     'emailVerificationToken',
@@ -784,7 +793,7 @@ const updateUser = async (userId, updateData, requestingUserId, requestingUserRo
 
   // Update other fields
   Object.keys(updateData).forEach(key => {
-    if (updateData[key] !== undefined && key !== 'email') {
+    if (updateData[key] !== undefined && key !== 'email' && !key.startsWith('shopInterestSync.')) {
       user[key] = updateData[key];
     }
   });
@@ -827,6 +836,8 @@ const deleteUser = async (userId, requestingUserRole) => {
   // Soft delete - mark as deleted
   user.status = 'deleted';
   user.deletedAt = new Date();
+  user.shopInterestSync = undefined;
+  user.markModified('shopInterestSync');
   await user.save();
 
   // For hard delete, uncomment below:
@@ -924,41 +935,34 @@ const changePassword = async (userId, currentPassword, newPassword) => {
 /**
  * Request password reset
  */
-const requestPasswordReset = async (email) => {
-  const user = await User.findOne({ email: email.toLowerCase(), ...platformIdentity() });
+const requestPasswordReset = async (email, { legacyEmail, redirect } = {}) => {
+  const result = { message: 'If an account with that email exists, a password link has been sent.' };
+  const user = await platformLoginAccount(email, legacyEmail);
+  if (!user || user.status !== 'active') return result;
 
-  if (!user) {
-    // Don't reveal if user exists (security best practice)
-    return {
-      message: 'If an account with that email exists, a password reset link has been sent.',
-    };
-  }
-
-  // Don't allow reset for deleted or suspended accounts
-  if (user.status === 'deleted') {
-    return {
-      message: 'If an account with that email exists, a password reset link has been sent.',
-    };
-  }
-
-  // Generate reset token
   const resetToken = user.generatePasswordResetToken();
-  await user.save();
+  const saved = await User.updateOne({ ...platformIdentity(), _id: user._id, email: user.email, status: 'active' }, {
+    $set: { passwordResetToken: user.passwordResetToken, passwordResetExpires: user.passwordResetExpires },
+  });
+  if (!saved.matchedCount) return result;
 
-  // Email the reset link to the user (never return the raw token to the client)
+  // A customer opening the email on another device can resume their payment.
+  const paymentPage = typeof redirect === 'string' &&
+    /^\/my-account(?:\/pay\/[a-f0-9]{48})?$/.test(redirect) ? redirect : '/my-account';
+  const resetUrl = new URL(publicMarketplaceUrl('/reset-password'));
+  resetUrl.searchParams.set('token', resetToken);
+  if (user.role === 'customer') resetUrl.searchParams.set('redirect', paymentPage);
+
   try {
     await emailService.sendPasswordResetEmail({
-      email: user.email,
-      firstName: user.firstName,
-      resetToken,
+      email: user.email, firstName: user.firstName, resetToken,
+      resetUrl: user.role === 'customer' ? resetUrl.href : undefined,
+      setup: user.role === 'customer' && !user.passwordHash,
     });
   } catch (err) {
     console.error('Failed to send password reset email:', err.message);
   }
-
-  return {
-    message: 'If an account with that email exists, a password reset link has been sent.',
-  };
+  return result;
 };
 
 /**
@@ -986,6 +990,7 @@ const resetPassword = async (resetToken, newPassword) => {
   // Find user with valid token
   const user = await User.findOne({
     ...platformIdentity(),
+    status: 'active',
     passwordResetToken: hashedToken,
     passwordResetExpires: { $gt: Date.now() },
   }).select('+passwordHash');
@@ -1000,17 +1005,19 @@ const resetPassword = async (resetToken, newPassword) => {
     throw new ValidationError('New password must be different from your previous password');
   }
 
-  // Set new password
-  user.passwordHash = await bcrypt.hash(newPassword, 12);
-  user.passwordResetToken = undefined;
-  user.passwordResetExpires = undefined;
-  user.passwordChangedAt = new Date();
-  
-  // Clear any account locks
-  user.failedLoginAttempts = 0;
-  user.accountLockedUntil = null;
-  
-  await user.save();
+  const passwordHash = await bcrypt.hash(newPassword, 12);
+  const firstCustomerPassword = user.role === 'customer' && !user.passwordHash;
+  const updated = await User.updateOne({
+    ...platformIdentity(), _id: user._id, email: user.email, status: 'active',
+    passwordResetToken: hashedToken, passwordResetExpires: { $gt: new Date() },
+  }, {
+    $set: {
+      passwordHash, passwordChangedAt: new Date(), failedLoginAttempts: 0, accountLockedUntil: null,
+      ...(firstCustomerPassword ? { isEmailVerified: true } : {}),
+    },
+    $unset: { passwordResetToken: '', passwordResetExpires: '' },
+  });
+  if (!updated.matchedCount) throw new ValidationError('Invalid or expired reset token');
 
   // Revoke ALL refresh tokens for this user (force re-login on all devices)
   await RefreshToken.revokeAllForUser(user._id, user._id, 'password_change');
@@ -1450,7 +1457,7 @@ const bulkUpdateUsers = async (userIds, updateData, requestingUserId, requesting
     adminOnlyFields.forEach(f => delete updateData[f]);
   }
   const protectedFields = [
-    'passwordHash', 'posPinHash', 'emailVerificationToken', 'passwordResetToken',
+    'platformContactNotes', 'marketplacePaymentLink', 'shopInterestSync', 'passwordHash', 'posPinHash', 'emailVerificationToken', 'passwordResetToken',
     'failedLoginAttempts', 'accountLockedUntil', 'emailVerificationExpires',
     'passwordResetExpires',
   ];
@@ -1602,6 +1609,9 @@ function hashToken(token) {
 function sanitizeUser(user) {
   const sanitized = { ...user };
   
+  delete sanitized.platformContactNotes;
+  delete sanitized.marketplacePaymentLink;
+  delete sanitized.shopInterestSync;
   delete sanitized.passwordHash;
   delete sanitized.emailVerificationToken;
   delete sanitized.emailVerificationExpires;

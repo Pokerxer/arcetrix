@@ -21,6 +21,7 @@ const {
   protect,
   attachTenant,
   tenantAdminOrSuperAdmin,
+  tenantUserOnly,
 
   requireOwnTenant,
 } = require("../middleware/auth.middleware");
@@ -35,11 +36,11 @@ router.use(requireOwnTenant);
 router
   .route("/")
   .post(tenantAdminOrSuperAdmin, createStockTransfer)
-  .get(tenantAdminOrSuperAdmin, getStockTransfers);
+  .get(tenantUserOnly, getStockTransfers);
 
 router
   .route("/:id")
-  .get(tenantAdminOrSuperAdmin, getStockTransfer)
+  .get(tenantUserOnly, getStockTransfer)
   .patch(tenantAdminOrSuperAdmin, updateStockTransfer)
   .delete(tenantAdminOrSuperAdmin, deleteStockTransfer);
 
@@ -52,8 +53,8 @@ router.patch("/:id/reject", tenantAdminOrSuperAdmin, rejectStockTransfer);
 // Two-sided transfer workflow: the source side dispatches, the destination
 // side books receipts / closes with shortage. Per-warehouse manager gating
 // happens inside the handlers (tenant admins bypass there too).
-router.post("/:id/send", tenantAdminOrSuperAdmin, sendStockTransfer);
-router.post("/:id/receive", tenantAdminOrSuperAdmin, receiveStockTransfer);
+router.post("/:id/send", tenantUserOnly, sendStockTransfer);
+router.post("/:id/receive", tenantUserOnly, receiveStockTransfer);
 router.post("/:id/return-all", tenantAdminOrSuperAdmin, returnWholeTransfer);
 router.post("/:id/return", tenantAdminOrSuperAdmin, returnStockTransfer);
 router.post("/:id/close", tenantAdminOrSuperAdmin, closeStockTransfer);

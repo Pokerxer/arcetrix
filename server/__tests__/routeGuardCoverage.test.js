@@ -109,9 +109,13 @@ const PUBLIC_ALLOWLIST = new Set([
 
   // Payment-provider webhooks. Authenticated by provider signature over the
   // raw body, not by a session — a bearer token is impossible here.
+  // Marketplace guests can initialize Korapay and OPay with a random checkout key.
+  'POST payment.routes.js /korapay/initialize',
+  'POST payment.routes.js /opay/initialize',
   'POST payment.routes.js /webhooks/stripe',
   'POST payment.routes.js /webhooks/paystack',
   'POST payment.routes.js /webhooks/korapay',
+  'POST payment.routes.js /webhooks/opay', // OPay signs the canonical callback fields
   // Separate merchant account: exact raw-body signature plus account-bound provider verification.
   'POST storefrontIntegration.routes.js /webhooks/paystack/:account',
   // Carrier callback: raw original-account HMAC, known booking binding, then

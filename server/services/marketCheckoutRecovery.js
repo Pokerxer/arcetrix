@@ -7,21 +7,23 @@ function canonical(value){
  return value;
 }
 const requestFingerprint=body=>crypto.createHash('sha256').update(JSON.stringify(canonical(body))).digest('hex');
+const { checkoutActor, subject, ownership } = require('./marketplaceCheckoutActor');
 async function recover(req){
- const key=req.get('Idempotency-Key'),actor=req.user?._id;
+ const key=req.get('Idempotency-Key'), details=req.body.paymentDetails;
+ const actor=checkoutActor(req, details?.method);
  let saved;
  if(typeof key==='string'&&key.length>0&&key.length<=128){
-  const identity=crypto.createHash('sha256').update(`${actor||'guest'}:${key}`).digest('hex');
+  const identity=crypto.createHash('sha256').update(`${subject(actor)||'guest'}:${key}`).digest('hex');
   saved=await require('../models/OrderCheckoutRequest').findById(identity).lean();
  }
  if(!saved&&actor){
-  const details=req.body.paymentDetails,reference=details?.reference||details?.transactionId;
-  if(['paystack','stripe','korapay','wallet','gift_card'].includes(details?.method)&&typeof reference==='string')saved=await require('../models/MarketplacePaymentClaim').findOne({_id:`${details.method}:platform:${reference}`,user:actor,state:'allocated'}).lean();
+  const reference=details?.reference||details?.transactionId;
+  if(['paystack','stripe','korapay','opay','wallet','gift_card'].includes(details?.method)&&typeof reference==='string')saved=await require('../models/MarketplacePaymentClaim').findOne({_id:`${details.method}:platform:${reference}`,...ownership(actor),state:'allocated'}).lean();
  }
  // Unbound historical requests retain their existing path; never invent backfill evidence.
  if(!saved?.requestFingerprint)return null;
  if(saved.requestFingerprint!==requestFingerprint(req.body))throw new ConflictError('Checkout key already used for a different request');
- const order=await require('../models/Order').findOne({_id:saved.order,user:actor||null});
+ const order=await require('../models/Order').findOne({_id:saved.order,user:req.user?._id||null});
  if(!order)throw new ConflictError('Saved checkout outcome requires reconciliation');
  return order;
 }

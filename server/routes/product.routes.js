@@ -281,6 +281,34 @@ router.get(
 );
 
 /**
+ * Resolve a retired product slug to the product's current slug, so the
+ * storefront can 301 /product/<old-slug> instead of 404ing after a rename.
+ * Returns only the current slug of an approved, published product; the
+ * storefront still confirms the target renders via /slug/:slug before
+ * redirecting. 404 when nothing matches.
+ * @route GET /api/products/slug-redirect/:slug
+ * @access Public
+ */
+router.get(
+  '/slug-redirect/:slug',
+  asyncHandler(async (req, res) => {
+    const slug = String(req.params.slug || '').trim().toLowerCase();
+    res.set('Cache-Control', 'public, max-age=300');
+    if (!/^[a-z0-9-]{1,300}$/.test(slug)) {
+      return res.status(404).json({ success: false, message: 'Not found' });
+    }
+    const product = await require('../models/Product').findOne(
+      { previousSlugs: slug, status: 'approved', isPublished: true },
+      { slug: 1 }
+    ).lean();
+    if (!product?.slug || product.slug === slug) {
+      return res.status(404).json({ success: false, message: 'Not found' });
+    }
+    return res.json({ success: true, data: { slug: product.slug } });
+  })
+);
+
+/**
  * Get related products
  * @route GET /api/products/:id/related
  * @access Public

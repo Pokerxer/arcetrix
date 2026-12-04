@@ -79,7 +79,8 @@ test('issueInvoice mints a token, initializes a bound charge and stores the invo
   assert.ok(order.invoice.token && order.invoice.token.length >= 48, 'unguessable token minted');
   assert.strictEqual(order.invoice.paymentReference, 'dhm-invoice-1');
   assert.strictEqual(order.invoice.provider, 'korapay');
-  assert.ok(out.invoiceUrl.includes(`/invoice/${order._id}?token=${order.invoice.token}`));
+  assert.equal(out.invoiceUrl, `https://www.drinksharbour.com/invoice/${order._id}?token=${order.invoice.token}`);
+  assert.equal(initArgs.extra.callbackUrl, out.invoiceUrl);
   assert.strictEqual(out.authorizationUrl, 'https://checkout.korapay.com/x');
   assert.ok(savedFields && savedFields.invoice.paymentReference === 'dhm-invoice-1', 'invoice persisted through save');
 });
@@ -93,7 +94,8 @@ test('issueInvoice reuses a live charge (idempotent re-send)', async (t) => {
 
   const Claim = require('../models/MarketplacePaymentClaim');
   t.mock.method(Claim, 'findById', (id) => chain(String(id).includes('dhm-invoice-1')
-    ? { _id: id, state: 'ready', expiresAt: new Date(Date.now() + 3600_000), order: order._id }
+    ? { _id: id, state: 'ready', expiresAt: new Date(Date.now() + 3600_000), order: order._id,
+        initialization: { authorizationUrl: 'https://checkout.korapay.com/x' } }
     : null));
 
   const trust = require('../services/marketplacePaymentTrust');
@@ -111,7 +113,10 @@ test('issueInvoice reuses a live charge (idempotent re-send)', async (t) => {
   const out = await svc.issueInvoice(String(order._id), ADMIN);
   assert.strictEqual(called, 0);
   assert.strictEqual(out.resendOnly, true);
-  assert.strictEqual(out.authorizationUrl, null); // mock claim has no initialization
+  assert.strictEqual(out.authorizationUrl, 'https://checkout.korapay.com/x');
+  const link = await svc.issueInvoice(String(order._id), ADMIN, { provider: 'korapay', send: false });
+  assert.strictEqual(link.authorizationUrl, out.authorizationUrl);
+  assert.strictEqual(called, 0);
 });
 
 test('publicInvoice hides the pay button without a valid token', async (t) => {
@@ -125,8 +130,35 @@ test('publicInvoice hides the pay button without a valid token', async (t) => {
   const svc = require('../services/whatsappOrderInvoice');
   const good = await svc.publicInvoice(String(order._id), 'secret'.repeat(8));
   assert.strictEqual(good.payState, 'ready');
+  assert.ok(good.items.length > 0);
+  assert.ok(good.items.every(item => !Object.hasOwn(item, 'tenant')));
   assert.strictEqual(good.pay.authorizationUrl, 'https://checkout.korapay.com/x');
   await assert.rejects(() => svc.publicInvoice(String(order._id), 'wrong-token'), /not found/i);
+});
+
+test('hosted invoice lists verified receipts and only offers a charge for the remaining balance', async t => {
+  const order = paidReadyOrder();
+  order.invoice = { token: 'invoice-token', provider: 'korapay', paymentReference: 'charge' };
+  order.whatsappPaymentReceipts = [{
+    reference: 'merchant-ref', transactionId: 'KPY-PAY-test', method: 'korapay',
+    channel: 'bank_transfer', amount: 1000, paidAt: new Date(), internal: 'private',
+  }];
+  t.mock.method(require('../models/Order'), 'findById', () => chain(order));
+  const claim = { state: 'ready', amount: 4500, expiresAt: new Date(Date.now() + 3600000),
+    initialization: { authorizationUrl: 'https://checkout.korapay.com/charge' } };
+  t.mock.method(require('../models/MarketplacePaymentClaim'), 'findById', () => chain(claim));
+  const { publicInvoice } = require('../services/whatsappOrderInvoice');
+  const stale = await publicInvoice(String(order._id), 'invoice-token');
+  assert.strictEqual(stale.balanceDue, 3500);
+  assert.strictEqual(stale.payState, 'stale');
+  assert.strictEqual(stale.pay, null);
+  assert.strictEqual(stale.payments[0].reference, 'KPY-PAY-test');
+  assert.strictEqual(stale.payments[0].internal, undefined);
+
+  claim.amount = 3500;
+  assert.strictEqual((await publicInvoice(String(order._id), 'invoice-token')).payState, 'ready');
+  order.status = 'cancelled';
+  assert.strictEqual((await publicInvoice(String(order._id), 'invoice-token')).payState, 'closed');
 });
 
 test('verifyAndAttach marks the order paid only with a claim bound to this order', async (t) => {
@@ -211,4 +243,60 @@ test('verifyAndAttach marks the order paid only with a claim bound to this order
   const other = { ...claimRow, order: oid() };
   t.mock.method(Claim, 'findById', () => chain(other));
   await assert.rejects(() => svc.verifyAndAttach(String(order._id), 'dhm-invoice-1'), /not found|another/i);
+});
+
+test('staff can apply a verified dashboard instalment once, then collect the remaining balance', async t => {
+  const order = {
+    ...paidReadyOrder(), totalAmount: 72100, originChannel: 'whatsapp', $locals: {},
+    set(patch) { Object.assign(this, patch); },
+  };
+  const reference = 'KPY-PAY-example123';
+  const data = { reference, transactionId: reference, amount: 19200, currency: 'NGN',
+    channel: 'bank_transfer', customerEmail: 'wrong@example.com', paidAt: new Date() };
+  const Order = require('../models/Order');
+  t.mock.method(Order, 'findById', () => chain(order));
+  t.mock.method(Order, 'exists', () => chain(null));
+  const Claim = require('../models/MarketplacePaymentClaim');
+  t.mock.method(Claim, 'findById', () => chain(null));
+  t.mock.method(require('../services/payment.service'), 'verifyKorapayCharge', async id => {
+    return { success: true, data: { ...data, reference: id, transactionId: id } };
+  });
+  t.mock.method(require('../services/marketCommitment'), 'collectionSnapshot', async () => undefined);
+  t.mock.method(mongoose, 'startSession', async () => ({
+    withTransaction: run => run(), endSession: async () => {},
+  }));
+  const claimReceipt = t.mock.method(require('../services/marketplacePaymentTrust'), 'claimReceipt', async proof => {
+    assert.strictEqual(proof.identity, `korapay:platform:${proof.receipt.transactionId}`);
+  });
+  const accounting = t.mock.method(require('../services/accounting.orders'), 'captureOrderAccounting', async () => {});
+  t.mock.method(require('../services/orderAccess'), 'audit', async () => {});
+  const svc = require('../services/whatsappOrderInvoice');
+  await assert.rejects(svc.verifyKorapayForOrder(String(order._id), reference, ADMIN), /customer email/);
+  data.customerEmail = 'BUYER@example.com';
+  const saved = await svc.verifyKorapayForOrder(String(order._id), reference, ADMIN);
+  assert.strictEqual(saved.paymentStatus, 'pending');
+  assert.strictEqual(saved.whatsappPaymentReceipts[0].amount, 19200);
+  await svc.verifyKorapayForOrder(String(order._id), reference, ADMIN);
+  assert.strictEqual(claimReceipt.mock.callCount(), 1);
+  assert.strictEqual(accounting.mock.callCount(), 0);
+
+  const initialize = t.mock.method(require('../services/marketplacePaymentTrust'), 'initialize', async (provider, _, amount) => {
+    assert.strictEqual(provider, 'korapay');
+    assert.strictEqual(amount, 52900);
+    return { reference: 'dhm-balance', authorizationUrl: 'https://checkout.korapay.com/balance' };
+  });
+  t.mock.method(Claim, 'updateOne', async () => ({}));
+  await svc.issueInvoice(String(order._id), ADMIN, { provider: 'korapay', send: false });
+  assert.strictEqual(initialize.mock.callCount(), 1);
+
+  data.amount = 53000;
+  const balanceReference = 'KPY-PAY-balance';
+  await assert.rejects(svc.verifyKorapayForOrder(String(order._id), balanceReference, ADMIN), /remaining order balance/);
+  data.amount = 52900;
+  await svc.verifyKorapayForOrder(String(order._id), balanceReference, ADMIN);
+  assert.strictEqual(saved.paymentStatus, 'paid');
+  assert.strictEqual(saved.paymentReference, balanceReference);
+  assert.deepStrictEqual(saved.whatsappPaymentReceipts.map(receipt => receipt.amount), [19200, 52900]);
+  assert.strictEqual(claimReceipt.mock.callCount(), 2);
+  assert.strictEqual(accounting.mock.callCount(), 1);
 });
