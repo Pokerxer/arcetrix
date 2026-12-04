@@ -14,7 +14,12 @@ import {
   PiShoppingCartSimple,
   PiCaretRightBold,
   PiImageBroken,
+  PiHeart,
+  PiHeartFill,
 } from "react-icons/pi";
+import { useWishlist } from "@/context/WishlistContext";
+import { useModalWishlistContext } from "@/context/ModalWishlistContext";
+import { SameDayHint, TasteTags } from "@/components/Product/Card/CardExtras";
 
 interface SizeDiscount {
   type?: string;
@@ -54,6 +59,7 @@ interface DealProduct {
   // field is the API's flat `averageRating` — there is no `rating` on the wire.
   averageRating?: number;
   reviewCount?: number;
+  flavorProfile?: string[];
   soldQuantity?: number;
   sizes?: ProductSize[];
   availableAt?: Array<{
@@ -168,6 +174,22 @@ const DealProductCard = memo(function DealProductCard({
   const imageUrl = product.primaryImage?.url || product.images?.[0]?.url || "";
   const pricing = calcPricing(product);
   const { size: bestSize } = resolveBestOffer(product);
+  const stock = bestSize?.stock ?? product.availableAt?.[0]?.sizes?.[0]?.stock;
+  const { wishlistState, addToWishlist, removeFromWishlist } = useWishlist();
+  const { openModalWishlist } = useModalWishlistContext();
+  const isWishlisted = wishlistState.wishlistArray.some(
+    (item) => item.id === product._id || (item as any)._id === product._id
+  );
+  const toggleWishlist = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (isWishlisted) {
+      removeFromWishlist(product._id);
+    } else {
+      addToWishlist({ ...product, id: product._id } as any);
+      openModalWishlist();
+    }
+  };
 
   return (
     <div className="relative bg-white rounded-xl overflow-hidden border border-gray-100 shadow-sm transition-shadow hover:shadow-md">
@@ -188,6 +210,16 @@ const DealProductCard = memo(function DealProductCard({
               <PiImageBroken size={40} className="text-gray-300" />
             </div>
           )}
+
+          <button
+            type="button"
+            onClick={toggleWishlist}
+            aria-label={isWishlisted ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`}
+            aria-pressed={isWishlisted}
+            className="absolute top-2 right-2 z-10 grid size-9 place-items-center rounded-full border border-gray-200 bg-white/90 shadow-sm hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
+          >
+            {isWishlisted ? <PiHeartFill size={16} className="text-red-500" /> : <PiHeart size={16} className="text-gray-700" />}
+          </button>
 
           {/* Discount Badge */}
           {pricing.hasDiscount && (
@@ -213,6 +245,7 @@ const DealProductCard = memo(function DealProductCard({
           <h3 className="text-xs sm:text-sm font-medium text-gray-800 line-clamp-2 leading-tight min-h-[2rem]">
             {product.name}
           </h3>
+          <TasteTags flavorProfile={product.flavorProfile} className="mt-1" />
 
           {/* Star Rating — only for products that actually have one. The old
               `rating || 4.5` fallback drew 4.5 gold stars next to "(0)". */}
@@ -269,6 +302,7 @@ const DealProductCard = memo(function DealProductCard({
               <PiShoppingCartSimple size={16} />
             </button>
           </div>
+          <SameDayHint inStock={(stock ?? 0) > 0} className="mt-1.5" />
         </div>
       </Link>
     </div>

@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import * as Icon from 'react-icons/pi';
 import { useAuth } from '@/context/AuthContext';
 import { gtagEvent } from '@/lib/gtag';
+import { businessReturnPath, withBusinessReturnPath } from '@/lib/business-return-path';
 import {
   validateEmail,
   validateStrongPassword,
@@ -31,6 +32,7 @@ const RegisterPageContent = () => {
   const router = useRouter();
   const { register } = useAuth();
   const searchParams = useSearchParams();
+  const businessReturn = businessReturnPath(searchParams.get('redirect'));
   const [referralCode, setReferralCode] = useState('');
   const [formData, setFormData] = useState<FormData>({
     firstName: '',
@@ -170,11 +172,11 @@ const RegisterPageContent = () => {
         'Account created! We sent a 6-digit verification code to your email. Enter it to activate your account.'
       );
       setTimeout(() => {
-        router.push(`/verify-email?email=${encodeURIComponent(formData.email)}`);
+        router.push(withBusinessReturnPath(`/verify-email?email=${encodeURIComponent(formData.email)}`, businessReturn));
       }, 2500);
     } else {
       // Email pre-verified (rare) — go straight to account
-      router.push('/my-account');
+      router.push(businessReturn || '/my-account');
     }
   };
 
@@ -220,7 +222,7 @@ const RegisterPageContent = () => {
             <Icon.PiCaretRight size={12} />
             <span className="text-gray-900">Create Account</span>
           </div>
-          <h1 className="text-3xl font-bold text-gray-900">Create An Account</h1>
+          <h1 className="text-3xl font-bold text-gray-900">{businessReturn ? 'Create your business sign-in' : 'Create An Account'}</h1>
         </div>
       </div>
 
@@ -232,7 +234,7 @@ const RegisterPageContent = () => {
               <div className="mb-8">
                 <h2 className="text-2xl font-bold text-gray-900 mb-2">Create Account</h2>
                 <p className="text-gray-500">
-                  Join DrinksHarbour and discover premium beverages from around the world
+                  {businessReturn ? 'Set up your DrinksHarbour login to continue to Business.' : 'Join DrinksHarbour and discover premium beverages from around the world'}
                 </p>
               </div>
 
@@ -680,7 +682,7 @@ const RegisterPageContent = () => {
               <div className="mt-8 text-center">
                 <p className="text-gray-600 text-sm">
                   Already have an account?{' '}
-                  <Link href="/login" className="text-[#b20202] hover:underline font-medium">
+                  <Link href={withBusinessReturnPath("/login", businessReturn)} className="text-[#b20202] hover:underline font-medium">
                     Sign in
                   </Link>
                 </p>

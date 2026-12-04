@@ -3,9 +3,10 @@ import { getPosts } from "./blog/api";
 import { occasionPages } from '@/lib/commercialPages';
 import { getOccasionSubpages } from '@/lib/occasions';
 import { dedupeVariantSubcategoryId } from '@/lib/subcategorySitemap';
+import { CATEGORY_SLUGS, fetchPublicCatalogue, INVENTORY_CONFIRMED_CATEGORY_SLUGS } from "@/lib/publicCatalogue";
 import { publicSiteOrigin } from '@/lib/publicSiteOrigin';
 
-// Generated on request rather than at build. This route makes six API calls, so
+// Generated on request rather than at build. This route reads from several APIs, so
 // prerendering it paid Vercel build CPU to sit and wait on the backend — and a
 // slow backend could time the export out and fail the entire deploy, which is
 // exactly what happened. Crawlers fetch this a handful of times a day, and the
@@ -29,17 +30,6 @@ function xmlEscapeUrl(url: string): string {
     .replace(/'/g, "&apos;");
 }
 
-// Primary category slugs that have dedicated metadata in generateMetadata
-const CATEGORY_SLUGS = [
-  // `scotch-whisky` intentionally omitted — it's a duplicate of `scotch` (which
-  // canonicalizes it), so we don't advertise the phantom URL in the sitemap.
-  "scotch", "whisky", "whiskey",
-  "wine", "champagne", "red-wine", "white-wine",
-  "vodka", "rum", "gin", "tequila", "cognac", "brandy",
-  "beer", "cider", "liqueur", "non-alcoholic", "gift-sets",
-  "irish-whiskey", "japanese-whisky", "bourbon", "rye-whiskey", "world-whisky",
-];
-
 // A truthful <lastmod> (the document's updatedAt) or none at all — advertising
 // "modified just now" for every URL on every crawl teaches Google to ignore
 // the field entirely.
@@ -54,73 +44,35 @@ interface SlugEntry {
   updatedAt?: string;
 }
 
-/**
- * Sellable product slugs, plus per-brand sellable counts from the same call.
- *
- * `brandCounts` is keyed by brand slug and only contains brands with at least
- * one buyable product — it is NOT the stored Brand.productCount, which counts
- * linked products whether or not any can be bought.
- */
-async function fetchProducts(): Promise<{
-  items: SlugEntry[];
-  brandCounts: Record<string, number> | null;
-  categoryCounts: Record<string, number> | null;
-}> {
-  const empty = { items: [], brandCounts: null, categoryCounts: null };
-  try {
-    // The category list rides along so the API can count all of them in one
-    // request. Probing per-slug from here instead put ~23 concurrent requests
-    // on the backend during static generation, which starved the other pages
-    // being prerendered in parallel and timed the build out.
-    const res = await fetch(
-      `${API_URL}/api/products/slugs?categories=${encodeURIComponent(CATEGORY_SLUGS.join(","))}`,
-      { next: { revalidate: 3600 } },
-    );
-    if (!res.ok) return empty;
-    const data = await res.json();
-    const record = (v: unknown) =>
-      v && typeof v === "object" ? (v as Record<string, number>) : null;
-    const brandCounts = record(data?.data?.brandCounts);
-    const categoryCounts = record(data?.data?.categoryCounts);
-    // Newer API shape: items carry updatedAt alongside the slug
-    if (Array.isArray(data?.data?.items)) {
-      return {
-        items: data.data.items.filter((p: SlugEntry) => p?.slug),
-        brandCounts,
-        categoryCounts,
-      };
-    }
-    const slugs: string[] = data?.data?.slugs ?? data?.slugs ?? [];
-    return {
-      items: Array.isArray(slugs) ? slugs.map((slug) => ({ slug })) : [],
-      brandCounts,
-      categoryCounts,
-    };
-  } catch {
-    return empty;
-  }
-}
-
 async function fetchBrands(): Promise<SlugEntry[]> {
+  const brands = new Map<string, SlugEntry>();
+  let page = 1;
   try {
-    const res = await fetch(`${API_URL}/api/brands?limit=200&page=1`, {
-      next: { revalidate: 86400 },
-    });
-    if (!res.ok) return [];
-    const data = await res.json();
-    const brands: { slug?: string; updatedAt?: string }[] =
-      data?.data?.brands ?? data?.data ?? data?.brands ?? [];
-    return brands
-      .filter((b) => b.slug)
-      .map((b) => ({ slug: b.slug as string, updatedAt: b.updatedAt }));
+    while (true) {
+      const res = await fetch(`${API_URL}/api/brands?limit=200&page=${page}`, {
+        next: { revalidate: 86400 },
+      });
+      if (!res.ok) break;
+
+      const payload = await res.json();
+      const entries = payload?.data?.brands ?? payload?.data ?? payload?.brands;
+      if (!Array.isArray(entries) || entries.length === 0) break;
+
+      for (const { slug, updatedAt } of entries as SlugEntry[]) {
+        if (slug) brands.set(slug, { slug, updatedAt });
+      }
+
+      const nextPage = payload?.data?.pagination?.nextPage;
+      if (nextPage !== page + 1) break;
+      page = nextPage;
+    }
   } catch {
-    return [];
+    // Keep the pages already loaded if a later request fails.
   }
+  return Array.from(brands.values());
 }
 
-// Published category slugs for the /categories/[slug] detail pages. These are
-// listed IN ADDITION to the /shop?category= filter URLs (same rule as brands:
-// both forms stay in the sitemap, each canonical for its own URL).
+// Published category documents supply last-modified dates for canonical shop URLs.
 async function fetchCategories(): Promise<SlugEntry[]> {
   try {
     const res = await fetch(`${API_URL}/api/categories`, {
@@ -215,6 +167,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${BASE_URL}/shop`,                        changeFrequency: "hourly",  priority: 0.9 },
     { url: `${BASE_URL}/catalogue`,                   changeFrequency: "daily",   priority: 0.6 },
     { url: `${BASE_URL}/deals`,                       changeFrequency: "daily",   priority: 0.8 },
+    { url: `${BASE_URL}/new-arrivals`,                changeFrequency: "daily",   priority: 0.6 },
+    { url: `${BASE_URL}/venues`,                      changeFrequency: "weekly",  priority: 0.6 },
+    { url: `${BASE_URL}/erm`,                         changeFrequency: "monthly", priority: 0.6 },
     { url: `${BASE_URL}/about`,                       changeFrequency: "monthly", priority: 0.6 },
     { url: `${BASE_URL}/contact`,                     changeFrequency: "monthly", priority: 0.5 },
     { url: `${BASE_URL}/blog`,                        changeFrequency: "weekly",  priority: 0.7 },
@@ -225,13 +180,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${BASE_URL}/delivery/abuja`, changeFrequency: "monthly", priority: 0.7, lastModified: deliveryPolicyUpdated },
     { url: `${BASE_URL}/delivery/lagos`, changeFrequency: "monthly", priority: 0.7, lastModified: deliveryPolicyUpdated },
     { url: `${BASE_URL}/authenticity-guarantee`,      changeFrequency: "monthly", priority: 0.6 },
+    { url: `${BASE_URL}/business`, changeFrequency: "monthly", priority: 0.7 },
     { url: `${BASE_URL}/bulk-drinks`,                changeFrequency: "monthly", priority: 0.7 },
-    { url: `${BASE_URL}/occasions`, changeFrequency: "monthly", priority: 0.6, lastModified: "2026-11-15" },
+    { url: `${BASE_URL}/events`, changeFrequency: "monthly", priority: 0.7, lastModified: "2026-11-29" },
+    { url: `${BASE_URL}/occasions`, changeFrequency: "monthly", priority: 0.6, lastModified: "2026-11-23" },
     // Occasion landing pages plus every registered subpage — subpages relied
     // on SubpageNav alone for discovery before this sitemap expansion.
     ...occasionPages.flatMap(page => [
-      { url: `${BASE_URL}${page.path}`, changeFrequency: 'monthly' as const, priority: 0.6, ...((page.slug !== 'corporate') ? { lastModified: '2026-11-14' } : {}) },
-      ...getOccasionSubpages(page.slug).map(sub => ({ url: `${BASE_URL}${page.path}/${sub.slug}`, changeFrequency: 'monthly' as const, priority: 0.5 })),
+      { url: `${BASE_URL}${page.path}`, changeFrequency: 'monthly' as const, priority: 0.6, lastModified: '2026-11-23' },
+      ...getOccasionSubpages(page.slug).map(sub => ({ url: `${BASE_URL}${page.path}/${sub.slug}`, changeFrequency: 'monthly' as const, priority: 0.5, lastModified: '2026-11-23' })),
     ]),
     { url: `${BASE_URL}/sustainability`,              changeFrequency: "monthly", priority: 0.4 },
     { url: `${BASE_URL}/brands`,                      changeFrequency: "weekly",  priority: 0.5 },
@@ -242,11 +199,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${BASE_URL}/vip-signup`,                  changeFrequency: "monthly", priority: 0.3 },
     { url: `${BASE_URL}/vendors`,                     changeFrequency: "weekly",  priority: 0.4 },
     { url: `${BASE_URL}/vendors/register`,            changeFrequency: "monthly", priority: 0.6 },
-    { url: `${BASE_URL}/vendors/register/apply`,      changeFrequency: "monthly", priority: 0.5 },
   ];
 
   const [productData, brands, categories, subcats, vendors, posts] = await Promise.all([
-    fetchProducts(),
+    fetchPublicCatalogue(API_URL).catch(() => ({ items: [], brandCounts: null, categoryCounts: null })),
     fetchBrands(),
     fetchCategories(),
     fetchSubcategories(),
@@ -260,7 +216,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const productPages: MetadataRoute.Sitemap = products.map((p) => ({
     url: `${BASE_URL}/product/${p.slug}`,
     lastModified: realDate(p.updatedAt),
-    changeFrequency: "daily",
+    changeFrequency: "daily" as const,
     priority: 0.8,
   }));
 
@@ -274,11 +230,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // stored Category.productCount is not usable here: it counts documents linked
   // to that exact category, so umbrella slugs like `whisky` and `wine` report
   // zero while their grids are full.
-  // No categoryCounts (old API, or the call failed) means keep every slug —
-  // never shrink the sitemap on a blip.
+  // Older responses omit categoryCounts. Keep established listings in that
+  // case, and wait for confirmed inventory before advertising new listings.
   const categoryDocs = new Map(categories.map((c) => [c.slug, c]));
   const categoryPages: MetadataRoute.Sitemap = CATEGORY_SLUGS.filter(
-    (cat) => !categoryCounts || (categoryCounts[cat] ?? 0) > 0,
+    (cat) => categoryCounts
+      ? (categoryCounts[cat] ?? 0) > 0
+      : !INVENTORY_CONFIRMED_CATEGORY_SLUGS.includes(cat),
   ).map((cat) => ({
     url: `${BASE_URL}/shop?category=${cat}`,
     lastModified: realDate(categoryDocs.get(cat)?.updatedAt),

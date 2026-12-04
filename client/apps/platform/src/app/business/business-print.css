@@ -1,0 +1,13 @@
+@media print {
+  body:has([data-business-print='true']) :not([data-business-print='true']):not([data-business-print='true'] *):not(:has([data-business-print='true'])) {
+    display: none !important;
+  }
+  body:has([data-business-print='true']) :has([data-business-print='true']) {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    overflow: visible !important;
+    background: white !important;
+  }
+}

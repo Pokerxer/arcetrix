@@ -1,5 +1,7 @@
 'use client';
 
+import { hasConsent } from './consent';
+
 declare global {
   interface Window {
     gtag?: (...args: unknown[]) => void;
@@ -30,17 +32,8 @@ function gtag(...args: unknown[]) {
   }
 }
 
-/**
- * Send a GA4 event.
- *
- * Events are always sent. Storage/identity is governed by Google Consent Mode
- * v2, which components/Analytics/GoogleAnalytics.tsx initialises with all
- * categories `denied` and updates when the visitor opts in. Until then GA
- * receives cookieless pings — no identifiers are stored on the device, and GA4
- * still reports (modelled) traffic and conversions.
- */
 export function gtagEvent(action: string, params: GTagParams = {}): void {
-  gtag('event', action, params);
+  if (hasConsent('analytics')) gtag('event', action, params);
 }
 
 export function purchaseEvent(params: {

@@ -1,34 +1,16 @@
+import { publicSiteOrigin } from '@/lib/publicSiteOrigin';
+import { withSocialMetadata } from '@/lib/socialMetadata';
 import type { Metadata } from 'next';
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.drinksharbour.com';
+const BASE_URL = publicSiteOrigin();
+const url = `${BASE_URL}/vendors/register`;
 
-export const metadata: Metadata = {
-  title: 'Become a Vendor | Sell on DrinksHarbour',
-  description:
-    "Sell drinks online with DrinksHarbour. Apply for a tenant storefront, list beverages and explore business tools for inventory, orders and customer management.",
+export const metadata: Metadata = withSocialMetadata({
+  title: { absolute: 'Sell Drinks Online in Nigeria | DrinksHarbour' },
+  description: 'Apply to sell drinks on DrinksHarbour. Learn how to set up a storefront, list beverages and manage inventory and customer orders in Nigeria.',
   robots: { index: true, follow: true },
-  alternates: {
-    canonical: `${BASE_URL}/vendors/register`,
-    languages: { 'en-NG': `${BASE_URL}/vendors/register` },
-  },
-  openGraph: {
-    type: 'website',
-    url: `${BASE_URL}/vendors/register`,
-    siteName: 'DrinksHarbour',
-    title: 'Become a Vendor | Sell on DrinksHarbour',
-    description:
-      "List your beverages on Nigeria's premier drinks marketplace. Get a digital storefront, reach buyers, and manage your business with ERM tools.",
-    images: [{ url: `${BASE_URL}/og-default.jpg`, width: 1200, height: 630, alt: 'Sell on DrinksHarbour' }],
-    locale: 'en_NG',
-  },
-  twitter: {
-    card: 'summary_large_image',
-    site: '@DrinkHarbour',
-    title: 'Become a Vendor | Sell on DrinksHarbour',
-    description: "List your beverages on Nigeria's premier drinks marketplace.",
-    images: [`${BASE_URL}/og-default.jpg`],
-  },
-};
+  alternates: { canonical: url, languages: { 'en-NG': url, 'x-default': url } },
+});
 
 const BREADCRUMB_SCHEMA = {
   '@context': 'https://schema.org',

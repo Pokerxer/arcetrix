@@ -8,6 +8,7 @@ import * as Icon from "react-icons/pi";
 import { HeaderLogo } from "./HeaderLogo";
 import { HeaderNav } from "./HeaderNav";
 import { HeaderSearch } from "./HeaderSearch";
+import { ProcurementCount } from "@/components/Procurement/ProcurementActions";
 import { HeaderActions } from "./HeaderActions";
 import { MobileMenu } from "./MobileMenu";
 import { AnnouncementBanner, FirstOrderPerkBanner } from "@/components/Banner";
@@ -23,6 +24,8 @@ export const Header: React.FC<HeaderProps> = ({
   showAnnouncement = true,
 }) => {
   const pathname = usePathname();
+  // Product details already seed their own strip. Leave payment flows free of campaign chrome.
+  const canShowCampaign = !/^\/(?:product(?:\/|$)|checkout(?:\/|$)|invoice(?:\/|$)|my-account\/pay(?:\/|$))/.test(pathname || '');
   const { tenant, isMainSite } = useTenant();
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -52,13 +55,14 @@ export const Header: React.FC<HeaderProps> = ({
     ? [
         { name: "Shop", href: "/shop" },
         { name: "Occasions", href: "/occasions", primary: true, exact: true },
-        { name: "Send a gift", href: "/occasions/gifting", primary: true },
-        { name: "Weddings", href: "/occasions/weddings", primary: true },
-        { name: "Parties", href: "/occasions/house-parties", primary: true },
+        { name: "Send a gift", href: "/occasions/gifting" },
+        { name: "Weddings", href: "/occasions/weddings" },
+        { name: "Parties", href: "/occasions/house-parties" },
+        { name: "For Business", href: "/business", primary: true },
         { name: "Venues", href: "/venues" },
         { name: "Categories", href: "/categories" },
         { name: "Brands", href: "/brands" },
-        { name: "New Arrivals", href: "/shop?tag=new-arrival" },
+        { name: "New Arrivals", href: "/new-arrivals" },
         { name: "Sale", href: "/deals", sale: true },
         { name: "Vendors", href: "/vendors" },
       ]
@@ -111,6 +115,8 @@ export const Header: React.FC<HeaderProps> = ({
               <HeaderSearch variant={variant} />
               {isMainSite && <div className="shrink-0"><ShoppingLocationControl compact /></div>}
 
+              {isMainSite && <ProcurementCount className="lg:hidden" dark={variant === "dark"} />}
+
               {/* Actions — desktop */}
               <HeaderActions
                 variant={variant}
@@ -127,8 +133,8 @@ export const Header: React.FC<HeaderProps> = ({
         <div className={`h-px ${variant === "dark" ? "bg-white/10" : "bg-gray-100"}`} />
       </header>
 
-      {showAnnouncement && (
-        <AnnouncementBanner placement="header" layout="static" variant="promo" />
+      {showAnnouncement && canShowCampaign && (
+        <AnnouncementBanner placement="header" layout="static" variant="promo" showDefaults={false} />
       )}
 
       {/* Only show a claimable offer; no replacement strip for hidden states. */}

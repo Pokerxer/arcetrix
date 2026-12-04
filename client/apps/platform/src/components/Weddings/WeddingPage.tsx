@@ -2,6 +2,7 @@ import type { CommercialPage } from '@/lib/commercialPages';
 import GuideStructuredData from '@/components/CommerceGuides/GuideStructuredData';
 import SubpageNav from '@/components/Occasions/planning/SubpageNav';
 import { getOccasionSubpages } from '@/lib/occasions';
+import OccasionBuyingSteps from '@/components/Occasions/planning/OccasionBuyingSteps';
 import WeddingHero from './WeddingHero';
 import WeddingPlanner from './WeddingPlanner';
 import WeddingHelp from './WeddingHelp';
@@ -16,6 +17,7 @@ export default function WeddingPage({ page, offers = [] }: { page: CommercialPag
     <WeddingHero page={page} />
     <WeddingShopping offers={offers} />
     <div className="mx-auto max-w-7xl px-5 pt-8 sm:px-8 lg:pt-10"><SubpageNav occasionPath={page.path} occasionLabel="Weddings" planHref="#wedding-list" subpages={subpages} /></div>
+    <OccasionBuyingSteps page={page} />
     <WeddingPlanner /><WeddingHelp page={page} />
   </article>;
 }

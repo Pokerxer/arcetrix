@@ -8,8 +8,24 @@ export default function CategoryBuyingGuide({ guide }: { guide: Guide }) {
         <div>
           <h2 id="category-buying-guide" className="text-2xl font-bold text-gray-900">Choosing your {guide.name.toLowerCase()}</h2>
           <p className="mt-4 max-w-3xl leading-7 text-gray-700">{guide.advice}</p>
+          {guide.examples?.length ? (
+            <ul className="mt-3 space-y-1 text-sm">
+              {guide.examples.map(({ slug, label }) => (
+                <li key={slug}>
+                  <Link href={`/product/${slug}`} className="font-semibold text-red-800 underline underline-offset-4">
+                    View {label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           <h3 className="mt-6 text-lg font-semibold">Compare the complete order</h3>
           <p className="mt-2 max-w-3xl leading-7 text-gray-700">{guide.compare}</p>
+          {guide.brands && (
+            <nav aria-label="Compare Scotch whisky brands" className="mt-4 flex flex-wrap gap-x-5 gap-y-3 text-sm font-semibold text-red-800 underline underline-offset-4">
+              {guide.brands.map(brand => <Link key={brand.slug} href={`/brands/${brand.slug}`}>{brand.name}</Link>)}
+            </nav>
+          )}
         </div>
         <div className="rounded-2xl border border-red-100 bg-red-50 p-6">
           <h3 className="text-lg font-semibold">Buying in Nigeria</h3>

@@ -7,6 +7,9 @@ interface ProductGridProps {
   layoutCol: number;
   productStyle: string;
   isLoading?: boolean;
+  showOutOfStock?: boolean;
+  /** Position of the first product on the page — keeps image priority right when a page is split. */
+  indexOffset?: number;
 }
 
 // Shared utility for consistent grid layout across all product display components
@@ -28,7 +31,7 @@ export const getProductGridLayoutClasses = (cols: number) => {
   }
 };
 
-const ProductGrid: React.FC<ProductGridProps> = ({ products, layoutCol, productStyle, isLoading = false }) => {
+const ProductGrid: React.FC<ProductGridProps> = ({ products, layoutCol, productStyle, isLoading = false, showOutOfStock = false, indexOffset = 0 }) => {
   const gridClass = getProductGridLayoutClasses(layoutCol);
 
   if (isLoading) {
@@ -65,15 +68,16 @@ const ProductGrid: React.FC<ProductGridProps> = ({ products, layoutCol, productS
     >
       {products.map((item, index) => (
         <div
-          key={`${item.id || item._id || index}-${index}`}
+          key={`${item.id || item._id || index}-${indexOffset + index}`}
           role="listitem"
           className="animate-fade-in-up"
-          style={{ animationDelay: `${Math.min(index, 7) * 30}ms` }}
+          style={{ animationDelay: `${Math.min(indexOffset + index, 7) * 30}ms` }}
         >
           <ProductCard
             data={item as any}
             type="grid"
-            priority={index < 4}
+            showOutOfStock={showOutOfStock}
+            priority={indexOffset + index < 4}
             imageSizes={layoutCol === 2 ? '50vw' : layoutCol === 3
               ? '(max-width: 639px) 50vw, 33vw' : layoutCol === 5
                 ? '(max-width: 639px) 50vw, (max-width: 767px) 33vw, 20vw'

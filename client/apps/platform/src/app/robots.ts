@@ -98,8 +98,8 @@ const DISALLOW = [
 // Use the same allowances for named bots and the wildcard crawler group.
 const ALLOW = ["/", "/_next/image?", "/_next/static/"];
 
-// AI retrieval, citation and training crawlers, granted the same access as any
-// search engine so our product and blog content can be cited.
+// AI search and training agents share crawl boundaries. Their permissions are
+// separate: training access is not required to appear in AI search results.
 //
 // This group is behaviourally identical to `*` — it exists as an explicit,
 // auditable opt-in (Google-Extended and Applebot-Extended are opt-OUT tokens, so
@@ -118,7 +118,8 @@ const AI_CRAWLERS = [
   // Perplexity
   "PerplexityBot",
   "Perplexity-User",
-  // Google — AI Overviews / Gemini grounding, separate from Googlebot search
+  // Google — Gemini training and grounding controls, separate from Google Search
+  // and its AI features, which use Googlebot.
   "Google-Extended",
   "GoogleOther",
   // Apple Intelligence, separate from the Applebot used for Siri/Spotlight

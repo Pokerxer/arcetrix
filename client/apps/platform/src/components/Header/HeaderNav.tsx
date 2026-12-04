@@ -2,20 +2,21 @@
 import React, { useEffect, useRef } from "react";
 import Link from "next/link";
 import { PiCaretDown, PiLightningFill } from "react-icons/pi";
-interface NavLink { name: string; href: string; sale?: boolean; primary?: boolean; exact?: boolean }
+export interface NavLink { name: string; href: string; sale?: boolean; primary?: boolean; exact?: boolean }
 interface HeaderNavProps {
   navLinks: NavLink[];
   variant: "default" | "transparent" | "dark";
   getTextColor: () => string;
   pathname?: string;
 }
+export const isPrimaryNavLink = (link: NavLink) => link.href === "/shop" || link.sale || link.primary;
+
 export const HeaderNav: React.FC<HeaderNavProps> = ({ navLinks, variant, pathname }) => {
   const disclosure = useRef<HTMLDetailsElement>(null);
   const summary = useRef<HTMLElement>(null);
   const isDark = variant === "dark";
-  const isPrimary = (link: NavLink) => link.name === "Shop" || link.sale || link.primary;
-  const primary = navLinks.filter(isPrimary);
-  const secondary = navLinks.filter(link => !isPrimary(link));
+  const primary = navLinks.filter(isPrimaryNavLink);
+  const secondary = navLinks.filter(link => !isPrimaryNavLink(link));
   const active = (link: NavLink) => pathname === link.href ||
     (!link.exact && !link.href.includes("?") && link.href !== "/" && pathname?.startsWith(link.href + "/"));
   useEffect(() => {

@@ -11,7 +11,7 @@ function load(name) {
   return m.exports;
 }
 
-const { addBottle, validateBottleList, publicBottleChoices, preferredBottleSize } = load('weddingBottleList.ts');
+const { addBottle, validateBottleList, publicBottleChoices, preferredBottleSize, MAX_BOTTLE_ITEMS } = load('weddingBottleList.ts');
 const item = (over = {}) => ({ id: 'x1', name: 'Wine', productId: 'p1', slug: 'wine', size: '', unit: 'bottles', quantity: '1', ...over });
 
 test('preferred bottle size picks 75cl over 1L and ignores mini formats', () => {
@@ -65,10 +65,13 @@ test('addBottle pre-fills the chosen size and dedupes per product+size', () => {
   assert.equal(otherSize.items[1].size, '1L');
 });
 
-test('bottle list allows up to 50 entries', () => {
-  const items = Array.from({ length: 50 }, (_, i) => item({ id: `bottle-${i + 1}`, name: `Bottle ${i + 1}`, productId: `p${i}` }));
-  assert.equal(validateBottleList(items), undefined, '50 entries are valid');
-  assert.match(validateBottleList([...items, item({ id: 'bottle-51', name: 'Bottle 51', productId: 'p51' })]), /50/);
-  const full = addBottle(items, { name: 'Bottle 51', productId: 'p51' });
-  assert.match(full.error, /50/);
+test('bottle list allows up to 20 entries — what one request holds', () => {
+  assert.equal(MAX_BOTTLE_ITEMS, 20);
+  const items = Array.from({ length: 20 }, (_, i) => item({ id: `bottle-${i + 1}`, name: `Bottle ${i + 1}`, productId: `p${i}` }));
+  assert.equal(validateBottleList(items), undefined, '20 entries are valid');
+  assert.match(validateBottleList([...items, item({ id: 'bottle-21', name: 'Bottle 21', productId: 'p21' })]), /20/);
+  const full = addBottle(items, { name: 'Bottle 21', productId: 'p21' });
+  assert.match(full.error, /20/);
+  const more = addBottle(items, { name: 'Bottle 1', productId: 'p0' });
+  assert.equal(more.error, undefined, 'adding to an existing row still works on a full list');
 });

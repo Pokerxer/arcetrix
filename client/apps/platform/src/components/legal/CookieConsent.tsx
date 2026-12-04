@@ -13,7 +13,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 // code can read consent without pulling in this component's bundle.
 
 import {
-  CONSENT_STORAGE_KEY as STORAGE_KEY,
+  COOKIE_SETTINGS_EVENT,
   readConsent,
   writeConsent as persist,
   hasConsent,
@@ -26,8 +26,8 @@ export type { CookieConsent };
 const OPTIONAL_KEYS = ['preference', 'analytics', 'marketing'] as const;
 
 const CATEGORY_COPY: { key: typeof OPTIONAL_KEYS[number]; label: string; desc: string }[] = [
-  { key: 'preference', label: 'Preferences', desc: 'Remember your language and display settings' },
-  { key: 'analytics',  label: 'Analytics',   desc: 'Help us understand usage (anonymised)' },
+  { key: 'preference', label: 'Preferences', desc: 'Remember your settings and tailor Shop order using recent searches and product views' },
+  { key: 'analytics',  label: 'Analytics',   desc: 'Help us understand how the site is used' },
   { key: 'marketing',  label: 'Marketing',   desc: 'Show you relevant offers (opt-in)' },
 ];
 
@@ -36,31 +36,38 @@ export default function CookieConsentBanner() {
   const [showPrefs, setShowPrefs] = useState(false);
   const [prefs, setPrefs] = useState({ preference: false, analytics: false, marketing: false });
 
-  // Only show if the user hasn't chosen yet
+  const [saveError, setSaveError] = useState(false);
+
   useEffect(() => {
-    try {
-      if (!localStorage.getItem(STORAGE_KEY)) setVisible(true);
-    } catch {
+    if (!readConsent()) setVisible(true);
+
+    const openSettings = () => {
+      const current = readConsent();
+      setPrefs({
+        preference: current?.preference ?? false,
+        analytics: current?.analytics ?? false,
+        marketing: current?.marketing ?? false,
+      });
+      setSaveError(false);
+      setShowPrefs(true);
       setVisible(true);
-    }
+    };
+    window.addEventListener(COOKIE_SETTINGS_EVENT, openSettings);
+    return () => window.removeEventListener(COOKIE_SETTINGS_EVENT, openSettings);
   }, []);
 
-  const close = () => setVisible(false);
-
-  const acceptAll = () => {
-    persist({ essential: true, preference: true, analytics: true, marketing: true, ts: Date.now() });
-    close();
+  const save = (choice: typeof prefs) => {
+    if (!persist({ essential: true, ...choice, ts: Date.now() })) {
+      setSaveError(true);
+      return;
+    }
+    setSaveError(false);
+    setVisible(false);
   };
 
-  const rejectAll = () => {
-    persist({ essential: true, preference: false, analytics: false, marketing: false, ts: Date.now() });
-    close();
-  };
-
-  const savePrefs = () => {
-    persist({ essential: true, ...prefs, ts: Date.now() });
-    close();
-  };
+  const acceptAll = () => save({ preference: true, analytics: true, marketing: true });
+  const rejectAll = () => save({ preference: false, analytics: false, marketing: false });
+  const savePrefs = () => save(prefs);
 
   return (
     <AnimatePresence>
@@ -145,6 +152,12 @@ export default function CookieConsentBanner() {
                   </motion.div>
                 )}
               </AnimatePresence>
+
+              {saveError && (
+                <p role="alert" className="mt-3 text-sm text-red-700">
+                  Your browser could not save these choices. Check your site storage settings and try again.
+                </p>
+              )}
 
               {/* Actions */}
               <div className="mt-4 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 sm:gap-2.5">

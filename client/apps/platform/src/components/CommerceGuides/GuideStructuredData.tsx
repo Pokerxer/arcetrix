@@ -19,7 +19,7 @@ type Props = {
 export default function GuideStructuredData({ path, name, description, collectionItems }: Props) {
   const url = `${GUIDE_ORIGIN}${path}`;
   const page = collectionItems?.length
-    ? { '@context': 'https://schema.org', '@type': 'CollectionPage', name, description, url, inLanguage: 'en-NG', itemListElement: collectionItems.map((item, index) => ({ '@type': 'ListItem', position: index + 1, name: item.name, item: `${GUIDE_ORIGIN}${item.url}` })) }
+    ? { '@context': 'https://schema.org', '@type': 'CollectionPage', name, description, url, inLanguage: 'en-NG', mainEntity: { '@type': 'ItemList', itemListElement: collectionItems.map((item, index) => ({ '@type': 'ListItem', position: index + 1, name: item.name, item: `${GUIDE_ORIGIN}${item.url}` })) } }
     : { '@context': 'https://schema.org', '@type': 'WebPage', name, description, url, inLanguage: 'en-NG' };
   // /occasions/<slug>/<subpage> → occasion lookup for the parent crumb name.
   const occasionSlug = path.match(/^\/occasions\/([a-z-]+)\/[a-z-]+$/)?.[1];
@@ -29,7 +29,7 @@ export default function GuideStructuredData({ path, name, description, collectio
   ];
   if (path === '/occasions') {
     crumbs.push({ '@type': 'ListItem', position: 2, name: 'Occasions', item: url });
-  } else {
+  } else if (path.startsWith('/occasions/')) {
     crumbs.push({ '@type': 'ListItem', position: 2, name: 'Occasions', item: `${GUIDE_ORIGIN}/occasions` });
     if (occasion) {
       crumbs.push({ '@type': 'ListItem', position: 3, name: occasion.label, item: `${GUIDE_ORIGIN}${occasion.path}` });
@@ -37,6 +37,8 @@ export default function GuideStructuredData({ path, name, description, collectio
     } else {
       crumbs.push({ '@type': 'ListItem', position: 3, name, item: url });
     }
+  } else {
+    crumbs.push({ '@type': 'ListItem', position: 2, name, item: url });
   }
   const schemas = [
     page,

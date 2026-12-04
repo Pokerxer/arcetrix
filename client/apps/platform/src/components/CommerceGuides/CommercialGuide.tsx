@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import type { CommercialPage } from '@/lib/commercialPages';
 import { getOccasionPage } from '@/lib/commercialPages';
+import { occasionJourney } from '@/lib/occasionJourney';
 import EnquiryLink from './EnquiryLink';
 
 function slugifySection(slug: string, index: number) {
@@ -16,6 +17,8 @@ export default function CommercialGuide({ page, hero, collectionItems, body, bel
   // the visible breadcrumb matches the structured-data depth.
   const occasion = getOccasionPage(page.slug);
   const isOccasionSubpage = Boolean(occasion && page.path !== occasion.path);
+  const briefHref = occasion ? `${isOccasionSubpage ? occasion.path : ''}#occasion-planner` : undefined;
+  const briefLabel = occasionJourney(page.slug).brief;
   return (
     <article className="bg-[#fcfaf8] text-gray-900">
       <GuideStructuredData path={page.path} name={page.heading} description={page.description} collectionItems={collectionItems} />
@@ -25,6 +28,7 @@ export default function CommercialGuide({ page, hero, collectionItems, body, bel
           <p className="flex items-center gap-3 text-xs font-bold uppercase tracking-[0.18em] text-[#7c1d1d]"><span className="h-px w-8 bg-[#d5b26b]" aria-hidden="true" />DrinksHarbour · Plan your order</p>
           <h1 className="mt-4 max-w-4xl font-serif text-4xl font-semibold leading-tight sm:text-5xl">{page.heading}</h1>
           <p className="mt-5 max-w-3xl text-lg leading-8 text-gray-700">{page.intro}</p>
+          {briefHref && <Link href={briefHref} className="mt-6 inline-flex min-h-12 items-center rounded-full bg-[#7c1d1d] px-6 py-3 text-sm font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#7c1d1d]">Send your {briefLabel} brief</Link>}
           <nav aria-label="Browse drinks for this occasion" className="mt-7 flex flex-wrap gap-3">{page.shelves.map(link => <Link key={link.href} href={link.href} className="inline-flex min-h-11 items-center rounded-full border border-rose-200 bg-white px-5 py-3 text-sm font-semibold text-[#7c1d1d] hover:border-[#7c1d1d] hover:bg-[#fff8ec] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7c1d1d]">{link.label}</Link>)}</nav>
         </div>
       </header>}
@@ -43,6 +47,7 @@ export default function CommercialGuide({ page, hero, collectionItems, body, bel
           <h2 id="order-brief" className="text-xl font-bold">Your order brief</h2>
           <p className="mt-3 text-sm leading-6 text-gray-600">Have these details ready so support can check your requirements.</p>
           <ul className="mt-5 list-disc space-y-3 pl-5 text-sm leading-6">{page.checklist.map(item => <li key={item}>{item}</li>)}</ul>
+          {briefHref && <Link href={briefHref} className="mt-5 inline-flex min-h-11 items-center rounded-full bg-[#163a30] px-5 py-3 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#163a30]">Send your {briefLabel} brief</Link>}
           <EnquiryLink type={page.slug} href={`https://wa.me/${phone}?text=${encodeURIComponent(message)}`} />
           <p className="mt-3 text-xs leading-5 text-gray-600">Opens WhatsApp with a draft. Send it there to contact us. Stock, packaging and delivery are subject to confirmation.</p>
           <Link href="/contact" className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-[#7c1d1d] underline">Use the contact form instead</Link>

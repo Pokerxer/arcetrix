@@ -11,6 +11,7 @@ import OrderCard from './_components/OrderCard';
 import OrderCardSkeleton from './_components/OrderCardSkeleton';
 import ProfileInfo from './_components/ProfileInfo';
 import ProfileForm from './_components/ProfileForm';
+import ShopInterestSettings from './_components/ShopInterestSettings';
 
 const fmt = (n: number) => new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(n);
 
@@ -89,6 +90,8 @@ export default function AccountOverviewPage() {
           onChange={(f, v) => setForm(p => ({ ...p, [f]: v }))}
           onSave={handleSave} onCancel={() => setEditing(false)} />
       ) : user && <ProfileInfo user={user} onEdit={() => setEditing(true)} />}
+
+      <ShopInterestSettings />
 
       <div className="bg-white rounded-xl border border-stone-200 shadow-sm overflow-hidden">
         <div className="flex items-center justify-between px-6 py-4 border-b border-stone-100">

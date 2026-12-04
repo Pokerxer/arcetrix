@@ -43,11 +43,11 @@ export default function BulkDrinksPage() {
             <div className="flex items-start gap-4">
               <PiChatCircleDotsBold className="mt-1 h-7 w-7 shrink-0 text-[#e4c894]" aria-hidden="true" />
               <div>
-                <h3 className="text-xl font-semibold">Prefer to talk the quantities through first?</h3>
-                <p className="mt-2 max-w-xl text-sm leading-6 text-white/75">Start in the occasions planner: choose the bottles or drink categories, add your guest count and budget, then send the same list for a bulk review by our team.</p>
+                <h3 className="text-xl font-semibold">Need an itemised quote for your list?</h3>
+                <p className="mt-2 max-w-xl text-sm leading-6 text-white/75">Use DrinksHarbour Business to upload or build a purchasing list, request items outside the catalogue and review a quote online.</p>
               </div>
             </div>
-            <Link href="/occasions/weddings" className="inline-flex min-h-12 shrink-0 items-center justify-center gap-3 rounded-full bg-white px-6 py-3 text-sm font-bold text-[#351014] hover:bg-[#f7e9db] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">Build your drinks list<PiArrowUpRightBold aria-hidden="true" /></Link>
+            <Link href="/business" className="inline-flex min-h-12 shrink-0 items-center justify-center gap-3 rounded-full bg-white px-6 py-3 text-sm font-bold text-[#351014] hover:bg-[#f7e9db] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">Explore business procurement<PiArrowUpRightBold aria-hidden="true" /></Link>
           </div>
         </div>
       </section>

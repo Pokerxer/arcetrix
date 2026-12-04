@@ -51,7 +51,9 @@ function MfaChallengeContent() {
     if (result.success) {
       // Clean up the pending MFA token from storage
       [sessionStorage, localStorage].forEach((s) => s.removeItem('dh_pending_mfa'));
-      router.push('/my-account');
+      const redirect = searchParams.get('redirect') ?? '';
+      const safePath = redirect.startsWith('/') && !redirect.startsWith('//') && !/[\\\x00-\x20]/.test(redirect);
+      router.push(safePath ? redirect : '/my-account');
     } else {
       setError(result.error || 'MFA verification failed. Please try again.');
     }

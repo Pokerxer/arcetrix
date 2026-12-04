@@ -11,6 +11,8 @@ const PRODUCT_SLUG_REPLACEMENTS: Record<string, string> = {
 };
 
 export function resolveCatalogueHref(href: string): string {
+  if (href === '/categories/sparkling-wine/prosecco') return '/shop?category=sparkling-wine&subcategory=prosecco';
+  if (href === '/categories/liqueurs') return '/shop?category=liqueurs';
   // The public brand endpoint confirmed this entity is gone, while its bottles
   // remain public. Keep the brand name useful without inventing a new entity.
   if (href === '/brands/springfield-estate') return '/shop?search=Springfield%20Estate';

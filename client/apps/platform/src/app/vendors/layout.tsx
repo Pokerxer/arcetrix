@@ -1,25 +1,21 @@
+import { publicSiteOrigin } from '@/lib/publicSiteOrigin';
 import { withSocialMetadata } from '@/lib/socialMetadata';
 import type { Metadata } from 'next';
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.drinksharbour.com';
+const BASE_URL = publicSiteOrigin();
+const description = 'Find beverage stores on DrinksHarbour. Search by store name or location, then open a storefront to browse drinks, prices and availability.';
 
 export const metadata: Metadata = withSocialMetadata({
-  title: 'Our Vendors',
-  description: 'Browse all verified stores and merchants on DrinksHarbour. Discover premium spirits, wines, beers and more from trusted vendors across Nigeria.',
+  title: { absolute: 'Beverage Stores in Nigeria | DrinksHarbour' },
+  description,
   alternates: { canonical: `${BASE_URL}/vendors` },
-  openGraph: {
-    title: 'Our Vendors | DrinksHarbour',
-    description: 'Browse all verified stores and merchants on DrinksHarbour.',
-    type: 'website',
-    url: `${BASE_URL}/vendors`,
-  },
 });
 
 const collectionJsonLd = {
   '@context': 'https://schema.org',
   '@type': 'CollectionPage',
   name: 'Vendors — DrinksHarbour',
-  description: 'Browse all verified beverage stores and merchants on DrinksHarbour.',
+  description,
   url: `${BASE_URL}/vendors`,
   provider: { '@type': 'Organization', name: 'DrinksHarbour', url: BASE_URL },
   inLanguage: 'en-NG',

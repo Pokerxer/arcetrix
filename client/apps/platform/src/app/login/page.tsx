@@ -2,11 +2,13 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { businessReturnPath, withBusinessReturnPath } from '@/lib/business-return-path';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import * as Icon from 'react-icons/pi';
 import { useAuth } from '@/context/AuthContext';
 import { validateEmail } from 'commerce-core';
+import { accountReturnPath } from '@/lib/account-return-path';
 import { gtagEvent } from '@/lib/gtag';
 
 // ─── Password strength ────────────────────────────────────────────────────────
@@ -45,6 +47,8 @@ function LoginForm() {
   const [needsVerify,  setNeedsVerify]  = useState(false);
 
   const redirectTo = searchParams.get('redirect') || '/';
+  const businessReturn = businessReturnPath(redirectTo);
+  const registerHref = withBusinessReturnPath('/register', businessReturn);
   const expiredReason = searchParams.get('reason');
 
   // Surface a "session expired" banner if redirected from a 401 refresh failure
@@ -85,7 +89,7 @@ function LoginForm() {
       // then redirect to the MFA challenge screen.
       const store = rememberMe ? localStorage : sessionStorage;
       store.setItem('dh_pending_mfa', result.pendingMfaToken);
-      router.push(`/login/mfa-challenge?remember=${rememberMe ? '1' : '0'}`);
+      router.push(`/login/mfa-challenge?remember=${rememberMe ? '1' : '0'}&redirect=${encodeURIComponent(redirectTo)}`);
     } else if (result.requiresEmailVerification) {
       setNeedsVerify(true);
       setServerError(result.error || 'Please verify your email before logging in.');
@@ -165,8 +169,8 @@ function LoginForm() {
                   <label htmlFor="password" className="block text-xs font-bold text-gray-600 uppercase tracking-wider">
                     Password
                   </label>
-                  <Link href="/forgot-password" className="text-xs text-[#b20202] hover:underline font-medium">
-                    Forgot password?
+                  <Link href={`/forgot-password?redirect=${encodeURIComponent(businessReturn || accountReturnPath(redirectTo.split('?')[0]))}`} className="text-xs text-[#b20202] hover:underline font-medium">
+                    Set or reset password
                   </Link>
                 </div>
                 <div className="relative">
@@ -227,7 +231,7 @@ function LoginForm() {
 
               <p className="text-center text-sm text-gray-500">
                 Don&apos;t have an account?{' '}
-                <Link href="/register" className="font-semibold text-[#b20202] hover:underline">
+                <Link href={registerHref} className="font-semibold text-[#b20202] hover:underline">
                   Create one free
                 </Link>
               </p>
@@ -259,7 +263,7 @@ function LoginForm() {
                 ))}
               </ul>
               <Link
-                href="/register"
+                href={registerHref}
                 className="inline-flex items-center gap-2 bg-white text-gray-900 font-bold px-6 py-3 rounded-xl hover:bg-red-50 transition-colors text-sm"
               >
                 Create Free Account

@@ -29,8 +29,11 @@ test('homepage sends hero while catalog is pending, then sends server catalog', 
     '@/lib/jsonld': { jsonLdHtml: JSON.stringify },
     '@/components/Home1/MarketplaceIntro': { default: () => null },
     '@/components/Home1/HomeCategoryDrawer': { default: () => null },
+    '@/components/Home1/HomeTrustRow': { default: () => null },
+    '@/components/Home1/HomeTasteHelp': { default: () => null },
+    '@/components/Occasions/OccasionHomeLinks': { default: () => null },
     '@/components/Home1/HomeFlashSale': { default: () => { if (!ready) throw pending; return null; } },
-    '@/components/Home1/HomeSections': { default: content },
+    '@/components/Home1/HomeSections': { default: content, HomeWelcomeBack: () => null, HomeHotDeals: () => null },
     '@/components/Banner/HomeHero': { default: () => React.createElement('div', null, 'Immediate hero') },
   };
   const page = new Module(__filename + '.fixture', module);

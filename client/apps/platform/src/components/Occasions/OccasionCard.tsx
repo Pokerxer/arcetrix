@@ -1,6 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { PiWineBold, PiBuildingsBold, PiConfettiBold, PiGiftBold, PiArrowUpRightBold, PiCheckBold } from 'react-icons/pi';
+import { PiWineBold, PiBuildingsBold, PiConfettiBold, PiGiftBold, PiArrowUpRightBold } from 'react-icons/pi';
 import type { OccasionCardData } from './data';
 
 type GuideLink = { href: string; label: string };
@@ -12,10 +12,11 @@ const treatments = {
   gifting: { Icon: PiGiftBold, surface: 'bg-violet-50', ink: 'text-violet-900', detail: 'Birthdays · Thank-yous · Just because' },
 };
 
-export default function OccasionCard({ card, guides, selected, onPlan }: { card: OccasionCardData; guides?: GuideLink[]; selected: boolean; onPlan: () => void }) {
+export default function OccasionCard({ card, guides }: { card: OccasionCardData; guides?: GuideLink[] }) {
   const { Icon, surface, ink, detail } = treatments[card.id];
   const href = `/occasions/${card.id}`;
-  return <article className={`flex h-full flex-col overflow-hidden rounded-2xl border bg-white transition-colors ${selected ? 'border-[#7c1d1d] ring-1 ring-[#7c1d1d]' : 'border-gray-200 hover:border-gray-400'}`}>
+  const planHref = `/occasions?occasion=${card.id}#occasion-planner`;
+  return <article className="flex h-full flex-col overflow-hidden rounded-2xl border bg-white transition-colors border-gray-200 hover:border-gray-400">
     {card.image ? (
       <div className="relative aspect-[3/1] bg-stone-100">
         <Image src={card.image} alt="" fill sizes="(min-width: 1280px) 600px, (min-width: 640px) 50vw, 100vw" className="object-cover" />
@@ -32,7 +33,7 @@ export default function OccasionCard({ card, guides, selected, onPlan }: { card:
       {guides?.length ? <div className="mt-3 flex flex-wrap gap-2">{guides.map(guide => <Link key={guide.href} href={guide.href} className="rounded-full border border-gray-200 px-3 py-1.5 text-[11px] font-semibold text-[#7c1d1d] hover:border-[#7c1d1d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7c1d1d]">{guide.label}</Link>)}</div> : null}
       <div className="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t border-gray-100 pt-4">
         <Link href={href} className="inline-flex min-h-10 items-center gap-2 rounded-full bg-[#7c1d1d] px-4 py-2 text-sm font-bold text-white hover:bg-[#571419] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7c1d1d]">{card.action} <PiArrowUpRightBold aria-hidden="true" /></Link>
-        <button type="button" onClick={onPlan} aria-label={`Plan ${card.label}`} aria-pressed={selected} className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-[#7c1d1d] underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">{selected ? <><PiCheckBold aria-hidden="true" />Selected</> : 'Start a brief'}</button>
+        <Link href={planHref} className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-[#7c1d1d] underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">Start this plan</Link>
       </div>
     </div>
   </article>;

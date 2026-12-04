@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const Module = require('node:module');
+const { spawnSync } = require('node:child_process');
 const ts = require('typescript');
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
@@ -37,6 +38,55 @@ function allowed(group, url) {
   entries.sort((a, b) => b.size - a.size || Number(b.result) - Number(a.result));
   return entries[0]?.result ?? true;
 }
+
+test('Next includes metadata in the initial head for AI search and existing HTML-limited bots', () => {
+  const { htmlLimitedBots } = require('../../next.config.js');
+  const { shouldServeStreamingMetadata } = require('next/dist/server/lib/streaming-metadata');
+  assert(htmlLimitedBots instanceof RegExp);
+  for (const agent of [
+    'OAI-SearchBot', 'ChatGPT-User', 'Claude-SearchBot', 'Claude-User', 'PerplexityBot',
+    'Perplexity-User', 'DuckAssistBot', 'bingbot', 'Twitterbot', 'facebookexternalhit',
+  ]) {
+    assert.equal(shouldServeStreamingMetadata(`Mozilla/5.0 (compatible; ${agent}/1.0)`, htmlLimitedBots.source), false, agent);
+  }
+  for (const agent of ['Mozilla/5.0 Firefox/145', 'Googlebot/2.1']) {
+    assert.equal(shouldServeStreamingMetadata(agent, htmlLimitedBots.source), shouldServeStreamingMetadata(agent), agent);
+  }
+});
+
+test('IndexNow proof is public on the canonical host only when a valid key is configured', async (t) => {
+  const previousKey = process.env.INDEXNOW_KEY;
+  t.after(() => {
+    if (previousKey === undefined) delete process.env.INDEXNOW_KEY;
+    else process.env.INDEXNOW_KEY = previousKey;
+  });
+  const { GET } = load('./indexnow-key.txt/route.ts');
+  const proofUrl = 'https://www.drinksharbour.com/indexnow-key.txt';
+  process.env.INDEXNOW_KEY = 'test-proof-1234';
+  const response = GET(new Request(proofUrl));
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'text/plain; charset=utf-8');
+  assert.equal(response.headers.get('x-robots-tag'), 'noindex');
+  assert.equal(await response.text(), 'test-proof-1234');
+  assert.equal(GET(new Request('https://vendor.drinksharbour.com/indexnow-key.txt')).status, 404);
+  process.env.INDEXNOW_KEY = 'invalid key';
+  assert.equal(GET(new Request(proofUrl)).status, 404);
+  delete process.env.INDEXNOW_KEY;
+  assert.equal(GET(new Request(proofUrl)).status, 404);
+});
+
+test('IndexNow dry run deduplicates canonical storefront URLs and rejects private and filtered pages', () => {
+  const script = path.resolve(__dirname, '../../../../../scripts/seo/submit-indexnow.mjs');
+  const run = (...urls) => spawnSync(process.execPath, [script, ...urls], { encoding: 'utf8' });
+  const valid = run('/brands/the-macallan', '/shop?subcategory=red-wine&category=wine',
+    '/shop?category=wine&subcategory=red-wine');
+  assert.equal(valid.status, 0, valid.stderr);
+  assert.match(valid.stdout, /Dry run\. 2 URL/);
+  assert.match(valid.stdout, /\/shop\?category=wine&subcategory=red-wine/);
+  for (const url of ['/shop?category=wine&q=test', '/my-account', 'https://example.com/product/wine']) {
+    assert.equal(run(url).status, 1, url);
+  }
+});
 
 test('all crawler groups can fetch optimized images without opening search/private URLs', () => {
   for (const group of load('./robots.ts').default().rules) {
@@ -180,4 +230,67 @@ test('robots sitemap is an absolute HTTPS root URL despite stale or invalid conf
     if (original === undefined) delete process.env.NEXT_PUBLIC_BASE_URL;
     else process.env.NEXT_PUBLIC_BASE_URL = original;
   }
+});
+
+test('sitemap includes sellable brands beyond the first API page', async (t) => {
+  const originalApi = process.env.NEXT_PUBLIC_API_URL;
+  process.env.NEXT_PUBLIC_API_URL = 'https://api.example';
+  t.after(() => {
+    if (originalApi === undefined) delete process.env.NEXT_PUBLIC_API_URL;
+    else process.env.NEXT_PUBLIC_API_URL = originalApi;
+  });
+  const requestedPages = [];
+  const catalogueRequests = [];
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    const url = new URL(input, 'https://api.example');
+    const payload = { data: {} };
+    if (url.pathname === '/api/brands') {
+      const page = Number(url.searchParams.get('page'));
+      requestedPages.push(page);
+      payload.data = {
+        brands: page === 1 ? [{ slug: 'first-brand' }] : [
+          { slug: 'later-brand', updatedAt: '2026-11-20' },
+          { slug: 'unsellable-brand' },
+        ],
+        pagination: { nextPage: page === 1 ? 2 : null },
+      };
+    } else if (url.pathname === '/api/products/slugs') {
+      catalogueRequests.push({ input, options });
+      payload.data = {
+        items: [{ slug: 'sellable-bottle', updatedAt: '2026-11-20' }, { slug: 'sellable-bottle' }, { slug: 'invalid/path' }],
+        brandCounts: { 'first-brand': 1, 'later-brand': 2 },
+      };
+    }
+    return { ok: true, json: async () => payload };
+  });
+  const sitemap = load('./sitemap.ts', {
+    './blog/api': { getPosts: async () => [] },
+    '@/lib/commercialPages': { occasionPages: [] },
+    '@/lib/occasions': { getOccasionSubpages: () => [] },
+    '@/lib/publicCatalogue': load('../lib/publicCatalogue.ts'),
+    '@/lib/subcategorySitemap': { dedupeVariantSubcategoryId: (entries) => entries },
+    '@/lib/publicSiteOrigin': { publicSiteOrigin: () => 'https://www.drinksharbour.com' },
+  }).default;
+  const entries = await sitemap();
+  const catalogue = load('./catalogue/page.tsx', {
+    'next/headers': { headers: async () => new Headers() },
+    'next/link': { default: link },
+    '@/lib/publicCatalogue': load('../lib/publicCatalogue.ts'),
+    '@/lib/publicSiteOrigin': { publicSiteOrigin: () => 'https://www.drinksharbour.com' },
+    '@/lib/socialMetadata': load('../lib/socialMetadata.ts'),
+  });
+  assert.equal(catalogue.metadata.openGraph.url, catalogue.metadata.alternates.canonical);
+  assert.equal(catalogue.metadata.twitter.description, catalogue.metadata.description);
+  const html = renderToStaticMarkup(await catalogue.default());
+  assert.equal(catalogueRequests.length, 2);
+  assert.deepEqual(catalogueRequests[0], catalogueRequests[1]);
+  assert.equal(catalogueRequests[0].options.next.revalidate, 300);
+  const productUrls = entries.filter(({ url }) => url.includes('/product/'));
+  assert.deepEqual(productUrls.map(({ url }) => new URL(url).pathname), ['/product/sellable-bottle']);
+  assert.equal(productUrls[0].lastModified.toISOString(), '2026-11-20T00:00:00.000Z');
+  assert.deepEqual([...html.matchAll(/href="(\/product\/[^"]+)"/g)].map(match => match[1]), ['/product/sellable-bottle']);
+  assert.deepEqual(requestedPages, [1, 2]);
+  const brands = entries.filter(({ url }) => url.includes('/brands/'));
+  assert.deepEqual(brands.map(({ url }) => url.split('/').pop()), ['first-brand', 'later-brand']);
+  assert.equal(brands[1].lastModified.toISOString(), '2026-11-20T00:00:00.000Z');
 });

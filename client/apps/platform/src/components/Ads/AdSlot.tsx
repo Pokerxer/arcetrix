@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { useOptionalConsent } from '@/hooks/useOptionalConsent';
 import { ADSENSE_CLIENT_ID as CLIENT_ID } from '@/components/Analytics/GoogleAdSense';
 
 declare global {
@@ -31,7 +32,13 @@ export interface AdSlotProps {
  * Usage:
  *   <AdSlot slot="1234567890" />
  */
-export default function AdSlot({
+export default function AdSlot(props: AdSlotProps) {
+  const { marketing } = useOptionalConsent();
+  if (!marketing || !CLIENT_ID || !props.slot) return null;
+  return <AdUnit key={props.slot} {...props} />;
+}
+
+function AdUnit({
   slot,
   format = 'auto',
   responsive = true,
@@ -41,7 +48,7 @@ export default function AdSlot({
   const pushed = useRef(false);
 
   useEffect(() => {
-    if (!CLIENT_ID || !slot || pushed.current) return;
+    if (pushed.current) return;
     try {
       (window.adsbygoogle = window.adsbygoogle || []).push({});
       pushed.current = true;
@@ -49,9 +56,6 @@ export default function AdSlot({
       // AdSense not ready / blocked — fail silently, nothing to recover.
     }
   }, [slot]);
-
-  // Inert until both the publisher id and a real ad-unit slot are configured.
-  if (!CLIENT_ID || !slot) return null;
 
   return (
     <ins

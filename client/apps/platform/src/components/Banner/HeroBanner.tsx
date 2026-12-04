@@ -6,7 +6,8 @@ import Link from 'next/link';
 import * as Icon from 'react-icons/pi';
 import { motion, AnimatePresence, Variants, useReducedMotion } from 'framer-motion';
 import { BannerClickLayer } from './banner-link';
-import { API_URL } from '@/lib/api';
+import { fetchWithAuth } from '@/lib/fetchWithAuth';
+import { bannerPlacementPath, viewportBannerDevice } from '@/lib/banner-request';
 import type { BannerData } from './hero-banner-types';
 
 interface HeroBannerProps {
@@ -48,8 +49,8 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
     const fetchBanners = async () => {
       try {
         setLoading(true);
-        const res = await fetch(`${API_URL}/api/banners/placement/${placement}?limit=${limit}`);
-        if (!res.ok) return;
+        const res = await fetchWithAuth(bannerPlacementPath(placement, limit, viewportBannerDevice()), { skipAuthRefresh: true });
+        if (!res.ok) throw new Error('Banner request failed');
         const data = await res.json();
         if (data.success && Array.isArray(data.data) && data.data.length > 0) {
           setBanners(data.data);
@@ -99,7 +100,8 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
   // the artwork. When the admin leaves every copy field empty we treat it as
   // image-only and render no overlay at all — otherwise the trust pills and
   // CTA would sit on top of the ones baked into the image.
-  const hasCopy = !!(cur.title || cur.subtitle || cur.description || cur.ctaText);
+  const hasCta = !!(cur.ctaText && cur.ctaLink && cur.ctaLink !== '#');
+  const hasCopy = !!(cur.title || cur.subtitle || cur.description || hasCta);
 
   // The gradient/vignette exists only to make overlay copy legible, so an
   // image-only banner defaults to none of it — otherwise a designed artwork
@@ -201,7 +203,7 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
 
   const trackClick = async (id: string) => {
     if (!id) return;
-    try { await fetch(`${API_URL}/api/banners/${id}/click`, { method: 'POST' }); } catch {}
+    try { await fetch(`/api/banners/${id}/click`, { method: 'POST', keepalive: true }); } catch {}
   };
 
   // Record one impression per real banner per mount, when it first becomes the
@@ -212,7 +214,7 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
     const id = slides[currentIndex]?._id;
     if (!id || seenImpressions.current.has(id)) return;
     seenImpressions.current.add(id);
-    fetch(`${API_URL}/api/banners/${id}/impression`, { method: 'POST' }).catch(() => {});
+    fetch(`/api/banners/${id}/impression`, { method: 'POST', keepalive: true }).catch(() => {});
   }, [currentIndex, slides, loading]);
 
   const contentPos = (p = 'center') => ({
@@ -358,7 +360,7 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
 
           {/* Content — omitted entirely for image-only banners */}
           {hasCopy && (
-          <div className={`relative z-10 container mx-auto px-5 md:px-10 h-full flex ${contentPos(slide.contentPosition)}`}>
+          <div className={`pointer-events-none relative z-10 container mx-auto px-5 md:px-10 h-full flex ${contentPos(slide.contentPosition)}`}>
             <motion.div
               variants={containerVariants}
               initial="initial"
@@ -382,7 +384,7 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
                 <motion.h2
                   variants={textVariants}
                   className="text-3xl md:text-4xl lg:text-5xl xl:text-6xl font-black text-white mb-3 leading-[1.05] tracking-tight drop-shadow-[0_2px_24px_rgba(0,0,0,0.55)]"
-                  style={{ fontFamily: "var(--font-kavoon), 'Kavoon', serif" }}
+                  style={{ fontFamily: "var(--font-kavoon), 'Kavoon', serif", color: slide.textColor }}
                 >
                   {slide.title}
                 </motion.h2>
@@ -393,31 +395,32 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
                 <motion.p
                   variants={textVariants}
                   className="text-base md:text-lg text-white/80 mb-6 max-w-lg leading-relaxed"
+                  style={{ color: slide.textColor }}
                 >
                   {slide.description}
                 </motion.p>
               )}
 
               {/* CTA */}
-              {slide.ctaText && (
+              {hasCta && (
                 <motion.div variants={btnVariants}>
                   {slide.linkType === 'external' ? (
                     <a
-                      href={slide.ctaLink}
+                      href={slide.ctaLink!}
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={() => trackClick(slide._id)}
                       style={slide.ctaStyle === 'secondary' ? chromeBlur() : undefined}
-                      className={`inline-flex items-center gap-2 px-8 py-4 rounded-full font-bold text-sm transition-all duration-300 ${ctaClass(slide.ctaStyle)}`}
+                      className={`pointer-events-auto inline-flex items-center gap-2 px-8 py-4 rounded-full font-bold text-sm transition-all duration-300 ${ctaClass(slide.ctaStyle)}`}
                     >
                       {slide.ctaText} <Icon.PiArrowRight size={16} />
                     </a>
                   ) : (
                     <Link
-                      href={slide.ctaLink || '#'}
+                      href={slide.ctaLink!}
                       onClick={() => trackClick(slide._id)}
                       style={slide.ctaStyle === 'secondary' ? chromeBlur() : undefined}
-                      className={`inline-flex items-center gap-2 px-8 py-4 rounded-full font-bold text-sm transition-all duration-300 ${ctaClass(slide.ctaStyle)}`}
+                      className={`pointer-events-auto inline-flex items-center gap-2 px-8 py-4 rounded-full font-bold text-sm transition-all duration-300 ${ctaClass(slide.ctaStyle)}`}
                     >
                       {slide.ctaText} <Icon.PiArrowRight size={16} />
                     </Link>

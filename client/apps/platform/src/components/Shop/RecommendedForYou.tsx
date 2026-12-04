@@ -27,6 +27,9 @@ interface RecommendedForYouProps {
   // /product links are present in the raw HTML. Seeds state and skips the
   // initial client fetch; auth personalization still runs after hydration.
   initialProducts?: any[];
+  // Optional lead-in rendered inside the section container, above the header
+  // (the homepage "Welcome back" greeting + cart reminder).
+  intro?: React.ReactNode;
 }
 
 interface SectionConfig {
@@ -180,6 +183,7 @@ const RecommendedForYou: React.FC<RecommendedForYouProps> = ({
   maxItems = 12,
   layoutCol = 4,
   initialProducts,
+  intro,
 }) => {
   const { location, revision } = useShoppingLocation();
   const { isAuthenticated, token } = useAuth();
@@ -319,6 +323,7 @@ const RecommendedForYou: React.FC<RecommendedForYouProps> = ({
     return (
       <section className="py-8 bg-white border-t border-gray-100">
         <div className="container mx-auto px-4">
+          {intro}
           {sectionHeader}
           {sectionTabs}
           <div className={getProductGridLayoutClasses(layoutCol)}>
@@ -334,6 +339,7 @@ const RecommendedForYou: React.FC<RecommendedForYouProps> = ({
     return (
       <section className="py-8 bg-white border-t border-gray-100">
         <div className="container mx-auto px-4">
+          {intro}
           {sectionHeader}
           {sectionTabs}
           <div className="text-center py-16">
@@ -379,6 +385,7 @@ const RecommendedForYou: React.FC<RecommendedForYouProps> = ({
   return (
     <section className="py-8 bg-white border-t border-gray-100">
       <div className="container mx-auto px-4">
+        {intro}
         {sectionHeader}
         {sectionTabs}
 

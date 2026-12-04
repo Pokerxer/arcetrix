@@ -17,9 +17,10 @@ const SHOP_TOP_LINKS: FooterLink[] = [
   { label: "All Products",   href: "/shop" },
   { label: "Drinks A–Z",     href: "/catalogue" },
   { label: "VIP Membership", href: "/vip-signup" },
-  { label: "New Arrivals",   href: "/shop?tag=new-arrival" },
+  { label: "New Arrivals",   href: "/new-arrivals" },
   { label: "On Sale",        href: "/deals" },
   { label: "Bulk & Case Buying", href: "/bulk-drinks" },
+  { label: "For Business", href: "/business" },
 ];
 
 // Static shop links rendered below the dynamic category shortcuts.
@@ -69,6 +70,7 @@ const HELP_LINKS: FooterLink[] = [
 const COMPANY_LINKS = [
   { label: "About Us",       href: "/about" },
   { label: "Vendors",        href: "/vendors" },
+  { label: "Business Software", href: "/erm" },
   { label: "Blog",           href: "/blog" },
   { label: "Careers",        href: "/careers" },
   { label: "Sustainability", href: "/sustainability" },

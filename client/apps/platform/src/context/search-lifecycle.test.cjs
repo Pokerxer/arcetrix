@@ -8,7 +8,7 @@ test('typing and clearing discard older search and suggestion completions; pagin
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/' });
   const previous = { window: global.window, document: global.document, localStorage: global.localStorage, fetch: global.fetch };
   Object.assign(global, { window: dom.window, document: dom.window.document, localStorage: dom.window.localStorage, IS_REACT_ACT_ENVIRONMENT: true });
-  const requests = [];
+  const requests = [], interests = [];
   global.fetch = (url, options) => new Promise(resolve => requests.push({ url, options, resolve }));
   let location = null;
   function load(file) {
@@ -17,6 +17,7 @@ test('typing and clearing discard older search and suggestion completions; pagin
     if (name === '@/context/ShoppingLocationContext') return { useShoppingLocation: () => ({ location, revision: location ? `${location.lat}:${location.lon}` : '' }) };
     if (name === '@/lib/shoppingRequest') return { shoppingHeaders: () => ({}) };
     if (name === '@/lib/gtag') return { gtagEvent() {} };
+    if (name === '@/lib/shop-interests') return { recordShopSearch: (...args) => interests.push(args) };
     if (name.startsWith('.')) {
       const base = path.resolve(path.dirname(file), name);
       return load([base, base + '.ts', base + '.tsx'].find(file => fs.existsSync(file)));
@@ -48,6 +49,10 @@ test('typing and clearing discard older search and suggestion completions; pagin
     assert.equal(value.isLoadingSuggestions, false);
     await React.act(async () => { pending = value.performSearch('beer'); });
     await React.act(async () => { requests.shift().resolve(reply([{ _id: 'beer' }])); await pending; });
+    assert.deepEqual(interests, [], 'typing alone does not record an interest');
+    await React.act(async () => { await value.performSearch('beer', 1, true); });
+    assert.equal(interests[0][0], 'beer');
+    assert.equal(interests[0][1][0]._id, 'beer');
     await React.act(async () => { pending = value.loadMoreResults(); });
     await React.act(async () => { requests.shift().resolve({ ok: false, status: 503 }); await pending; });
     assert.ok(value.searchError, 'pagination failure must be visible');

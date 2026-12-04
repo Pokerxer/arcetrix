@@ -1,19 +1,12 @@
 'use client';
 
-// Lightweight placement-aware banner that fetches from the public banners
-// API for a given placement (product_page, checkout, footer) and renders a
-// polished, content-positioned banner with CTA styling + impression/click
-// tracking. Returns null when no banners are found so the page layout is
-// unaffected.
-
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import * as Icon from 'react-icons/pi';
-import { motion, AnimatePresence } from 'framer-motion';
+import { PiArrowRightBold } from 'react-icons/pi';
 import { gtagEvent } from '@/lib/gtag';
-import { BannerClickLayer, BannerClickArea, isImageClickable } from './banner-link';
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
+import { fetchWithAuth } from '@/lib/fetchWithAuth';
+import { bannerPlacementPath, viewportBannerDevice } from '@/lib/banner-request';
+import { BannerClickLayer } from './banner-link';
 
 export interface BannerData {
   _id: string;
@@ -32,48 +25,56 @@ export interface BannerData {
   overlayOpacity?: number;
   textAlignment?: string;
   contentPosition?: string;
+  imageFit?: 'contain' | 'cover';
   image?: { url?: string; alt?: string };
-  mobileImage?: { url?: string };
+  mobileImage?: { url?: string; alt?: string };
   priority?: string;
 }
 
-const POSITION_CLS: Record<string, string> = {
-  'top-left':       'items-start justify-start text-left',
-  'top-center':     'items-start justify-center text-center',
-  'top-right':      'items-start justify-end text-right',
-  'center-left':    'items-center justify-start text-left',
-  'center':         'items-center justify-center text-center',
-  'center-right':   'items-center justify-end text-right',
-  'bottom-left':    'items-end justify-start text-left',
-  'bottom-center':  'items-end justify-center text-center',
-  'bottom-right':   'items-end justify-end text-right',
+const POSITION: Record<string, [string, string]> = {
+  'top-left':      ['justify-start items-start', 'text-left'],
+  'top-center':    ['justify-start items-center', 'text-center'],
+  'top-right':     ['justify-start items-end', 'text-right'],
+  'center-left':   ['justify-center items-start', 'text-left'],
+  center:          ['justify-center items-center', 'text-center'],
+  'center-right':  ['justify-center items-end', 'text-right'],
+  'bottom-left':   ['justify-end items-start', 'text-left'],
+  'bottom-center': ['justify-end items-center', 'text-center'],
+  'bottom-right':  ['justify-end items-end', 'text-right'],
 };
-
-const CTA_CLS: Record<string, string> = {
-  primary:   'bg-orange-500 text-white hover:bg-orange-600',
-  secondary: 'bg-white text-gray-900 hover:bg-gray-100 border border-white/30',
-  outline:   'bg-transparent text-white border-2 border-white hover:bg-white/10',
-  text:      'text-white underline underline-offset-4 hover:decoration-2',
-  custom:    'bg-gray-900 text-white hover:bg-gray-800',
+const TEXT_ALIGNMENT: Record<string, string> = { left: 'text-left', center: 'text-center', right: 'text-right' };
+const CTA_STYLE: Record<string, string> = {
+  primary: 'bg-orange-500 text-white hover:bg-orange-600',
+  secondary: 'bg-white text-gray-900 hover:bg-gray-100',
+  outline: 'border-2 border-white text-white hover:bg-white/10',
+  text: 'text-white underline underline-offset-4 hover:decoration-2',
+  custom: 'bg-gray-900 text-white hover:bg-gray-800',
 };
 
 type Variant = 'hero' | 'compact' | 'footer' | 'sidebar';
+const ASPECT: Record<string, string> = { home_secondary: '3/1' };
+const EMPTY: BannerData[] = [];
 
-// Hero-variant aspect ratio per placement — home_secondary is a shorter
-// promotional strip; the wide slots share the 21/9 hero shape.
-const PLACEMENT_ASPECT: Record<string, string> = {
-  home_hero: '21/9',
-  home_secondary: '3/1',
-  category_top: '21/9',
-  product_page: '21/9',
-};
+function BannerArtwork({ banner, className }: { banner: BannerData; className: string }) {
+  const image = banner.image?.url ? banner.image : banner.mobileImage;
+  if (!image?.url) return null;
+  return (
+    <picture>
+      {banner.image?.url && banner.mobileImage?.url && (
+        <source media="(max-width: 767px)" srcSet={banner.mobileImage.url} />
+      )}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={image.url} alt={image.alt || banner.title || 'Promotion'} className={className} loading="lazy" />
+    </picture>
+  );
+}
 
 export default function PlacementBanner({
   placement,
   variant = 'hero',
   limit = 1,
   className = '',
-  initialBanners = [],
+  initialBanners = EMPTY,
   initialBannersComplete = false,
 }: {
   placement: string;
@@ -83,334 +84,97 @@ export default function PlacementBanner({
   initialBanners?: BannerData[];
   initialBannersComplete?: boolean;
 }) {
-  const [banners, setBanners] = useState<BannerData[]>(initialBanners);
-  const [loading, setLoading] = useState(!initialBannersComplete);
-  const trackedRef = useRef<Set<string>>(new Set());
-
-  const fetchBanners = useCallback(async () => {
-    try {
-      const res = await fetch(
-        `/api/banners/placement/${placement}?limit=${limit}`,
-        { cache: 'no-store' },
-      );
-      if (!res.ok) return;
-      const data = await res.json();
-      const list: BannerData[] = data?.data || data?.banners || [];
-      if (Array.isArray(list) && list.length) setBanners(list);
-    } catch {
-      /* silent — no banner is a valid state */
-    } finally {
-      setLoading(false);
-    }
-  }, [placement, limit]);
+  const [loaded, setLoaded] = useState<{ placement: string; banners: BannerData[] }>();
+  const banner = (initialBannersComplete ? initialBanners : loaded?.placement === placement ? loaded.banners : initialBanners)[0];
+  const surface = useRef<HTMLDivElement>(null);
+  const seen = useRef(new Set<string>());
 
   useEffect(() => {
     if (initialBannersComplete) return;
-    fetchBanners();
-  }, [fetchBanners, initialBannersComplete]);
+    const controller = new AbortController();
+    fetchWithAuth(bannerPlacementPath(placement, limit, viewportBannerDevice()), {
+      cache: 'no-store', signal: controller.signal, skipAuthRefresh: true,
+    })
+      .then(response => (response.ok ? response.json() : null))
+      .then(data => {
+        if (!controller.signal.aborted) setLoaded({ placement, banners: Array.isArray(data?.data) ? data.data : [] });
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [initialBannersComplete, placement, limit]);
 
-  // Fire a single impression per banner
   useEffect(() => {
-    if (!banners.length) return;
-    banners.forEach((b) => {
-      if (trackedRef.current.has(b._id)) return;
-      trackedRef.current.add(b._id);
-      fetch(`${API_URL}/api/banners/${b._id}/impression`, { method: 'POST' }).catch(() => {});
-      gtagEvent('view_promotion', {
-        promotion_id: b._id,
-        promotion_name: b.title,
-        creative_slot: placement,
-      });
-    });
-  }, [banners, placement]);
-
-  const trackClick = (id: string) => {
-    fetch(`${API_URL}/api/banners/${id}/click`, { method: 'POST' }).catch(() => {});
-    const b = banners.find(bb => bb._id === id);
-    if (b) {
-      gtagEvent('select_promotion', {
-        promotion_id: b._id,
-        promotion_name: b.title,
-        creative_slot: placement,
-      });
+    if (!banner || !surface.current || seen.current.has(banner._id)) return;
+    const record = () => {
+      if (seen.current.has(banner._id)) return;
+      seen.current.add(banner._id);
+      fetch(`/api/banners/${banner._id}/impression`, { method: 'POST', keepalive: true }).catch(() => {});
+      gtagEvent('view_promotion', { promotion_id: banner._id, promotion_name: banner.title, creative_slot: placement });
+    };
+    if (typeof IntersectionObserver === 'undefined') {
+      record();
+      return;
     }
-  };
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      record();
+      observer.disconnect();
+    }, { threshold: 0.25 });
+    observer.observe(surface.current);
+    return () => observer.disconnect();
+  }, [banner, placement]);
 
-  if (loading || !banners.length) return null;
+  if (!banner) return null;
 
-  const banner = banners[0];
-  const posCls = POSITION_CLS[banner.contentPosition || 'center'] || POSITION_CLS.center;
-  const ctaCls = CTA_CLS[banner.ctaStyle || 'primary'] || CTA_CLS.primary;
-  const overlay = (banner.overlayOpacity ?? 0) / 100;
+  const trackSelection = () => gtagEvent('select_promotion', {
+    promotion_id: banner._id, promotion_name: banner.title, creative_slot: placement,
+  });
+  const hasMedia = Boolean(banner.image?.url || banner.mobileImage?.url);
+  const hasCta = Boolean(banner.ctaText && banner.ctaLink && banner.ctaLink !== '#');
+  const isExternal = banner.linkType === 'external';
+  const [position, defaultAlignment] = POSITION[banner.contentPosition || (variant === 'sidebar' ? 'bottom-left' : 'center')] || POSITION.center;
+  const alignment = TEXT_ALIGNMENT[banner.textAlignment || ''] || defaultAlignment;
+  const artworkFit = banner.imageFit === 'contain' ? 'object-contain' : 'object-cover';
+  const strip = variant === 'compact' || variant === 'footer';
+  const textColor = banner.textColor || '#fff';
+  const cta = hasCta && (
+    <Link href={banner.ctaLink!} target={isExternal ? '_blank' : undefined} rel={isExternal ? 'noopener noreferrer' : undefined}
+      onClick={() => {
+        fetch(`/api/banners/${banner._id}/click`, { method: 'POST', keepalive: true }).catch(() => {});
+        trackSelection();
+      }}
+      className={`pointer-events-auto inline-flex w-fit max-w-full items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:text-sm ${CTA_STYLE[banner.ctaStyle || ''] || CTA_STYLE.primary}`}>
+      {banner.ctaText}
+      <PiArrowRightBold className="size-3.5 shrink-0" aria-hidden />
+    </Link>
+  );
 
-  // ─── Footer variant — compact promo strip ────────────────────────────────────
-  if (variant === 'footer') {
-    return (
-      <div className={className}>
-        <div
-          className="relative overflow-hidden rounded-2xl"
-          style={{ backgroundColor: banner.backgroundColor || '#7C1D1D' }}
-        >
-          {banner.image?.url && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={banner.image.url}
-              alt={banner.image?.alt || banner.title}
-              className="absolute inset-0 h-full w-full object-cover opacity-30"
-            />
-          )}
-          <div className="relative flex flex-col items-center gap-3 p-6 text-center sm:flex-row sm:justify-between sm:text-left">
-            <div>
-              {banner.title && (
-                <h3 className="text-lg font-black text-white drop-shadow" style={{ color: banner.textColor || '#fff' }}>
-                  {banner.title}
-                </h3>
-              )}
-              {banner.subtitle && (
-                <p className="mt-0.5 text-sm text-white/70" style={{ color: banner.textColor ? `${banner.textColor}b0` : undefined }}>
-                  {banner.subtitle}
-                </p>
-              )}
-            </div>
-            {banner.ctaText && (
-              <Link
-                href={banner.ctaLink || '#'}
-                onClick={() => trackClick(banner._id)}
-                className={`inline-flex flex-shrink-0 items-center gap-1.5 rounded-xl px-5 py-2.5 text-sm font-bold transition ${ctaCls}`}
-              >
-                {banner.ctaText}
-                <Icon.PiArrowRightBold className="h-3.5 w-3.5" />
-              </Link>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // ─── Compact variant — checkout / inline strip ───────────────────────────────
-  if (variant === 'compact') {
-    return (
-      <AnimatePresence>
-        <motion.div
-          initial={{ opacity: 0, y: -8 }}
-          animate={{ opacity: 1, y: 0 }}
-          className={className}
-        >
-          <div
-            className="flex items-center gap-3 rounded-xl px-4 py-3"
-            style={{ backgroundColor: banner.backgroundColor || '#1A1A2E' }}
-          >
-            <div className="flex min-w-0 flex-1 items-center gap-3">
-              {banner.image?.url &&
-                (isImageClickable(banner) ? (
-                  <BannerClickArea
-                    banner={banner}
-                    ariaLabel={banner.title || 'Open promotion'}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={banner.image.url}
-                      alt={banner.image?.alt || banner.title || 'Promotion'}
-                      className="hidden h-12 w-20 cursor-pointer flex-shrink-0 rounded-lg object-cover sm:block"
-                    />
-                  </BannerClickArea>
-                ) : (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={banner.image.url}
-                    alt={banner.image?.alt || banner.title || 'Promotion'}
-                    className="hidden h-12 w-20 flex-shrink-0 rounded-lg object-cover sm:block"
-                  />
-                ))}
-              <div className="min-w-0">
-                {banner.title && (
-                  <p className="truncate text-sm font-bold" style={{ color: banner.textColor || '#fff' }}>
-                    {banner.title}
-                  </p>
-                )}
-                {banner.subtitle && (
-                  <p className="truncate text-xs" style={{ color: banner.textColor ? `${banner.textColor}b0` : 'rgba(255,255,255,0.7)' }}>
-                    {banner.subtitle}
-                  </p>
-                )}
-              </div>
-            </div>
-            {banner.ctaText && (
-              <Link
-                href={banner.ctaLink || '#'}
-                onClick={() => trackClick(banner._id)}
-                className={`inline-flex flex-shrink-0 items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold transition ${ctaCls}`}
-              >
-                {banner.ctaText}
-              </Link>
-            )}
-          </div>
-        </motion.div>
-      </AnimatePresence>
-    );
-  }
-
-  // ─── Sidebar variant — vertical promo card ───────────────────────────────────
-  if (variant === 'sidebar') {
-    return (
-      <div className={className}>
-        <div
-          className="relative overflow-hidden rounded-2xl border border-gray-200/50 bg-gray-900"
-          style={{ aspectRatio: '3/4' }}
-        >
-          {banner.image?.url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={banner.image.url}
-              alt={banner.image?.alt || banner.title}
-              className="absolute inset-0 h-full w-full object-cover"
-            />
-          ) : (
-            <div
-              className="absolute inset-0"
-              style={{ backgroundColor: banner.backgroundColor || '#1A1A2E' }}
-            />
-          )}
-          {/* Legibility gradient + optional overlay */}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
-          {overlay > 0 && (
-            <div
-              className="absolute inset-0"
-              style={{ backgroundColor: `rgba(0,0,0,${overlay})` }}
-            />
-          )}
-          {/* Whole-card click-through — under the text/CTA layer */}
-          <BannerClickLayer banner={banner} ariaLabel={banner.title || 'Open promotion'} />
-          <div className="absolute inset-0 z-10 flex flex-col items-start justify-end gap-1.5 p-4">
-            {banner.subtitle && (
-              <p
-                className="text-xs font-medium text-white/80"
-                style={{ color: banner.textColor ? `${banner.textColor}cc` : undefined }}
-              >
-                {banner.subtitle}
-              </p>
-            )}
-            {banner.title && (
-              <h3
-                className="text-lg font-black leading-tight drop-shadow"
-                style={{ color: banner.textColor || '#fff' }}
-              >
-                {banner.title}
-              </h3>
-            )}
-            {banner.ctaText && (
-              <Link
-                href={banner.ctaLink || '#'}
-                onClick={() => trackClick(banner._id)}
-                className={`mt-1.5 inline-flex items-center gap-1 rounded-lg px-3.5 py-2 text-xs font-bold transition ${ctaCls}`}
-              >
-                {banner.ctaText}
-                <Icon.PiArrowRightBold className="h-3 w-3" />
-              </Link>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // ─── Hero variant — full image banner with positioned content ───────────────
   return (
     <div className={className}>
-      <motion.div
-        initial={{ opacity: 0, scale: 0.98 }}
-        animate={{ opacity: 1, scale: 1 }}
-        className="relative overflow-hidden rounded-2xl border border-gray-200/50 bg-gray-900"
+      <div ref={surface} className="relative isolate overflow-hidden rounded-xl"
         style={{
-          aspectRatio:
-            PLACEMENT_ASPECT[banner.placement || placement] || '21/9',
-        }}
-      >
-        {banner.image?.url ? (
-          <>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={banner.image.url}
-              alt={banner.image?.alt || banner.title}
-              className={`absolute inset-0 h-full w-full object-cover ${banner.mobileImage?.url ? 'hidden sm:block' : ''}`}
-            />
-            {banner.mobileImage?.url && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={banner.mobileImage.url}
-                alt={banner.image?.alt || banner.title}
-                className="absolute inset-0 h-full w-full object-cover sm:hidden"
-              />
-            )}
-          </>
-        ) : (
-          <div
-            className="absolute inset-0"
-            style={{ backgroundColor: banner.backgroundColor || '#1A1A2E' }}
-          />
+          aspectRatio: strip ? undefined : variant === 'sidebar' ? '3/4' : ASPECT[placement] || '21/9',
+          backgroundColor: banner.backgroundColor || '#1A1A2E',
+        }}>
+        <BannerArtwork banner={banner}
+          className={`absolute inset-0 h-full w-full ${artworkFit}`} />
+        {hasMedia && (banner.overlayOpacity ?? 0) > 0 && (
+          <div className="pointer-events-none absolute inset-0 bg-black" style={{ opacity: banner.overlayOpacity! / 100 }} aria-hidden />
         )}
+        <BannerClickLayer banner={banner} ariaLabel={banner.title || 'Open promotion'} onClick={trackSelection} />
 
-        {/* Overlay */}
-        {overlay > 0 && (
-          <div
-            className="absolute inset-0"
-            style={{ backgroundColor: `rgba(0,0,0,${overlay})` }}
-          />
-        )}
-
-        {/* Whole-banner click-through — above imagery, below the text/CTA
-            layer so an existing CTA button keeps its own behaviour. */}
-        <BannerClickLayer banner={banner} ariaLabel={banner.title || 'Open promotion'} />
-
-        {/* Positioned content */}
-        <div className={`absolute inset-0 z-10 flex flex-col gap-2 p-5 md:p-8 ${posCls}`}>
-          {banner.subtitle && (
-            <p
-              className="text-sm font-medium text-white/80 drop-shadow md:text-base"
-              style={{ color: banner.textColor ? `${banner.textColor}cc` : undefined }}
-            >
-              {banner.subtitle}
-            </p>
-          )}
-          {banner.title && (
-            <h2
-              className="text-xl font-black drop-shadow-lg md:text-3xl"
-              style={{ color: banner.textColor || '#fff' }}
-            >
-              {banner.title}
-            </h2>
-          )}
-          {banner.description && (
-            <p
-              className="max-w-md text-sm text-white/70 drop-shadow md:text-base"
-              style={{ color: banner.textColor ? `${banner.textColor}99` : undefined }}
-            >
-              {banner.description}
-            </p>
-          )}
-          {banner.ctaText && (
-            <div>
-              <Link
-                href={banner.ctaLink || '#'}
-                onClick={() => trackClick(banner._id)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-sm font-bold shadow-lg transition ${ctaCls}`}
-              >
-                {banner.ctaText}
-                <Icon.PiArrowRightBold className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-          )}
+        <div className={`pointer-events-none z-10 flex ${strip
+          ? 'relative min-h-16 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:px-6'
+          : `absolute inset-0 flex-col ${position} ${variant === 'sidebar' ? 'p-3 md:p-4' : 'p-3 sm:p-6 lg:p-8'}`}`}>
+          <div className={`min-w-0 max-w-md space-y-1 break-words drop-shadow-md ${alignment}`} style={{ color: textColor }}>
+            {banner.subtitle && <p className="text-xs font-medium sm:text-sm">{banner.subtitle}</p>}
+            {banner.title && <h2 className={variant === 'hero' ? 'font-bold leading-tight sm:text-2xl md:text-3xl' : 'font-bold leading-tight sm:text-lg'}>{banner.title}</h2>}
+            {banner.description && variant === 'hero' && <p className="hidden text-sm sm:block">{banner.description}</p>}
+            {!strip && cta && <div className="pt-1 sm:pt-2">{cta}</div>}
+          </div>
+          {strip && cta}
         </div>
-
-        {/* Priority badge (urgent/high only — subtle, top-right) */}
-        {(banner.priority === 'urgent' || banner.priority === 'high') && (
-          <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-black/40 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
-            <span className={`h-1.5 w-1.5 rounded-full ${banner.priority === 'urgent' ? 'bg-red-400' : 'bg-orange-400'}`} />
-            {banner.priority}
-          </span>
-        )}
-      </motion.div>
+      </div>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { bannerUpstreamHeaders } from '@/lib/banner-request';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
 
@@ -11,14 +12,14 @@ export async function GET(
     const searchParams = request.nextUrl.searchParams;
     const query = searchParams.toString();
 
-    const url = `${API_URL}/api/banners/placement/${placement}${query ? `?${query}` : ''}`;
+    const url = `${API_URL}/api/banners/placement/${encodeURIComponent(placement)}${query ? `?${query}` : ''}`;
     const response = await fetch(url, {
-      headers: { 'Content-Type': 'application/json' },
+      headers: bannerUpstreamHeaders(request.headers, true),
       cache: 'no-store',
     });
 
     const data = await response.json();
-    return NextResponse.json(data);
+    return NextResponse.json(data, { status: response.status, headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     console.error('Error fetching banners for placement:', error);
     return NextResponse.json({ success: false, data: [], message: 'Failed to fetch banners' }, { status: 500 });

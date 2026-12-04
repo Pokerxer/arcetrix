@@ -9,6 +9,7 @@ import {
   PiSpinner,
 } from "react-icons/pi";
 import { StockStatus } from "@/components/StockStatus";
+import { SameDayHint, TasteTags } from "@/components/Product/Card/CardExtras";
 import type { Product } from "./types";
 
 interface FeaturedProductInfoProps {
@@ -47,6 +48,7 @@ const FeaturedProductInfo: React.FC<FeaturedProductInfoProps> = ({
           {product.name}
         </h3>
       </Link>
+      <TasteTags flavorProfile={product.flavorProfile} className="mt-1" />
 
       {/* Star rating — only for products that actually have one. The old
           `rating || 4.5` fallback drew 4.5 gold stars next to "(0)". */}
@@ -125,6 +127,7 @@ const FeaturedProductInfo: React.FC<FeaturedProductInfoProps> = ({
           )}
         </button>
       </div>
+      <SameDayHint inStock={product.totalStock > 0} className="mt-1.5" />
     </div>
   );
 };

@@ -1,3 +1,4 @@
+import PlacementBanner from '@/components/Banner/PlacementBanner';
 import type { Metadata } from 'next';
 import Image from '@/components/UI/OptimizedImage';
 import Link from 'next/link';
@@ -6,9 +7,13 @@ import { fraunces } from '@/app/fonts';
 import * as Icon from 'react-icons/pi';
 import { capSeoTitle } from '@/lib/seoTitle';
 import SeoContextBlock from '@/components/SEO/SeoContextBlock';
+import CategoryBuyingGuide from '@/components/SEO/CategoryBuyingGuide';
+import { getCategoryBuyingGuide } from '@/lib/categoryBuyingGuide';
 import { jsonLdHtml } from '@/lib/jsonld';
+import { ROSE_WINE_SEARCH_DESCRIPTION } from '@/lib/deliveryCopy';
 import { normalizeDescription } from '@/lib/seoDescription';
 import { publicSiteOrigin } from '@/lib/publicSiteOrigin';
+import { resolveCatalogueHref } from '@/lib/catalogueLinks';
 import DescriptionAudio from '@/components/UI/DescriptionAudio';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || '';
@@ -244,16 +249,17 @@ export async function generateMetadata({
   // indexation history, and it owns the real listing UI (facets, paging). This
   // page stays live and useful for visitors; it just no longer competes.
   const canonicalUrl = `${BASE_URL}/shop?category=${encodeURIComponent(slug)}`;
+  const guide = getCategoryBuyingGuide(slug);
   const title = capTitle(
-    category.metaTitle || `${name} — Buy ${name} Drinks Online in Nigeria`,
+    guide?.searchTitle || category.metaTitle || `${name} — Buy ${name} Drinks Online in Nigeria`,
   );
-  const descriptionCopy = (
+  const descriptionCopy = slug === 'rose-wine' ? ROSE_WINE_SEARCH_DESCRIPTION : (
     plainText(category.metaDescription) ||
     plainText(category.shortDescription) ||
     plainText(category.description) ||
     `Shop authentic ${name} on DrinksHarbour with fast delivery across Nigeria.${category.tagline ? ` ${category.tagline}.` : ''}`
   );
-  const description = normalizeDescription(
+  const description = guide?.searchTitle ? guide.description : normalizeDescription(
     descriptionCopy.length < 120 ? `Shop ${name} online in Nigeria. ${descriptionCopy}` : descriptionCopy,
     `Browse ${name} on DrinksHarbour and compare available bottles and prices.`,
   );
@@ -406,7 +412,7 @@ function SubCategoryCard({
   const hasImage = Boolean(s.thumbnailImage?.url);
   return (
     <Link
-      href={`/categories/${categorySlug}/${s.slug}`}
+      href={resolveCatalogueHref(`/categories/${categorySlug}/${s.slug}`)}
       className="group flex flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm transition-all hover:-translate-y-1.5 hover:border-stone-300 hover:shadow-xl motion-reduce:transition-none motion-reduce:hover:translate-y-0"
     >
       {/* Hero — smaller than category cards */}
@@ -486,6 +492,7 @@ export default async function CategoryPage({
     fetchSubcategories(String(category._id)),
     fetchRelatedCategories(category),
   ]);
+  const buyingGuide = products.length > 0 && (!category.status || category.status === 'published') && getCategoryBuyingGuide(slug);
 
   const name = category.displayName || category.name;
 
@@ -623,6 +630,8 @@ export default async function CategoryPage({
 }`,
         }}
       />
+
+      <PlacementBanner placement="category_top" className="mx-4 my-4 md:mx-6 md:my-6" />
 
       {/* ── Hero — the label ─────────────────────────────────────────────── */}
       <section
@@ -927,6 +936,8 @@ export default async function CategoryPage({
           </section>
         )}
 
+        {buyingGuide && <CategoryBuyingGuide guide={buyingGuide} />}
+
         {/* ── Related categories ────────────────────────────────────────── */}
         {relatedCategories.length > 0 && (
           <section aria-labelledby="related-categories-heading">
@@ -959,7 +970,7 @@ export default async function CategoryPage({
                 return (
                   <Link
                     key={c.slug}
-                    href={`/categories/${c.slug}`}
+                    href={resolveCatalogueHref(`/categories/${c.slug}`)}
                     className="group flex flex-col items-center rounded-2xl border border-gray-200 bg-white p-5 text-center shadow-sm transition hover:-translate-y-1 hover:shadow-lg motion-reduce:transition-none motion-reduce:hover:translate-y-0"
                   >
                     <span className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border border-gray-100 bg-gray-50 p-2">

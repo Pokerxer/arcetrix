@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { addBottle, bottleSummary, describeBottleList, validateBottleList, BOTTLE_UNITS, type BottleChoice, type BottleListItem, type BottleUnit } from '@/lib/weddingBottleList';
+import { addBottle, bottleSummary, describeBottleList, MAX_BOTTLE_ITEMS, validateBottleList, BOTTLE_UNITS, type BottleChoice, type BottleListItem, type BottleUnit } from '@/lib/weddingBottleList';
 import BottleThumbnail from './BottleThumbnail';
 import CatalogueBottleSearch from './CatalogueBottleSearch';
 
@@ -41,7 +41,7 @@ export default function WeddingBottleList({ items, onChange, listLabel = 'weddin
   }
   return <section id="wedding-bottle-list" aria-labelledby="bottle-list-title" className="rounded-2xl border border-gray-200 bg-white p-5 sm:p-6">
     <h3 id="bottle-list-title" className="text-xl font-bold text-[#351014]">Build your bottle list</h3>
-    <p className="mb-5 mt-2 text-sm leading-7 text-gray-600">Search the catalogue and add every bottle you want, with its size and quantity. You can include up to 50 different products; confirm sizes, stock and prices on the product page before ordering.</p>
+    <p className="mb-5 mt-2 text-sm leading-7 text-gray-600">Search the catalogue and add every bottle you want, with its size and quantity. One request holds up to {MAX_BOTTLE_ITEMS} different products; confirm sizes, stock and prices on the product page before ordering.</p>
     <CatalogueBottleSearch onAdd={add} />
     {error && <p role="alert" className="mt-3 text-xs leading-6 text-red-700">{error}</p>}
     <p role="status" aria-live="polite" className="mt-4 text-xs leading-6 text-[#7c1d1d]">{notice || bottleSummary(items)}</p>

@@ -43,6 +43,26 @@ interface CompareContextProps {
 const COMPARE_STORAGE_KEY = "drinksharbour_compare";
 const MAX_COMPARE_ITEMS = 4;
 
+const DESCRIPTIVE_FIELDS = [
+  'abv', 'isAlcoholic', 'volumeMl', 'type', 'category', 'brand', 'originCountry', 'region',
+  'producer', 'subCategory', 'flavorProfile', 'flavors', 'tastingNotes', 'shortDescription', 'averageRating',
+] as const;
+
+function isEmptyValue(value: unknown): boolean {
+  return value == null || value === '' || (Array.isArray(value) && value.length === 0);
+}
+
+/** Descriptive fields present on the fresh product but missing from the stored snapshot. */
+function fillMissing(item: Record<string, any>, fresh: Record<string, any>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const key of DESCRIPTIVE_FIELDS) {
+    // An unpopulated ref (bare id string) has no name to show, so it counts as missing.
+    const missing = isEmptyValue(item[key]) || (key === 'subCategory' && typeof item[key] === 'string');
+    if (missing && !isEmptyValue(fresh[key]) && typeof fresh[key] !== 'string') out[key] = fresh[key];
+  }
+  return out;
+}
+
 const CompareContext = createContext<CompareContextProps | undefined>(undefined);
 
 const getProductId = (item: ProductType | CompareItem): string => {
@@ -219,6 +239,9 @@ export const CompareProvider: React.FC<{ children: React.ReactNode }> = ({
               availability: fresh.availability ?? item.availability,
               availableAt: fresh.availableAt ?? item.availableAt,
               quantity: fresh.quantity ?? item.quantity,
+              // Descriptive fields: fill only what the snapshot lacks (items
+              // added from a slim shop card) so every compare row has data.
+              ...fillMissing(item, fresh),
             } as CompareItem;
           } catch {
             return item;

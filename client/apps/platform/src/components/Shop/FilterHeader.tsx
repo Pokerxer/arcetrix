@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useId, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import * as Icon from 'react-icons/pi';
 import { FilterState, SortOption } from '@/types/filter.types';
@@ -18,6 +18,8 @@ interface FilterHeaderProps {
   onClearAllFilters?: () => void;
   searchQuery?: string | null;
   onClearSearch?: () => void;
+  sourcingEnabled?: boolean;
+  onToggleSourcing?: (enabled: boolean) => void;
   /** Catalog price bounds — a priceRange equal to these is "no price filter". */
   defaultPriceRange?: { min: number; max: number };
 }
@@ -42,10 +44,13 @@ const FilterHeader: React.FC<FilterHeaderProps> = ({
   searchQuery,
   onClearSearch,
   defaultPriceRange,
+  sourcingEnabled = false,
+  onToggleSourcing,
 }) => {
   const [isSortOpen, setIsSortOpen] = useState(false);
   const [isFilterTooltipVisible, setIsFilterTooltipVisible] = useState(false);
   const sortRef = useRef<HTMLDivElement>(null);
+  const sourcingNoteId = useId();
 
   // Close sort dropdown when clicking outside
   useEffect(() => {
@@ -275,6 +280,16 @@ const FilterHeader: React.FC<FilterHeaderProps> = ({
           </label>
         </div>
       </div>
+
+      {onToggleSourcing && <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-gray-100 pt-2">
+        <label className="flex min-h-11 min-w-0 cursor-pointer items-center gap-2.5 rounded-md text-sm font-medium text-gray-800">
+          <input type="checkbox" role="switch" checked={sourcingEnabled} onChange={event => onToggleSourcing(event.target.checked)}
+            aria-describedby={sourcingNoteId} className="peer sr-only" />
+          <span aria-hidden className="relative h-5 w-9 shrink-0 rounded-full bg-gray-300 transition-colors after:absolute after:left-0.5 after:top-0.5 after:size-4 after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:bg-[#b20202] peer-checked:after:translate-x-4 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#b20202]" />
+          <span className="leading-5">Include out-of-stock products</span>
+        </label>
+        <p id={sourcingNoteId} className="text-xs leading-5 text-gray-600">For procurement requests.</p>
+      </div>}
 
       {/* Active Filters Bar */}
       <AnimatePresence>

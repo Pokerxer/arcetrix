@@ -18,6 +18,8 @@ interface FeaturedProductImageProps {
   inWishlist: boolean;
   wishlistAdding: boolean;
   onWishlistToggle: () => void;
+  /** Ribbon text; follows the active shelf (e.g. "Staff pick"). */
+  ribbon?: string;
 }
 
 const FeaturedProductImage: React.FC<FeaturedProductImageProps> = ({
@@ -26,6 +28,7 @@ const FeaturedProductImage: React.FC<FeaturedProductImageProps> = ({
   inWishlist,
   wishlistAdding,
   onWishlistToggle,
+  ribbon = "Featured",
 }) => {
   const [imgError, setImgError] = useState(false);
   const imageUrl = product.thumbImage?.[0] || product.primaryImage?.url || "";
@@ -53,7 +56,7 @@ const FeaturedProductImage: React.FC<FeaturedProductImageProps> = ({
         {/* Featured ribbon (top-left) */}
         <div className="pointer-events-none absolute left-0 top-0 flex items-center gap-1 rounded-br-lg bg-gradient-to-r from-amber-400 to-yellow-500 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-gray-900 shadow-sm">
           <PiCrownSimpleFill size={9} />
-          Featured
+          {ribbon}
         </div>
 
         {/* Discount badge (under ribbon) */}

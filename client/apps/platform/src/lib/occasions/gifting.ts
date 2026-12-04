@@ -6,12 +6,11 @@ import type { SubpageDoc } from './types';
 export const giftingSubpages: SubpageDoc[] = [
   {
     slug: 'hampers',
-    title: 'Gift Hampers & Champagne Gifts in Nigeria',
+    title: 'Drinks Gift Hampers in Nigeria',
     heading: 'Gift hampers and champagne gifts in Nigeria',
-    description:
-      'Plan drink gift hampers in Nigeria. Choose wine, champagne and non-alcoholic bottles, confirm what the packaging includes, and check the recipient-side delivery details before you pay.',
+    description: 'Build a drinks gift hamper in Nigeria with wine, champagne or alcohol-free bottles. Share your budget and ask about presentation, messages and delivery.',
     intro:
-      'A hamper is a drinks order plus packaging plus a delivery arrangement — all three need confirming. Build it around the recipient’s taste, ask exactly what the packing includes, then check who receives it and when.',
+      'Build a drinks hamper around what they love: a favourite wine, a celebratory champagne or an alcohol-free choice. Share your budget, bottle shortlist and message or presentation ideas so our team can check packaging and delivery options.',
     sections: [
       {
         heading: 'A hamper is a drinks order plus packaging',
@@ -47,10 +46,9 @@ export const giftingSubpages: SubpageDoc[] = [
     slug: 'corporate-gifts',
     title: 'Corporate Drinks Gifts in Nigeria',
     heading: 'Corporate drinks gifts in Nigeria',
-    description:
-      'Plan corporate drinks gifts in Nigeria. Agree the bottle list and non-alcoholic options with your team, confirm packaging and invoicing, and check delivery to every recipient.',
+    description: 'Plan staff and multi-recipient drinks gifts in Nigeria. Share your gift count, budget and delivery areas to check bottles, packaging and invoice needs.',
     intro:
-      'Client gifts, staff appreciation and year-end packages work when the list, the logistics and the company policy are settled first. Agree what you are buying and for whom, then confirm the packaging and delivery arrangements bottle by bottle.',
+      'Organise staff appreciation and year-end drinks gifts with a clear budget per recipient. Tell us how many gifts you need, which delivery areas are involved and any presentation requirements. Our team will review available bottles and the delivery plan.',
     sections: [
       {
         heading: 'Start from your company policy',
@@ -78,7 +76,7 @@ export const giftingSubpages: SubpageDoc[] = [
     shelves: [
       { href: '/shop?category=wine', label: 'Wine for corporate gifts' },
       { href: '/shop?category=champagne', label: 'Champagne for clients' },
-      { href: '/shop?category=scotch', label: 'Whisky for corporate gifts' },
+      { href: '/occasions/corporate/client-gifts', label: 'Client gifts & procurement' },
       { href: '/shop?category=non-alcoholic', label: 'Non-alcoholic corporate options' },
     ],
   },

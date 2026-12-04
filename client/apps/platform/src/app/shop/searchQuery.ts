@@ -22,6 +22,8 @@ export interface ShopQueryOptions {
   limit?: number;
   /** 1-based page number, sent through as the API's `page` param. */
   page?: number;
+  /** Opted-in authenticated business browse for sourcing. */
+  includeUnavailable?: boolean;
 }
 
 // Per-facet product tallies for the whole query, keyed the way the sidebar
@@ -111,9 +113,29 @@ export function buildShopSearchParams(
   // page's payload, shipped 24 at a time. Opt-in, so other callers of
   // /api/products/search are unaffected.
   p.set('fields', 'card');
-  p.set('inStock', 'true');
+  p.set('inStock', opts.includeUnavailable ? 'false' : 'true');
 
   return p;
+}
+
+export function shopInterestHeader(sp: URLSearchParams, snapshot: string, hasLocation: boolean): string | undefined {
+  if (sp.get('sort') || sp.get('search')?.trim() || sp.get('sale') === 'true') return undefined;
+  // Price bounds no longer block personalization: since 2026-12-03 the API
+  // filters computed prices over the whole sorted match before paging, with or
+  // without a location, so interest ranking survives a price filter.
+  return snapshot === '[]' ? undefined : snapshot;
+}
+
+export function buildShopBrowseRequest(sp: URLSearchParams, options: ShopQueryOptions & {
+  hasLocation: boolean;
+  interestSnapshot: string;
+}) {
+  const interestHeader = shopInterestHeader(sp, options.interestSnapshot, options.hasLocation);
+  const browseParams = new URLSearchParams(sp);
+  if (options.hasLocation && !browseParams.get('sort') && !interestHeader) {
+    browseParams.set('sort', 'nearest');
+  }
+  return { params: buildShopSearchParams(browseParams, options), interestHeader };
 }
 
 export interface ShopSearchResult {

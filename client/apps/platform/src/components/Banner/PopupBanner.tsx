@@ -6,6 +6,7 @@ import Link from 'next/link';
 import * as Icon from 'react-icons/pi';
 import { motion, AnimatePresence } from 'framer-motion';
 import { fetchWithAuth } from '@/lib/fetchWithAuth';
+import { bannerPlacementPath, viewportBannerDevice } from '@/lib/banner-request';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || '';
 
@@ -15,18 +16,6 @@ const isGif = (u?: string) => !!u && /\.gif(\?|$)/i.test(u);
 // Tiny class-name joiner (platform app has no cn util).
 function cn(...parts: (string | false | undefined | null)[]): string {
   return parts.filter(Boolean).join(' ');
-}
-
-// Device hint for the placement feed: the server filters on each banner's
-// deviceTargeting settings, which no client ever sent — a "desktop only"
-// popup used to pop on phones too. Breakpoints match the admin previews:
-// ≤767px mobile, ≤1023px tablet, otherwise desktop.
-function detectDevice(): 'desktop' | 'tablet' | 'mobile' {
-  if (typeof window === 'undefined') return 'desktop';
-  const width = window.innerWidth;
-  if (width <= 767) return 'mobile';
-  if (width <= 1023) return 'tablet';
-  return 'desktop';
 }
 
 // ─── Frequency / session helpers ─────────────────────────────────────────────
@@ -330,7 +319,7 @@ function PopupContent({ banner, onClose }: { banner: BannerData; onClose: () => 
 
   const trackClick = useCallback(async () => {
     try {
-      await fetch(`${API_URL}/api/banners/${banner._id}/click`, {
+      await fetch(`/api/banners/${banner._id}/click`, {
         method: 'POST',
         keepalive: true
       });
@@ -922,7 +911,7 @@ export default function PopupBanner({ allowedPaths, preview }: PopupBannerProps)
       setCandidate(preview);
       return;
     }
-    fetchWithAuth(`${API_URL}/api/banners/placement/popup?limit=10&device=${detectDevice()}`)
+    fetchWithAuth(bannerPlacementPath('popup', 10, viewportBannerDevice()), { skipAuthRefresh: true })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data?.success && data.data?.length) setBanners(data.data);
@@ -974,7 +963,7 @@ export default function PopupBanner({ allowedPaths, preview }: PopupBannerProps)
       writeCount(ROTATION_KEY, rr + 1); // next visit serves the next campaign
       markPopupShown(); // start the global quiet window
       setVisible(candidate);
-      fetch(`${API_URL}/api/banners/${candidate._id}/impression`, {
+      fetch(`/api/banners/${candidate._id}/impression`, {
         method: 'POST',
       }).catch(() => {});
       cleanups.forEach((fn) => fn());

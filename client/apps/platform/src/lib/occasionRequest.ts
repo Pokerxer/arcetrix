@@ -1,3 +1,4 @@
+import { trackOccasionLead } from '@/lib/commercialEnquiry';
 import { fetchWithAuth } from '@/lib/fetchWithAuth';
 import type { OccasionId } from './occasionBrief';
 import type { DrinkCategoryPreference } from './occasionGeneration';
@@ -11,5 +12,6 @@ export async function submitOccasionRequest(input: OccasionRequestInput, file?: 
   const result = await response.json();
   if (!response.ok || !result.success) throw new Error(result.message || 'We could not confirm receipt. Retry with the same details.');
   if (!result.data?.reference || !result.data?.dueAt || !result.data?.conversationId) throw new Error('We could not confirm receipt. Retry with the same details.');
+  trackOccasionLead(input.occasion);
   return result.data as OccasionReceipt;
 }

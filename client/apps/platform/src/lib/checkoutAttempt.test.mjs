@@ -8,3 +8,13 @@ test('checkout retries and reloads retain key until purchase completes', () => {
   finishCheckoutAttempt(storage);
   assert.notEqual(checkoutAttemptKey(storage), first);
 });
+
+test('finishing a payment return preserves a newer checkout attempt', () => {
+  const values = new Map();
+  const storage = { getItem: k => values.get(k), setItem: (k, v) => values.set(k, v), removeItem: k => values.delete(k) };
+  const previous = checkoutAttemptKey(storage);
+  finishCheckoutAttempt(storage, previous);
+  const current = checkoutAttemptKey(storage);
+  finishCheckoutAttempt(storage, previous);
+  assert.equal(checkoutAttemptKey(storage), current);
+});

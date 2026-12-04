@@ -4,6 +4,7 @@ import { test } from 'node:test';
 
 import {
   buildShopSearchParams,
+  buildShopBrowseRequest,
   parseProductsResponse,
   parseShopPage,
   shopPageHref,
@@ -12,6 +13,40 @@ import {
 } from './searchQuery.ts';
 
 const sp = (qs) => new URLSearchParams(qs);
+
+test('personalized browse sends taxonomy in a header and preserves page and filters', () => {
+  const interests = '["subcategory:single-malt","category:whisky"]';
+  const request = buildShopBrowseRequest(sp('category=whisky&page=2'), {
+    limit: 24, page: 2, hasLocation: true, interestSnapshot: interests,
+  });
+  assert.equal(request.interestHeader, interests);
+  assert.equal(request.params.get('category'), 'whisky');
+  assert.equal(request.params.get('page'), '2');
+  assert.equal(request.params.get('sort'), null);
+  assert.equal(request.params.toString().includes('single-malt'), false);
+});
+
+test('search, explicit sort, deals, and an empty profile preserve their existing ordering', () => {
+  const options = { hasLocation: true, interestSnapshot: '["type:wine"]' };
+  for (const [query, sort] of [['search=wine', 'nearest'], ['sort=priceLowToHigh', 'price_low'], ['sale=true', 'nearest']]) {
+    const request = buildShopBrowseRequest(sp(query), options);
+    assert.equal(request.interestHeader, undefined);
+    assert.equal(request.params.get('sort'), sort);
+  }
+  const generic = buildShopBrowseRequest(sp(''), { hasLocation: true, interestSnapshot: '[]' });
+  assert.equal(generic.interestHeader, undefined);
+  assert.equal(generic.params.get('sort'), 'nearest');
+});
+
+test('price-filtered browse personalizes — the API filters prices before paging either way', () => {
+  const interestSnapshot = '["type:wine"]';
+  const priceRange = sp('minPrice=5000&maxPrice=20000');
+  const generic = buildShopBrowseRequest(priceRange, { hasLocation: false, interestSnapshot });
+  const located = buildShopBrowseRequest(priceRange, { hasLocation: true, interestSnapshot });
+  assert.equal(generic.interestHeader, interestSnapshot);
+  assert.equal(located.interestHeader, interestSnapshot);
+  assert.equal(generic.params.get('minPrice'), '5000');
+});
 
 // ── buildShopSearchParams ────────────────────────────────────────────────────
 
@@ -160,4 +195,8 @@ test('an existing page param is replaced, not duplicated', () => {
 test('shop excludes sold-out products even with a text filter', () => {
   assert.equal(buildShopSearchParams(sp('')).get('inStock'), 'true');
   assert.equal(buildShopSearchParams(sp('search=wine&inStock=false')).get('inStock'), 'true');
+});
+
+test('opted-in business browse requests unavailable catalogue products', () => {
+  assert.equal(buildShopSearchParams(sp('search=wine'), { includeUnavailable: true }).get('inStock'), 'false');
 });

@@ -391,6 +391,26 @@ export default function ChatbotWidget() {
     return () => document.removeEventListener('toggle-chatbot', handler);
   }, []);
 
+  // ── Open with a draft (homepage "Need help choosing a drink?" strip) ────────
+  // Pre-fills the input only; the shopper still presses send.
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const text = (event as CustomEvent<{ text?: string }>).detail?.text;
+      setIsOpen(true);
+      if (typeof text !== 'string' || !text.trim()) return;
+      setInput(text);
+      // Grow the textarea to fit the draft once it has rendered (same cap as typing).
+      setTimeout(() => {
+        const el = inputRef.current;
+        if (!el) return;
+        el.style.height = 'auto';
+        el.style.height = `${Math.min(el.scrollHeight, 110)}px`;
+      }, 0);
+    };
+    document.addEventListener('open-chatbot', handler);
+    return () => document.removeEventListener('open-chatbot', handler);
+  }, []);
+
   // Broadcast open/unread state so the mobile bottom nav can animate attention
   useEffect(() => {
     document.dispatchEvent(

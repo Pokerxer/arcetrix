@@ -7,6 +7,7 @@ import { useModalCartContext } from "@/context/ModalCartContext";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
 import { useAuth } from "@/context/AuthContext";
+import { ProcurementCount } from "@/components/Procurement/ProcurementActions";
 import { UserDropdown } from "./UserDropdown";
 import { TenantData } from "@/context/TenantContext";
 
@@ -60,6 +61,7 @@ export const HeaderActions: React.FC<HeaderActionsProps> = ({
 
   return (
     <div className="hidden lg:flex items-center gap-1 flex-shrink-0">
+      {!tenant && <ProcurementCount dark={isDark} />}
       {/* Wishlist */}
       <Link href="/wishlist" aria-label="Wishlist" className={iconBtn}>
         <Icon.PiHeart size={22} aria-hidden="true" />

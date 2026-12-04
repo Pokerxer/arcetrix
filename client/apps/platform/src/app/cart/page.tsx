@@ -1,5 +1,6 @@
 'use client';
 
+import { CopyCartToProcurement } from "@/components/Procurement/ProcurementActions";
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -15,13 +16,16 @@ import CartGiftOptions from '@/components/Merchandising/CartGiftOptions';
 import CartCrossSellStrip from '@/components/Merchandising/CartCrossSellStrip';
 import { clearGiftMessage, giftCheckoutPath, saveGiftMessage } from '@/lib/giftCartDraft';
 import DrinkKit from '@/components/Merchandising/DrinkKit';
+import { useAuth } from '@/context/AuthContext';
 import { useTenant } from '@/context/TenantContext';
 import RecommendedForYou from '@/components/Shop/RecommendedForYou';
 import { FirstOrderPerkBanner } from '@/components/Banner';
+import { visibleSizeLabel } from '@/lib/visibleSizeLabel';
 
 const CartPage = () => {
   const router = useRouter();
   const { isMainSite } = useTenant();
+  const { isAuthenticated } = useAuth();
   const {
     cartState, updateQuantity, removeFromCart, cartTotal, cartCount, clearCart,
     validationMap, validating, validateCartItems, applyValidationUpdates, syncCartToServer,
@@ -142,8 +146,6 @@ const CartPage = () => {
 
   const handleCheckout = async () => {
     if (startingGiftCheckout) return;
-    const token = localStorage.getItem('dh_token') || sessionStorage.getItem('dh_token');
-    
     const query = new URLSearchParams();
     if (isMainSite && giftEnabled) {
       query.set('gift', '1');
@@ -160,7 +162,7 @@ const CartPage = () => {
       }
     }
     const checkoutPath = giftCheckoutPath(query);
-    if (token && query.has('gift')) {
+    if (isAuthenticated && query.has('gift')) {
       setStartingGiftCheckout(true);
       try {
         if (!await syncCartToServer()) {
@@ -171,7 +173,7 @@ const CartPage = () => {
         setStartingGiftCheckout(false);
       }
     }
-    router.push(token ? checkoutPath : `/login?redirect=${encodeURIComponent(checkoutPath)}`);
+    router.push(checkoutPath);
   };
 
   if (!isClient) {
@@ -244,6 +246,12 @@ const CartPage = () => {
           </button>
         </div>
 
+        {isMainSite && <CopyCartToProcurement lines={cartState.cartArray.map(item => ({
+          product: item.selectedProductId || item._id,
+          name: item.name, quantity: item.quantity, unit: 'bottle',
+          size: item.selectedSizeLabel || item.selectedSize,
+          image: getItemImage(item) || undefined,
+        }))} />}
         {/* First-order free delivery — hidden unless this shopper can claim it */}
         <div className="mb-4 empty:mb-0">
           <FirstOrderPerkBanner variant="card" subtotal={cartTotal} returnTo="/cart" />
@@ -423,9 +431,9 @@ const CartPage = () => {
                                 {item.selectedVendor}
                               </span>
                             )}
-                            {item.selectedSize && (
+                            {visibleSizeLabel(item.selectedSizeLabel, item.selectedSize) && (
                               <span className="text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded">
-                                {item.selectedSizeLabel || item.selectedSize}
+                                {visibleSizeLabel(item.selectedSizeLabel, item.selectedSize)}
                               </span>
                             )}
                             {item.selectedColor && (

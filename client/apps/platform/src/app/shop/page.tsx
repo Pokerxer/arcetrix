@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import ShopClient from './ShopClient';
 import {
   buildShopSearchParams,
@@ -13,10 +14,14 @@ import {
 import { fetchInitialRecommendations } from '@/components/Shop/recommendations';
 import { buildPageTitle } from '@/lib/seoTitle';
 import { jsonLdHtml } from '@/lib/jsonld';
+import { ROSE_WINE_SEARCH_DESCRIPTION } from '@/lib/deliveryCopy';
 import { normalizeDescription } from '@/lib/seoDescription';
 import { categoryGuideForParams } from '@/lib/categoryBuyingGuide';
 import { publicSiteOrigin } from '@/lib/publicSiteOrigin';
+import { newArrivalsMetadata } from '@/lib/newArrivalsMetadata';
+import { permanentRedirect } from 'next/navigation';
 import CategoryBuyingGuide from '@/components/SEO/CategoryBuyingGuide';
+import { activeTasteChip } from '@/components/Shop/shop-engagement';
 import {
   resolveCategorySlug,
   fetchSubCategoryBySlug,
@@ -59,7 +64,9 @@ const CATEGORY_CANONICAL_ALIASES: Record<string, string> = {
 // 425 products into the RSC flight payload on top of rendering 24 of them,
 // which is where the 2.3 MB of HTML came from; the client pulls the rest in the
 // background once mounted.
-const EMPTY_RESULT: ShopSearchResult = {
+type InitialShopResult = ShopSearchResult & { confirmedTotalPages?: number; confirmedTotal?: number };
+
+const EMPTY_RESULT: InitialShopResult = {
   products: [], total: 0, totalPages: 1, facetCounts: EMPTY_FACET_COUNTS,
 };
 
@@ -73,7 +80,7 @@ function isServerPaged(params: Record<string, string>): boolean {
 async function fetchInitialProducts(
   params: Record<string, string>,
   opts: ShopQueryOptions = {},
-): Promise<ShopSearchResult> {
+): Promise<InitialShopResult> {
   const API_URL = process.env.NEXT_PUBLIC_API_URL || '';
   if (!API_URL) return EMPTY_RESULT;
   try {
@@ -85,7 +92,14 @@ async function fetchInitialProducts(
       cache: 'no-store',
     });
     if (!res.ok) return EMPTY_RESULT;
-    return parseProductsResponse(await res.json());
+    const payload = await res.json();
+    const totalPages = payload?.success === true ? payload.data?.pagination?.totalPages : undefined;
+    const total = payload?.success === true ? payload.data?.pagination?.totalResults : undefined;
+    return {
+      ...parseProductsResponse(payload),
+      confirmedTotalPages: Number.isInteger(totalPages) && totalPages >= 0 ? totalPages : undefined,
+      confirmedTotal: Number.isInteger(total) && total >= 0 ? total : undefined,
+    };
   } catch {
     return EMPTY_RESULT;
   }
@@ -1119,6 +1133,12 @@ function toTitleCase(s: string) {
   return s.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 }
 
+// A shop taste chip sets ?flavor= to a group ("smoky,peaty"); name the page
+// after the chip ("Smoky") rather than the raw comma list.
+function flavorName(flavor: string): string {
+  return activeTasteChip(flavor) ?? toTitleCase(flavor);
+}
+
 function isNoIndexFilter(params: Record<string, string>): boolean {
   const noIndexKeys    = ['minPrice', 'maxPrice', 'minABV', 'maxABV', 'minRating', 'sort', 'volume', 'size', 'saleType'];
   const meaningfulKeys = ['category', 'subcategory', 'brand', 'origin', 'flavor', 'sale', 'search'];
@@ -1345,7 +1365,8 @@ function deriveHeroSeed(params: Record<string, string>, ctx: SeoContext): HeroSe
   }
 
   if (single(subcategory)) {
-    return { label: ctx.sub?.label ?? toTitleCase(subcategory), description: ctx.sub?.description };
+    const guide = !ctx.cat?.noindex && !ctx.sub?.noindex && categoryGuideForParams(params);
+    return { label: guide ? `Buy ${guide.name} Online in Nigeria` : ctx.sub?.label ?? toTitleCase(subcategory), description: guide ? guide.description : ctx.sub?.description };
   }
 
   if (origin) {
@@ -1358,7 +1379,7 @@ function deriveHeroSeed(params: Record<string, string>, ctx: SeoContext): HeroSe
   if (flavor) {
     const catLabel    = ctx.cat?.label ?? (single(category) ? toTitleCase(category) : '');
     const flavorInfo  = FLAVOR_LABELS[flavor.toLowerCase()];
-    const flavorLabel = flavorInfo?.title ?? toTitleCase(flavor);
+    const flavorLabel = flavorInfo?.title ?? flavorName(flavor);
     return { label: catLabel ? `${flavorLabel} ${catLabel}` : `${flavorLabel} Drinks`, description: flavorInfo?.description };
   }
 
@@ -1381,29 +1402,37 @@ function deriveHeroSeed(params: Record<string, string>, ctx: SeoContext): HeroSe
 // to page 1 (the other common choice) would tell Google to drop it, and with it
 // the only crawl path to the products that live on it.
 function paginateMetadata(meta: Metadata, params: Record<string, string>, page: number): Metadata {
-  if (page <= 1) return meta;
+  if (page <= 1 || meta.robots) return meta;
 
-  const sp = new URLSearchParams(
-    Object.entries(params).filter(([k, v]) => k !== 'page' && typeof v === 'string') as [string, string][],
-  );
-  const canonical = `${BASE_URL}${shopPageHref(sp, page)}`;
+  const primary = meta.alternates?.canonical;
+  const primaryUrl = typeof primary === 'string' ? new URL(primary, BASE_URL) : undefined;
+  // A brand can use its dedicated landing page as the first page's canonical.
+  // Later pages still need the shop filters, but not attribution parameters.
+  const filters = primaryUrl?.pathname === '/shop'
+    ? primaryUrl.searchParams
+    : new URLSearchParams(
+        ['brand', 'category', 'subcategory', 'origin', 'flavor']
+          .filter((key) => params[key])
+          .map((key) => [key, params[key]]),
+      );
+  const canonical = `${BASE_URL}${shopPageHref(filters, page)}`;
 
   // Insert before the site name: "Buy Whisky — Page 2 | DrinksHarbour".
   const absolute = (meta.title as { absolute?: string } | undefined)?.absolute;
-  const title = absolute
-    ? {
-        absolute: absolute.endsWith(` | ${SITE_NAME}`)
-          ? `${absolute.slice(0, -` | ${SITE_NAME}`.length)} — Page ${page} | ${SITE_NAME}`
-          : `${absolute} — Page ${page}`,
-      }
-    : meta.title;
+  const pageTitle = absolute
+    ? absolute.endsWith(` | ${SITE_NAME}`)
+      ? `${absolute.slice(0, -` | ${SITE_NAME}`.length)} — Page ${page} | ${SITE_NAME}`
+      : `${absolute} — Page ${page}`
+    : undefined;
 
   return {
     ...meta,
-    title,
-    // A noindex verdict from the unpaginated page (unknown brand, raw sort
-    // param, …) still applies — only add alternates when the page is indexable.
-    ...(meta.robots ? {} : { alternates: seoAlternates(canonical) }),
+    title: pageTitle ? { absolute: pageTitle } : meta.title,
+    alternates: seoAlternates(canonical),
+    ...(meta.openGraph ? {
+      openGraph: { ...meta.openGraph, url: canonical, title: pageTitle ?? meta.openGraph.title },
+    } : {}),
+    ...(meta.twitter && pageTitle ? { twitter: { ...meta.twitter, title: pageTitle } } : {}),
   };
 }
 
@@ -1413,11 +1442,25 @@ export async function generateMetadata({
   searchParams: Promise<Record<string, string>>;
 }): Promise<Metadata> {
   const params = await searchParams;
-  return paginateMetadata(
-    await buildShopMetadata(params),
-    params,
-    parseShopPage(params.page),
-  );
+  if (await isMarketplaceNewArrivalsAlias(params)) return newArrivalsMetadata;
+  const meta = await buildShopMetadata(params);
+  const page = isServerPaged(params) ? parseShopPage(params.page) : 1;
+  const checkSojuStock = params.category?.toLowerCase() === 'soju' && !params.subcategory;
+  if ((page < 2 && !checkSojuStock) || meta.robots) return meta;
+
+  const { confirmedTotalPages, confirmedTotal } = await fetchInitialProducts(params, { limit: SHOP_PAGE_SIZE, page });
+  if ((checkSojuStock && confirmedTotal === 0) ||
+      (page > 1 && confirmedTotalPages !== undefined && page > confirmedTotalPages)) {
+    const { title, description } = meta;
+    return { title, description, robots: { index: false, follow: true } };
+  }
+
+  return paginateMetadata(meta, params, page);
+}
+
+async function isMarketplaceNewArrivalsAlias(params: Record<string, string>): Promise<boolean> {
+  return params.tag === 'new-arrival' && Object.keys(params).length === 1 &&
+    !(await headers()).get('x-tenant-slug');
 }
 
 async function buildShopMetadata(params: Record<string, string>): Promise<Metadata> {
@@ -1437,8 +1480,8 @@ async function buildShopMetadata(params: Record<string, string>): Promise<Metada
 
   // ── Sale ──────────────────────────────────────────────────────────────────
   if (sale) {
-    const title       = 'Deals & Discounts on Premium Drinks';
-    const description = 'Shop the best deals on wines, spirits, beers and more. Limited-time discounts on premium beverages delivered across Nigeria.';
+    const title       = 'Drinks Deals & Discounts in Nigeria';
+    const description = 'Compare current deals on wine, whisky, champagne and other drinks in Nigeria. Check the discounted size, seller price and stock before ordering.';
     return {
       title: { absolute: `${title} | ${SITE_NAME}` },
       description,
@@ -1596,11 +1639,11 @@ async function buildShopMetadata(params: Record<string, string>): Promise<Metada
   if (flavor) {
     const catLabel   = ctx.cat?.label ?? (category ? toTitleCase(category) : '');
     const flavorInfo = FLAVOR_LABELS[flavor.toLowerCase()];
-    const flavorLabel = flavorInfo?.title ?? toTitleCase(flavor);
+    const flavorLabel = flavorInfo?.title ?? flavorName(flavor);
     const pageTitle   = catLabel ? `${flavorLabel} ${catLabel}` : `${flavorLabel} Drinks`;
     const description = flavorInfo?.description
       ? `${flavorInfo.description}. Fast delivery across Nigeria.`
-      : `Shop ${toTitleCase(flavor)}-flavoured drinks in Nigeria with fast delivery.`;
+      : `Shop ${flavorName(flavor)}-flavoured drinks in Nigeria with fast delivery.`;
     const flavorUrl  = `${BASE_URL}/shop?flavor=${encodeURIComponent(flavor)}${category ? `&category=${encodeURIComponent(category)}` : ''}`;
     const baseKw     = flavorInfo?.keywords ?? [`${flavorLabel.toLowerCase()} drinks Nigeria`, `shop ${flavorLabel.toLowerCase()} spirits Nigeria`];
     return {
@@ -1623,19 +1666,21 @@ async function buildShopMetadata(params: Record<string, string>): Promise<Metada
     const catLabel = cat?.label ?? toTitleCase(category);
     const sub      = ctx.sub;
     const subLabel = sub?.label ?? (subcategory ? toTitleCase(subcategory) : '');
+    const guide = categoryGuideForParams(params);
 
     // buildPageTitle strips a site-name tail the stored metaTitle already
     // carries before re-appending it, so /shop?category=scotch stops rendering
     // "Buy Scotch Whisky Online | DrinksHarbour | DrinksHarbour".
     const pageTitle = buildPageTitle(
-      subLabel
+      guide?.searchTitle ?? (subLabel
         ? (sub?.titleOverride ?? `Buy ${subLabel} Online Nigeria`)
-        : (cat?.titleOverride ?? `Buy ${catLabel} Online Nigeria`),
+        : (cat?.titleOverride ?? `Buy ${catLabel} Online Nigeria`)),
       SITE_NAME,
     );
     const trimDot   = (s: string) => s.replace(/\.\s*$/, '');
-    const guide = categoryGuideForParams(params);
-    const description = normalizeDescription(
+    const description = subcategory && guide ? guide.description : normalizeDescription(
+      (guide?.searchTitle && guide.description) ||
+      (!subcategory && category === 'rose-wine' && ROSE_WINE_SEARCH_DESCRIPTION) ||
       (!subcategory && cat?.descriptionOverride) || guide?.description ||
       (sub?.description ? `${trimDot(sub.description)}. Check delivery options at checkout.` :
         cat?.description ? `${trimDot(cat.description)}. Check delivery options at checkout.` : ''),
@@ -1664,7 +1709,7 @@ async function buildShopMetadata(params: Record<string, string>): Promise<Metada
 
   // ── Default shop ──────────────────────────────────────────────────────────
   const title       = 'Shop Premium Drinks Online in Nigeria';
-  const description = "Browse Nigeria's widest selection of wines, spirits, whiskies, beers & non-alcoholic drinks. Filter by brand, type, price and more. Fast delivery nationwide.";
+  const description = 'Shop wine, spirits, beer and non-alcoholic drinks in Nigeria. Compare available sizes and seller prices, and check delivery options for your address.';
 
   return {
     title: { absolute: `${title} | ${SITE_NAME}` },
@@ -1761,7 +1806,7 @@ async function buildJsonLd(params: Record<string, string>, ctx: SeoContext) {
     collectionName  = catLabel ? `${originLabel} ${catLabel} — DrinksHarbour` : `${originLabel} Drinks — DrinksHarbour`;
     breadcrumbs.push({ '@type': 'ListItem', position: 3, name: `${originLabel} Drinks`, item: collectionUrl });
   } else if (flavor) {
-    const flavorLabel = FLAVOR_LABELS[flavor.toLowerCase()]?.title ?? toTitleCase(flavor);
+    const flavorLabel = FLAVOR_LABELS[flavor.toLowerCase()]?.title ?? flavorName(flavor);
     collectionUrl   = `${BASE_URL}/shop?flavor=${encodeURIComponent(flavor)}`;
     collectionName  = `${flavorLabel} Drinks — DrinksHarbour`;
     breadcrumbs.push({ '@type': 'ListItem', position: 3, name: flavorLabel, item: collectionUrl });
@@ -1788,7 +1833,8 @@ async function buildJsonLd(params: Record<string, string>, ctx: SeoContext) {
       '@context': 'https://schema.org',
       '@type': 'CollectionPage',
       name: collectionName,
-      description: "Nigeria's widest selection of premium wines, spirits, beers and non-alcoholic drinks.",
+      description: categoryGuideForParams(params)?.description ??
+        'Browse drinks and compare available seller offers in Nigeria.',
       url: collectionUrl,
       provider: { '@type': 'Organization', name: SITE_NAME, url: BASE_URL },
       inLanguage: 'en-NG',
@@ -1804,24 +1850,26 @@ export default async function ShopPage({
   searchParams: Promise<Record<string, string>>;
 }) {
   const params  = await searchParams;
+  if (await isMarketplaceNewArrivalsAlias(params)) permanentRedirect('/new-arrivals');
   const serverPaged = isServerPaged(params);
   const page = serverPaged ? parseShopPage(params.page) : 1;
 
   // Same DB-driven resolution the metadata uses — underlying fetches are deduped.
   const ctx = await resolveSeoContext(params);
   const heroSeed = deriveHeroSeed(params, ctx);
-  const buyingGuide = !ctx.cat?.noindex && categoryGuideForParams(params);
+  const marketplace = !(await headers()).get('x-tenant-slug');
   const [schemas, initial, initialRecommended] = await Promise.all([
     buildJsonLd(params, ctx),
     fetchInitialProducts(params, serverPaged ? { limit: SHOP_PAGE_SIZE, page } : {}),
     fetchInitialRecommendations(12, params.category),
   ]);
+  const buyingGuide = !ctx.cat?.noindex && !ctx.sub?.noindex && initial.confirmedTotal !== 0 && categoryGuideForParams(params);
 
   // rel=prev/next for the paginated series. React hoists these into <head>.
   const seriesSp = new URLSearchParams(
     Object.entries(params).filter(([k, v]) => k !== 'page' && typeof v === 'string') as [string, string][],
   );
-  const prevHref = serverPaged && page > 1
+  const prevHref = serverPaged && page > 1 && page <= initial.totalPages
     ? `${BASE_URL}${shopPageHref(seriesSp, page - 1)}`
     : null;
   const nextHref = serverPaged && page < initial.totalPages
@@ -1848,6 +1896,7 @@ export default async function ShopPage({
         serverPaged={serverPaged}
         initialRecommended={initialRecommended}
         heroSeed={heroSeed}
+        marketplace={marketplace}
       />
       {buyingGuide && <CategoryBuyingGuide guide={buyingGuide} />}
     </>

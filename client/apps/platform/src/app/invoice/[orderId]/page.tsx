@@ -5,26 +5,22 @@ import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import * as Icon from 'react-icons/pi';
 import { API_URL } from '@/lib/api';
+import InvoicePaymentDetails, { type InvoicePaymentData } from './invoice-payment-details';
 
 const fmt = (n: number) =>
   new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(n);
 
-interface InvoiceData {
+interface InvoiceData extends InvoicePaymentData {
   orderId: string;
   orderNumber: string;
   customer: { name: string; phone: string };
-  items: { name: string; size: string | null; tenant: string | null; quantity: number; unitPrice: number; itemSubtotal: number }[];
+  items: { name: string; size: string | null; quantity: number; unitPrice: number; itemSubtotal: number }[];
   // Presentation layout from the WhatsApp order builder (optional).
   printLines: { lineType: 'product' | 'section' | 'note'; name: string; description: string; productIndex: number | null }[] | null;
   subtotal: number;
   discountTotal: number;
   shippingFee: number;
-  totalAmount: number;
-  currency: string;
-  paymentStatus: string;
   issuedAt: string | null;
-  pay: { authorizationUrl: string } | null;
-  payState: 'unpaid' | 'ready' | 'stale' | 'paid';
 }
 
 function InvoicePageInner() {
@@ -92,7 +88,7 @@ function InvoicePageInner() {
     </div>
   );
 
-  if (loading || !data) return (
+  if (loading || (!data && !confirmed && !error)) return (
     <div className="min-h-[70vh] flex items-center justify-center bg-gray-50">
       <div className="w-10 h-10 border-4 border-red-100 border-t-red-700 rounded-full animate-spin" />
     </div>
@@ -100,18 +96,19 @@ function InvoicePageInner() {
 
   // Redirect return without a token: we cannot load the full invoice, but the
   // settlement call above already confirmed payment — show a compact receipt.
-  if (confirmed) return (
+  if (confirmed && !token) return (
     <div className="min-h-[70vh] flex items-center justify-center bg-gray-50 px-6">
       <div className="text-center">
         <Icon.PiCheckCircleBold size={56} className="mx-auto text-green-500 mb-3" />
         <h1 className="text-lg font-black text-gray-900 mb-1">Payment confirmed</h1>
-        <p className="text-sm text-gray-500">Thank you — order {confirmed.orderNumber} is paid and being prepared.</p>
+        <p className="text-sm text-gray-500">{confirmed.paymentStatus === 'paid'
+          ? `Thank you — order ${confirmed.orderNumber} is paid and being prepared.`
+          : `Thank you — your payment was applied to order ${confirmed.orderNumber}.`}</p>
       </div>
     </div>
   );
 
-  const paid = data.paymentStatus === 'paid';
-
+  if (!data) return <p role="alert" className="p-8 text-center text-red-700">{error || 'Could not load invoice'}</p>;
   // Presentation layout from the WhatsApp builder: sections, notes and
   // per-line descriptions. Section rows carry a running subtotal of the
   // product lines beneath them until the next section (same walk rule as
@@ -143,6 +140,11 @@ function InvoicePageInner() {
         </div>
 
         <div className="p-6">
+          <div className="mb-5 text-sm text-gray-600">
+            <p className="font-semibold text-gray-900">Issued by DrinksHarbour</p>
+            <p>Abuja, Nigeria</p>
+            <a className="underline" href="mailto:support@drinksharbour.com">support@drinksharbour.com</a>
+          </div>
           {error && (
             <div className="mb-4 flex items-center gap-2 bg-red-50 border border-red-200 rounded-xl px-4 py-2.5 text-sm text-red-700">
               <Icon.PiWarningCircleBold size={16} /> {error}
@@ -154,22 +156,7 @@ function InvoicePageInner() {
             </div>
           )}
 
-          {paid ? (
-            <div className="mb-5 flex items-center gap-2 bg-green-50 border border-green-200 rounded-xl px-4 py-3 text-sm font-bold text-green-700">
-              <Icon.PiCheckCircleBold size={18} /> Paid — thank you! Your order is being prepared.
-            </div>
-          ) : data.payState === 'ready' && data.pay ? (
-            <a href={data.pay.authorizationUrl}
-              className="mb-5 w-full flex items-center justify-center gap-2 bg-gradient-to-br from-red-700 to-red-900 text-white py-3.5 rounded-xl font-bold text-sm hover:from-red-800 hover:to-red-950 transition-all">
-              <Icon.PiLockKeyBold size={16} /> Pay {fmt(data.totalAmount)} securely
-            </a>
-          ) : (
-            <div className="mb-5 flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm text-amber-700">
-              <Icon.PiWarningBold size={16} /> {data.payState === 'stale'
-                ? 'This payment link has expired — please contact us for a fresh invoice.'
-                : 'Payment link is being prepared — please refresh shortly.'}
-            </div>
-          )}
+          <InvoicePaymentDetails invoice={data} />
 
           <div className="space-y-2.5 text-sm">
             {printLines
@@ -201,7 +188,7 @@ function InvoicePageInner() {
                       <div className="min-w-0">
                         <p className="font-semibold text-gray-900 truncate">{item.name}{item.size ? ` · ${item.size}` : ''}</p>
                         <p className="text-xs text-gray-400">
-                          Qty {item.quantity}{item.tenant ? ` · Sold by ${item.tenant}` : ''}
+                          Qty {item.quantity}
                         </p>
                         {l.description && <p className="text-xs italic text-gray-500">{l.description}</p>}
                       </div>
@@ -214,7 +201,7 @@ function InvoicePageInner() {
                     <div className="min-w-0">
                       <p className="font-semibold text-gray-900 truncate">{item.name}{item.size ? ` · ${item.size}` : ''}</p>
                       <p className="text-xs text-gray-400">
-                        Qty {item.quantity}{item.tenant ? ` · Sold by ${item.tenant}` : ''}
+                        Qty {item.quantity}
                       </p>
                     </div>
                     <span className="font-semibold text-gray-900 flex-shrink-0">{fmt(item.itemSubtotal)}</span>
@@ -229,11 +216,6 @@ function InvoicePageInner() {
             <div className="flex justify-between pt-2 border-t border-gray-100 text-base font-black text-gray-900">
               <span>Total</span><span>{fmt(data.totalAmount)}</span>
             </div>
-          </div>
-
-          <div className="mt-5 flex items-center justify-center gap-4 text-xs text-gray-400">
-            <span className="flex items-center gap-1"><Icon.PiShieldCheckBold size={13} className="text-green-500" /> Secure payment</span>
-            <span className="flex items-center gap-1"><Icon.PiLockKeyBold size={13} className="text-blue-500" /> Kora Pay</span>
           </div>
         </div>
       </div>

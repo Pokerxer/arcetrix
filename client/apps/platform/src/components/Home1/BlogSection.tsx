@@ -5,6 +5,7 @@ import Link from 'next/link';
 import * as Icon from 'react-icons/pi';
 import BlogImage from '@/app/blog/BlogImage';
 import { type Post, CATEGORY_COLORS } from '@/app/blog/data';
+import { postBottles, type PostBottle } from './home-engagement';
 
 /* ─── Raw → Post mapping ───────────────────────────────────────────────────── */
 // Mirrors the mapping in `app/blog/api.ts` so the homepage can seed its section
@@ -50,7 +51,35 @@ const CATEGORIES: { key: string; icon: React.ElementType; label: string }[] = [
 
 /* ─── Post Card ────────────────────────────────────────────────────────────── */
 
-function BlogPostCard({ post }: { post: Post }) {
+// "In this post" — the bottles the article links to (marketplace homepage only).
+// `relative z-10` lifts the links above the title link's full-card overlay.
+function PostBottles({ bottles, total }: { bottles: PostBottle[]; total: number }) {
+  if (!bottles.length) return null;
+  return (
+    <div className="relative z-10 mb-3">
+      <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-gray-500">In this post</p>
+      <ul className="flex flex-wrap gap-1.5">
+        {bottles.map((bottle) => (
+          <li key={bottle.slug} className="min-w-0 max-w-full">
+            <Link
+              href={`/product/${bottle.slug}`}
+              className="inline-flex min-h-8 max-w-full items-center gap-1 rounded-full border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-700 hover:border-red-200 hover:text-red-700"
+            >
+              <Icon.PiWine aria-hidden="true" size={12} className="shrink-0" />
+              <span className="truncate">{bottle.name}</span>
+            </Link>
+          </li>
+        ))}
+        {total > bottles.length && (
+          <li className="inline-flex min-h-8 items-center px-1 text-xs text-gray-500">+{total - bottles.length} more</li>
+        )}
+      </ul>
+    </div>
+  );
+}
+
+function BlogPostCard({ post, showBottles = false }: { post: Post; showBottles?: boolean }) {
+  const linked = useMemo(() => (showBottles ? postBottles(post.content) : null), [showBottles, post.content]);
   return (
     <article className="group relative bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden hover:shadow-lg hover:border-red-100 transition-all duration-300 flex flex-col">
       {/* Image */}
@@ -103,6 +132,8 @@ function BlogPostCard({ post }: { post: Post }) {
           {post.excerpt}
         </p>
 
+        {linked && <PostBottles bottles={linked.bottles} total={linked.total} />}
+
         {/* Footer: tags + read more */}
         <div className="flex items-center justify-between mt-auto pt-3 border-t border-gray-50">
           <div className="flex gap-1.5 flex-wrap min-w-0">
@@ -132,9 +163,11 @@ function BlogPostCard({ post }: { post: Post }) {
 interface BlogSectionProps {
   /** Raw posts from `/api/blog` (same shape the /blog index consumes). */
   posts: any[];
+  /** Marketplace homepage: list the bottles each post links to. Tenant homepages keep the old card. */
+  showBottles?: boolean;
 }
 
-export default function BlogSection({ posts }: BlogSectionProps) {
+export default function BlogSection({ posts, showBottles = false }: BlogSectionProps) {
   const [activeCategory, setActiveCategory] = useState('all');
 
   // Map raw posts once on the client so all downstream usage is typed.
@@ -224,7 +257,7 @@ export default function BlogSection({ posts }: BlogSectionProps) {
         ) : (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {visible.map((post) => (
-              <BlogPostCard key={post.id} post={post} />
+              <BlogPostCard key={post.id} post={post} showBottles={showBottles} />
             ))}
           </div>
         )}

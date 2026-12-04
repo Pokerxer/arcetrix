@@ -12,6 +12,7 @@ import React, {
   ReactNode,
 } from 'react';
 import { gtagEvent } from '@/lib/gtag';
+import { recordShopSearch } from '@/lib/shop-interests';
 import {POPULAR_SEARCHES} from './search-data-support';
 import {useSearchSuggestions} from './useSearchSuggestions';
 import {useRecentSearches} from './useRecentSearches';
@@ -36,7 +37,7 @@ export interface ModalSearchDataValue {
   setFilters: (filters: SearchFilters) => void;
   updateFilter: <K extends keyof SearchFilters>(key: K, value: SearchFilters[K]) => void;
   clearFilters: () => void;
-  performSearch: (query?: string, page?: number) => Promise<void>;
+  performSearch: (query?: string, page?: number, submitted?: boolean) => Promise<void>;
   loadMoreResults: () => Promise<void>;
   clearSearch: () => void;
   recentSearches: RecentSearch[];
@@ -141,7 +142,7 @@ export const ModalSearchProvider: React.FC<{ children: ReactNode }> = ({ childre
   const clearFilters = useCallback(() => setFilters({}), []);
 
   // ── performSearch (reads transient values from refs — stable ref) ───────
-  const performSearch = useCallback(async (query?: string, page = 1) => {
+  const performSearch = useCallback(async (query?: string, page = 1, submitted = false) => {
     const term = (query ?? searchQueryRef.current).trim();
     const activeFilters = filtersRef.current;
 
@@ -160,6 +161,7 @@ export const ModalSearchProvider: React.FC<{ children: ReactNode }> = ({ childre
       setIsSearching(false);
       setSearchError(null);
       lastSearchRef.current = { query: term, filters: activeFilters };
+      if (submitted && page === 1) recordShopSearch(term, cached.products, activeFilters);
       if (term) {
         const recent = recentSearchesRef.current;
         if (!recent.length || recent[0].query.toLowerCase() !== term.toLowerCase()) {
@@ -194,6 +196,7 @@ export const ModalSearchProvider: React.FC<{ children: ReactNode }> = ({ childre
       setSearchResults(result);
       setCurrentPage(page);
       lastSearchRef.current = { query: term, filters: activeFilters };
+      if (submitted && page === 1) recordShopSearch(term, result.products, activeFilters);
 
       if (term) {
         const recent = recentSearchesRef.current;

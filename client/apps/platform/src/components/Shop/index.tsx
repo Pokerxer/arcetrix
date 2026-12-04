@@ -11,6 +11,8 @@ import PaginationSection from './PaginationSection';
 import OnSaleHighlight from './OnSaleHighlight';
 import RecentlyViewed from './RecentlyViewed';
 import { readShopFilters, readCatalogFacets } from './filterQuery';
+import { ShopTasteChips, ShopPlannerBanner, ShopBottleRequest, ShopRecentBar } from './ShopEngagement';
+import { splitForPlanner } from './shop-engagement';
 
 // filter-state key → URL param name for everything the server understands
 const FILTER_URL_KEYS: Partial<Record<keyof FilterState, string>> = {
@@ -24,7 +26,7 @@ const FILTER_URL_KEYS: Partial<Record<keyof FilterState, string>> = {
 };
 
 const SORT_OPTIONS: SortOption[] = [
-  { value: '', label: 'Sort by', disabled: true },
+  { value: '', label: 'Recommended' },
   { value: 'nearest', label: 'Nearest sellers' },
   { value: 'newest', label: 'Newest Arrivals' },
   { value: 'priceLowToHigh', label: 'Price: Low to High' },
@@ -195,6 +197,8 @@ interface Props {
   initialFilters?: Partial<FilterState>;
   onFilterChange?: (key: keyof FilterState, value: any) => void;
   isLoading?: boolean;
+  showOutOfStock?: boolean;
+  onToggleSourcing?: (enabled: boolean) => void;
   searchQuery?: string | null;
   layoutCol: number;
   onLayoutChange: (col: number) => void;
@@ -205,6 +209,7 @@ interface Props {
   // which the deals view still relies on.
   serverPaged?: boolean;
   hasShoppingLocation?: boolean;
+  personalizedOrder?: boolean;
   serverPage?: number;
   serverPageCount?: number;
   serverTotal?: number;
@@ -216,6 +221,12 @@ interface Props {
    * local-slicing mode pages purely in component state and has nothing to link to.
    */
   serverPageHref?: (page: number) => string;
+  /**
+   * Marketplace (not a tenant subdomain): adds the Stage 3 engagement pieces —
+   * taste chips, occasion-planner banner, bottle request box, recently viewed
+   * bar. Tenant shops keep today's page.
+   */
+  marketplace?: boolean;
 }
 
 const Shop: React.FC<Props> = ({
@@ -225,21 +236,28 @@ const Shop: React.FC<Props> = ({
   initialFilters,
   onFilterChange,
   isLoading = false,
+  showOutOfStock = false,
+  onToggleSourcing,
   searchQuery = null,
   layoutCol: externalLayoutCol,
   onLayoutChange: externalOnLayoutChange,
   serverPaged = false,
   hasShoppingLocation = false,
+  personalizedOrder = false,
   serverPage = 0,
   serverPageCount = 1,
   serverTotal,
   serverFacetCounts,
   onServerPageChange,
   serverPageHref,
+  marketplace = false,
 }) => {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const sortOptions = SORT_OPTIONS
+    .filter(option => option.value !== 'nearest' || hasShoppingLocation)
+    .map(option => option.value === '' && personalizedOrder ? { ...option, label: 'For you' } : option);
 
   // State
   const [internalLayoutCol, setInternalLayoutCol] = useState<number>(4);
@@ -768,6 +786,9 @@ const Shop: React.FC<Props> = ({
     router.replace(`${pathname}${qs ? `?${qs}` : ''}`, { scroll: false });
   }, [filterOptions, pathname, router, searchParams]);
 
+  const engage = marketplace && !filters.showOnlySale;
+  const [beforePlanner, afterPlanner] = engage ? splitForPlanner(currentProducts) : [currentProducts, []];
+
   return (
     <>
       {!filters.showOnlySale && (
@@ -788,7 +809,8 @@ const Shop: React.FC<Props> = ({
         getCountByFlavorCategory={getCountByFlavorCategory}
         onApplyFilters={handleApplyFilters}
       />
-      <div className="shop-product breadcrumb1 lg:py-20 md:py-14 py-10">
+      <div className={`shop-product breadcrumb1 ${onToggleSourcing ? 'pb-10 pt-4 sm:pt-6 md:pb-14 lg:pb-20 lg:pt-8' : 'py-10 md:py-14 lg:py-20'}`}>
+        <h2 className="sr-only">Product listings</h2>
         <div className="container">
           {isLoading ? (
             <div className="list-product-block relative animate-fade-in">
@@ -798,13 +820,17 @@ const Shop: React.FC<Props> = ({
                 onLayoutChange={handleLayoutChange}
                 filters={filters}
                 updateFilter={updateFilter}
-                sortOptions={SORT_OPTIONS.filter(option => option.value !== 'nearest' || hasShoppingLocation).map(option => option.value === '' && hasShoppingLocation ? { ...option, label: 'Nearest sellers' } : option)}
-                totalProducts={0}
+                sortOptions={sortOptions}
+                totalProducts={serverTotal ?? 0}
+                isLoading
                 onClearAllFilters={handleClearAll}
                 defaultPriceRange={filterOptions.priceRange}
                 searchQuery={searchQuery}
                 onClearSearch={handleClearSearch}
+                sourcingEnabled={showOutOfStock}
+                onToggleSourcing={onToggleSourcing}
               />
+              {engage && <ShopTasteChips />}
               <ProductGrid
                 products={[]}
                 layoutCol={layoutCol}
@@ -820,21 +846,39 @@ const Shop: React.FC<Props> = ({
                 onLayoutChange={handleLayoutChange}
                 filters={filters}
                 updateFilter={updateFilter}
-                sortOptions={SORT_OPTIONS.filter(option => option.value !== 'nearest' || hasShoppingLocation).map(option => option.value === '' && hasShoppingLocation ? { ...option, label: 'Nearest sellers' } : option)}
+                sortOptions={sortOptions}
                 totalProducts={headerTotal}
                 onClearAllFilters={handleClearAll}
                 defaultPriceRange={filterOptions.priceRange}
                 searchQuery={searchQuery}
                 onClearSearch={handleClearSearch}
+                sourcingEnabled={showOutOfStock}
+                onToggleSourcing={onToggleSourcing}
               />
+              {engage && <ShopTasteChips />}
               {hasFilteredResults ? (
                 <>
                   <ProductGrid
-                    products={currentProducts}
+                    products={beforePlanner}
                     layoutCol={layoutCol}
                     productStyle={productStyle}
                     isLoading={false}
+                    showOutOfStock={showOutOfStock}
                   />
+                  {afterPlanner.length > 0 && (
+                    <>
+                      <ShopPlannerBanner />
+                      <ProductGrid
+                        products={afterPlanner}
+                        layoutCol={layoutCol}
+                        productStyle={productStyle}
+                        isLoading={false}
+                        showOutOfStock={showOutOfStock}
+                        indexOffset={beforePlanner.length}
+                      />
+                    </>
+                  )}
+                  {engage && <ShopBottleRequest initialQuery={searchQuery ?? ''} />}
                   {pageCount > 1 && (
                     <PaginationSection
                       pageCount={pageCount}
@@ -858,6 +902,7 @@ const Shop: React.FC<Props> = ({
                     {CLEAR_ALL_SVG}
                     Clear All Filters
                   </button>
+                  {engage && <div className="text-left"><ShopBottleRequest initialQuery={searchQuery ?? ''} /></div>}
                 </div>
               )}
             </div>
@@ -867,6 +912,7 @@ const Shop: React.FC<Props> = ({
         {!filters.brand && !filters.categoryType && (
           <RecentlyViewed layoutCol={layoutCol} />
         )}
+        {engage && <ShopRecentBar />}
       </div>
     </>
   );

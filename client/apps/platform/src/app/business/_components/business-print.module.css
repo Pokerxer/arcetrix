@@ -1,0 +1,19 @@
+@media print {
+  [data-business-print='true'] .printDocument {
+    width: 100%;
+    background: white;
+    color: black;
+  }
+  [data-business-print='true'] .desktopLines {
+    display: block !important;
+  }
+  [data-business-print='true'] .mobileLines {
+    display: none !important;
+  }
+  [data-business-print='true'] .printDocument table {
+    min-width: 0;
+  }
+  [data-business-print='true'] .printDocument tr {
+    break-inside: avoid;
+  }
+}

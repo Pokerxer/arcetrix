@@ -1,5 +1,6 @@
 'use client';
 
+import { AddToProcurement } from "@/components/Procurement/ProcurementActions";
 import PurchaseControls from './PurchaseControls';
 import ShoppingBenefits from './ShoppingBenefits';
 import ProductDescriptionAudio from './ProductDescriptionAudio';
@@ -661,6 +662,11 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ productData, relatedProdu
                     disabled={purchaseBlocked || !effectiveSize || !inStock}
                   />
               </PurchaseControls>
+              <AddToProcurement line={{
+                product: productId, name: productData.name,
+                size: selectedSizeData?.displayName || effectiveSize || undefined,
+                quantity: Math.max(1, localQuantity), unit: 'bottle', image: images[0]?.url,
+              }} />
 
               {marketplaceOffers && selectedVendor && !purchaseBlocked && inStock && (
                 <PremiumOffer product={productData} related={relatedProducts} sellerId={selectedVendor.tenant._id}

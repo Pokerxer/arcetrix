@@ -464,3 +464,15 @@ html {
     scroll-behavior: auto;
   }
 }
+/* Occasion planner — readable text floor on phones (2026-12-01).
+   The root font is 14px below sm, so text-xs rendered 10.5px and text-sm
+   12.25px. Scoped to the planner; desktop sizes are unchanged. */
+@media (max-width: 639.98px) {
+  #occasion-planner .text-\[9px\],
+  #occasion-planner .text-\[10px\] { font-size: 11px; }
+  #occasion-planner .text-\[11px\],
+  #occasion-planner .text-xs { font-size: 12.5px; }
+  #occasion-planner .text-sm { font-size: 14px; }
+  #occasion-planner .text-xs:not([class*='leading-']) { line-height: 1.4; }
+  #occasion-planner .text-sm:not([class*='leading-']) { line-height: 1.45; }
+}

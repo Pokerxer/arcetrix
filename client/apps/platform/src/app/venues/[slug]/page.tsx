@@ -3,24 +3,41 @@ import { notFound } from 'next/navigation';
 import { PiArrowUpRight, PiMapPin } from 'react-icons/pi';
 import { assertVenueHost, publicVenueGet } from '@/lib/venue/server';
 import { locationPath, type VenueLocation } from '@/lib/venue/types';
+import { venueMetadata, venuePath } from '@/lib/venue/seo';
 
 const focus =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-800 focus-visible:ring-offset-2';
 
-export default async function VenuePage({
-  params,
-  searchParams,
-}: {
+type VenuePageProps = {
   params: Promise<{ slug: string }>;
   searchParams: Promise<{ after?: string }>;
-}) {
-  const { slug } = await params;
+};
+
+async function loadVenue(slug: string, after?: string) {
   await assertVenueHost(slug);
-  const page = await publicVenueGet<{
-    items: VenueLocation[];
-    next: string | null;
-  }>(`/${encodeURIComponent(slug)}?${new URLSearchParams(await searchParams)}`);
+  const query = after ? `?after=${encodeURIComponent(after)}` : '';
+  const page = await publicVenueGet<{ items: VenueLocation[]; next: string | null }>(
+    `/${encodeURIComponent(slug)}${query}`,
+  );
   if (!page.items.length) notFound();
+  return page;
+}
+
+export async function generateMetadata({ params, searchParams }: VenuePageProps) {
+  const { slug } = await params;
+  const { after } = await searchParams;
+  const { items: [{ tenant }] } = await loadVenue(slug, after);
+  return venueMetadata(
+    venuePath(tenant.slug),
+    `${tenant.name} Locations`,
+    `Browse ${tenant.name} locations on DrinksHarbour. Find addresses and open a location for its venue hours, drinks menu and table request options.`,
+  );
+}
+
+export default async function VenuePage({ params, searchParams }: VenuePageProps) {
+  const { slug } = await params;
+  const { after } = await searchParams;
+  const page = await loadVenue(slug, after);
   const count = page.items.length;
   return (
     <main className="bg-stone-50 pb-16 text-stone-900">

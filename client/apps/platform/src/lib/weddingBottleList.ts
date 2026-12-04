@@ -5,7 +5,11 @@ export type BottleChoice = { name: string; productId?: string; slug?: string; im
 export type BottleListItem = BottleChoice & { id: string; size: string; unit: BottleUnit; quantity: string; /** Auto-added from the wizard's suggestions — re-synced when the plan math changes. */ fromSuggestions?: boolean };
 const clean = (value: string) => value.trim().replace(/\s+/g, ' ');
 const validQuantity = (value: string) => /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 9999;
-const MAX_ITEMS = 50;
+/** A request holds 20 lines: the server rejects more (occasionRequestInput),
+ * and the draft and wizard restore keep only 20. Keep in step with
+ * MAX_LIST_LINES in occasionListParse.ts. */
+export const MAX_BOTTLE_ITEMS = 20;
+const MAX_ITEMS = MAX_BOTTLE_ITEMS;
 
 // Volume of a plain size label in ml ('75cl' → 750, '1L' → 1000); pack or
 // descriptive labels return null. Mirrors the server's sizeKey normalization.

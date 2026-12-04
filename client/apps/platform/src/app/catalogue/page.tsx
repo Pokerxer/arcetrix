@@ -2,28 +2,23 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
+import { fetchPublicCatalogue } from '@/lib/publicCatalogue';
+import { publicSiteOrigin } from '@/lib/publicSiteOrigin';
+import { withSocialMetadata } from '@/lib/socialMetadata';
 
 export const dynamic = 'force-dynamic';
-const BASE = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.drinksharbour.com';
-export const metadata: Metadata = {
-  title: 'Drinks A–Z: Browse the Catalogue',
+const BASE = publicSiteOrigin();
+export const metadata: Metadata = withSocialMetadata({
+  title: { absolute: 'Drinks A–Z Catalogue in Nigeria | DrinksHarbour' },
   description: 'Find drinks by name in the DrinksHarbour A–Z catalogue. Browse wines, spirits and more, then open a bottle’s page to see prices and buying options.',
   alternates: { canonical: `${BASE}/catalogue` },
-};
+});
 
 export default async function CataloguePage() {
   // This is the central marketplace catalogue, not a tenant inventory view.
   if ((await headers()).get('x-tenant-slug')) notFound();
-  const api = process.env.NEXT_PUBLIC_API_URL;
-  if (!api) throw new Error('Catalogue API is not configured');
-  const response = await fetch(`${api}/api/products/slugs`, { next: { revalidate: 300 } });
-  if (!response.ok) throw new Error('Catalogue is temporarily unavailable');
-  const payload = await response.json();
-  if (!Array.isArray(payload?.data?.slugs)) throw new Error('Invalid catalogue response');
-  // Same visibility authority as the XML sitemap: public, sellable products.
-  const slugs = Array.from(new Set<string>(payload.data.slugs.filter(
-    (slug: unknown): slug is string => typeof slug === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug),
-  ))).sort();
+  const { items } = await fetchPublicCatalogue(process.env.NEXT_PUBLIC_API_URL || '');
+  const slugs = items.map(({ slug }) => slug).sort();
   const groups = new Map<string, string[]>();
   for (const slug of slugs) {
     const letter = /^[a-z]/.test(slug) ? slug[0].toUpperCase() : '0–9';

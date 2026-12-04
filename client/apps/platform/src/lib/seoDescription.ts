@@ -1,10 +1,15 @@
-export function normalizeDescription(copy: string, fallback: string): string {
+export function normalizeDescription(
+  copy: string,
+  fallback: string,
+  { expandShortCopy = true } = {}
+): string {
   const clean = (value: string) => value.replace(/<[^>]*>/g, ' ')
     .replace(/&amp;/gi, '&').replace(/&nbsp;/gi, ' ')
     .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
     .replace(/\s+/g, ' ').trim();
-  let text = clean(copy) || clean(fallback);
-  if (text.length < 120) {
+  const authoredCopy = clean(copy);
+  let text = authoredCopy || clean(fallback);
+  if (text.length < 120 && (expandShortCopy || !authoredCopy)) {
     text = `${text.replace(/[.!?]+$/, '')}. Explore the range, compare bottles and prices, and buy drinks online with DrinksHarbour in Nigeria.`;
   }
   if (text.length <= 160) return text;

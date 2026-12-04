@@ -25,7 +25,9 @@ export default function AccountShell({ children }: { children: React.ReactNode }
   useEffect(() => {
     if (isLoading) return;
     if (!isAuthenticated || !token) {
-      router.push(`/login?redirect=${encodeURIComponent(pathname || '/my-account')}`);
+      const path = pathname || '/my-account';
+      const query = path.startsWith('/my-account/pay/') ? window.location.search : '';
+      router.push(`/login?redirect=${encodeURIComponent(path + query)}`);
       return;
     }
     loadProfile();

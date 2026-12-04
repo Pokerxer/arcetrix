@@ -1,3 +1,5 @@
+import { gtagEvent } from './gtag';
+
 export type FeatureFlag =
   | 'new_checkout_flow'
   | 'express_checkout'
@@ -68,10 +70,8 @@ export function resetOverrides(): void {
 }
 
 export function trackExperiment(experimentName: string, variant: string): void {
-  if (typeof window !== 'undefined' && (window as any).gtag) {
-    (window as any).gtag('event', 'experiment_impression', {
-      experiment_id: experimentName,
-      experiment_variant: variant,
-    });
-  }
+  gtagEvent('experiment_impression', {
+    experiment_id: experimentName,
+    experiment_variant: variant,
+  });
 }

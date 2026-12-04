@@ -63,7 +63,7 @@ export const occasionPages: CommercialPage[] = [
     slug: 'house-parties', path: '/occasions/house-parties', label: 'House parties',
     title: 'Party Drinks in Abuja | Birthdays & House Parties',
     heading: 'Party drinks in Abuja',
-    description: 'Shop beer, wine, cocktail spirits and soft drinks for Abuja house parties and birthdays. Compare prices or send a drinks brief for help with quantities and delivery.',
+    description: 'Shop beer, wine, cocktail spirits and soft drinks for Abuja parties and birthdays. Compare prices or send your brief for quantity and delivery checks.',
     intro: 'Stock the cooler, set up a cocktail table or shop for a birthday toast. Buy drinks for your house party or share your guest count, budget and date with our team.',
     sections: [
       { heading: 'Choose a simple serving plan', text: 'A small wine and beer selection is easier to organise than a large cocktail menu. If you are mixing drinks, choose the recipes first so you can budget for the required spirits and mixers without buying unrelated bottles.' },

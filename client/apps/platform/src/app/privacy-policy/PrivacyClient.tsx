@@ -9,7 +9,7 @@ import { SECTIONS_A } from './_components/sectionsA';
 import { SECTIONS_B } from './_components/sectionsB';
 
 const SECTIONS = [...SECTIONS_A, ...SECTIONS_B];
-const LAST_UPDATED = '12 July 2026';
+const LAST_UPDATED = '22 November 2026';
 
 const RELATED = [
   { label: 'Terms of Service', href: '/terms',         icon: Icon.PiFileBold },
@@ -56,12 +56,11 @@ export default function PrivacyClient() {
           <div className="max-w-2xl">
             <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-sm rounded-full px-4 py-1.5 text-xs font-medium text-red-300 mb-5">
               <Icon.PiShieldCheck size={13} />
-              Legal · NDPA / NDPR compliant
+              Legal · Data protection
             </div>
             <h1 className="text-3xl sm:text-4xl font-black tracking-tight mb-3">Privacy Policy</h1>
             <p className="text-gray-300 text-sm sm:text-base leading-relaxed mb-4">
-              We take your privacy seriously. This policy explains what data we collect, why we collect
-              it, how it flows through our multi-tenant marketplace, and how we keep it safe.
+              See what personal data we use, why we use it, who may receive it, and how to exercise your rights.
             </p>
             <div className="flex flex-wrap gap-4 text-xs text-gray-400">
               <span className="flex items-center gap-1.5">
@@ -154,10 +153,9 @@ export default function PrivacyClient() {
             {/* Intro box */}
             <SectionCard>
               <Callout>
-                By using DrinksHarbour — including browsing our website, creating an account, or placing
-                an order — you agree to the collection and use of information as described in this
-                Privacy Policy. Where the law requires your consent, we ask for it separately. If you do
-                not agree, please discontinue use of our Services.
+                This notice explains how DrinksHarbour uses personal data, the legal bases for
+                processing, and how to exercise your privacy rights. When we rely on consent, we
+                ask for it separately and explain how to withdraw it.
               </Callout>
             </SectionCard>
 

@@ -23,12 +23,12 @@ export interface ClickableBannerData {
 export function isImageClickable(
   banner?: ClickableBannerData | null
 ): boolean {
-  return Boolean(banner?.ctaLink) && banner?.imageClickable !== false;
+  return Boolean(banner?.ctaLink && banner.ctaLink !== '#') && banner?.imageClickable !== false;
 }
 
 function trackClick(id?: string) {
   if (!id) return;
-  fetch(`/api/banners/${id}/click`, { method: 'POST' }).catch(() => {});
+  fetch(`/api/banners/${id}/click`, { method: 'POST', keepalive: true }).catch(() => {});
 }
 
 interface Props {
@@ -77,9 +77,11 @@ export function BannerClickArea({
 export function BannerClickLayer({
   banner,
   ariaLabel,
+  onClick,
 }: {
   banner: ClickableBannerData;
   ariaLabel?: string;
+  onClick?: () => void;
 }) {
   if (!isImageClickable(banner)) return null;
   const external = banner.linkType === 'external';
@@ -88,11 +90,11 @@ export function BannerClickLayer({
       href={banner.ctaLink || '#'}
       target={external ? '_blank' : undefined}
       rel={external ? 'noopener noreferrer' : undefined}
-      onClick={() => trackClick(banner._id)}
+      onClick={() => { trackClick(banner._id); onClick?.(); }}
       aria-label={
         ariaLabel || banner.title || 'Open banner link'
       }
-      className="absolute inset-0 z-[5] cursor-pointer"
+      className="absolute inset-0 z-[5] cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white"
     >
       <span className="sr-only">{ariaLabel || banner.title || 'Open banner link'}</span>
     </Link>

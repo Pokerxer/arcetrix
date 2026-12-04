@@ -1,6 +1,7 @@
 import { ShoppingLocationProvider } from '@/context/ShoppingLocationContext';
 import React from "react";
 import { AuthProvider } from "@/context/AuthContext";
+import { ProcurementProvider } from "@/context/ProcurementContext";
 import { CartProvider } from "@/context/CartContext";
 import { ModalCartProvider } from "@/context/ModalCartContext";
 import { WishlistProvider } from "@/context/WishlistContext";
@@ -11,14 +12,18 @@ import { ModalSearchProvider, ModalSearchUIProvider } from "@/context/ModalSearc
 import { ModalQuickviewProvider } from "@/context/ModalQuickviewContext";
 import { TenantProvider } from "@/context/TenantContext";
 import { FirstOrderPerkProvider } from "@/context/FirstOrderPerkContext";
+import { AccountShopInterestProvider } from '@/context/AccountShopInterests';
 
 const GlobalProvider: React.FC<{
   children: React.ReactNode;
-}> = ({ children }) => {
+  marketplace: boolean;
+}> = ({ children, marketplace }) => {
   return (
     <AuthProvider>
+    <AccountShopInterestProvider marketplace={marketplace}>
       <ShoppingLocationProvider>
       <TenantProvider>
+        <ProcurementProvider marketplace={marketplace}>
         {/* Reads auth state, so it must sit inside AuthProvider. */}
         <FirstOrderPerkProvider>
         <CartProvider>
@@ -41,8 +46,10 @@ const GlobalProvider: React.FC<{
           </ModalCartProvider>
         </CartProvider>
         </FirstOrderPerkProvider>
+        </ProcurementProvider>
       </TenantProvider>
       </ShoppingLocationProvider>
+    </AccountShopInterestProvider>
     </AuthProvider>
   );
 };

@@ -33,8 +33,8 @@ export default async function DealsPage({
   return <><SeoContextBlock
     heading="Drinks deals and discounts in Nigeria"
     paragraphs={[
-      'Find current deals on wines, spirits, champagne, beer and other drinks when you buy online from DrinksHarbour.',
-      'Browse discounted bottles and order authentic drinks for delivery in Abuja and across Nigeria while stocks last.',
+      'Compare current deals on wine, whisky, champagne and other drinks listed on DrinksHarbour.',
+      'Check the discounted bottle size, pack quantity and seller price. Delivery options depend on your address and order.',
     ]}
     links={[
       { href: '/shop', label: 'Browse all drinks' },

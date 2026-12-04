@@ -1,10 +1,12 @@
-import React from "react";
+import React, { cache } from "react";
 import nextDynamic from "next/dynamic";
 import { HOME_TITLE, HOME_DESCRIPTION } from "@/app/home-seo";
 import LazySection from "@/components/UI/LazySection";
 import { fetchInitialRecommendations } from "@/components/Shop/recommendations";
 import { buildProductItemList } from "@/lib/product-jsonld";
 import { jsonLdHtml } from "@/lib/jsonld";
+import WelcomeBackIntro from "@/components/Home1/WelcomeBackIntro";
+import { getHomeSaleProducts } from "@/components/Home1/home-server-data";
 
 
 // Below-fold sections: dynamically imported to reduce initial JS bundle
@@ -70,6 +72,24 @@ async function fetchFeaturedProducts(limit = 8): Promise<any[]> {
   }
 }
 
+// Admin-flagged homepage shelves on Featured Products ("Staff picks" via
+// isStaffPick, "Gift-ready" via isGiftReady). Empty on any failure, which
+// simply hides that tab.
+async function fetchFlaggedShelf(flag: "isStaffPick" | "isGiftReady", limit = 8): Promise<any[]> {
+  const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
+  if (!API_URL) return [];
+  try {
+    const res = await fetch(`${API_URL}/api/products?${flag}=true&limit=${limit}`, { next: { revalidate: 30 } });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const products = data?.data?.products ?? data?.products ?? (Array.isArray(data) ? data : []);
+    // Defence in depth: an API that ignored the filter must not fill the shelf.
+    return Array.isArray(products) ? products.filter((p: any) => p?.[flag] === true) : [];
+  } catch {
+    return [];
+  }
+}
+
 // Server-side fetch of the latest blog posts for the homepage "From the Blog"
 // section. Reuses the same API + Post shape as the /blog pages. Returns an
 // empty array on any failure so the section renders nothing rather than error.
@@ -86,6 +106,63 @@ async function fetchHomepageBlogPosts(limit = 6): Promise<any[]> {
   } catch {
     return [];
   }
+}
+
+// Per-request memos: the marketplace homepage renders these sections from
+// separate Suspense boundaries, and each request must hit the API only once.
+const getFeaturedDeals = cache(() => fetchFeaturedDeals(12));
+const getRecommended = cache(() => fetchInitialRecommendations(12));
+
+const productId = (product: any) => String(product?._id || product?.id || "");
+
+// Deals that are not flash-sale offers (those live in the sale section).
+function withoutFlashOffers(products: any[]) {
+  return products.filter((product: any) =>
+    !(product.availableAt || []).some((offer: any) => offer.saleType === "flash_sale" && offer.isOnSale)
+  );
+}
+
+// Marketplace "More deals": the deal list minus anything the sale section above
+// already shows. A failed sale request simply removes nothing.
+const getMoreDeals = cache(async () => {
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+  const [deals, sale] = await Promise.all([
+    getFeaturedDeals(),
+    apiUrl ? getHomeSaleProducts(apiUrl).catch(() => []) : Promise.resolve([]),
+  ]);
+  const shown = new Set(sale.map(productId).filter(Boolean));
+  return withoutFlashOffers(deals).filter((product: any) => !shown.has(productId(product)));
+});
+
+/**
+ * Marketplace only: "Recommended For You" moved near the top, led by the
+ * "Welcome back" greeting and cart reminder (client-only, after mount).
+ */
+export async function HomeWelcomeBack() {
+  const recommended = await getRecommended();
+  return <RecommendedForYou maxItems={12} initialProducts={recommended} intro={<WelcomeBackIntro />} />;
+}
+
+/**
+ * Marketplace only: Hot Deals merged under the sale section as one block.
+ * An empty seed renders nothing — FeaturedDeals would otherwise refetch the
+ * undeduplicated list on the client.
+ */
+export async function HomeHotDeals() {
+  const deals = await getMoreDeals();
+  if (deals.length === 0) return null;
+  return (
+    <section className="relative -mt-3 rounded-t-2xl bg-white py-4">
+      <div className="container mx-auto px-3">
+        <FeaturedDeals
+          title="More deals"
+          subtitle="More offers and popular bottles"
+          limit={12}
+          initialProducts={deals}
+        />
+      </div>
+    </section>
+  );
 }
 
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://www.drinksharbour.com";
@@ -108,13 +185,20 @@ function buildHomeWebPageJsonLd(hasItemList: boolean) {
   };
 }
 
-export default async function HomeSections() {
+/**
+ * `marketplace` (main domain): Hot Deals and Recommended render higher up the
+ * page (HomeHotDeals / HomeWelcomeBack). Tenant subdomains keep today's order.
+ */
+export default async function HomeSections({ marketplace = false }: { marketplace?: boolean } = {}) {
   // Fetch the SEO-critical product sections on the server, in parallel.
-  const [featuredDeals, recommended, featured, blogPosts] = await Promise.all([
-    fetchFeaturedDeals(12),
-    fetchInitialRecommendations(12),
+  const [featuredDeals, recommended, featured, blogPosts, moreDeals, staffPicks, giftReady] = await Promise.all([
+    getFeaturedDeals(),
+    marketplace ? Promise.resolve([]) : getRecommended(),
     fetchFeaturedProducts(8),
     fetchHomepageBlogPosts(6),
+    marketplace ? getMoreDeals() : Promise.resolve([]),
+    fetchFlaggedShelf("isStaffPick"),
+    fetchFlaggedShelf("isGiftReady"),
   ]);
 
   // Product markup for the two grids that are guaranteed to render exactly what
@@ -126,12 +210,11 @@ export default async function HomeSections() {
   const productListJsonLd = buildProductItemList({
     id: `${BASE_URL}/#product-list`,
     name: "Featured drinks at DrinksHarbour",
-    products: [...featuredDeals, ...featured],
+    // Marketplace marks up the deduplicated "More deals" it actually renders.
+    products: [...(marketplace ? moreDeals : featuredDeals), ...featured],
   });
   const webPageJsonLd = buildHomeWebPageJsonLd(Boolean(productListJsonLd));
-  const regularDeals = featuredDeals.filter((product: any) =>
-    !(product.availableAt || []).some((offer: any) => offer.saleType === "flash_sale" && offer.isOnSale)
-  );
+  const regularDeals = withoutFlashOffers(featuredDeals);
 
   return (
     <>
@@ -145,8 +228,9 @@ export default async function HomeSections() {
           dangerouslySetInnerHTML={{ __html: jsonLdHtml(productListJsonLd) }}
         />
       )}
-        {/* Hot Deals — server-seeded so the grid ships in the raw HTML */}
-        <section className="py-4 bg-white">
+        {/* Hot Deals — server-seeded so the grid ships in the raw HTML.
+            Marketplace renders it under the sale section instead. */}
+        {!marketplace && <section className="py-4 bg-white">
           <div className="container mx-auto px-3">
             <FeaturedDeals
               title="Hot Deals"
@@ -155,12 +239,12 @@ export default async function HomeSections() {
               initialProducts={regularDeals}
             />
           </div>
-        </section>
+        </section>}
 
         {/* Featured Products — admin-curated, server-seeded (bestseller fallback) */}
         <section className="py-4 bg-white">
           <div className="container mx-auto px-3">
-        <FeaturedProducts limit={8} initialProducts={featured} />
+        <FeaturedProducts limit={8} initialProducts={featured} staffPicks={staffPicks} giftReady={giftReady} />
           </div>
         </section>
 
@@ -181,11 +265,11 @@ export default async function HomeSections() {
 
         {/* Blog — latest articles + category filter, server-seeded */}
         {blogPosts.length > 0 && (
-          <BlogSection posts={blogPosts} />
+          <BlogSection posts={blogPosts} showBottles={marketplace} />
         )}
 
         {/* Personalized Recommendations — server-seeded (trending) */}
-        <RecommendedForYou maxItems={12} initialProducts={recommended} />
+        {!marketplace && <RecommendedForYou maxItems={12} initialProducts={recommended} />}
     </>
   );
 }

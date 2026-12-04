@@ -1,15 +1,25 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const path = require('node:path');
 const Module = require('node:module');
 const ts = require('typescript');
 
-test('article and navigation requests start together and preserve results', async () => {
-  const api = new Module(__filename + '.fixture', module);
-  api.paths = module.paths;
-  api._compile(ts.transpileModule(fs.readFileSync(__dirname + '/api.ts', 'utf8'), {
+function loadTypeScript(filename) {
+  const target = path.join(__dirname, filename);
+  const fixture = new Module(target, module);
+  fixture.paths = module.paths;
+  fixture.require = request => request === './whiskyGuideCopy'
+    ? loadTypeScript('whiskyGuideCopy.ts')
+    : require(request);
+  fixture._compile(ts.transpileModule(fs.readFileSync(target, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS },
-  }).outputText, __filename);
+  }).outputText, target);
+  return fixture.exports;
+}
+
+test('article and navigation requests start together and preserve results', async () => {
+  const api = loadTypeScript('api.ts');
   const originalFetch = global.fetch;
   const requests = [];
   const releases = [];
@@ -18,7 +28,7 @@ test('article and navigation requests start together and preserve results', asyn
     return new Promise(resolve => releases.push(resolve));
   };
   try {
-    const result = api.exports.getArticleData('wine guide');
+    const result = api.getArticleData('wine guide');
     assert.equal(requests.length, 2, 'both requests must start before either completes');
     assert.match(requests[0], /slug\/wine%20guide/);
     const post = { _id: '1', title: 'Wine guide', slug: 'wine-guide', createdAt: '2026-01-01' };

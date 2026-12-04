@@ -5,6 +5,7 @@ import * as Icon from 'react-icons/pi';
 import Image from '@/components/UI/OptimizedImage';
 import SeoContextBlock from '@/components/SEO/SeoContextBlock';
 import { jsonLdHtml } from '@/lib/jsonld';
+import { resolveCatalogueHref } from '@/lib/catalogueLinks';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || '';
 const BASE_URL =
@@ -39,7 +40,7 @@ async function fetchCategories(): Promise<any[]> {
 const PAGE_URL = `${BASE_URL}/categories`;
 const PAGE_TITLE = 'Shop by Category — Buy Drinks Online in Nigeria';
 const PAGE_DESCRIPTION =
-  'Browse every drinks category on DrinksHarbour — whisky, cognac, wine, champagne, vodka, gin, beer, soft drinks and more. Authentic bottles delivered across Nigeria.';
+  'Browse whisky, wine, Champagne, spirits, beer and soft drinks on DrinksHarbour. Explore categories and compare available bottles and prices in Nigeria.';
 
 export const metadata: Metadata = {
   title: { absolute: `${PAGE_TITLE} | ${SITE_NAME}` },
@@ -114,7 +115,7 @@ function CategoryCard({ c }: { c: any }) {
   const hasImage = Boolean(c.thumbnailImage?.url);
   return (
     <Link
-      href={`/categories/${c.slug}`}
+      href={resolveCatalogueHref(`/categories/${c.slug}`)}
       className="group flex h-full flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm transition-all hover:-translate-y-1.5 hover:border-stone-300 hover:shadow-xl motion-reduce:transition-none motion-reduce:hover:translate-y-0"
     >
       {/* Hero — full-bleed product photo, or the gradient band when none */}

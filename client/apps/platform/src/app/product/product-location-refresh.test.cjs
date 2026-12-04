@@ -8,6 +8,7 @@ test('location refresh keeps the detail mounted so an explicit seller choice sur
   const before = { window: global.window, document: global.document, fetch: global.fetch };
   global.window = dom.window; global.document = dom.window.document; global.IS_REACT_ACT_ENVIRONMENT = true;
   let shopping = { location: null, revision: '' }, mounts = 0, unmounts = 0, finish, calls = 0, detailProps;
+  const viewed = [];
   global.fetch = () => new Promise(resolve => { calls++; finish = resolve; });
   const Empty = () => null;
   function Detail(props) { detailProps = props; React.useEffect(() => { mounts++; return () => { unmounts++; }; }, []); return React.createElement('div', null, 'Chosen seller'); }
@@ -17,6 +18,9 @@ test('location refresh keeps the detail mounted so an explicit seller choice sur
     if (name === '@/context/ShoppingLocationContext') return { useShoppingLocation: () => shopping };
     if (name === '@/lib/shoppingRequest') return { shoppingHeaders: () => new Headers() };
     if (name === '@/lib/gtag') return { viewItemEvent: () => {} };
+    if (name === '@/lib/pixels') return { firePixelEvent: () => {} };
+    if (name === '@/lib/marketplaceProductCopy') return { withMarketplaceProductCopy: product => product };
+    if (name === '@/lib/shop-interests') return { recordShopProductView: product => viewed.push(product._id) };
     if (name === '@/components/Product/Detail') return { __esModule: true, default: Detail };
     if (name === '@/components/Banner') return { AnnouncementBanner: Empty, PlacementBanner: Empty };
     if (name === 'next/dynamic') return { __esModule: true, default: () => Empty };
@@ -49,6 +53,7 @@ test('location refresh keeps the detail mounted so an explicit seller choice sur
     await React.act(async () => render());
     assert.equal(calls, count + 1, 'clearing the location must refresh live stock rather than reuse the initial payload');
     await React.act(async () => finish({ ok: true, json: async () => ({ success: true, data: { product, relatedProducts: related } }) }));
+    assert.deepEqual(viewed, ['p'], 'seller or location refresh does not record another view');
   } finally {
     await React.act(async () => root.unmount());
     dom.window.close(); global.window = before.window; global.document = before.document; global.fetch = before.fetch;

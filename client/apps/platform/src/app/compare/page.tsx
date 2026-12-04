@@ -11,6 +11,12 @@ import { useModalCartContext } from '@/context/ModalCartContext';
 import { ProductType } from '@/types/product.types';
 import { resolveProductPrice, resolveProductOriginPrice } from '@/utils/product.utils';
 import Rate from '@/components/Other/Rate';
+import { TasteTags, SameDayHint } from '@/components/Product/Card/CardExtras';
+import { OPEN_CHATBOT_EVENT } from '@/components/Home1/home-engagement';
+import {
+  ratingOf, abvText, pricePer75cl, sameVolume, tasteList, rowHasData, purchasableOffer,
+  chooseBetweenPrompt, readableLabel, subCategoryName,
+} from './compare-helpers';
 
 // ---------------------------------------------------------------------------
 // Helpers (pure)
@@ -24,7 +30,7 @@ const getImageUrl = (p: ProductType): string | null => {
   return typeof first === 'string' ? first : first.url || null;
 };
 
-const getRating = (p: ProductType): number => Number(p.rating ?? p.rate ?? 0) || 0;
+const getRating = (p: ProductType): number => ratingOf(p as any);
 
 // Total available stock across vendors, or null when the product carries no stock info.
 const getStock = (p: ProductType): number | null => {
@@ -75,6 +81,8 @@ const ComparePage = () => {
     compareCount,
     refreshCompareData,
     isRefreshing,
+    addToCompare,
+    maxCompareLimit,
   } = useCompare();
   const { addToCart, updateQuantity, getCartItemId, cartState } = useCart();
   const { openModalCart } = useModalCartContext();
@@ -84,6 +92,7 @@ const ComparePage = () => {
   const [addedId, setAddedId] = useState<string | null>(null);
 
   const products = compareState.compareArray;
+  const rawPricesComparable = sameVolume(products as any);
 
   // Read currency symbol once, and pull fresh price/stock on mount.
   useEffect(() => {
@@ -107,9 +116,11 @@ const ComparePage = () => {
   // -------------------------------------------------------------------------
   const handleAddToCart = useCallback(
     (product: ProductType) => {
-      const vendor = product.availableAt?.[0];
-      const vendorSizes = vendor?.sizes || [];
-      const firstAvailable = vendorSizes.find((s) => (s.stock || 0) > 0) || vendorSizes[0];
+      // First vendor with a size in stock — availableAt[0] may be sold out
+      // while another vendor still has the bottle.
+      const pick = purchasableOffer(product.availableAt as any);
+      const vendor = pick?.offer as NonNullable<ProductType['availableAt']>[number] | undefined;
+      const firstAvailable = pick?.size as any;
       const sizeToUse = firstAvailable?.size || product.sizes?.[0]?.size || '';
       const vendorName = vendor?.tenant?.name || '';
       const vendorId = vendor?.tenant?._id || '';
@@ -154,8 +165,20 @@ const ComparePage = () => {
             </div>
           );
         },
-        better: 'low',
+        // Raw prices only rank fairly when every bottle is the same size;
+        // otherwise "Price per 75cl" below carries the best-value highlight.
+        better: rawPricesComparable ? 'low' : undefined,
         numeric: (p) => resolveProductPrice(p) || null,
+      },
+      {
+        key: 'per75cl',
+        label: 'Price per 75cl',
+        text: (p) => {
+          const v = pricePer75cl(resolveProductPrice(p), p.volumeMl);
+          return v == null ? '—' : formatPrice(v);
+        },
+        better: rawPricesComparable ? undefined : 'low',
+        numeric: (p) => pricePer75cl(resolveProductPrice(p), p.volumeMl),
       },
       {
         key: 'discount',
@@ -180,18 +203,19 @@ const ComparePage = () => {
         better: 'high',
         numeric: (p) => getRating(p) || null,
       },
-      { key: 'abv', label: 'ABV', text: (p) => (p.abv ? `${p.abv}% ABV` : 'Non-Alcoholic') },
+      { key: 'abv', label: 'ABV', text: (p) => abvText(p as any) },
       { key: 'volumeMl', label: 'Volume', text: (p) => (p.volumeMl ? `${p.volumeMl}ml` : '—') },
-      { key: 'type', label: 'Type', text: (p) => p.type || '—' },
+      { key: 'type', label: 'Type', text: (p) => readableLabel(p.type) || '—' },
       { key: 'category', label: 'Category', text: (p) => p.category?.name || '—' },
+      { key: 'subCategory', label: 'Subcategory', text: (p) => subCategoryName(p as any) },
       { key: 'brand', label: 'Brand', text: (p) => p.brand?.name || '—' },
       { key: 'originCountry', label: 'Origin', text: (p) => p.originCountry || '—' },
       { key: 'region', label: 'Region', text: (p) => p.region || '—' },
       { key: 'producer', label: 'Producer', text: (p) => p.producer || '—' },
       {
-        key: 'flavors',
-        label: 'Flavors',
-        text: (p) => (p.flavors?.length ? p.flavors.map((f) => f.name).join(', ') : '—'),
+        key: 'taste',
+        label: 'Taste',
+        text: (p) => tasteList(p as any),
       },
       {
         key: 'tastingNotes',
@@ -229,7 +253,7 @@ const ComparePage = () => {
         ),
       },
     ],
-    [formatPrice],
+    [formatPrice, rawPricesComparable],
   );
 
   // -------------------------------------------------------------------------
@@ -257,6 +281,7 @@ const ComparePage = () => {
     if (key === 'price') return 'Best price';
     if (key === 'rating') return 'Top rated';
     if (key === 'discount') return 'Biggest saving';
+    if (key === 'per75cl') return 'Best value';
     return 'Best';
   };
 
@@ -264,12 +289,16 @@ const ComparePage = () => {
   // Visible fields (respecting "differences only")
   // -------------------------------------------------------------------------
   const visibleFields = useMemo(() => {
-    if (!showDiffOnly || products.length < 2) return fields;
-    return fields.filter((f) => {
+    // Rows nobody has data for ("—" everywhere) are noise, not a comparison.
+    // Same-size bottles: "Price per 75cl" would only repeat the price row.
+    const withData = fields.filter((f) =>
+      !(f.key === 'per75cl' && rawPricesComparable) && rowHasData(products.map((p) => f.text(p))));
+    if (!showDiffOnly || products.length < 2) return withData;
+    return withData.filter((f) => {
       const first = f.text(products[0]);
       return products.some((p) => f.text(p) !== first);
     });
-  }, [fields, products, showDiffOnly]);
+  }, [fields, products, showDiffOnly, rawPricesComparable]);
 
   // -------------------------------------------------------------------------
   // Empty state
@@ -424,13 +453,13 @@ const ComparePage = () => {
                     <Icon.PiX size={14} />
                   </button>
 
-                  <div className="relative aspect-square rounded-xl overflow-hidden bg-gray-100 mb-4">
+                  <div className="relative aspect-square rounded-xl overflow-hidden bg-white border border-gray-100 mb-4">
                     {img ? (
                       <Image
                         src={img}
                         alt={product.name}
                         fill
-                        className="object-cover"
+                        className="object-contain p-2"
                         sizes="(max-width: 768px) 100vw, 25vw"
                       />
                     ) : (
@@ -453,7 +482,9 @@ const ComparePage = () => {
                   {product.brand?.name && (
                     <p className="text-sm text-gray-500">{product.brand.name}</p>
                   )}
+                  <TasteTags flavorProfile={(product as any).flavorProfile} className="mt-2" />
                   <CartButton product={product} />
+                  <SameDayHint inStock={isInStock(product)} className="mt-2" />
                 </motion.div>
               );
             })}
@@ -500,79 +531,109 @@ const ComparePage = () => {
         </div>
 
         {/* ---------------------------------------------------------------- */}
-        {/* MOBILE: stacked per-product cards                                */}
+        {/* MOBILE: side-by-side columns, swipe sideways for 3–4 products    */}
         {/* ---------------------------------------------------------------- */}
-        <div className="md:hidden space-y-5">
-          {products.map((product) => {
-            const badge = getBadge(product);
-            const img = getImageUrl(product);
-            return (
-              <motion.div
-                key={getProductId(product)}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="bg-white rounded-2xl shadow-sm overflow-hidden"
-              >
-                <div className="flex gap-4 p-4 border-b border-gray-100 relative">
+        <div className="md:hidden -mx-4 overflow-x-auto px-4 pb-2" aria-label="Comparison table, swipe sideways for more">
+          <div
+            className="grid rounded-2xl bg-white shadow-sm"
+            style={{ gridTemplateColumns: `repeat(${products.length}, minmax(150px, 1fr))` }}
+          >
+            {products.map((product) => {
+              const badge = getBadge(product);
+              const img = getImageUrl(product);
+              return (
+                <div key={getProductId(product)} className="relative border-r border-gray-100 p-3 last:border-r-0">
                   <button
                     onClick={() => removeFromCompare(getProductId(product))}
                     aria-label={`Remove ${product.name}`}
-                    className="absolute top-3 right-3 w-7 h-7 bg-gray-100 text-gray-500 rounded-full flex items-center justify-center"
+                    className="absolute right-1 top-1 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-gray-500 shadow-sm"
                   >
                     <Icon.PiX size={14} />
                   </button>
-                  <div className="relative w-24 h-24 flex-shrink-0 rounded-xl overflow-hidden bg-gray-100">
+                  <div className="relative mb-2 aspect-square overflow-hidden rounded-xl border border-gray-100 bg-white">
                     {img ? (
-                      <Image src={img} alt={product.name} fill className="object-cover" sizes="96px" />
+                      <Image src={img} alt={product.name} fill className="object-contain p-2" sizes="45vw" />
                     ) : (
-                      <div className="w-full h-full flex items-center justify-center">
+                      <div className="flex h-full w-full items-center justify-center">
                         <Icon.PiImage size={28} className="text-gray-400" />
                       </div>
                     )}
                     {badge && (
-                      <div className={`absolute top-1 left-1 px-1.5 py-0.5 ${badge.className} text-white text-[10px] font-bold rounded`}>
+                      <div className={`absolute left-1 top-1 rounded px-1.5 py-0.5 ${badge.className} text-[10px] font-bold text-white`}>
                         {badge.text}
                       </div>
                     )}
                   </div>
-                  <div className="flex-1 min-w-0 pr-6">
-                    <Link href={`/product/${product.slug || getProductId(product)}`}>
-                      <h3 className="font-bold text-gray-900 line-clamp-2">{product.name}</h3>
-                    </Link>
-                    {product.brand?.name && <p className="text-xs text-gray-500">{product.brand.name}</p>}
-                    <p className="mt-1 text-lg font-bold text-gray-900">{formatPrice(resolveProductPrice(product))}</p>
-                  </div>
-                </div>
-
-                <dl className="divide-y divide-gray-100">
-                  {visibleFields.map((field) => {
-                    const isBest = bestByField[field.key] === getProductId(product);
-                    return (
-                      <div
-                        key={field.key}
-                        className={`flex items-start justify-between gap-4 px-4 py-2.5 ${isBest ? 'bg-green-50/60' : ''}`}
-                      >
-                        <dt className="text-xs font-medium text-gray-500 flex-shrink-0 pt-0.5">{field.label}</dt>
-                        <dd className="text-sm text-gray-900 text-right flex items-center gap-2 flex-wrap justify-end">
-                          {field.render ? field.render(product) : field.text(product)}
-                          {isBest && (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-green-100 text-green-700 text-[10px] font-semibold rounded">
-                              <Icon.PiCheckCircle size={11} /> {bestChip(field.key)}
-                            </span>
-                          )}
-                        </dd>
-                      </div>
-                    );
-                  })}
-                </dl>
-
-                <div className="p-4 pt-2">
+                  <Link href={`/product/${product.slug || getProductId(product)}`}>
+                    <h3 className="line-clamp-2 text-sm font-bold text-gray-900">{product.name}</h3>
+                  </Link>
+                  <p className="mt-1 text-base font-bold text-gray-900">{formatPrice(resolveProductPrice(product))}</p>
+                  <TasteTags flavorProfile={(product as any).flavorProfile} className="mt-1.5" />
                   <CartButton product={product} />
+                  <SameDayHint inStock={isInStock(product)} className="mt-2" />
                 </div>
-              </motion.div>
-            );
-          })}
+              );
+            })}
+
+            {visibleFields.map((field) => (
+              <React.Fragment key={field.key}>
+                <div className="col-span-full border-t border-gray-100 bg-gray-50 px-3 py-1.5">
+                  {/* Sticky so the row name stays readable while swiping sideways */}
+                  <span className="sticky left-3 text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+                    {field.label}
+                  </span>
+                </div>
+                {products.map((product) => {
+                  const isBest = bestByField[field.key] === getProductId(product);
+                  return (
+                    <div
+                      key={`${getProductId(product)}-${field.key}`}
+                      className={`flex flex-wrap items-center gap-1.5 border-r border-gray-100 px-3 py-2.5 text-sm text-gray-900 last:border-r-0 ${isBest ? 'bg-green-50/70' : ''}`}
+                    >
+                      {field.render ? field.render(product) : field.text(product)}
+                      {isBest && (
+                        <span className="inline-flex items-center gap-1 rounded bg-green-100 px-1.5 py-0.5 text-[10px] font-semibold text-green-700">
+                          <Icon.PiCheckCircle size={11} /> {bestChip(field.key)}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </React.Fragment>
+            ))}
+          </div>
+          {showDiffOnly && visibleFields.length === 0 && (
+            <p className="p-6 text-center text-sm text-gray-500">These products share the same values across all attributes.</p>
+          )}
         </div>
+
+        {/* Ask AI to choose — opens the existing assistant with a draft (not sent) */}
+        {products.length >= 2 && (
+          <div className="mt-6 flex flex-col gap-3 rounded-2xl border border-red-100 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-semibold text-gray-900">Still not sure which to pick?</p>
+              <p className="text-sm text-gray-600">Ask our AI assistant to weigh these bottles up for your taste, budget or occasion.</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => document.dispatchEvent(new CustomEvent(OPEN_CHATBOT_EVENT, {
+                detail: { text: chooseBetweenPrompt(products.map((p) => p.name || '')) },
+              }))}
+              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-gradient-to-br from-red-700 to-red-900 px-5 text-sm font-semibold text-white hover:from-red-800"
+            >
+              <Icon.PiChatCircleDots size={18} aria-hidden="true" /> Ask AI which to pick
+            </button>
+          </div>
+        )}
+
+        {compareCount < maxCompareLimit && products[0] && (
+          <SimilarToCompare
+            productId={getProductId(products[0])}
+            excludeIds={products.map(getProductId)}
+            formatPrice={formatPrice}
+            onAdd={(item) => addToCompare(item)}
+          />
+        )}
 
         {/* Add-more hint when only one product */}
         {compareCount < 2 && (
@@ -606,5 +667,60 @@ const ComparePage = () => {
     </div>
   );
 };
+
+// "Compare with similar" — related bottles for the first compared product,
+// each addable to the comparison in one tap.
+function SimilarToCompare({ productId, excludeIds, formatPrice, onAdd }: {
+  productId: string;
+  excludeIds: string[];
+  formatPrice: (n: number | null | undefined) => string;
+  onAdd: (item: ProductType) => { success: boolean; message: string };
+}) {
+  const [items, setItems] = useState<ProductType[]>([]);
+  useEffect(() => {
+    if (!productId) return;
+    const controller = new AbortController();
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || '';
+    fetch(`${API_URL}/api/products/${productId}/related?limit=8`, { cache: 'no-store', signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const list = d?.data?.products?.products ?? d?.data?.products;
+        if (Array.isArray(list)) setItems(list);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [productId]);
+
+  const shown = items.filter((p) => !excludeIds.includes(getProductId(p))).slice(0, 4);
+  if (!shown.length) return null;
+  return (
+    <section aria-labelledby="compare-similar" className="mt-8">
+      <h2 id="compare-similar" className="mb-3 text-lg font-bold text-gray-900">Compare with similar bottles</h2>
+      <ul className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {shown.map((p) => {
+          const img = getImageUrl(p);
+          return (
+            <li key={getProductId(p)} className="flex flex-col rounded-2xl bg-white p-3 shadow-sm">
+              <Link href={`/product/${p.slug || getProductId(p)}`} className="block">
+                <div className="relative mb-2 aspect-square overflow-hidden rounded-xl border border-gray-100 bg-white">
+                  {img && <Image src={img} alt={p.name} fill className="object-contain p-2" sizes="(max-width: 768px) 45vw, 20vw" />}
+                </div>
+                <p className="line-clamp-2 text-sm font-semibold text-gray-900">{p.name}</p>
+              </Link>
+              <p className="mt-auto pt-1 text-sm font-bold text-gray-900">{formatPrice(resolveProductPrice(p))}</p>
+              <button
+                type="button"
+                onClick={() => onAdd({ ...p, id: getProductId(p) } as ProductType)}
+                className="mt-2 inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-gray-300 text-sm font-medium text-gray-800 hover:bg-gray-50"
+              >
+                <Icon.PiScales size={16} aria-hidden="true" /> Add to compare
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
 
 export default ComparePage;

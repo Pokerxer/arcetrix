@@ -55,13 +55,13 @@ test('house party calculator maps guests, hours and shares onto rounded bottle c
   const calc = load('components/Occasions/planning/GuestDrinkCalculator.tsx');
   const html = renderToStaticMarkup(React.createElement(calc.default, { config: housePartyCalcConfig, onUse: () => {} }));
   // defaults: 60 guests, 4 hours.
-  // beers: 42 served × 5 drinks = 210 ÷ 1 → 210 → case rounding of 24 → 216.
-  assert.match(html, /216 bottles/);
-  // spirits: 24 served × 4 = 96 ÷ 23 → 5.
-  assert.match(html, /5 bottles/);
-  // wine: 18 served × 3.5 = 63 ÷ 5 → 13.
+  // beers: 42 served × rate 1.75 = 74 → case rounding of 24 → 96.
+  assert.match(html, /96 bottles/);
+  // spirits: 24 served × rate 11 = 264 ÷ 23 → 12.
+  assert.match(html, /12 bottles/);
+  // wine: 18 served × rate 3.5 = 63 ÷ 5 → 13.
   assert.match(html, /13 bottles/);
-  // water & mixers: 60 × 5 = 300 ÷ 3 = 100 → case rounding of 24 → 120.
+  // water & mixers: 60 × rate 5 = 300 ÷ 3 = 100 → case rounding of 24 → 120.
   assert.match(html, /120 bottles/);
 });
 
@@ -129,7 +129,7 @@ test('planning tools collect quantities locally and only browse the catalogue by
     assert.ok(addAll && !addAll.disabled, 'calculator add-all button should be active with default numbers');
     await React.act(async () => addAll.click());
     const summary = document.body.textContent;
-    assert.match(summary, /216 bottles — Beer \(cans\)/);
+    assert.match(summary, /96 bottles — Beer \(cans\)/);
     assert.match(summary, /120 bottles — Water & soft drinks \(75cl\)/);
     assert.match(summary, /suggestions saved to your planning summary/);
     // Shared-layer OccasionShelf copy states "prices are confirmed on each bottle page or by support" —

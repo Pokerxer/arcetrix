@@ -112,7 +112,7 @@ test('a removed brand links to a product search instead of a confirmed 404', () 
 });
 
 test('blog listings omit article bodies while article detail retains its content', async () => {
-  const api = load('./blog/api.ts');
+  const api = load('./blog/api.ts', { './whiskyGuideCopy': load('./blog/whiskyGuideCopy.ts') });
   const post = { _id: 'p', title: 'Wine guide', slug: 'wine-guide', createdAt: '2026-01-01', content: [{ type: 'p', text: 'Full article body '.repeat(1000) }] };
   const original = global.fetch;
   global.fetch = async url => ({ ok: true, json: async () => url.includes('/slug/') ? post : { posts: [post] } });

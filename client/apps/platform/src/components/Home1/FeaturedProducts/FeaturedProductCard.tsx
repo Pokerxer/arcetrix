@@ -16,6 +16,7 @@ interface FeaturedProductCardProps {
   onAddToCart: (selectedSize?: ProductSize) => void;
   onRemoveFromCart: () => void;
   onWishlistToggle: () => void;
+  ribbon?: string;
 }
 
 /** Resolve the live price for a size, falling back to the product's base price. */
@@ -44,6 +45,7 @@ const FeaturedProductCard: React.FC<FeaturedProductCardProps> = ({
   onAddToCart,
   onRemoveFromCart,
   onWishlistToggle,
+  ribbon,
 }) => {
   const selectedSize = product.sizes?.find(row => String(row._id) === product.shoppingOffer?.sizeId) || product.sizes?.[0] || null;
   const { price, originPrice } = priceForSize(selectedSize, product.price);
@@ -57,6 +59,7 @@ const FeaturedProductCard: React.FC<FeaturedProductCardProps> = ({
         inWishlist={inWishlist}
         wishlistAdding={wishlistAdding}
         onWishlistToggle={onWishlistToggle}
+        ribbon={ribbon}
       />
 
       <FeaturedProductInfo

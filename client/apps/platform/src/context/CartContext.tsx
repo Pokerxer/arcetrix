@@ -15,7 +15,7 @@ import { fetchWithAuth } from "@/lib/fetchWithAuth";
 import { useAuth } from "@/context/AuthContext";
 import { resolveProductPrice } from "@/utils/product.utils";
 import { addToCartEvent, removeFromCartEvent, type GTagItem } from "@/lib/gtag";
-import { fireAddToCart, fireAllPixels } from "@/lib/pixels";
+import { fireAddToCart } from "@/lib/pixels";
 
 export interface CartItem extends ProductType {
   cartItemId: string;  quantity: number;
@@ -612,13 +612,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
       content_ids: [product.sku ?? product.slug ?? product._id ?? product.id],
       content_name: product.name,
       content_type: 'product',
-    });
-    fireAllPixels('AddToCart', {
-      value: itemPrice * qty,
-      currency: 'NGN',
-      content_ids: [product.sku ?? product.slug ?? product._id ?? product.id],
-      content_name: product.name,
-      content_type: 'product',
+      quantity: qty,
     });
     
     return {

@@ -23,3 +23,8 @@ test('caps at a whole word and decodes common entities', () => {
   assert.ok(result.length <= 160);
   assert.ok(result.endsWith('Selection…'));
 });
+
+test('keeps a short authored product snippet intact', () => {
+  const copy = 'Shop SKYY Infusions Citrus Flavoured Vodka on DrinksHarbour. Try it with soda and lime or use it in a Cosmopolitan.';
+  assert.equal(normalizeDescription(copy, 'unused', { expandShortCopy: false }), copy);
+});

@@ -1,5 +1,6 @@
 import React from 'react';
 import * as Icon from 'react-icons/pi';
+import { COOKIE_SETTINGS_EVENT } from '@/lib/consent';
 import {
   P, Lead, SubHeading, BulletList, Callout, DataTable, MailLink,
   type PolicySectionDef,
@@ -65,6 +66,7 @@ export const COOKIE_SECTIONS: PolicySectionDef[] = [
         <BulletList items={[
           'Keep you signed in and maintain your shopping cart and checkout session',
           'Remember your language, region, and display preferences',
+          'Tailor Shop order using recent product types, categories, and brands from your searches and product views when Preferences are enabled',
           'Secure your account and help detect and prevent fraud',
           'Measure and improve site performance and search relevance (anonymised)',
           'Show relevant offers on our site and partner platforms, where you have opted in',
@@ -84,9 +86,9 @@ export const COOKIE_SECTIONS: PolicySectionDef[] = [
           columns={['Category', 'Purpose', 'Consent', 'Duration']}
           rows={[
             ['Essential', 'Authentication, cart, checkout, and security — the site cannot function without these', 'Always on', 'Session / 30 days'],
-            ['Preference', 'Remembering language, region, and display settings', 'Optional', '1 year'],
-            ['Analytics', 'Understanding how visitors use the site, anonymised and aggregated', 'Optional', '90 days'],
-            ['Marketing', 'Showing relevant offers on our site and partner platforms', 'Opt-in only', '90 days'],
+            ['Preference', 'Remembering settings and tailoring Shop order using catalogue interests stored in your browser', 'Optional', 'Shop interests are used for up to 30 days. Other preferences may last up to 1 year.'],
+            ['Analytics', 'Measuring usage and site performance', 'Opt-in only', 'Varies by provider'],
+            ['Marketing', 'Showing relevant offers and measuring campaign results', 'Opt-in only', 'Varies by provider'],
           ]}
         />
         <Callout tone="info">
@@ -110,8 +112,8 @@ export const COOKIE_SECTIONS: PolicySectionDef[] = [
             ['Korapay', 'Secure marketplace payments (NGN)', 'Essential'],
             ['Paystack', 'Subscription & recurring billing', 'Essential'],
             ['Google', 'Optional sign-in (OAuth)', 'Essential'],
-            ['Analytics provider', 'Anonymised usage measurement', 'Analytics'],
-            ['Advertising partners', 'Relevant offers (opt-in)', 'Marketing'],
+            ['Google Analytics and Vercel', 'Usage and performance measurement', 'Analytics'],
+            ['Google AdSense and configured social platforms, including TikTok', 'Advertising and conversion measurement', 'Marketing'],
           ]}
         />
         <P>
@@ -129,9 +131,15 @@ export const COOKIE_SECTIONS: PolicySectionDef[] = [
     icon: Icon.PiSlidersHorizontalBold,
     Body: () => (
       <>
-        <P>You are in control of non-essential cookies. You can:</P>
+        <P>Change or withdraw your choices at any time. The page may reload after you turn off analytics or marketing so the relevant scripts stop running.</P>
+        <button
+          type="button"
+          className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-semibold text-red-700"
+          onClick={() => window.dispatchEvent(new Event(COOKIE_SETTINGS_EVENT))}
+        >
+          Manage cookie preferences
+        </button>
         <BulletList items={[
-          'Adjust your consent choices via our on-site cookie preferences at any time',
           'Manage marketing and personalisation preferences in your account settings',
           'Control or delete cookies through your browser settings',
           'Use your browser’s private/incognito mode to limit persistent cookies',

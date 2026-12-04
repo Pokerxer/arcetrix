@@ -5,7 +5,7 @@ import { guideMetadata } from '@/components/CommerceGuides/GuideMetadata';
 import GuideStructuredData from '@/components/CommerceGuides/GuideStructuredData';
 
 const title = 'Authenticity Guarantee & Bottle Checks in Nigeria';
-const description = 'Why buy from DrinksHarbour: every seller is a registered business we review and approve and badge as Verified, sourced through authorised distributors, and rated by verified customers. Plus bottle checks before you buy and on delivery.';
+const description = 'See how DrinksHarbour reviews sellers and checks bottles. Learn what to inspect before you buy and on delivery, and how to report a concern.';
 export const metadata = guideMetadata('/authenticity-guarantee', title, description);
 
 const heroPattern = 'repeating-linear-gradient(135deg, rgba(215,178,107,0.12) 0px, rgba(215,178,107,0.12) 1px, transparent 1px, transparent 9px)';

@@ -14,11 +14,11 @@ test('preserves useful editorial descriptions', () => {
   assert.equal(buildBrandDescription('Cloudy Bay', copy), copy);
 });
 
-test('trims long descriptions without splitting a word', () => {
+test('keeps a complete sentence from long editorial copy', () => {
   const prefix = 'Discover authentic spirits from this house, explore the range and choose a bottle for your next occasion. ';
   const text = buildBrandDescription('Dalmore', prefix + 'Distinctive '.repeat(15));
   assert.ok(text.length <= 160);
-  assert.ok(text.endsWith('Distinctive…'));
+  assert.equal(text, prefix.trim());
 });
 
 test('handles missing descriptions and normalizes whitespace', () => {

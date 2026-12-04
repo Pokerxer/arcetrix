@@ -10,6 +10,9 @@ import type { ProductType } from "@/types/product.types";
 import * as Icon from "react-icons/pi";
 import { AnnouncementBanner, PlacementBanner } from "@/components/Banner";
 import { viewItemEvent } from "@/lib/gtag";
+import { firePixelEvent } from "@/lib/pixels";
+import { withMarketplaceProductCopy } from '@/lib/marketplaceProductCopy';
+import { recordShopProductView } from '@/lib/shop-interests';
 import type { ProductBannerSeed } from '@/components/Banner/product-page-banner-data';
 
 // ProductDetail is imported statically on purpose. It used to be a
@@ -157,7 +160,7 @@ export default function ProductClient({
         return;
       }
 
-      setProductData(product);
+      setProductData(isTenantSite ? product : withMarketplaceProductCopy(product, slug));
       setRelatedProducts(related);
       setLoading(false);
 
@@ -171,9 +174,16 @@ export default function ProductClient({
       setError("Seller availability could not be updated. Please try again.");
       setLoading(false);
     }
-  }, [slug, initialProduct, initialRelated, revision]);
+  }, [slug, initialProduct, initialRelated, revision, isTenantSite]);
 
   useEffect(() => { loadProduct(); return () => { request.current++; controller.current?.abort(); }; }, [loadProduct]);
+
+  const recordedInterest = useRef<string | null>(null);
+  useEffect(() => {
+    if (isTenantSite || loading || !productData?._id || recordedInterest.current === productData._id) return;
+    recordedInterest.current = productData._id;
+    recordShopProductView(productData);
+  }, [isTenantSite, loading, productData]);
 
   const viewItemFired = useRef(false);
   useEffect(() => {
@@ -191,6 +201,12 @@ export default function ProductClient({
         quantity: 1,
       }],
       value: price,
+    });
+    firePixelEvent('tiktok', 'ViewContent', {
+      value: price,
+      currency: 'NGN',
+      content_type: 'product',
+      contents: [{ content_id: productData.sku ?? productData.slug ?? productData._id, quantity: 1 }],
     });
   }, [productData, loading]);
 

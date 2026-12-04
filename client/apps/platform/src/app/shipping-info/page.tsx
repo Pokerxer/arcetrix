@@ -1,6 +1,6 @@
 'use client';
 
-import { ABUJA_DELIVERY_ELIGIBILITY, ELSEWHERE_DELIVERY_WINDOW, NATIONWIDE_DELIVERY_PROMISE } from '@/lib/deliveryCopy';
+import { ABUJA_DELIVERY_ELIGIBILITY, ELSEWHERE_DELIVERY_WINDOW, FCT_DELIVERY_AREAS, FCT_DELIVERY_FEE_RANGE, NATIONWIDE_DELIVERY_PROMISE, SOUTHWEST_DELIVERY_FEE_RANGE } from '@/lib/deliveryCopy';
 import React, { useState } from 'react';
 import Link from 'next/link';
 import * as Icon from 'react-icons/pi';
@@ -15,7 +15,7 @@ const DELIVERY_OPTIONS = [
     badge: 'FCT Only',
     badgeColor: 'bg-red-100 text-red-700',
     areas: 'Abuja / FCT only',
-    fee: '₦2,500 – ₦10,000',
+    fee: FCT_DELIVERY_FEE_RANGE,
     highlight: true,
     details: `${ABUJA_DELIVERY_ELIGIBILITY} A dedicated rider delivers your order with SMS updates. Larger orders or cartons may attract a higher handling fee.`,
   },
@@ -35,8 +35,8 @@ const DELIVERY_OPTIONS = [
 const ZONES = [
   {
     zone: 'Zone 1 — FCT (Local)',
-    cities: ['Abuja', 'Gwagwalada', 'Kuje', 'Bwari', 'Kubwa'],
-    fee: '₦2,500 – ₦10,000',
+    cities: FCT_DELIVERY_AREAS,
+    fee: FCT_DELIVERY_FEE_RANGE,
     color: 'border-red-300 bg-red-50',
     dot: 'bg-red-500',
   },
@@ -57,7 +57,7 @@ const ZONES = [
   {
     zone: 'Zone 4 — Southwest',
     cities: ['Lagos', 'Ibadan', 'Abeokuta', 'Akure', 'Osogbo'],
-    fee: '₦20,000 – ₦40,000',
+    fee: SOUTHWEST_DELIVERY_FEE_RANGE,
     color: 'border-violet-200 bg-violet-50',
     dot: 'bg-violet-500',
   },

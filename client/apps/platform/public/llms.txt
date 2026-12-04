@@ -9,7 +9,7 @@ Use current product and store pages for selling prices, bottle sizes, stock and 
 
 Product details may include alcohol by volume (ABV), volume, origin and tasting notes. ABV is a percentage; bottle volume is a separate measurement. The published delivery policy requires recipients of alcoholic orders to be aged 18 or over and show valid identification.
 
-DrinksHarbour delivers to all 36 states and the Federal Capital Territory. Same-day delivery in Abuja. Delivery in 1–2 days (within 48 hours) elsewhere in Nigeria. Same-day delivery is available for eligible FCT addresses on orders placed before noon, subject to stock. Use the contact page for order-specific questions, damaged deliveries and bulk enquiries. This overview contains no customer account or order information.
+DrinksHarbour delivers to all 36 states and the Federal Capital Territory. Same-day delivery is available for eligible Abuja/FCT addresses on orders placed before noon, subject to stock. The published delivery window elsewhere in Nigeria is 1–2 days (within 48 hours). Use the contact page for order-specific questions, damaged deliveries and bulk enquiries. This overview contains no customer account or order information.
 
 ## Browse drinks
 
@@ -17,6 +17,11 @@ DrinksHarbour delivers to all 36 states and the Federal Capital Territory. Same-
 - [Shop](https://www.drinksharbour.com/shop): Browse and filter available drinks.
 - [Product catalogue](https://www.drinksharbour.com/catalogue): Alphabetical product directory; follow product links for current offers and bottle details.
 - [Categories](https://www.drinksharbour.com/categories): Browse beverage categories.
+- [Red wine](https://www.drinksharbour.com/shop?category=red-wine): Compare red wines by grape, style and available bottle options.
+- [Scotch whisky](https://www.drinksharbour.com/shop?category=scotch): Compare single malts, blends and expression details.
+- [Prosecco](https://www.drinksharbour.com/shop?category=sparkling-wine&subcategory=prosecco): Find available Prosecco bottles and compare seller offers.
+- [Bulk drinks and cases](https://www.drinksharbour.com/bulk-drinks): Compare case options and enquire about larger orders.
+- [Drinks by occasion](https://www.drinksharbour.com/occasions): Planning guides for gifts, weddings, company events and parties.
 - [Brands](https://www.drinksharbour.com/brands): Browse drinks by brand.
 - [Deals](https://www.drinksharbour.com/deals): Current promotions; consult product pages for current offer details.
 - [Stores](https://www.drinksharbour.com/vendors): Find participating beverage businesses and their public storefronts.
@@ -31,6 +36,7 @@ DrinksHarbour delivers to all 36 states and the Federal Capital Territory. Same-
 
 - [About DrinksHarbour](https://www.drinksharbour.com/about): Marketplace background and mission.
 - [Frequently asked questions](https://www.drinksharbour.com/faqs): Answers about ordering, delivery, accounts and products.
+- [Authenticity and bottle checks](https://www.drinksharbour.com/authenticity-guarantee): Seller review, bottle checks and how to report a concern.
 - [Returns](https://www.drinksharbour.com/returns): Return eligibility, damaged or incorrect items, required evidence and refund process.
 - [Contact and support](https://www.drinksharbour.com/contact): Current support channels and enquiry form for orders, delivery, products, returns and business partnerships.
 

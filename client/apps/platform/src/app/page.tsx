@@ -8,9 +8,11 @@ import MarketplaceIntro from "@/components/Home1/MarketplaceIntro";
 import HomeHero from "@/components/Banner/HomeHero";
 import HomeCategoryDrawer from "@/components/Home1/HomeCategoryDrawer";
 import HomeFlashSale from "@/components/Home1/HomeFlashSale";
-import HomeSections from "@/components/Home1/HomeSections";
+import HomeSections, { HomeHotDeals, HomeWelcomeBack } from "@/components/Home1/HomeSections";
 import CommerceDiscovery from '@/components/CommerceGuides/CommerceDiscovery';
 import OccasionHomeLinks from '@/components/Occasions/OccasionHomeLinks';
+import HomeTrustRow from '@/components/Home1/HomeTrustRow';
+import HomeTasteHelp from '@/components/Home1/HomeTasteHelp';
 
 export const metadata = homeMetadata;
 // Tenant resolution reads request headers, so this route remains dynamic.
@@ -35,8 +37,11 @@ export default async function Home() {
         <Suspense fallback={<div className="w-full aspect-[2/1] max-h-[80vh] bg-[#1A1A2E]" role="status" aria-label="Loading promotions" />}>
           <HomeHero />
         </Suspense>
-        {!slug && <OccasionHomeLinks />}
+        {!slug && <HomeTrustRow />}
+        {/* Marketplace: Recommended For You near the top as "Welcome back". */}
+        {!slug && <Suspense fallback={null}><HomeWelcomeBack /></Suspense>}
         <div className="sr-only"><MarketplaceIntro /></div>
+        {!slug && <OccasionHomeLinks />}
         <Suspense fallback={
           <section className="bg-gradient-to-r from-red-500 via-orange-500 to-red-500 py-5 text-white" role="status" aria-label="Loading sale offers">
             <div className="container mx-auto px-4">
@@ -48,10 +53,13 @@ export default async function Home() {
             </div>
           </section>
         }><HomeFlashSale /></Suspense>
+        {/* Marketplace: Hot Deals continue the sale section (deduplicated). */}
+        {!slug && <Suspense fallback={null}><HomeHotDeals /></Suspense>}
+        {!slug && <HomeTasteHelp />}
         {/* Product cards and their matching structured data still render on the
             server, while the hero can stream before these requests finish. */}
         <Suspense fallback={<div className="min-h-[400px] bg-white" role="status" aria-label="Loading drinks" />}>
-          <HomeSections />
+          <HomeSections marketplace={!slug} />
         </Suspense>
         <CommerceDiscovery />
       </div>

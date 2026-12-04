@@ -13,6 +13,7 @@ import { calculateDiscountPercentage } from '@/utils/product.utils';
 import { useWishlist } from '@/context/WishlistContext';
 import { useModalWishlistContext } from '@/context/ModalWishlistContext';
 import CartCrossSellStrip from '@/components/Merchandising/CartCrossSellStrip';
+import { visibleSizeLabel } from '@/lib/visibleSizeLabel';
 
 const ModalCart = () => {
   const { isModalOpen, closeModalCart } = useModalCartContext();
@@ -158,9 +159,8 @@ const ModalCart = () => {
   const handleCheckout = () => {
     // Block checkout if there are unresolved issues
     if (issueCount > 0) return;
-    const token = localStorage.getItem('dh_token') || sessionStorage.getItem('dh_token');
     closeModalCart();
-    router.push(token ? '/checkout' : '/login?redirect=/checkout');
+    router.push('/checkout');
   };
 
   return (
@@ -413,9 +413,9 @@ const ModalCart = () => {
                                       {item.selectedVendor}
                                     </span>
                                   )}
-                                  {item.selectedSize && (
+                                  {visibleSizeLabel(item.selectedSizeLabel, item.selectedSize) && (
                                     <span className="text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded">
-                                      {item.selectedSizeLabel || item.selectedSize}
+                                      {visibleSizeLabel(item.selectedSizeLabel, item.selectedSize)}
                                     </span>
                                   )}
                                   {item.selectedColor && (
@@ -440,8 +440,8 @@ const ModalCart = () => {
                                       <Icon.PiProhibitBold size={12} />
                                       Out of Stock
                                     </span>
-                                    {item.selectedSize && (
-                                      <span className="text-xs text-gray-400">{item.selectedSizeLabel || item.selectedSize}</span>
+                                    {visibleSizeLabel(item.selectedSizeLabel, item.selectedSize) && (
+                                      <span className="text-xs text-gray-400">{visibleSizeLabel(item.selectedSizeLabel, item.selectedSize)}</span>
                                     )}
                                   </div>
                                   <p className="text-xs text-gray-400">This item is no longer available.</p>

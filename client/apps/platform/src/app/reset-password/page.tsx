@@ -5,11 +5,13 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import * as Icon from 'react-icons/pi';
 import { API_URL } from '@/lib/api';
+import { signInHref } from '@/lib/account-return-path';
 
 function ResetPasswordContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const token = searchParams.get('token');
+  const loginHref = signInHref(searchParams.get('redirect'));
   
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -68,7 +70,7 @@ function ResetPasswordContent() {
 
       if (data.success) {
         setMessage({ type: 'success', text: 'Password reset successfully! Redirecting to login…' });
-        setTimeout(() => router.push('/login'), 2500);
+        setTimeout(() => router.push(loginHref), 2500);
       } else {
         setMessage({ type: 'error', text: data.message || 'Failed to reset password. The link may have expired.' });
       }
@@ -198,7 +200,7 @@ function ResetPasswordContent() {
 
           <div className="text-center">
             <Link
-              href="/login"
+              href={loginHref}
               className="text-sm text-gray-500 hover:text-gray-800 flex items-center justify-center gap-1.5 transition-colors"
             >
               <Icon.PiArrowLeftBold size={13} />

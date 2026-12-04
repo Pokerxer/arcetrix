@@ -157,8 +157,8 @@ export async function fetchWithAuth(
     headers.set('Content-Type', 'application/json');
   }
 
-  // Always include credentials so cookies are sent + received
-  let res = await fetch(url, { ...rest, headers, credentials: 'include' });
+  // Include session cookies by default. Guest checkout can opt out explicitly.
+  let res = await fetch(url, { credentials: 'include', ...rest, headers });
 
   // 401 → try one refresh, then retry the original request
   if (res.status === 401 && !skipAuthRefresh) {
@@ -169,7 +169,7 @@ export async function fetchWithAuth(
       if (!cookieMode && _accessToken) {
         headers.set('Authorization', `Bearer ${_accessToken}`);
       }
-      res = await fetch(url, { ...rest, headers, credentials: 'include' });
+      res = await fetch(url, { credentials: 'include', ...rest, headers });
     } else {
       // Refresh failed — clear session and redirect to login
       clearLegacyTokens();

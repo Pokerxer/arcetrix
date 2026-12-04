@@ -9,6 +9,7 @@ import { useSearchParams } from 'next/navigation';
 import * as Icon from 'react-icons/pi';
 import { API_URL } from '@/lib/api';
 import { purchaseEvent } from '@/lib/gtag';
+import { hasConsent } from '@/lib/consent';
 import { buildPaidPurchaseEvent } from '@/lib/purchaseTracking';
 import DeliveredReviewRequest from '@/components/Product/DeliveredReviewRequest';
 import { firePurchase } from '@/lib/pixels';
@@ -173,6 +174,7 @@ function OrderConfirmationContent() {
   const searchParams = useSearchParams();
   const orderId = searchParams?.get('orderId');
 
+  const [isGuestOrder, setIsGuestOrder] = useState(false);
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
   const { refresh: refreshFirstOrderPerk } = useFirstOrderPerk();
@@ -184,14 +186,15 @@ function OrderConfirmationContent() {
       const token = localStorage.getItem('dh_token') || sessionStorage.getItem('dh_token');
       const guestProof = localStorage.getItem(`dh:guest-order:${orderId}`);
       const res = await fetch(`${API_URL}/api/orders/${orderId}`, {
-        credentials: 'include',
-        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(guestProof ? { 'X-Order-Access': guestProof } : {}) },
+        credentials: guestProof ? 'omit' : 'include',
+        headers: guestProof ? { 'X-Order-Access': guestProof } : token ? { Authorization: `Bearer ${token}` } : {},
       });
 
       const data = await res.json();
 
       if (!res.ok) throw new Error(data.message || 'Failed to fetch order');
 
+      setIsGuestOrder(Boolean(guestProof));
       setOrder(data.data?.order || data.order || data);
       localStorage.removeItem('customerEmail');
       sessionStorage.removeItem('customerEmail');
@@ -217,8 +220,9 @@ function OrderConfirmationContent() {
     purchaseEvent({ ...purchase, is_gift: order.gift?.isGift === true });
 
     firePurchase({
+      orderId: order.orderNumber,
       value: order.totalAmount,
-      currency: 'NGN',
+      currency: order.currency || 'NGN',
       content_ids: (order.items || []).map((item: OrderItem) => item.subproduct?.sku ?? item.product?.slug ?? ''),
       contents: (order.items || []).map((item: OrderItem) => ({
         id: item.subproduct?.sku ?? item.product?.slug ?? '',
@@ -226,7 +230,7 @@ function OrderConfirmationContent() {
       })),
     });
 
-    const sessionId = sessionStorage.getItem('dh_session_id');
+    const sessionId = hasConsent('analytics') ? sessionStorage.getItem('dh_session_id') : null;
     if (sessionId) {
       fetch(`${API_URL}/api/analytics/track/conversion`, {
         method: 'POST',
@@ -528,13 +532,13 @@ function OrderConfirmationContent() {
             <Icon.PiShoppingBag size={18} />
             Continue Shopping
           </Link>
-          <Link
+          {!isGuestOrder && <Link
             href="/my-account/orders"
             className="flex-1 inline-flex items-center justify-center gap-2 py-3 px-6 border-2 border-gray-200 text-gray-700 font-semibold rounded-xl hover:border-gray-300 hover:bg-gray-50 transition-colors text-sm"
           >
             <Icon.PiClipboardText size={18} />
             View All Orders
-          </Link>
+          </Link>}
         </div>
       </div>
     </div>

@@ -198,7 +198,7 @@ export default async function BlogPostPage({
               })}
             </article>
 
-            {/* Desktop TOC */}
+            {/* Keep the desktop campaign slot available on shorter posts. */}
             {toc.length >= 3 ? (
               <aside className="hidden w-56 flex-shrink-0 xl:block">
                 <div className="sticky top-24 space-y-4">
@@ -210,7 +210,9 @@ export default async function BlogPostPage({
                   />
                 </div>
               </aside>
-            ) : null}
+            ) : (
+              <PlacementBanner placement="sidebar" variant="sidebar" className="sticky top-24 hidden w-56 shrink-0 self-start xl:block" />
+            )}
           </div>
 
           {/* Tags */}
@@ -228,6 +230,11 @@ export default async function BlogPostPage({
             <h2 className="text-lg font-bold text-gray-900">Shop the drinks mentioned</h2>
             <p className="mt-1 text-sm text-gray-600">Compare authentic bottles, categories and brands available across Nigeria.</p>
             <div className="mt-4 flex flex-wrap gap-3 text-sm font-semibold">
+              {slug === 'macallan-12-vs-15-vs-18-years-is-the-price-worth-it' && (
+                <Link href="/brands/the-macallan" className="rounded-full border border-red-200 bg-white px-4 py-2 text-red-800">
+                  Compare The Macallan whiskies
+                </Link>
+              )}
               <Link href="/shop" className="rounded-full bg-red-700 px-4 py-2 text-white">Browse all drinks</Link>
               <Link href="/categories" className="rounded-full border border-red-200 bg-white px-4 py-2 text-red-800">Shop by category</Link>
               <Link href="/brands" className="rounded-full border border-red-200 bg-white px-4 py-2 text-red-800">Explore brands</Link>

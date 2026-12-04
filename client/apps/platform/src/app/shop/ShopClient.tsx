@@ -1,9 +1,12 @@
 'use client';
 
+import { useProcurement } from "@/context/ProcurementContext";
 import { useShoppingLocation } from '@/context/ShoppingLocationContext';
 import { shoppingHeaders } from '@/lib/shoppingRequest';
-import React, { useEffect, useState, useCallback, Suspense, useMemo, useRef } from 'react';
+import React, { useEffect, useState, useCallback, Suspense, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
+import { readShopInterestSnapshot, recordShopSearch, subscribeShopInterests } from '@/lib/shop-interests';
+import { useAccountShopInterests } from '@/context/AccountShopInterests';
 
 // In-memory cache: keyed by API URL, TTL 30 seconds. Keyed by the full URL, so
 // each `?page=` is its own entry and paging back and forth is instant.
@@ -19,7 +22,8 @@ import * as Icon from 'react-icons/pi';
 import RecommendedForYou from '@/components/Shop/RecommendedForYou';
 import { viewItemListEvent, type GTagItem } from '@/lib/gtag';
 import {
-  buildShopSearchParams,
+  buildShopBrowseRequest,
+  shopInterestHeader,
   parseProductsResponse,
   parseShopPage,
   shopPageHref,
@@ -52,6 +56,9 @@ interface PageProps {
   // (crawlable) <h1> aligns with the page <title> for every filter — including
   // origin, flavor and DB-only categories the client hero map doesn't curate.
   heroSeed?: { label: string; description?: string } | null;
+  // Marketplace request (no x-tenant-slug): turns on the shop engagement
+  // pieces. Tenant subdomains keep today's page.
+  marketplace?: boolean;
 }
 
 interface FilterState {
@@ -181,12 +188,20 @@ function ShopPageContent({
   serverPaged: suppliedServerPaged = false,
   initialRecommended,
   heroSeed,
+  marketplace = false,
 }: PageProps) {
   const { location, revision } = useShoppingLocation();
   const serverPaged = suppliedServerPaged || !!location;
   const searchParams = useSearchParams();
   const router  = useRouter();
   const pathname = usePathname();
+  const { organization } = useProcurement();
+  const [includeUnavailable, setIncludeUnavailable] = useState(false);
+  const sourcingCatalogue = Boolean(organization && includeUnavailable);
+  const deviceInterests = useSyncExternalStore(subscribeShopInterests, readShopInterestSnapshot, () => '[]');
+  const accountInterests = useAccountShopInterests();
+  const interestSnapshot = accountInterests?.account ? accountInterests.snapshot : deviceInterests;
+  const interestHeader = shopInterestHeader(searchParams, interestSnapshot, Boolean(location));
 
   // URL params
   const categoryParam    = searchParams.get('category');
@@ -257,34 +272,28 @@ function ShopPageContent({
   const [totalPages,     setTotalPages]     = useState(initialTotalPages ?? 1);
   const [facetCounts,    setFacetCounts]    = useState<ShopFacetCounts>(initialFacetCounts ?? EMPTY_FACET_COUNTS);
   const [layoutCol,      setLayoutCol]      = useState(4);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeRequest = useRef<AbortController | null>(null);
   const viewListFiredRef = useRef(false);
   // When the server seeded products for the current params, skip the very first
   // client fetch — the seed is already fresh and rendered into the HTML.
   const skipNextFetchRef = useRef(hasSeed && (!serverPaged || currentPage === (initialPage ?? 1)));
 
-  // ── API URL ──────────────────────────────────────────────────────────────
-  // Query is built via the shared builder (searchQuery.ts) so this URL matches
-  // exactly what the server used to seed the initial grid — keeping SSR HTML and
-  // client hydration in sync.
-  const buildApiUrl = useCallback(() => {
-    const base = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001'}/api/products/search`;
-    const sp = new URLSearchParams(searchParams.toString());
-    if (location && !sp.get('sort')) sp.set('sort', 'nearest');
-    const opts = serverPaged
-      ? { limit: SHOP_PAGE_SIZE, page: parseShopPage(sp.get('page')) }
-      : {};
-    return `${base}?${buildShopSearchParams(sp, opts).toString()}`;
-  }, [searchParams, serverPaged, revision]);
-
   // ── Fetch ────────────────────────────────────────────────────────────────
   const fetchProducts = useCallback(async (signal: AbortSignal) => {
-    const url = buildApiUrl();
+    const { params } = buildShopBrowseRequest(searchParams, {
+      hasLocation: Boolean(location), interestSnapshot: interestHeader ?? '[]', includeUnavailable: sourcingCatalogue,
+      ...(serverPaged ? { limit: SHOP_PAGE_SIZE, page: currentPage } : {}),
+    });
+    const url = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001'}/api/products/search?${params}`;
+    const cacheable = !location && !interestHeader;
+    const query = params.get('q');
+    if (signal.aborted) return;
     setError(null);
 
     // Serve from cache if fresh
-    const cached = location ? undefined : _shopCache.get(url);
+    const cached = cacheable ? _shopCache.get(url) : undefined;
     if (cached && Date.now() - cached.ts < SHOP_CACHE_TTL) {
+      if (query && currentPage === 1) recordShopSearch(query, cached.data);
       setProducts(cached.data);
       setTotalProducts(cached.total);
       setTotalPages(cached.totalPages);
@@ -295,12 +304,14 @@ function ShopPageContent({
 
     try {
       setLoading(true);
-      setError(null);
-      const res = await fetch(url, { signal, headers: shoppingHeaders(location), cache: 'no-store' });
+      const headers = shoppingHeaders(location);
+      if (interestHeader) headers.set('x-shop-interests', interestHeader);
+      const res = await fetch(url, { signal, headers, cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const parsed = parseProductsResponse(await res.json());
       if (signal.aborted) return;
-      if (!location) _shopCache.set(url, { ...parsed, data: parsed.products, ts: Date.now() });
+      if (cacheable) _shopCache.set(url, { ...parsed, data: parsed.products, ts: Date.now() });
+      if (query && currentPage === 1) recordShopSearch(query, parsed.products);
       setProducts(parsed.products);
       setTotalProducts(parsed.total);
       setTotalPages(parsed.totalPages);
@@ -315,17 +326,30 @@ function ShopPageContent({
     } finally {
       if (!signal.aborted) setLoading(false);
     }
-  }, [buildApiUrl, revision]);
+  }, [currentPage, interestHeader, location, revision, searchParams, serverPaged, sourcingCatalogue]);
+
+  const refreshProducts = useCallback(() => {
+    activeRequest.current?.abort();
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    void fetchProducts(controller.signal);
+  }, [fetchProducts]);
 
   // Debounce rapid URL-param changes (e.g. slider dragging) by 200ms
   useEffect(() => {
     // Skip the first fetch when the server already seeded matching products.
-    if (skipNextFetchRef.current) { skipNextFetchRef.current = false; if (!location) return; }
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    const controller = new AbortController();
-    debounceRef.current = setTimeout(() => { fetchProducts(controller.signal); }, 200);
-    return () => { controller.abort(); if (debounceRef.current) clearTimeout(debounceRef.current); };
-  }, [fetchProducts]);
+    if (skipNextFetchRef.current) {
+      skipNextFetchRef.current = false;
+      if (!location && !interestHeader) {
+        if (searchQuery?.trim() && currentPage === 1 && initialProducts) {
+          recordShopSearch(searchQuery.trim(), initialProducts);
+        }
+        return;
+      }
+    }
+    const timer = setTimeout(refreshProducts, 200);
+    return () => { clearTimeout(timer); activeRequest.current?.abort(); };
+  }, [currentPage, initialProducts, interestHeader, location, refreshProducts, searchQuery]);
 
   const previousLocation = useRef(revision);
   useEffect(() => {
@@ -500,7 +524,7 @@ function ShopPageContent({
       <div className="min-h-[60vh] flex flex-col items-center justify-center gap-4 bg-gradient-to-b from-red-50 to-white">
         <div className="text-red-700 text-lg font-medium">{error}</div>
         <button
-          onClick={() => fetchProducts(new AbortController().signal)}
+          onClick={refreshProducts}
           className="px-5 py-2.5 bg-gradient-to-br from-red-700 to-red-900 text-white rounded-xl font-semibold hover:from-red-800 hover:to-red-950 transition-all shadow-md"
         >
           Retry
@@ -760,9 +784,9 @@ function ShopPageContent({
           <div className="w-20 h-20 bg-red-50 border-2 border-red-100 rounded-full flex items-center justify-center mx-auto mb-5">
             <Icon.PiTagFill size={36} className="text-red-300" />
           </div>
-          <h3 className="text-2xl font-black text-gray-800 mb-2">
+          <h2 className="text-2xl font-black text-gray-800 mb-2">
             {saleTypeParam !== 'all' ? 'No deals of this type' : 'No active deals right now'}
-          </h3>
+          </h2>
           <p className="text-gray-500 mb-8 text-sm max-w-xs">
             {saleTypeParam !== 'all'
               ? `There are no ${saleTypeParam.replace('_', ' ')} discounts running right now. Try another type.`
@@ -795,18 +819,25 @@ function ShopPageContent({
           data={visibleProducts}
           isLoading={loading}
           productStyle="style-1"
+          showOutOfStock={sourcingCatalogue && !isSalePage}
+          onToggleSourcing={organization && !isSalePage ? (enabled) => {
+            setIncludeUnavailable(enabled);
+            if (currentPage > 1) goToPage(0);
+          } : undefined}
           searchQuery={searchQuery}
           layoutCol={layoutCol}
           onLayoutChange={setLayoutCol}
           initialFilters={initialFilters}
           serverPaged={serverPaged}
           hasShoppingLocation={!!location}
+          personalizedOrder={Boolean(interestHeader)}
           serverPage={currentPage - 1}
           serverPageCount={totalPages}
           serverTotal={totalProducts}
           serverFacetCounts={facetCounts}
           onServerPageChange={goToPage}
           serverPageHref={pageHref}
+          marketplace={marketplace}
         />
       )}
 

@@ -124,3 +124,8 @@ export function useShoppingLocation() {
   if (!value) throw new Error('ShoppingLocationProvider is required');
   return value;
 }
+
+/** For decorative hints that should not crash where no provider is mounted. */
+export function useOptionalShoppingLocation(): ShoppingLocation | null {
+  return useContext(Context)?.location ?? null;
+}

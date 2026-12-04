@@ -1,7 +1,7 @@
 import React from 'react';
 import * as Icon from 'react-icons/pi';
 import {
-  P, SubHeading, BulletList, Callout, DataTable, MailLink,
+  P, BulletList, Callout, DataTable, MailLink,
 } from './ui';
 import type { PolicySectionDef } from './sectionsA';
 
@@ -16,15 +16,11 @@ export const SECTIONS_B: PolicySectionDef[] = [
     icon: Icon.PiShieldCheckBold,
     Body: () => (
       <>
-        <P>We apply industry-standard technical and organisational measures to protect your data, including:</P>
+        <P>We use controls to protect account and order information, including:</P>
         <BulletList items={[
-          'All data in transit is encrypted with TLS 1.2 or higher (HTTPS)',
-          'Passwords are hashed with bcrypt — we never store plain-text passwords',
-          'Payment card data is tokenised by Korapay and Paystack and never touches our servers',
-          'Tenant isolation — each Merchant’s data is scoped and access-controlled so businesses cannot see one another’s customer or operational data',
-          'Access to production systems is restricted to authorised personnel and protected by multi-factor authentication',
-          'Privileged actions are recorded in tamper-evident audit logs',
-          'Regular security reviews, dependency vulnerability scanning, and encrypted, off-site backups',
+          'HTTPS for public web connections and hashed account passwords',
+          'Access controls that scope merchant and operational records to the relevant business',
+          'Audit logs for privileged actions',
         ]} />
         <Callout tone="danger">
           No method of transmission or storage is completely secure. While we work hard to protect your
@@ -41,15 +37,11 @@ export const SECTIONS_B: PolicySectionDef[] = [
     icon: Icon.PiSirenBold,
     Body: () => (
       <>
-        <P>
-          We maintain procedures to detect, contain, and investigate personal-data breaches. In the
-          event of a breach likely to result in a risk to your rights and freedoms, we will:
-        </P>
+        <P>When we act as controller and become aware of a personal data breach:</P>
         <BulletList items={[
-          'Notify the Nigeria Data Protection Commission (NDPC) without undue delay and, where feasible, within 72 hours of becoming aware of it',
-          'Inform affected users promptly where the breach is likely to result in a high risk to them',
-          'Describe the nature of the breach, likely consequences, and the steps we are taking to address it',
-          'Document all breaches and our response for accountability',
+          'We notify the NDPC within 72 hours when the breach is likely to pose a risk to people’s rights and freedoms.',
+          'If the breach is likely to pose a high risk, we immediately communicate it to affected people in plain language with steps they can take to reduce harm, using public notice where the Act permits.',
+          'We document personal data breaches. When we process affected data for a Merchant, we notify that Merchant as controller in accordance with the Act.',
         ]} />
       </>
     ),
@@ -61,19 +53,26 @@ export const SECTIONS_B: PolicySectionDef[] = [
     icon: Icon.PiClockBold,
     Body: () => (
       <>
-        <P>We keep personal data only for as long as necessary for the purposes it was collected, then delete or anonymise it:</P>
+        <P>
+          How long we keep personal data depends on its purpose, any legal recordkeeping duties,
+          and whether the record is needed to resolve an open issue or claim.
+        </P>
         <DataTable
-          columns={['Data', 'Retention period']}
+          columns={['Data', 'How the retention period is determined']}
           rows={[
-            ['Account data', 'While your account is active'],
-            ['Order & transaction records', '7 years (Nigerian tax & accounting law)'],
-            ['Support & contact messages', '2 years'],
-            ['Marketing preferences', 'Until you unsubscribe or delete your account'],
-            ['Audit logs of privileged actions', 'Up to 7 years'],
-            ['Analytics data', 'Anonymised after 90 days'],
-            ['Deleted accounts', 'Personal identifiers purged within 30 days; anonymised records may be retained for legal compliance'],
+            ['Account and preference data', 'Based on whether the account or setting is active and whether records are still needed for security, legal obligations or an unresolved issue'],
+            ['Synced Shop interests', 'Used for 30 days. Expired interests are removed when the profile is accessed or during retention cleanup. Turning sync off removes the account’s saved interests.'],
+            ['Orders, invoices and payments', 'Based on applicable tax, accounting and dispute recordkeeping requirements'],
+            ['Support messages and chatbot submissions', 'Based on the service requested, the need to resolve or follow up on the issue, and relevant provider settings'],
+            ['Marketing choices', 'Based on the subscription and any record needed to honour your opt-out'],
+            ['Privileged audit logs', 'Configured to expire after approximately seven years'],
+            ['Usage and advertising events', 'Based on the configured retention period for the relevant service and provider'],
           ]}
         />
+        <P>
+          To ask how long we keep a particular record or to request deletion, email{' '}
+          <MailLink email="privacy@drinksharbour.com" />.
+        </P>
       </>
     ),
   },
@@ -84,22 +83,25 @@ export const SECTIONS_B: PolicySectionDef[] = [
     icon: Icon.PiUserBold,
     Body: () => (
       <>
-        <P>Under the NDPA and NDPR, and subject to certain conditions, you have the right to:</P>
+        <P>Under the NDP Act, subject to the conditions that apply to each right, you can:</P>
         <BulletList items={[
-          <><strong>Access</strong> — request a copy of the personal data we hold about you</>,
+          <><strong>Access and information</strong> — ask whether we hold your personal data, how we use and share it, and request a copy</>,
           <><strong>Rectification</strong> — ask us to correct inaccurate or incomplete data</>,
           <><strong>Erasure</strong> — request deletion of your data, subject to our legal obligations</>,
           <><strong>Portability</strong> — receive your data in a structured, machine-readable format</>,
           <><strong>Objection</strong> — object to processing for direct marketing at any time, and to other processing based on legitimate interests</>,
           <><strong>Restriction</strong> — ask us to restrict processing while a dispute is resolved</>,
           <><strong>Withdraw consent</strong> — where processing relies on consent, withdraw it at any time</>,
+          <><strong>Automated decisions</strong> — where applicable, request human review, express your view and challenge decisions with legal or similarly significant effects</>,
           <><strong>Lodge a complaint</strong> — complain to the Nigeria Data Protection Commission (NDPC) if you believe your rights have been infringed</>,
         ]} />
+        <P>To download your saved Shop interests or turn off sync and clear them, open Shop personalization in My Account.</P>
         <P>
-          To exercise any of these rights, email <MailLink email="privacy@drinksharbour.com" />. We will
-          respond within 30 days and may need to verify your identity before acting on your request.
-          Requests routed to a Merchant&rsquo;s own storefront data may be forwarded to that Merchant as
-          the relevant controller.
+          Email <MailLink email="privacy@drinksharbour.com" /> with the right you want to exercise and
+          enough information to locate the relevant account or order. We may need to verify your
+          identity. We handle requests without unreasonable delay and within applicable deadlines.
+          For information held by a Merchant as controller, you can contact the Merchant or ask us
+          to help identify the appropriate contact.
         </P>
       </>
     ),
@@ -114,7 +116,7 @@ export const SECTIONS_B: PolicySectionDef[] = [
         <P>
           DrinksHarbour sells alcoholic beverages. Our Services are strictly for users aged{' '}
           <strong className="text-gray-800">18 years and older</strong>. We apply an age-verification
-          gate on alcohol purchases and may request proof of age at checkout or on delivery.
+          screen that asks users to confirm they are at least 18. Proof of age may be requested at delivery.
         </P>
         <P>
           We do not knowingly collect personal data from anyone under 18. If we learn that a minor has
@@ -131,10 +133,10 @@ export const SECTIONS_B: PolicySectionDef[] = [
     icon: Icon.PiBellRingingBold,
     Body: () => (
       <>
-        <P>We may send you marketing only where you have opted in or where permitted by law. You are always in control:</P>
+        <P>We use your opt-in for direct marketing. You can withdraw it at any time:</P>
         <BulletList items={[
           'Unsubscribe from marketing emails using the link in any message',
-          'Adjust notification and marketing preferences in your account settings',
+          'Email our privacy contact to withdraw your marketing consent',
           'Opt out of personalised offers while continuing to receive essential service messages',
         ]} />
         <P>
@@ -192,15 +194,9 @@ export const SECTIONS_B: PolicySectionDef[] = [
     icon: Icon.PiNotePencilBold,
     Body: () => (
       <>
-        <P>We may update this Privacy Policy from time to time. When we make material changes, we will notify you by:</P>
-        <BulletList items={[
-          'Posting a prominent notice on our website',
-          'Emailing your registered address at least 14 days before the changes take effect',
-          'Updating the “Last updated” date at the top of this page',
-        ]} />
         <P>
-          Continued use of DrinksHarbour after the effective date of any change constitutes acceptance
-          of the updated Policy. Where a change requires it, we will ask for your fresh consent.
+          We update the date on this page when the notice changes. We communicate material changes
+          where appropriate and ask for fresh consent when the law requires it.
         </P>
       </>
     ),
@@ -212,7 +208,7 @@ export const SECTIONS_B: PolicySectionDef[] = [
     icon: Icon.PiEnvelopeBold,
     Body: () => (
       <>
-        <P>For privacy enquiries, data-access requests, or to report a concern, contact our Data Protection Officer:</P>
+        <P>For privacy enquiries, data-access requests, or to report a concern, use our privacy contact:</P>
         <div className="bg-gray-50 rounded-xl p-4 space-y-2 text-sm">
           {([
             { icon: Icon.PiBuildings, label: 'DrinksHarbour Technologies Ltd', href: undefined },
@@ -232,10 +228,10 @@ export const SECTIONS_B: PolicySectionDef[] = [
           ))}
         </div>
         <P>
-          You also have the right to lodge a complaint with the{' '}
-          <strong className="text-gray-800">Nigeria Data Protection Commission (NDPC)</strong> if you
-          believe we have not handled your data lawfully. We aim to respond to all privacy requests
-          within <strong className="text-gray-800">30 days</strong>.
+          You can lodge a complaint directly with the{' '}
+          <a href="https://ndpc.gov.ng/" className="font-semibold text-red-700 underline">
+            Nigeria Data Protection Commission (NDPC)
+          </a>{' '}if you believe your personal data has been handled unlawfully.
         </P>
       </>
     ),

@@ -1,7 +1,8 @@
 import { cache } from "react";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { capSeoTitle } from "@/lib/seoTitle";
+import { buildMarketplaceProductDescription } from "@/lib/productSearchDescriptions";
 import { normalizeDescription } from "@/lib/seoDescription";
 import { pickDefaultVariant, isDefaultVariantInStock, SHIPPING_DETAILS, MERCHANT_RETURN_POLICY } from "commerce-core";
 import ProductClient from "./ProductClient";
@@ -11,6 +12,7 @@ import SeoContextBlock from '@/components/SEO/SeoContextBlock';
 import { jsonLdHtml } from '@/lib/jsonld';
 import ProductSeoDetails from '@/components/SEO/ProductSeoDetails';
 import ProductBuyingQuestions from '@/components/SEO/ProductBuyingQuestions';
+import { withMarketplaceProductCopy } from '@/lib/marketplaceProductCopy';
 import { publicSiteOrigin } from '@/lib/publicSiteOrigin';
 
 const API_URL  = process.env.NEXT_PUBLIC_API_URL  || "";
@@ -32,7 +34,7 @@ const SITE_NAME = "DrinksHarbour";
 // `cache()` dedupes the fetch across generateMetadata and the page render
 // within a single request — replaces what the fetch cache used to do for
 // free when we still opted into it.
-const fetchProduct = cache(async (slug: string): Promise<{ product: any; related: any[] } | null> => {
+const fetchProduct = cache(async (slug: string): Promise<{ product: any; related: any[]; marketplace: boolean } | null> => {
   try {
     // Forward the middleware-injected tenant headers so the backend knows the
     // detail surface: tenant subdomains get `x-is-tenant-site` (retail-kind
@@ -55,11 +57,30 @@ const fetchProduct = cache(async (slug: string): Promise<{ product: any; related
       p.metaKeywords    = p.seo.metaKeywords?.length ? p.seo.metaKeywords : p.metaKeywords;
       p.canonicalUrl    = p.seo.canonicalUrl    || p.canonicalUrl;
     }
-    return { product: p, related: data?.data?.relatedProducts ?? [] };
+    const marketplace = !tenantHeaders['x-is-tenant-site'] && !tenantHeaders['x-tenant-slug'];
+    return {
+      product: marketplace ? withMarketplaceProductCopy(p, slug) : p,
+      marketplace,
+      related: data?.data?.relatedProducts ?? [],
+    };
   } catch {
     return null;
   }
 });
+
+// Old slug → current slug after a product rename; null when unknown. See
+// docs/seo/gsc-404-trace-2026-12-01.md.
+async function resolveRetiredSlug(slug: string): Promise<string | null> {
+  if (!/^[a-z0-9-]{1,300}$/.test(slug)) return null;
+  try {
+    const res = await fetch(`${API_URL}/api/products/slug-redirect/${slug}`, { cache: 'no-store' });
+    if (!res.ok) return null;
+    const next = (await res.json())?.data?.slug;
+    return typeof next === 'string' && next && next !== slug ? next : null;
+  } catch {
+    return null;
+  }
+}
 
 // Force dynamic rendering — root layout uses headers() for tenant resolution,
 // which makes static pre-generation incompatible.
@@ -73,9 +94,9 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const p = (await fetchProduct(slug))?.product;
+  const fetched = await fetchProduct(slug);
 
-  if (!p) {
+  if (!fetched) {
     return {
       title: { absolute: `Product Not Found | ${SITE_NAME}` },
       description: "This product could not be found on DrinksHarbour.",
@@ -83,9 +104,10 @@ export async function generateMetadata({
     };
   }
 
+  const { product: p, marketplace } = fetched;
   const productUrl = p.canonicalUrl || `${BASE_URL}/product/${slug}`;
   const title      = buildTitle(p);
-  const description = buildDescription(p);
+  const description = marketplace ? buildMarketplaceProductDescription(p) : buildDescription(p);
   const keywords   = buildKeywords(p);
   const ogImage    = p.primaryImage?.url || p.images?.[0]?.url || `${BASE_URL}/og-default.jpg`;
   const allImages  = [
@@ -168,10 +190,12 @@ function buildTitle(p: any): string {
 // ─── Description builder ──────────────────────────────────────────────────────
 
 function buildDescription(p: any): string {
-  // Stored metadata first (admin-entered or AI-generated at import), each capped
-  // at 160 chars — stored descriptions can run long and search engines truncate.
-  const stored = p.metaDescription || p.shortDescription || p.description;
-  if (stored) return normalizeDescription(stored, `Buy ${p.name} online in Nigeria.`);
+  const fallback = `Buy ${p.name} online in Nigeria.`;
+  if (p.metaDescription?.trim()) {
+    return normalizeDescription(p.metaDescription, fallback, { expandShortCopy: false });
+  }
+  const stored = p.shortDescription || p.description;
+  if (stored) return normalizeDescription(stored, fallback);
 
   const parts: string[] = [`Buy ${p.name}`];
   if (p.brand?.name)    parts.push(`by ${p.brand.name}`);
@@ -187,7 +211,7 @@ function buildDescription(p: any): string {
   const isSpirit = /whisky|whiskey|rum|gin|vodka|tequila|brandy|cognac|bourbon|mezcal|liqueur|spirit/i.test(p.type ?? "");
   parts.push(isSpirit ? "Order online — delivered to Abuja, Lagos & across Nigeria." : "Fast delivery across Nigeria on DrinksHarbour.");
 
-  return normalizeDescription(parts.join(" "), `Buy ${p.name} online in Nigeria.`);
+  return normalizeDescription(parts.join(" "), fallback);
 }
 
 // ─── Keywords builder ─────────────────────────────────────────────────────────
@@ -269,9 +293,19 @@ export default async function ProductPage({
   const tenantHeaders = await buildTenantHeaders();
   const [fetched, banners] = await Promise.all([fetchProduct(slug), fetchProductBannerSeed(API_URL)]);
 
-  if (!fetched) notFound();
+  if (!fetched) {
+    if (slug === 'lakes-salted-caramel-vodka' && !tenantHeaders['x-is-tenant-site'] && !tenantHeaders['x-tenant-slug']) {
+      const currentSlug = 'the-lakes-salted-caramel-vodka-liqueur';
+      if (await fetchProduct(currentSlug)) permanentRedirect(`/product/${currentSlug}`);
+    }
+    // A renamed product keeps its old slugs (Product.previousSlugs): 301 to the
+    // current slug, but only when that page actually renders here.
+    const currentSlug = await resolveRetiredSlug(slug);
+    if (currentSlug && (await fetchProduct(currentSlug))) permanentRedirect(`/product/${currentSlug}`);
+    notFound();
+  }
 
-  const { product: p, related } = fetched;
+  const { product: p, related, marketplace } = fetched;
   const { seller, size } = await searchParams ?? {};
   const preferredOffer = typeof seller === 'string' && typeof size === 'string' && seller.length <= 64 && size.length <= 64
     ? { seller, size } : undefined;
@@ -288,7 +322,9 @@ export default async function ProductPage({
       ))}
       <SeoContextBlock
         heading={p.seoH1 || `Buy ${p.name} online in Nigeria`}
-        paragraphs={[normalizeDescription(p.metaDescription || p.shortDescription || p.description || '', `Buy ${p.name} online in Nigeria with product details, available sizes and current pricing on DrinksHarbour.`)]}
+        paragraphs={[p.metaDescription?.trim()
+          ? buildDescription(p)
+          : normalizeDescription(p.shortDescription || p.description || '', `Buy ${p.name} online in Nigeria with product details, available sizes and current pricing on DrinksHarbour.`)]}
         links={[
           { href: '/shop', label: 'Browse all drinks online' },
           { href: '/categories', label: 'Shop by drinks category' },
@@ -312,8 +348,8 @@ export default async function ProductPage({
          * stays gated (DRI-9). */
         isTenantSite={tenantHeaders['x-is-tenant-site'] === 'true'}
       />
-      <ProductSeoDetails slug={slug} product={p} />
-      <ProductBuyingQuestions product={p} />
+      <ProductSeoDetails slug={slug} product={p} marketplace={marketplace} />
+      <ProductBuyingQuestions product={p} marketplace={tenantHeaders['x-is-tenant-site'] !== 'true'} />
     </>
   );
 }

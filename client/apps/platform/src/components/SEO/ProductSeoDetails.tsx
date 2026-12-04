@@ -3,10 +3,15 @@ import Link from 'next/link';
 type ProductSeoDetailsProps = {
   slug: string;
   product: Record<string, any>;
+  marketplace?: boolean;
 };
 
 /** Buying guidance is served to shoppers and crawlers alike. */
-export default function ProductSeoDetails({ product }: ProductSeoDetailsProps) {
+export default function ProductSeoDetails({ product, marketplace }: ProductSeoDetailsProps) {
+  const brand = product.brand;
+  const brandHref = marketplace && brand?.name && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(brand?.slug ?? '')
+    ? `/brands/${brand.slug}`
+    : '/shop';
   const facts = [
     product.brand?.name && `Brand: ${product.brand.name}`,
     product.type && `Style: ${String(product.type).replace(/_/g, ' ')}`,
@@ -23,7 +28,9 @@ export default function ProductSeoDetails({ product }: ProductSeoDetailsProps) {
         </p>
         {facts.length > 0 && <ul className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm text-stone-700">{facts.map((fact) => <li key={fact}>{fact}</li>)}</ul>}
         <p className="mt-4 text-sm text-stone-600">
-          Looking for a similar drink? <Link className="font-semibold text-[#7C1D1D] underline-offset-2 hover:underline" href="/shop">Compare related bottles and prices in the drinks shop</Link>. Planning an event? <Link className="font-semibold text-[#7C1D1D] underline-offset-2 hover:underline" href="/occasions">Explore drinks for occasions</Link>.
+          Looking for a similar drink? <Link className="font-semibold text-[#7C1D1D] underline-offset-2 hover:underline" href={brandHref}>
+            {brandHref === '/shop' ? 'Compare related bottles and prices in the drinks shop' : `Compare ${brand.name} bottles and prices`}
+          </Link>. Planning an event? <Link className="font-semibold text-[#7C1D1D] underline-offset-2 hover:underline" href="/occasions">Explore drinks for occasions</Link>.
         </p>
       </div>
     </section>

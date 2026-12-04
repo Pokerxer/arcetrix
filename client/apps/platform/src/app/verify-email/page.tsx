@@ -5,11 +5,13 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import * as Icon from 'react-icons/pi';
 import { API_URL } from '@/lib/api';
+import { businessReturnPath, withBusinessReturnPath } from '@/lib/business-return-path';
 import { validateEmail } from 'commerce-core';
 
 function VerifyEmailContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const loginHref = withBusinessReturnPath('/login', businessReturnPath(searchParams.get('redirect')));
   const [status, setStatus] = useState<'idle' | 'verifying' | 'success' | 'error'>('idle');
   const [isVerifying, setIsVerifying] = useState(false);
   const [message, setMessage] = useState('');
@@ -55,7 +57,7 @@ function VerifyEmailContent() {
       if (response.ok && data.success) {
         setStatus('success');
         setMessage(data.message || 'Your email has been verified successfully!');
-        setTimeout(() => router.push('/login'), 3000);
+        setTimeout(() => router.push(loginHref), 3000);
       } else {
         setStatus('error');
         setMessage(data.message || 'Failed to verify email. The code may be expired or invalid.');
@@ -122,7 +124,7 @@ function VerifyEmailContent() {
                 <p className="text-gray-500 mb-2">{message}</p>
                 <p className="text-xs text-gray-400 mb-6">Redirecting you to login…</p>
                 <div className="flex flex-col gap-3">
-                  <Link href="/login" className="px-6 py-3 bg-gradient-to-br from-[#b20202] to-[#8b0000] text-white rounded-xl hover:opacity-90 transition-opacity">
+                  <Link href={loginHref} className="px-6 py-3 bg-gradient-to-br from-[#b20202] to-[#8b0000] text-white rounded-xl hover:opacity-90 transition-opacity">
                     Sign In Now
                   </Link>
                   <Link href="/" className="px-6 py-3 border border-gray-200 text-gray-700 rounded-xl hover:bg-gray-50 transition-colors">
@@ -198,7 +200,7 @@ function VerifyEmailContent() {
                 </div>
 
                 <div className="mt-6 pt-6 border-t border-gray-100">
-                  <Link href="/login" className="text-gray-600 hover:text-gray-900 text-sm flex items-center justify-center gap-2">
+                  <Link href={loginHref} className="text-gray-600 hover:text-gray-900 text-sm flex items-center justify-center gap-2">
                     <Icon.PiArrowLeft /> Back to Login
                   </Link>
                 </div>

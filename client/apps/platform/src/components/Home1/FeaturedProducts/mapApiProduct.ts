@@ -96,6 +96,7 @@ export const mapApiProductToProduct = (api: ApiProduct): Product => {
     primaryImage: api.primaryImage,
     category: api.category,
     averageRating: api.averageRating || 0,
+    flavorProfile: Array.isArray(api.flavorProfile) ? api.flavorProfile : [],
     reviewCount: api.reviewCount || 0,
     isNew: computeIsNew(api),
     totalSold,

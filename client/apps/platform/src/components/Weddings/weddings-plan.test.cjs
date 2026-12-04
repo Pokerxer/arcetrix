@@ -68,20 +68,20 @@ test('calculator math turns guests, hours and shares into case-rounded bottle co
   const suggested = () => [...document.querySelectorAll('tbody tr')].map(row => row.querySelector('td.text-right').textContent);
   try {
     await React.act(async () => root.render(React.createElement(Calculator, { config, onUse: choices => added.push(...choices) })));
-    assert.deepEqual(suggested(), ['12 bottles', '36 bottles', '96 bottles', '4 bottles', '60 bottles', '132 bottles'], '60 guests, 4 hours defaults (toast, wine, beer, spirits, water, soft drinks)');
+    assert.deepEqual(suggested(), ['12 bottles', '30 bottles', '48 bottles', '9 bottles', '120 bottles', '36 bottles'], '60 guests, 4 hours defaults (toast, wine, beer, spirits, water, soft drinks)');
     assert.match(document.body.textContent, /60 servings ÷ 5 per bottle/, 'toast: one glass per guest');
-    assert.match(document.body.textContent, /168 servings ÷ 5 per bottle/, 'meal share math');
+    assert.match(document.body.textContent, /126 servings ÷ 5 per bottle/, 'meal share math');
     await React.act(async () => setInput('25', 0));
     await React.act(async () => setInput('2', 1));
-    assert.deepEqual(suggested(), ['6 bottles', '12 bottles', '24 bottles', '1 bottle', '24 bottles', '36 bottles'], '25 guests, 2 hours, rounded to cases');
+    assert.deepEqual(suggested(), ['6 bottles', '12 bottles', '24 bottles', '3 bottles', '48 bottles', '12 bottles'], '25 guests, 2 hours, rounded to cases');
     await React.act(async () => [...document.querySelectorAll('button')].find(button => button.textContent === 'Add all suggestions to your list').click());
     assert.deepEqual(added, [
       { name: 'Toast champagne or sparkling wine', suggestedQuantity: 6 },
       { name: 'Reception wine', suggestedQuantity: 12 },
       { name: 'Reception beer (bottles or cans)', suggestedQuantity: 24 },
-      { name: 'Reception spirits (whisky, gin or vodka)', suggestedQuantity: 1 },
-      { name: 'Bottled water', suggestedQuantity: 24 },
-      { name: 'Soft drinks', suggestedQuantity: 36 },
+      { name: 'Reception spirits (whisky, gin or vodka)', suggestedQuantity: 3 },
+      { name: 'Bottled water (75cl)', suggestedQuantity: 48 },
+      { name: 'Soft drinks', suggestedQuantity: 12 },
     ], 'all rows reach the bottle list as name + quantity only');
   } finally {
     await React.act(async () => root.unmount());

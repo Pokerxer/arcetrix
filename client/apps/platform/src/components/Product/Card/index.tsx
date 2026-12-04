@@ -1,5 +1,6 @@
 'use client';
 
+import { AddToProcurement } from "@/components/Procurement/ProcurementActions";
 import SellerDistance from './SellerDistance';
 import { representativeSelection } from '@/utils/representativeOffer';
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
@@ -19,10 +20,12 @@ import { useModalQuickviewContext } from '@/context/ModalQuickviewContext';
 import { ProductType } from '@/types/product.types';
 import { getInitials, VENDOR_PALETTE, vendorPaletteIndex } from '@/data/vendor-helpers';
 import { isProductInStock } from '@/utils/productStock';
+import { SameDayHint, TasteTags } from './CardExtras';
 import { resolveCartLine } from 'commerce-core';
 
 interface BeverageProduct {
   _id: string;
+  flavorProfile?: string[];
   name: string;
   slug: string;
   description: string;
@@ -865,6 +868,8 @@ const ProductCard: React.FC<ProductProps> = ({ data, type = 'grid', priority = f
     setImageError(false);
   }, [data?._id]);
 
+  const procurementImage = (activeColor && mappedProduct.variation?.find(item => item.color === activeColor)?.image) || mappedProduct.thumbImage?.[0];
+  const procurementAction = <AddToProcurement compact line={{ product: mappedProduct._id || mappedProduct.id, name: mappedProduct.name, size: activeSize || undefined, quantity: 1, unit: "bottle", image: procurementImage }} />;
   if (isOutOfStock && !showOutOfStock) return null;
 
   return (
@@ -946,7 +951,7 @@ const ProductCard: React.FC<ProductProps> = ({ data, type = 'grid', priority = f
                     isActive={wishlistState.wishlistArray.some((item) => item.id === mappedProduct.id)}
                     activeColor="bg-red-500"
                     ariaLabel="Toggle wishlist"
-                    className="w-9 h-9 bg-white/90 backdrop-blur-sm shadow-lg transform translate-x-4 opacity-0 group-hover:translate-x-0 group-hover:opacity-100 transition-all duration-300 delay-75"
+                    className="w-9 h-9 bg-white/90 backdrop-blur-sm shadow-lg transition-all duration-300"
                   >
                     {wishlistState.wishlistArray.some((item) => item.id === mappedProduct.id) ? (
                       <Icon.PiHeartFill size={16} className="text-red-500" />
@@ -1305,6 +1310,8 @@ const ProductCard: React.FC<ProductProps> = ({ data, type = 'grid', priority = f
 
 
 
+              {isBeverageProduct(data) && <TasteTags flavorProfile={data.flavorProfile} className="mt-1.5" />}
+
               {/* Enhanced Price Section */}
               <div className="flex items-center justify-between mt-2 md:mt-3 gap-2">
                 <div className="flex items-center gap-1.5 md:gap-2 flex-wrap">
@@ -1319,8 +1326,12 @@ const ProductCard: React.FC<ProductProps> = ({ data, type = 'grid', priority = f
                     )}
                   </div>
                 </div>
-                
+
               </div>
+
+              <SameDayHint inStock={!isOutOfStock} className="mt-1" />
+
+              {procurementAction}
 
               {/* Vendor Avatars - Desktop only */}
               {isBeverageProduct(data) && vendors.length > 1 && (
@@ -1510,6 +1521,8 @@ const ProductCard: React.FC<ProductProps> = ({ data, type = 'grid', priority = f
               <p className="hidden sm:block text-secondary desc mt-3 line-clamp-2 text-sm">
                 {mappedProduct.description}
               </p>
+
+              {procurementAction}
 
               {/* Mobile action buttons */}
               <div className="flex items-center gap-2 mt-2 sm:mt-4">

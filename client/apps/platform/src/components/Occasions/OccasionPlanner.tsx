@@ -8,6 +8,7 @@ import type { DrinkCategoryPreference, OccasionGeneration } from '@/lib/occasion
 import { prepareOccasionAiBrief } from '@/lib/occasionAiBrief';
 import OccasionBriefAttachment from './OccasionBriefAttachment';
 import EnquiryLink from '@/components/CommerceGuides/EnquiryLink';
+import type { EnquiryType } from '@/lib/commercialPages';
 
 const emptyFields = { city: '', date: '', guests: '', budget: '', notes: '' };
 const fieldClass = 'mt-2 w-full min-h-11 rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-[16px] sm:text-sm text-gray-900 placeholder:text-gray-400 focus:border-[#7c1d1d] focus:outline-none focus:ring-2 focus:ring-[#7c1d1d]/15';
@@ -102,7 +103,7 @@ export default function OccasionPlanner({ occasion, onOccasionChange, headingRef
       <h3 className="flex items-center gap-2 text-sm font-bold text-[#163a30]"><PiCheckCircleBold className="h-5 w-5" aria-hidden="true" />Your draft is ready</h3>
       <p className="mt-2 text-xs leading-5 text-emerald-900">Review it below. WhatsApp will open with this draft; send it there when you are ready.</p>
       <pre className="mt-4 select-text whitespace-pre-wrap break-words rounded-xl border border-emerald-100 bg-white p-4 font-sans text-xs leading-6 text-gray-700">{prepared.message}</pre>
-      <EnquiryLink type={prepared.occasion} label="Open WhatsApp draft" href={`https://wa.me/${phone}?text=${encodeURIComponent(prepared.message)}`} />
+      <EnquiryLink type={prepared.occasion as EnquiryType} label="Open WhatsApp draft" href={`https://wa.me/${phone}?text=${encodeURIComponent(prepared.message)}`} />
     </div>}
   </section>;
 }

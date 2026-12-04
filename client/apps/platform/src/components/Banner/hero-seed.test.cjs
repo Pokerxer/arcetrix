@@ -13,6 +13,8 @@ function load(file) {
     if (request === '@/lib/api') return { API_URL: 'https://api.test' };
     if (request === './banner-link') return { BannerClickLayer: () => null };
     if (request === '@/components/UI/OptimizedImage') return { __esModule: true, default: ({ priority, fill, unoptimized, ...props }) => React.createElement('img', props) };
+    if (request === '@/lib/fetchWithAuth') return { fetchWithAuth: (...args) => fetch(...args) };
+    if (request === '@/lib/banner-request') return load(require('node:path').resolve(__dirname, '../../lib/banner-request.ts'));
     return require(request);
   };
   fixture._compile(ts.transpileModule(fs.readFileSync(file, 'utf8'), {

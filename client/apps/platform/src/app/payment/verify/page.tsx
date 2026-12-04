@@ -9,6 +9,7 @@ import * as Icon from 'react-icons/pi';
 import { API_URL } from '@/lib/api';
 import { fetchWithAuth } from '@/lib/fetchWithAuth';
 import { useCart } from '@/context/CartContext';
+import { useAuth } from '@/context/AuthContext';
 import type { GiftPayload } from '@/lib/giftCheckout';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -21,32 +22,32 @@ function VerifyContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { clearCartEverywhere } = useCart();
+  const { isLoading: authLoading, isAuthenticated } = useAuth();
 
-  // Korapay appends `reference`; Paystack (legacy) sent `reference`/`trxref` — accept either
+  const provider = searchParams.get('provider') === 'opay' ? 'opay' : 'korapay';
   const reference = searchParams.get('reference') || searchParams.get('trxref');
 
   const [stage, setStage] = useState<Stage>('verifying');
   const [errorMessage, setErrorMessage] = useState('');
-  const processedRef = useRef(false); // prevent double-run in strict mode / refresh
+  const [closed, setClosed] = useState(false);
+  const processedRef = useRef<string | null>(null); // prevent double-run in strict mode / refresh
 
   useEffect(() => {
+    if (authLoading) return;
     if (!reference) {
       setStage('error');
       setErrorMessage('No payment reference found in the URL.');
       return;
     }
-    if (processedRef.current) return;
-    processedRef.current = true;
+    if (processedRef.current === reference) return;
+    processedRef.current = reference;
 
     runVerification(reference);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reference]);
+  }, [reference, provider, authLoading]);
 
   async function runVerification(ref: string) {
     try {
-      const token =
-        localStorage.getItem('dh_token') || sessionStorage.getItem('dh_token');
-
       // ── Idempotency: if this reference was already processed, go straight to
       //    the confirmation page without creating a duplicate order.
       const alreadyDone = localStorage.getItem(`ps_done_${ref}`);
@@ -55,42 +56,22 @@ function VerifyContent() {
         return;
       }
 
-      // ── Step 1: Verify the payment with the server ───────────────────────
-      setStage('verifying');
-      const verifyRes = await fetch(
-        `${API_URL}/api/payments/korapay/verify/${ref}`,
-        {
-          headers: {
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-        },
-      );
-      const verifyData = await verifyRes.json();
-
-      if (!verifyRes.ok || !verifyData.success) {
-        throw new Error(verifyData.message || 'Payment verification failed.');
-      }
-
-      // { reference, transactionId, amount, paidAt, channel, paymentMethod }
-      // `paymentMethod` is derived server-side from the gateway's own record of
-      // the charge. The Korapay button covers card, bank transfer and USSD, so
-      // nothing known to this page can identify how the customer actually paid.
-      const paymentInfo = verifyData.data;
-
-      // ── Step 2: Read the pending order data ──────────────────────────────
-      const pendingRaw =
-        localStorage.getItem('pendingPayment') ||
+      // Match the browser's pending checkout to the gateway return.
+      const pendingKey = `pendingPayment:${ref}`;
+      const currentPending = localStorage.getItem(pendingKey);
+      const pendingRaw = currentPending ??
+        localStorage.getItem('pendingPayment') ??
         sessionStorage.getItem('pendingPayment');
 
       if (!pendingRaw) {
-        throw new Error(
-          `Your payment was received (ref: ${ref}), but the order data was not found. ` +
-          `Please contact support with this reference number.`,
-        );
+        throw new Error(`Checkout details were not found for payment reference ${ref}. If you paid, contact support with this reference.`);
       }
 
       const pending = JSON.parse(pendingRaw) as {
         reference: string;
+        provider?: 'korapay' | 'opay';
+        attemptKey?: string;
+        guest?: boolean;
         formData: {
           customer: {
             firstName: string;
@@ -120,6 +101,31 @@ function VerifyContent() {
         utmCampaign?: string;
       };
 
+      if (pending.reference !== ref || (pending.provider ?? 'korapay') !== provider) throw new Error('Payment reference does not match this checkout.');
+      if (pending.guest && !pending.attemptKey) throw new Error('Guest checkout key is missing. Contact support with your payment reference.');
+
+      const attemptKey = pending.attemptKey ?? checkoutAttemptKey(localStorage);
+      const guestOptions = pending.guest
+        ? { credentials: 'omit' as const, skipAuthHeader: true, skipAuthRefresh: true }
+        : { skipAuthRefresh: true };
+      const headers = { 'Idempotency-Key': attemptKey };
+      setStage('verifying');
+      const verifyRes = await fetchWithAuth(`${provider === 'opay' ? '' : API_URL}/api/payments/${provider}/verify/${encodeURIComponent(ref)}`, {
+        ...guestOptions,
+        headers,
+      });
+      const verifyData = await verifyRes.json();
+      if (!verifyRes.ok || !verifyData.success) {
+        if (verifyData.retryCheckout === true) {
+          finishCheckoutAttempt(localStorage, attemptKey);
+          setClosed(true);
+        }
+        setErrorMessage(verifyData.message || 'Payment verification failed.');
+        setStage('error');
+        return;
+      }
+      const paymentInfo = verifyData.data;
+
       // ── Step 3: Create the order ─────────────────────────────────────────
       setStage('creating');
 
@@ -144,14 +150,14 @@ function VerifyContent() {
         // Hint only — the server re-derives this from the gateway before saving.
         paymentMethod: paymentInfo.paymentMethod || 'bank_transfer',
         paymentDetails: {
-          method: 'korapay',
+          method: provider,
           // The gateway reference, which is what the charge.success webhook
           // matches the order on if this page never finishes.
           reference: paymentInfo.reference || ref,
           transactionId: paymentInfo.reference || ref,
           gatewayTransactionId: paymentInfo.transactionId,
           status: 'paid',
-          paidAt: paymentInfo.paidAt || new Date().toISOString(),
+          paidAt: provider === 'opay' ? null : paymentInfo.paidAt || null,
           channel: paymentInfo.channel,
           amount: paymentInfo.amount,
         },
@@ -184,8 +190,9 @@ function VerifyContent() {
       };
 
       const orderRes = await fetchWithAuth(`${API_URL}/api/orders`, {
+        ...guestOptions,
         method: 'POST',
-        headers: { 'Idempotency-Key': checkoutAttemptKey(localStorage) },
+        headers,
         body: JSON.stringify(orderData),
       });
 
@@ -201,18 +208,25 @@ function VerifyContent() {
         orderResult.order?._id ||
         orderResult.order?.id;
 
+      if (!orderId) throw new Error('Order confirmation is unavailable. Retry using this payment reference.');
+      if (orderResult.data?.guestAccessToken) {
+        localStorage.setItem(`dh:guest-order:${orderId}`, orderResult.data.guestAccessToken);
+      }
+
+      localStorage.setItem(`ps_done_${ref}`, orderId);
+
       // ── Step 4: Clean up ─────────────────────────────────────────────────
-      localStorage.removeItem('pendingPayment');
-      sessionStorage.removeItem('pendingPayment');
+      if (currentPending) localStorage.removeItem(pendingKey);
+      else {
+        localStorage.removeItem('pendingPayment');
+        sessionStorage.removeItem('pendingPayment');
+      }
       localStorage.removeItem('appliedCoupon');
       localStorage.setItem('customerEmail', pending.formData.customer.email);
-      // Mark as done so a refresh doesn't re-create the order
-      if (orderId) localStorage.setItem(`ps_done_${ref}`, orderId);
-
-      clearCartEverywhere();
+      if (!pending.guest || !isAuthenticated) clearCartEverywhere();
       setStage('success');
 
-      finishCheckoutAttempt(localStorage);
+      finishCheckoutAttempt(localStorage, attemptKey);
       router.replace(`/order-confirmation?orderId=${orderId}`);
     } catch (err: any) {
       console.error('Payment verification error:', err);
@@ -244,7 +258,7 @@ function VerifyContent() {
             {stage === 'success' && 'Payment Successful!'}
           </h1>
           <p className="text-gray-500 text-sm">
-            {stage === 'verifying' && 'Confirming your payment with Korapay. Please wait.'}
+            {stage === 'verifying' && `Confirming your payment with ${provider === 'opay' ? 'OPay' : 'Korapay'}. Please wait.`}
             {stage === 'creating' && 'Creating your order. Please do not close this page.'}
             {stage === 'success' && 'Redirecting to your order confirmation…'}
           </p>
@@ -266,7 +280,7 @@ function VerifyContent() {
         <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-6">
           <Icon.PiWarningCircle size={40} className="text-red-600" />
         </div>
-        <h1 className="text-2xl font-bold text-gray-900 mb-3">Payment Issue</h1>
+        <h1 className="text-2xl font-bold text-gray-900 mb-3">{closed ? 'Payment Link Ended' : 'Payment Issue'}</h1>
         <p className="text-gray-600 mb-2 text-sm leading-relaxed">{errorMessage}</p>
         {reference && (
           <p className="text-xs text-gray-400 mb-6">
@@ -274,9 +288,8 @@ function VerifyContent() {
           </p>
         )}
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
-          <button
+          {!closed && reference && <button
             onClick={() => {
-              processedRef.current = false;
               setStage('verifying');
               setErrorMessage('');
               if (reference) runVerification(reference);
@@ -284,14 +297,14 @@ function VerifyContent() {
             className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-gradient-to-br from-red-700 to-red-900 text-white rounded-lg font-semibold hover:from-red-800 hover:to-red-950 transition-all shadow-md text-sm"
           >
             <Icon.PiArrowClockwise size={18} />
-            Try Again
-          </button>
+            Check Payment Again
+          </button>}
           <a
-            href="/shop"
+            href={closed ? '/checkout' : '/shop'}
             className="inline-flex items-center justify-center gap-2 px-6 py-3 border-2 border-gray-200 text-gray-700 rounded-lg font-semibold hover:border-gray-400 transition-colors text-sm"
           >
             <Icon.PiArrowLeft size={18} />
-            Back to Shop
+            {closed ? 'Back to Checkout' : 'Back to Shop'}
           </a>
         </div>
         <p className="mt-6 text-xs text-gray-400">

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 
 const BASE_URL  = process.env.NEXT_PUBLIC_BASE_URL || "https://www.drinksharbour.com";
 const SITE_NAME = "DrinksHarbour";
-const LAST_UPDATED_ISO = "2026-07-12";
+const LAST_UPDATED_ISO = "2026-11-22";
 
 const description =
   "Learn how DrinksHarbour collects, uses and protects personal data. Read about cookies, data sharing, your privacy rights and how to contact us with a request.";
@@ -13,8 +13,7 @@ export const metadata: Metadata = withSocialMetadata({
   description,
   keywords: [
     "DrinksHarbour privacy policy",
-    "NDPR privacy Nigeria",
-    "NDPA data protection",
+    "Nigeria Data Protection Act 2023",
     "beverage marketplace privacy",
     "how DrinksHarbour uses my data",
     "data protection Nigeria",

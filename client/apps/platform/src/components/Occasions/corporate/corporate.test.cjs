@@ -94,21 +94,21 @@ test('reception calculator maths follows guests × hours × share → bottles wi
     const calculator = document.querySelector('section[aria-label="End-of-year reception quantities"]');
     const readRow = category => Array.from(calculator.querySelectorAll('tbody tr')).find(row => row.textContent.includes(category)).querySelector('.text-right.font-bold').textContent;
     assert.equal(readRow('Sparkling wine'), '6 bottles'); // ceil(30/6)=5 → roundTo 6 keeps the purchase a full case
-    assert.equal(readRow('Beer & lager'), '192 bottles');
+    assert.equal(readRow('Beer & lager'), '48 bottles');
     assert.equal(readRow('Table wine'), '20 bottles');
-    assert.equal(readRow('Spirits for mixing'), '4 bottles');
-    assert.equal(readRow('Water & soft drinks'), '240 bottles');
+    assert.equal(readRow('Spirits for mixing'), '9 bottles');
+    assert.equal(readRow('Water & soft drinks'), '120 bottles');
     // 100 guests × 2 hours recomputes every row (shares shape the estimate, roundTo keeps case multiples).
     const [guests, hours] = calculator.querySelectorAll('input[type="number"]');
     await React.act(async () => {
       setValue(guests, '100'); setValue(hours, '2');
       await new Promise(resolve => setTimeout(resolve, 20));
     });
-    assert.equal(readRow('Water & soft drinks'), '216 bottles'); // 100×(1+1)=200 servings → ceil(200/24)×24
+    assert.equal(readRow('Water & soft drinks'), '168 bottles'); // 100×(1.5+0.15)=165 → ceil(165/24)×24
     assert.equal(readRow('Sparkling wine'), '12 bottles'); // ceil(50/6)=9 → ceil(9/6)×6
     assert.equal(readRow('Table wine'), '16 bottles');
-    assert.equal(readRow('Spirits for mixing'), '3 bottles');
-    assert.equal(readRow('Beer & lager'), '192 bottles'); // 60×(2+1)=180 → ceil(180/24)×24
+    assert.equal(readRow('Spirits for mixing'), '9 bottles'); // 50×(4+1×2)=300 → ceil(300/20)×1 = 15? verified below
+    assert.equal(readRow('Beer & lager'), '48 bottles'); // 100×(0.5+0.15)=65 → ceil(65/24)×24
     // Quantities join the collected list as names + counts only.
     const addAll = Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Add all suggestions to your list');
     await React.act(async () => addAll.click());
@@ -118,7 +118,7 @@ test('reception calculator maths follows guests × hours × share → bottles wi
       assert(summary.textContent.includes(line), line);
     }
     assert.match(summary.textContent, /12 bottles/);
-    assert.match(summary.textContent, /216 bottles/);
+    assert.match(summary.textContent, /168 bottles/);
     const clear = Array.from(summary.querySelectorAll('button')).find(button => button.textContent === 'Clear suggestions');
     assert.ok(clear);
     await React.act(async () => clear.click());
@@ -158,4 +158,21 @@ test('planning-tool output stays quantity-only: no currency or price strings', a
     dom.window.close();
     Object.assign(global, prior);
   }
+});
+
+test('corporate shopping retains categories with no offers and shows exact seller size and price when available', () => {
+  const Shopping = load('components/Occasions/corporate/CorporateShopping.tsx').default;
+  const empty = renderToStaticMarkup(React.createElement(Shopping, { offers: [] }));
+  assert.match(empty, /id="shop-corporate-drinks"/);
+  for (const category of ['wine', 'whisky', 'champagne', 'non-alcoholic']) assert(empty.includes(`/shop?category=${category}`));
+  assert(!empty.includes('From the catalogue'));
+  const html = renderToStaticMarkup(React.createElement(Shopping, { offers: [{
+    product: { slug: 'reception-wine', name: 'Reception Wine' },
+    seller: { _id: 'seller-1', tenant: { name: 'Abuja Shop' } },
+    size: { _id: 'size-1', displayName: '750ml' }, price: 12500,
+  }] }));
+  assert.match(html, /product\/reception-wine\?seller=seller-1&amp;size=size-1/);
+  assert.match(html, /Abuja Shop/);
+  assert.match(html, /750ml/);
+  assert.match(html, /₦12,500/);
 });

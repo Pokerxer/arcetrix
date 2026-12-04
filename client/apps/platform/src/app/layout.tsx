@@ -9,11 +9,8 @@ import { Header } from "@/components/Header";
 import Footer from "@/components/Footer/Footer";
 import AnalyticsTracker from "@/components/Analytics/AnalyticsTracker";
 import FeatureFlagInit from "@/components/Analytics/FeatureFlagInit";
-import GoogleAnalytics from "@/components/Analytics/GoogleAnalytics";
-import SocialPixels from "@/components/Analytics/SocialPixels";
-import { Analytics } from "@vercel/analytics/next";
-import { SpeedInsights } from "@vercel/speed-insights/next";
-import GoogleAdSense, { ADSENSE_CLIENT_ID } from "@/components/Analytics/GoogleAdSense";
+import TrackingScripts from "@/components/Analytics/TrackingScripts";
+import { ADSENSE_CLIENT_ID } from "@/components/Analytics/GoogleAdSense";
 import { TenantProvider } from "@/context/TenantContext";
 import { resolveTenant } from "@/lib/tenant";
 import { jsonLdHtml } from "@/lib/jsonld";
@@ -78,6 +75,9 @@ export const metadata: Metadata = {
     // <meta name="facebook-domain-verification"> in <head> server-side.
     other: {
       "facebook-domain-verification": "d9wv1j9v28vuurdw8fllvs4mg00gx2",
+      ...(process.env.BING_SITE_VERIFICATION?.trim()
+        ? { "msvalidate.01": process.env.BING_SITE_VERIFICATION.trim() }
+        : {}),
     },
   },
   // Route-relative self-references (resolve per-page, so child routes that don't
@@ -211,7 +211,7 @@ export default async function RootLayout({
   const { tenant } = await resolveTenant();
 
   return (
-    <GlobalProvider>
+    <GlobalProvider marketplace={!tenant}>
       <TenantProvider initialTenant={tenant}>
         <html lang="en-NG">
           {/* Site-wide entity graph. Google reads JSON-LD from <body> too, but
@@ -249,15 +249,11 @@ export default async function RootLayout({
                 prerender: [{ where: { href_matches: "/*" }, eagerness: "moderate" }],
               })}
             </script>
-            <GoogleAnalytics />
-            <SocialPixels />
-            <GoogleAdSense />
+            <TrackingScripts />
             <FeatureFlagInit />
             <AnalyticsTracker />
-            <Analytics />
-            <SpeedInsights />
             <ClientOverlays />
-            <Header variant="default" showAnnouncement={false} />
+            <Header variant="default" />
             <main id="main-content">{children}</main>
             <div className="container mx-auto px-4 py-4">
               <FooterPlacementBanner placement="footer" variant="footer" limit={1} />

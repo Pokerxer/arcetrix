@@ -345,6 +345,7 @@ const ModalSearch: React.FC = () => {
 
   const { location } = useShoppingLocation();
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const submittedTerm = useRef('');
 
   // ── Derived ────────────────────────────────────────────────────────────────
   const products  = useMemo(() => searchResults?.products ?? [], [searchResults]);
@@ -359,7 +360,9 @@ const ModalSearch: React.FC = () => {
     if (!isModalOpen) return;
     fetchSuggestions(q);
     if (!q) return;
-    searchTimer.current = setTimeout(() => performSearch(q), 250);
+    const submitted = submittedTerm.current === q;
+    submittedTerm.current = '';
+    searchTimer.current = setTimeout(() => performSearch(q, 1, submitted), submitted ? 0 : 250);
     return () => { if (searchTimer.current) clearTimeout(searchTimer.current); };
   }, [searchQuery, performSearch, fetchSuggestions, isModalOpen]);
   useEffect(() => { setSelectedIdx(-1); setExpandedId(null); }, [searchQuery, searchResults]);
@@ -405,7 +408,7 @@ const ModalSearch: React.FC = () => {
         e.preventDefault();
         if (searchTimer.current) clearTimeout(searchTimer.current);
         if (selectedIdx >= 0 && products[selectedIdx]) goProduct(products[selectedIdx]);
-        else if (searchQuery.trim()) performSearch();
+        else if (searchQuery.trim()) performSearch(undefined, 1, true);
       }
     };
     document.addEventListener('keydown', handler);
@@ -419,6 +422,15 @@ const ModalSearch: React.FC = () => {
   }
 
   // ── Actions ────────────────────────────────────────────────────────────────
+  const submitTerm = (term: string) => {
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    if (term === searchQuery) void performSearch(term, 1, true);
+    else {
+      submittedTerm.current = term.trim();
+      setSearchQuery(term);
+    }
+  };
+
   const goProduct = useCallback((p: Product) => {
     const slug = p.slug || p._id || (p as any).id;
     if (slug) { router.push(`/product/${slug}`); closeModalSearch(); }
@@ -857,7 +869,7 @@ const ModalSearch: React.FC = () => {
                   </p>
                   <div className="flex flex-wrap justify-center gap-2">
                     {['France', 'Bordeaux', 'Speyside', 'Single Malt', 'Smoky'].map((t) => (
-                      <button key={t} onClick={() => { setSearchQuery(t); }}
+                      <button key={t} onClick={() => submitTerm(t)}
                         className={`px-3 py-1.5 rounded-full text-xs font-medium bg-gray-100 hover:${BRAND.bg} hover:text-white transition-all`}>
                         {t}
                       </button>
@@ -902,7 +914,7 @@ const ModalSearch: React.FC = () => {
                         {recentSearches.slice(0, 6).map((s) => (
                           <button
                             key={s.query}
-                            onClick={() => { setSearchQuery(s.query); }}
+                            onClick={() => submitTerm(s.query)}
                             className="group flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 bg-gray-100 hover:bg-[#b20202]/8 rounded-full text-xs text-gray-700 hover:text-[#b20202] transition-all"
                           >
                             <Icon.PiClock size={11} className="text-gray-400 group-hover:text-[#b20202]/60 shrink-0" />
@@ -951,7 +963,7 @@ const ModalSearch: React.FC = () => {
                       {popularSearches.map((term, i) => (
                         <button
                           key={term}
-                          onClick={() => { setSearchQuery(term); }}
+                          onClick={() => submitTerm(term)}
                           className="group flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-gray-200 bg-white hover:border-[#b20202] hover:bg-[#b20202]/5 transition-all text-xs font-medium text-gray-600 hover:text-[#b20202]"
                         >
                           <span className="w-4 h-4 rounded-full bg-gray-100 group-hover:bg-[#b20202]/10 flex items-center justify-center text-[10px] font-bold text-gray-400 group-hover:text-[#b20202] transition-colors shrink-0">

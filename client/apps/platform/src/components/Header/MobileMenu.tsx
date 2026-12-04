@@ -10,15 +10,9 @@ import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
 import { TenantData } from "@/context/TenantContext";
+import { isPrimaryNavLink, type NavLink } from "./HeaderNav";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
-
-interface NavLink {
-  name: string;
-  href: string;
-  sale?: boolean;
-  exact?: boolean;
-}
 
 interface MobileMenuProps {
   isOpen: boolean;
@@ -49,6 +43,7 @@ const SUPPORT_LINKS = [
 const NAV_ICONS: Record<string, React.ElementType> = {
   "Home":         Icon.PiHouse,
   "Shop":         Icon.PiStorefront,
+  "For Business": Icon.PiBuildings,
   "Send a gift":  Icon.PiGift,
   "Weddings":     Icon.PiChampagne,
   "Parties":      Icon.PiConfetti,
@@ -86,12 +81,53 @@ export const MobileMenu: React.FC<MobileMenuProps> = ({
   const { wishlistState } = useWishlist();
   const wishlistCount = wishlistState.wishlistArray.length;
 
-  const allNavLinks = [{ name: "Home", href: "/" }, ...navLinks];
+  const mainLinks = [{ name: "Home", href: "/" }, ...(isMainSite ? navLinks.filter(isPrimaryNavLink) : navLinks)];
+  const browseLinks = isMainSite ? navLinks.filter(link => !isPrimaryNavLink(link)) : [];
 
   const handleLogout = () => { logout(); onClose(); };
 
   const isActive = (href: string, exact?: boolean) =>
     href === "/" || exact ? pathname === href : pathname.startsWith(href.split("?")[0]);
+
+  function renderNavLink(link: NavLink) {
+    const NavIcon = NAV_ICONS[link.name] ?? Icon.PiCaretRight;
+    const active  = isActive(link.href, link.exact);
+    return (
+      <Link
+        key={link.name}
+        href={link.href}
+        aria-current={active ? "page" : undefined}
+        onClick={onClose}
+        className="flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all"
+        style={active
+          ? { backgroundColor: "#fef2f2", color: "#b20202" }
+          : { color: "#374151" }
+        }
+      >
+        <div
+          className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
+          style={active
+            ? { backgroundColor: "#b20202" }
+            : { backgroundColor: "#f3f4f6" }
+          }
+        >
+          <NavIcon
+            size={15}
+            style={{ color: active ? "#ffffff" : "#6b7280" }}
+          />
+        </div>
+        <span className="font-medium text-sm">{link.name}</span>
+        {link.sale && (
+          <span
+            className="ml-auto text-[10px] font-bold px-1.5 py-0.5 rounded-full text-white"
+            style={{ backgroundColor: "#b20202" }}
+          >
+            SALE
+          </span>
+        )}
+      </Link>
+    );
+  }
 
   return (
     <AnimatePresence>
@@ -255,44 +291,19 @@ export const MobileMenu: React.FC<MobileMenuProps> = ({
               {/* Main navigation */}
               <SectionLabel>Navigation</SectionLabel>
               <div className="space-y-0.5">
-                {allNavLinks.map((link) => {
-                  const NavIcon = NAV_ICONS[link.name] ?? Icon.PiCaretRight;
-                  const active  = isActive(link.href, link.exact);
-                  return (
-                    <Link
-                      key={link.name}
-                      href={link.href}
-                      onClick={onClose}
-                      className="flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all"
-                      style={active
-                        ? { backgroundColor: "#fef2f2", color: "#b20202" }
-                        : { color: "#374151" }
-                      }
-                    >
-                      <div
-                        className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
-                        style={active
-                          ? { backgroundColor: "#b20202" }
-                          : { backgroundColor: "#f3f4f6" }
-                        }
-                      >
-                        <NavIcon
-                          size={15}
-                          style={{ color: active ? "#ffffff" : "#6b7280" }}
-                        />
-                      </div>
-                      <span className="font-medium text-sm">{link.name}</span>
-                      {link.sale && (
-                        <span
-                          className="ml-auto text-[10px] font-bold px-1.5 py-0.5 rounded-full text-white"
-                          style={{ backgroundColor: "#b20202" }}
-                        >
-                          SALE
-                        </span>
-                      )}
-                    </Link>
-                  );
-                })}
+                {mainLinks.map(renderNavLink)}
+                {browseLinks.length > 0 && (
+                  <details className="group">
+                    <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-gray-700 focus-visible:outline-2 focus-visible:outline-[#b20202] [&::-webkit-details-marker]:hidden">
+                      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-gray-100"><Icon.PiCompass size={16} aria-hidden /></span>
+                      Browse
+                      <Icon.PiCaretDown size={14} aria-hidden className="ml-auto group-open:rotate-180" />
+                    </summary>
+                    <div className="ml-5 border-l border-gray-200 pl-2">
+                      {browseLinks.map(renderNavLink)}
+                    </div>
+                  </details>
+                )}
               </div>
 
               {/* Categories */}

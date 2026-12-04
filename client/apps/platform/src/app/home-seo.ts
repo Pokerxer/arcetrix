@@ -1,9 +1,8 @@
-import { NATIONWIDE_DELIVERY_PROMISE } from '@/lib/deliveryCopy';
 import type { Metadata } from 'next';
 import { publicSiteOrigin } from '@/lib/publicSiteOrigin';
 
 export const HOME_TITLE = 'Buy Drinks Online in Nigeria | DrinksHarbour';
-export const HOME_DESCRIPTION = `Shop wine, spirits, beer and non-alcoholic drinks online. ${NATIONWIDE_DELIVERY_PROMISE}`;
+export const HOME_DESCRIPTION = 'Shop wine, spirits, beer and more online in Nigeria. Check same-day options for eligible Abuja/FCT orders and delivery timing for your address.';
 const url = publicSiteOrigin();
 
 export const homeMetadata: Metadata = {

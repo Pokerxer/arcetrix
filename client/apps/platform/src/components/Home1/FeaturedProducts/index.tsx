@@ -2,7 +2,7 @@
 
 import { useShoppingLocation } from '@/context/ShoppingLocationContext';
 import { shoppingHeaders } from '@/lib/shoppingRequest';
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { PiCheckCircle, PiWarning } from "react-icons/pi";
 import { useCart } from "@/context/CartContext";
@@ -14,12 +14,19 @@ import { filterFeatured, mapApiProductToProduct } from "./mapApiProduct";
 import FeaturedProductCard from "./FeaturedProductCard";
 import FeaturedProductsHeader, { FeaturedProductsCta } from "./FeaturedProductsHeader";
 import FeaturedProductsSkeleton from "./FeaturedProductsSkeleton";
+import { shelfProducts, visibleShelves, type ShelfKey } from "../home-engagement";
+
+const SHELF_LABELS: Record<ShelfKey, string> = { all: "All", budget: "Under ₦25k", staff: "Staff picks", gift: "Gift-ready" };
+const SHELF_RIBBONS: Partial<Record<ShelfKey, string>> = { staff: "Staff pick", gift: "Gift-ready" };
 
 interface FeaturedProductsContainerProps {
   limit?: number;
   title?: string;
   subtitle?: string;
   initialProducts?: ApiProduct[];
+  /** Server-seeded admin-flagged shelves (isStaffPick / isGiftReady). */
+  staffPicks?: ApiProduct[];
+  giftReady?: ApiProduct[];
 }
 
 const FeaturedProducts: React.FC<FeaturedProductsContainerProps> = ({
@@ -27,6 +34,8 @@ const FeaturedProducts: React.FC<FeaturedProductsContainerProps> = ({
   title = "Featured Products",
   subtitle = "Handpicked selections from our premium collection",
   initialProducts,
+  staffPicks,
+  giftReady,
 }) => {
   const { location, revision } = useShoppingLocation();
   const seeded = (initialProducts?.length ?? 0) > 0;
@@ -44,6 +53,10 @@ const FeaturedProducts: React.FC<FeaturedProductsContainerProps> = ({
   const [loading, setLoading] = useState(!seeded);
   const [addingToCart, setAddingToCart] = useState<string | null>(null);
   const [wishlistAdding, setWishlistAdding] = useState<string | null>(null);
+  const [shelf, setShelf] = useState<ShelfKey>("all");
+  // Mapped once per seed; these lists are never refetched on the client.
+  const staffShelf = useMemo(() => (staffPicks ?? []).map(mapApiProductToProduct), [staffPicks]);
+  const giftShelf = useMemo(() => (giftReady ?? []).map(mapApiProductToProduct), [giftReady]);
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
 
   useEffect(() => {
@@ -176,6 +189,16 @@ const FeaturedProducts: React.FC<FeaturedProductsContainerProps> = ({
 
   if (products.length === 0) return null;
 
+  // "All" is the default, so the server-rendered grid is unchanged. Tabs only
+  // appear when the budget shelf is non-empty and differs from "All".
+  const flagged = { staff: staffShelf, gift: giftShelf };
+  const shelves = visibleShelves(products, flagged);
+  const activeShelf = shelves.includes(shelf) ? shelf : "all";
+  const shownProducts =
+    activeShelf === "staff" ? staffShelf
+    : activeShelf === "gift" ? giftShelf
+    : shelfProducts(products, activeShelf);
+
   const tenantKeys = new Set<string>();
   products.forEach((p) =>
     (p.availableAt ?? []).forEach((e) => {
@@ -216,8 +239,28 @@ const FeaturedProducts: React.FC<FeaturedProductsContainerProps> = ({
           tenantsCount={totalTenants}
         />
 
+        {shelves.length > 0 && (
+          <div role="group" aria-label="Filter featured products" className="mb-4 flex justify-center gap-2">
+            {shelves.map((key) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={activeShelf === key}
+                onClick={() => setShelf(key)}
+                className={`min-h-10 rounded-full border px-4 text-sm font-medium transition-colors ${
+                  activeShelf === key
+                    ? "border-gray-900 bg-gray-900 text-white"
+                    : "border-gray-300 bg-white text-gray-700 hover:border-gray-400"
+                }`}
+              >
+                {SHELF_LABELS[key]}
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-          {products.map((product, index) => (
+          {shownProducts.map((product, index) => (
             <FeaturedProductCard
               key={product._id}
               product={product}
@@ -230,6 +273,7 @@ const FeaturedProducts: React.FC<FeaturedProductsContainerProps> = ({
               onAddToCart={(size) => handleAddToCart(product, size)}
               onRemoveFromCart={() => handleRemoveFromCart(product)}
               onWishlistToggle={() => handleWishlistToggle(product)}
+              ribbon={SHELF_RIBBONS[activeShelf]}
             />
           ))}
         </div>

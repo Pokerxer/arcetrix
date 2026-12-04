@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import * as Icon from 'react-icons/pi';
+import { fetchWithAuth } from '@/lib/fetchWithAuth';
 
 interface CartItem {
   _id?: string;
@@ -10,6 +11,9 @@ interface CartItem {
   price: number;
   quantity: number;
   selectedVendor?: string;
+  selectedVendorId?: string;
+  selectedProductId?: string;
+  tenantId?: string;
   selectedSize?: string;
   [key: string]: any;
 }
@@ -39,8 +43,6 @@ interface AvailableCoupon {
   minimumPurchase?: number;
 }
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || '';
-
 const formatPrice = (price: number): string => {
   return '₦' + price.toLocaleString();
 };
@@ -69,6 +71,8 @@ const Coupon: React.FC<CouponProps> = ({
   const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null);
   const [couponError, setCouponError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [suggestionsUnavailable, setSuggestionsUnavailable] = useState(false);
+  const [suggestionsRetry, setSuggestionsRetry] = useState(0);
   const [availableCoupons, setAvailableCoupons] = useState<AvailableCoupon[]>([]);
   const [isExpanded, setIsExpanded] = useState(false);
 
@@ -87,95 +91,76 @@ const Coupon: React.FC<CouponProps> = ({
     }
   }, [onCouponApplied]);
 
-  const fetchAvailableCoupons = useCallback(async () => {
-    if (subtotal <= 0) return;
-
-    try {
-      const token = localStorage.getItem('dh_token') || sessionStorage.getItem('dh_token');
-
-      const cartData = {
-        items: cartItems.map(item => ({
-          productId: item._id || item.cartItemId,
-          name: item.name,
-          price: item.price,
-          quantity: item.quantity,
-        })),
-        subtotal,
-        tenant: cartItems[0]?.selectedVendor || null,
-      };
-
-      const response = await fetch(`${API_URL}/api/coupons/auto-apply`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token && { 'Authorization': `Bearer ${token}` }),
-        },
-        body: JSON.stringify({ cartData }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        console.error('Auto-apply error:', errorData);
-        return;
-      }
-
-      const data = await response.json().catch(() => ({ data: [] }));
-
-      if (data && data.data && Array.isArray(data.data)) {
-        const coupons = data.data
-          .filter((item: any) => item && item.coupon && item.coupon.code)
-          .filter((item: any) => !appliedCoupon || item.coupon.code !== appliedCoupon.code)
-          .map((item: any) => ({
-            code: item.coupon.code || '',
-            name: item.coupon.name || item.coupon.code || '',
-            description: item.coupon.description,
-            discountType: item.coupon.discountType || 'percentage',
-            discountValue: item.coupon.discountValue || 0,
-            minimumPurchase: item.coupon.minimumPurchaseAmount,
-          }));
-        setAvailableCoupons(coupons);
-      }
-    } catch (error) {
-      console.error('Failed to fetch available coupons:', error);
-    }
-  }, [cartItems, subtotal, appliedCoupon, API_URL]);
+  const cartData = React.useMemo(() => ({
+    items: cartItems.map(item => ({
+      productId: item.selectedProductId || item._id || item.cartItemId,
+      name: item.name,
+      price: item.price,
+      quantity: item.quantity,
+    })),
+    subtotal,
+    tenant: cartItems[0]?.selectedVendorId || cartItems[0]?.tenantId || cartItems[0]?.selectedVendor || null,
+  }), [cartItems, subtotal]);
 
   useEffect(() => {
-    if (subtotal > 0 && !appliedCoupon) {
-      fetchAvailableCoupons();
-    }
-  }, [subtotal, appliedCoupon, fetchAvailableCoupons]);
-
-  const validateCoupon = async (code: string): Promise<AppliedCoupon | null> => {
-    const token = localStorage.getItem('dh_token') || sessionStorage.getItem('dh_token');
-
-    const cartData = {
-      items: cartItems.map(item => ({
-        productId: item._id || item.cartItemId,
-        name: item.name,
-        price: item.price,
-        quantity: item.quantity,
-      })),
-      subtotal,
-      tenant: cartItems[0]?.selectedVendor || null,
+    if (subtotal <= 0 || appliedCoupon) return;
+    const controller = new AbortController();
+    // Coalesce rapid quantity changes and cancel stale results.
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetchWithAuth('/api/coupons/auto-apply', {
+          method: 'POST',
+          skipAuthRefresh: true,
+          signal: controller.signal,
+          body: JSON.stringify({ cartData }),
+        });
+        if (!response.ok) throw new Error('Coupon suggestions unavailable');
+        const { data } = await response.json();
+        if (controller.signal.aborted) return;
+        setAvailableCoupons(Array.isArray(data) ? data.flatMap(item => {
+          const coupon = item?.coupon;
+          return coupon?.code ? [{
+            code: coupon.code,
+            name: coupon.name || coupon.code,
+            description: coupon.description,
+            discountType: coupon.discountType || 'percentage',
+            discountValue: coupon.discountValue || 0,
+            minimumPurchase: coupon.minimumPurchaseAmount,
+          }] : [];
+        }) : []);
+        setSuggestionsUnavailable(false);
+      } catch {
+        if (controller.signal.aborted) return;
+        setAvailableCoupons([]);
+        setSuggestionsUnavailable(true);
+      }
+    }, 150);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
     };
+  }, [appliedCoupon, cartData, subtotal, suggestionsRetry]);
 
-    const response = await fetch(`${API_URL}/api/coupons/validate`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token && { 'Authorization': `Bearer ${token}` }),
-      },
-      body: JSON.stringify({ code: code.trim().toUpperCase(), cartData }),
-    });
+  const validateCoupon = async (code: string): Promise<AppliedCoupon> => {
+    let response: Response;
+    try {
+      response = await fetchWithAuth('/api/coupons/validate', {
+        method: 'POST',
+        skipAuthRefresh: true,
+        body: JSON.stringify({ code: code.trim().toUpperCase(), cartData }),
+      });
+    } catch {
+      throw new Error('Could not check this coupon. Please try again.');
+    }
 
     if (!response.ok) {
+      if (response.status >= 500) throw new Error('Could not check this coupon. Please try again.');
       const errorData = await response.json().catch(() => ({}));
       throw new Error(errorData.message || 'Invalid coupon code');
     }
 
     const responseData = await response.json().catch(() => ({}));
-    
+
     // API returns { success: true, data: { coupon, discount } }
     const data = responseData.data || responseData;
 
@@ -224,7 +209,6 @@ const Coupon: React.FC<CouponProps> = ({
     setCouponCode('');
     localStorage.removeItem('appliedCoupon');
     onCouponRemoved();
-    fetchAvailableCoupons();
   };
 
   const handleUseAvailableCoupon = async (coupon: AvailableCoupon) => {
@@ -268,6 +252,7 @@ const Coupon: React.FC<CouponProps> = ({
             </div>
           </div>
           <button
+            type="button"
             onClick={handleRemoveCoupon}
             className="text-sm text-gray-500 hover:text-gray-700 px-3 py-1 rounded-lg hover:bg-white transition-colors flex items-center gap-1"
           >
@@ -307,11 +292,12 @@ const Coupon: React.FC<CouponProps> = ({
                 onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
                 placeholder="Enter coupon code"
                 disabled={isLoading}
-                onKeyDown={(e) => e.key === 'Enter' && handleApplyCoupon()}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void handleApplyCoupon(); } }}
                 className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all text-sm"
               />
             </div>
             <button
+              type="button"
               onClick={handleApplyCoupon}
               disabled={isLoading}
               className="px-5 py-3 bg-gray-900 text-white font-medium rounded-xl hover:bg-gray-800 transition-colors text-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
@@ -331,6 +317,15 @@ const Coupon: React.FC<CouponProps> = ({
             </div>
           )}
 
+          {suggestionsUnavailable && !couponError && (
+            <p className="text-xs text-gray-600" role="status">
+              Coupon suggestions are unavailable.{' '}
+              <button type="button" className="font-semibold text-red-700" onClick={() => setSuggestionsRetry(retry => retry + 1)}>
+                Retry
+              </button>
+            </p>
+          )}
+
           {availableCoupons.length > 0 && !couponError && (
             <div className="pt-2">
               <p className="text-xs font-medium text-gray-500 mb-2">Available for your cart:</p>
@@ -338,6 +333,7 @@ const Coupon: React.FC<CouponProps> = ({
                 {availableCoupons.map((coupon) => (
                   <button
                     key={coupon.code}
+                    type="button"
                     onClick={() => handleUseAvailableCoupon(coupon)}
                     disabled={isLoading}
                     className="w-full p-3 bg-gradient-to-r from-orange-50 to-amber-50 border border-orange-100 rounded-xl hover:from-orange-100 hover:to-amber-100 transition-colors text-left"

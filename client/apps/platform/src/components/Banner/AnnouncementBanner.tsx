@@ -7,7 +7,8 @@ import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import * as Icon from 'react-icons/pi';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || '';
+import { fetchWithAuth } from '@/lib/fetchWithAuth';
+import { bannerPlacementPath, viewportBannerDevice } from '@/lib/banner-request';
 const DISMISS_KEY = 'dh_announcement_dismissed';
 
 interface AnnouncementBannerProps {
@@ -20,6 +21,7 @@ interface AnnouncementBannerProps {
   variant?: 'info' | 'success' | 'warning' | 'error' | 'promo';
   initialBanners?: BannerData[];
   initialBannersComplete?: boolean;
+  showDefaults?: boolean;
 }
 
 export interface BannerData {
@@ -31,6 +33,7 @@ export interface BannerData {
   placement: string;
   ctaText?: string;
   ctaLink?: string;
+  linkType?: string;
   backgroundColor?: string;
   textColor?: string;
   tags?: string[];
@@ -83,8 +86,9 @@ const AnnouncementBanner: React.FC<AnnouncementBannerProps> = ({
   variant = 'promo',
   initialBanners,
   initialBannersComplete = false,
+  showDefaults = true,
 }) => {
-  const [banners, setBanners] = useState<BannerData[]>(initialBanners?.length ? initialBanners : DEFAULT_ANNOUNCEMENTS);
+  const [banners, setBanners] = useState<BannerData[]>(initialBanners?.length ? initialBanners : showDefaults ? DEFAULT_ANNOUNCEMENTS : []);
   const [loading, setLoading] = useState(false);
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
   const [paused, setPaused] = useState(false);
@@ -102,7 +106,7 @@ const AnnouncementBanner: React.FC<AnnouncementBannerProps> = ({
     const fetchBanners = async () => {
       try {
         setLoading(true);
-        const res = await fetch(`${API_URL}/api/banners/placement/${placement}?limit=${limit}`);
+        const res = await fetchWithAuth(bannerPlacementPath(placement, limit, viewportBannerDevice()), { skipAuthRefresh: true });
         if (res.ok) {
           const data = await res.json();
           if (data.success && data.data?.length > 0) setBanners(data.data);
@@ -123,15 +127,15 @@ const AnnouncementBanner: React.FC<AnnouncementBannerProps> = ({
 
   const trackClick = async (id: string) => {
     if (!id || id.startsWith('def')) return;
-    try { await fetch(`${API_URL}/api/banners/${id}/click`, { method: 'POST' }); } catch {}
+    try { await fetch(`/api/banners/${id}/click`, { method: 'POST', keepalive: true }); } catch {}
   };
 
   const active = banners.filter(b => !dismissed.has(b._id));
 
   const getBg = (b: BannerData) => b.backgroundColor || VARIANT_STYLES[variant]?.bg || '#7C1D1D';
 
-  if (loading) return <div className="h-10 bg-[#7C1D1D] animate-pulse" />;
-  if (active.length === 0) return layout === 'static' ? <div className="h-10" aria-hidden="true" /> : null;
+  if (loading) return showDefaults ? <div className="h-10 bg-[#7C1D1D] animate-pulse" /> : null;
+  if (active.length === 0) return showDefaults && layout === 'static' ? <div className="h-10" aria-hidden="true" /> : null;
 
   // ── Toast ──────────────────────────────────────────────────────────────────
   if (layout === 'toast') {
@@ -154,8 +158,8 @@ const AnnouncementBanner: React.FC<AnnouncementBannerProps> = ({
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-white leading-snug">{b.title}</p>
                   {b.subtitle && <p className="text-xs text-white/75 mt-0.5">{b.subtitle}</p>}
-                  {b.ctaText && (
-                    <Link href={b.ctaLink || '#'} onClick={() => trackClick(b._id)}
+                  {b.ctaText && b.ctaLink && b.ctaLink !== '#' && (
+                    <Link href={b.ctaLink} target={b.linkType === 'external' ? '_blank' : undefined} rel={b.linkType === 'external' ? 'noopener noreferrer' : undefined} onClick={() => trackClick(b._id)}
                       className="inline-block mt-2 text-xs font-bold text-white underline hover:no-underline">
                       {b.ctaText}
                     </Link>
@@ -195,8 +199,8 @@ const AnnouncementBanner: React.FC<AnnouncementBannerProps> = ({
                 {b.subtitle && <p className="text-xs text-white/75 mt-0.5">{b.subtitle}</p>}
               </div>
               <div className="flex items-center gap-2">
-                {b.ctaText && (
-                  <Link href={b.ctaLink || '#'} onClick={() => trackClick(b._id)}
+                {b.ctaText && b.ctaLink && b.ctaLink !== '#' && (
+                  <Link href={b.ctaLink} target={b.linkType === 'external' ? '_blank' : undefined} rel={b.linkType === 'external' ? 'noopener noreferrer' : undefined} onClick={() => trackClick(b._id)}
                     className="px-4 py-1.5 rounded-lg text-xs font-bold bg-white/20 hover:bg-white/30 text-white transition-colors">
                     {b.ctaText}
                   </Link>
@@ -230,8 +234,8 @@ const AnnouncementBanner: React.FC<AnnouncementBannerProps> = ({
             <span className="text-white/80"><VariantIcon v={variant} /></span>
             <span className="text-sm font-semibold text-white min-w-0 truncate">{b.title}</span>
             {b.subtitle && <span className="text-xs text-white/75 hidden sm:inline min-w-0 truncate">— {b.subtitle}</span>}
-            {b.ctaText && (
-              <Link href={b.ctaLink || '#'} onClick={() => trackClick(b._id)}
+            {b.ctaText && b.ctaLink && b.ctaLink !== '#' && (
+              <Link href={b.ctaLink} target={b.linkType === 'external' ? '_blank' : undefined} rel={b.linkType === 'external' ? 'noopener noreferrer' : undefined} onClick={() => trackClick(b._id)}
                 className="px-3 py-1 shrink-0 bg-white/20 hover:bg-white/30 rounded-full text-xs font-bold text-white transition-colors">
                 {b.ctaText}
               </Link>
@@ -280,11 +284,11 @@ const AnnouncementBanner: React.FC<AnnouncementBannerProps> = ({
                   <span className="text-sm text-white/75">{b.subtitle}</span>
                 </>
               )}
-              {b.ctaText && (
+              {b.ctaText && b.ctaLink && b.ctaLink !== '#' && (
                 <>
                   <span className="text-white/30">•</span>
                   <Link
-                    href={b.ctaLink || '#'}
+                    href={b.ctaLink} target={b.linkType === 'external' ? '_blank' : undefined} rel={b.linkType === 'external' ? 'noopener noreferrer' : undefined}
                     onClick={() => trackClick(b._id)}
                     className="text-sm font-bold text-white hover:underline"
                   >

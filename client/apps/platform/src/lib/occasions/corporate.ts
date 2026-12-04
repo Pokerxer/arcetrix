@@ -6,9 +6,9 @@ import type { SubpageDoc } from './types';
 export const corporateSubpages: SubpageDoc[] = [
   {
     slug: 'client-gifts',
-    title: 'Client Gifts: Wine & Whisky in Nigeria',
+    title: 'Client Wine & Whisky Gifts in Nigeria',
     heading: 'Drinks gifts for clients in Nigeria',
-    description: 'Choose wine, champagne and whisky gifts for Nigerian clients and partners. Compare available bottles, confirm packaging and addresses, and send your procurement enquiry.',
+    description: 'Choose wine, whisky and champagne gifts for clients in Nigeria. Share recipient preferences, budget and invoice needs for packaging and delivery checks.',
     intro: 'Build a client gift list around each recipient and your procurement process. Compare the bottles currently available, note the packaging you need, then send your bottle names, quantities and delivery details to the team to confirm.',
     sections: [
       { heading: 'Match bottles to recipients', text: 'Start with the drink styles each recipient actually enjoys. Where you are unsure, include a non-alcoholic option rather than assuming a spirit is welcome. Alcoholic gifts require an adult recipient aged 18 or over, and a short list of quality bottles usually lands better than a large mixed order.' },
@@ -21,14 +21,14 @@ export const corporateSubpages: SubpageDoc[] = [
       { href: '/shop?category=whisky', label: 'Whisky for client gifts' },
       { href: '/shop?category=wine', label: 'Wine gift bottles' },
       { href: '/shop?category=champagne', label: 'Champagne for key clients' },
-      { href: '/occasions/gifting', label: 'Plan individual gifts' },
+      { href: '/occasions/gifting/corporate-gifts', label: 'Staff & multi-recipient gifting' },
     ],
   },
   {
     slug: 'end-of-year-events',
     title: 'End-of-Year Party Drinks in Nigeria',
     heading: 'Drinks for end-of-year events in Nigeria',
-    description: 'Plan drinks for company end-of-year parties in Nigeria. Size sparkling, wine, beer and non-alcoholic quantities against attendance and hours, then confirm stock and delivery with the team.',
+    description: 'Shop drinks for company end-of-year parties in Nigeria. Plan wine, beer and alcohol-free quantities, then send your venue, date and budget for review.',
     intro: 'An end-of-year event blends a welcome toast, a long reception and colleagues who prefer not to drink alcohol. Work through your quantities with the planning tools, then confirm the exact bottles, packaging and delivery for your venue before paying.',
     sections: [
       { heading: 'Size the reception honestly', text: 'Plan from expected attendance and event duration, not from a single bottle-per-guest rule. Split the plan across the welcome toast, table wine or beer for the reception, and water and soft drinks for every guest. The calculator suggests quantities you can adjust; it is an estimate, not an order.' },

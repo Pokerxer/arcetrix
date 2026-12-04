@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import * as Icon from 'react-icons/pi';
 import { AnimatePresence, motion } from 'framer-motion';
+import { useAuth } from '@/context/AuthContext';
 import { useCart, getEffectiveUnitPrice } from '@/context/CartContext';
 import CouponComponent from '@/components/Coupon/Coupon';
 import PaymentHandler from '@/components/Payment/PaymentHandler';
@@ -25,6 +26,7 @@ import DeliveryTopUp from '@/components/Merchandising/DeliveryTopUp';
 import { useTenant } from '@/context/TenantContext';
 import CheckoutGiftSection, { useGiftPackaging } from '@/components/Checkout/CheckoutGiftSection';
 import { clearGiftMessage, giftCheckoutPath, readGiftMessage } from '@/lib/giftCartDraft';
+import { visibleSizeLabel } from '@/lib/visibleSizeLabel';
 import { lagosTodayISO, validateGiftDetails, buildGiftPayload, type GiftDetails, type GiftFieldErrors, type GiftPayload } from '@/lib/giftCheckout';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -56,7 +58,6 @@ interface ShippingRate {
 interface FormData {
   firstName: string; lastName: string; email: string; phone: string;
   address: string; lga: string; state: string; zipCode: string; country: string;
-  paymentMethod: 'card' | 'bank_transfer' | 'cash_on_delivery' | 'wallet' | 'gift_card';
 }
 type FormErrors = Partial<Record<keyof FormData, string>>;
 
@@ -71,7 +72,8 @@ const PAYMENT_METHODS = [
   { id: 'wallet',           name: 'DH Wallet',            description: 'Pay instantly from your DrinksHarbour balance', icon: Icon.PiWalletBold,      badge: 'Instant',     comingSoon: false },
   { id: 'gift_card',        name: 'Gift Card',             description: 'Redeem a DrinksHarbour gift card code',         icon: Icon.PiGiftBold,        badge: null,          comingSoon: false },
   { id: 'card',             name: 'Card Payment',          description: 'Visa, Mastercard — powered by Stripe',          icon: Icon.PiCreditCardBold,  badge: 'Coming soon', comingSoon: true },
-  { id: 'bank_transfer',    name: 'Card / Bank Transfer / USSD', description: 'Pay via Korapay — card, bank transfer, USSD',   icon: Icon.PiBankBold,        badge: null,          comingSoon: false },
+  { id: 'bank_transfer',    name: 'Card or Bank Transfer', description: 'Pay securely with Korapay',   icon: Icon.PiBankBold,        badge: null,          comingSoon: false },
+  { id: 'opay',             name: 'OPay',                 description: 'Continue to OPay to pay securely',             icon: Icon.PiShieldCheckBold, badge: null,          comingSoon: false },
   { id: 'paystack',         name: 'Paystack',              description: 'Pay via Paystack — card, bank, USSD',           icon: Icon.PiShieldCheckBold, badge: 'Coming soon', comingSoon: true },
   { id: 'cash_on_delivery', name: 'Cash on Delivery',      description: 'Pay cash when your order arrives',              icon: Icon.PiMoneyBold,       badge: 'Coming soon', comingSoon: true },
 ] as const;
@@ -116,12 +118,28 @@ function Field({ label, name, type = 'text', placeholder, required = true, icon:
 export default function CheckoutPage() {
   const router = useRouter();
   const { isMainSite } = useTenant();
-  const { cartState, clearCart, clearCartEverywhere, syncCartToServer, loadServerCart, validateCartItems, applyValidationUpdates } = useCart();
+  const { user, isAuthenticated, isLoading: authLoading } = useAuth();
+  const { cartState, clearCartEverywhere, syncCartToServer, validateCartItems, applyValidationUpdates } = useCart();
 
   const [mounted,         setMounted]         = useState(false);
   const [isLoading,       setIsLoading]       = useState(false);
   const [error,           setError]           = useState('');
-  const [activePayment,   setActivePayment]   = useState<string>('wallet');
+  const [selectedPayment, setSelectedPayment] = useState<string | null>(null);
+  const [opayEnabled, setOpayEnabled] = useState(false);
+  const [previousPaymentUrl, setPreviousPaymentUrl] = useState('');
+  const canPayWithOpay = isMainSite && opayEnabled;
+  const eligiblePayment = selectedPayment && (selectedPayment === 'opay' ? canPayWithOpay : isAuthenticated || selectedPayment === 'bank_transfer');
+  const activePayment = eligiblePayment ? selectedPayment : isAuthenticated ? 'wallet' : 'bank_transfer';
+
+  useEffect(() => {
+    if (!isMainSite) return;
+    const controller = new AbortController();
+    fetch('/api/payments/opay/availability', { signal: controller.signal })
+      .then(async (response) => response.ok && (await response.json()).enabled === true)
+      .then(setOpayEnabled)
+      .catch(() => {});
+    return () => controller.abort();
+  }, [isMainSite]);
   const [couponDiscount,  setCouponDiscount]  = useState(0);
   const [walletBalance,   setWalletBalance]   = useState<number | null>(null);
   const [giftCardCode,    setGiftCardCode]    = useState('');
@@ -203,8 +221,6 @@ export default function CheckoutPage() {
   const [form, setForm] = useState<FormData>({
     firstName: '', lastName: '', email: '', phone: '',
     address: '', lga: '', state: '', zipCode: '', country: 'Nigeria',
-    // Must match the activePayment default — cash on delivery is not selectable.
-    paymentMethod: 'wallet',
   });
   const [errors, setErrors] = useState<FormErrors>({});
 
@@ -252,15 +268,10 @@ export default function CheckoutPage() {
 
   // ── Init ──────────────────────────────────────────────────────────────────
   useEffect(() => {
-    const token = localStorage.getItem('dh_token') || sessionStorage.getItem('dh_token');
-    if (!token) {
-      const path = giftCheckoutPath(new URLSearchParams(window.location.search));
-      router.push(`/login?redirect=${encodeURIComponent(path)}`);
-      return;
-    }
+    if (authLoading) return;
     setMounted(true);
+    if (!isAuthenticated) return;
     const enteringGiftCheckout = isMainSite && new URLSearchParams(window.location.search).get('gift') === '1';
-    if (!enteringGiftCheckout) loadServerCart();
     // Fetch saved addresses
     fetchWithAuth(`${API_URL}/api/addresses`)
       .then(r => r.json())
@@ -276,7 +287,7 @@ export default function CheckoutPage() {
       .then(r => r.json())
       .then(d => { if (d.success) setWalletBalance(d.data?.balance ?? 0); })
       .catch(() => setWalletBalance(0));
-  }, [router, loadServerCart, isMainSite]);
+  }, [authLoading, isAuthenticated, isMainSite, applyAddressToForm]);
 
   // The error banner renders above the form; when payment init fails the user
   // is usually scrolled down at the pay button and sees nothing happen.
@@ -284,21 +295,16 @@ export default function CheckoutPage() {
     if (error) window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [error]);
 
-  // Pre-fill from localStorage
   useEffect(() => {
-    const stored = localStorage.getItem('dh_user') || sessionStorage.getItem('dh_user');
-    if (!stored) return;
-    try {
-      const u = JSON.parse(stored);
-      setForm(f => ({
-        ...f,
-        firstName: u.firstName || f.firstName,
-        lastName:  u.lastName  || f.lastName,
-        email:     u.email     || f.email,
-        phone:     u.phone     || f.phone,
-      }));
-    } catch {}
-  }, [mounted]);
+    if (!user) return;
+    setForm(f => ({
+      ...f,
+      firstName: user.firstName || f.firstName,
+      lastName: user.lastName || f.lastName,
+      email: user.email || f.email,
+      phone: user.phone || user.phoneNumber || f.phone,
+    }));
+  }, [user]);
 
   // ── Fire begin_checkout GA4 event ──────────────────────────────────────────
   const beginCheckoutFired = useRef(false);
@@ -547,8 +553,6 @@ export default function CheckoutPage() {
     email: form.email, phone: form.phone,
   });
 
-  const token = () => localStorage.getItem('dh_token') || sessionStorage.getItem('dh_token') || '';
-
   // ── After successful payment: create order ────────────────────────────────
   const createOrderAfterPayment = async (paymentDetails: any) => {
     const res = await fetchWithAuth(`${API_URL}/api/orders`, {
@@ -624,27 +628,45 @@ export default function CheckoutPage() {
     }
   };
 
-  // ── Korapay ───────────────────────────────────────────────────────────────
-  const initKorapay = async () => {
+  const initHostedPayment = async (provider: 'korapay' | 'opay') => {
     setIsLoading(true);
     setError('');
+    setPreviousPaymentUrl('');
     try {
-      // Redirect flow: initialize the charge server-side, stash the pending order
-      // data, and send the customer to Korapay's hosted checkout. Korapay redirects
-      // back to /payment/verify?reference=… where the order is created.
-      const res  = await fetchWithAuth(`${API_URL}/api/payments/korapay/initialize`, {
+      const initialize = (attemptKey: string) => fetchWithAuth(`${provider === 'opay' ? '' : API_URL}/api/payments/${provider}/initialize`, {
         method: 'POST',
-        headers: { 'Idempotency-Key': checkoutAttemptKey(localStorage) },
+        ...(isAuthenticated ? {} : { credentials: 'omit', skipAuthHeader: true, skipAuthRefresh: true }),
+        headers: { 'Idempotency-Key': attemptKey },
         body: JSON.stringify({
           amount: total, email: form.email,
           metadata: { customerName: `${form.firstName} ${form.lastName}`, customerPhone: form.phone },
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || 'Could not initialise payment');
+      let attemptKey = checkoutAttemptKey(localStorage);
+      let res = await initialize(attemptKey);
+      let data = await res.json();
+      if (res.status === 409 && data.code === 'CHECKOUT_PAYMENT_RESTART') {
+        finishCheckoutAttempt(localStorage, attemptKey);
+        attemptKey = checkoutAttemptKey(localStorage);
+        res = await initialize(attemptKey);
+        data = await res.json();
+      }
+      if (!res.ok) {
+        const previous = data.details;
+        if (data.code === 'CHECKOUT_PAYMENT_IN_PROGRESS' &&
+            (previous?.provider === 'korapay' || previous?.provider === 'opay') &&
+            typeof previous.reference === 'string' && localStorage.getItem(`pendingPayment:${previous.reference}`)) {
+          const query = new URLSearchParams(previous);
+          setPreviousPaymentUrl(`/payment/verify?${query}`);
+        }
+        throw new Error(data.message || 'Could not initialise payment');
+      }
 
       const pending = {
         reference: data.data.reference,
+        provider,
+        attemptKey,
+        guest: !isAuthenticated,
         formData: { customer: buildCustomer(), shipping: buildShipping() },
         cartItems: cartState.cartArray,
         subtotal, shippingFee: shipping, shippingInfo: buildShippingInfo(), total,
@@ -655,7 +677,7 @@ export default function CheckoutPage() {
         utmMedium: utmRef.current.medium,
         utmCampaign: utmRef.current.campaign,
       };
-      localStorage.setItem('pendingPayment', JSON.stringify(pending));
+      localStorage.setItem(`pendingPayment:${pending.reference}`, JSON.stringify(pending));
       window.location.href = data.data.authorizationUrl;
 
     } catch (e: any) {
@@ -874,7 +896,10 @@ export default function CheckoutPage() {
     if (activePayment === 'wallet') { await validateBeforeCheckout(submitWalletPay); return; }
     if (activePayment === 'gift_card') { await validateBeforeCheckout(submitGiftCardPay); return; }
     if (activePayment === 'card') { await validateBeforeCheckout(initStripe); return; }
-    if (activePayment === 'bank_transfer') { await validateBeforeCheckout(initKorapay); return; }
+    if (activePayment === 'bank_transfer' || activePayment === 'opay') {
+      await validateBeforeCheckout(() => initHostedPayment(activePayment === 'opay' ? 'opay' : 'korapay'));
+      return;
+    }
     await validateBeforeCheckout(submitCOD);
   };
 
@@ -1007,6 +1032,14 @@ export default function CheckoutPage() {
       <div className="bg-gray-50 min-h-screen">
         <div className="container mx-auto max-w-6xl px-4 py-8">
           <h1 className="sr-only">Checkout</h1>
+          {!isAuthenticated && (
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-100 bg-white px-5 py-3 text-sm">
+              <p className="font-semibold text-gray-800">Checking out as a guest</p>
+              <Link className="font-semibold text-red-700 underline" href={`/login?redirect=${encodeURIComponent(giftCheckoutPath(new URLSearchParams(window.location.search)))}`}>
+                Sign in
+              </Link>
+            </div>
+          )}
           <div className="mb-5">
             <PlacementBanner placement="checkout" variant="compact" limit={1} />
           </div>
@@ -1019,7 +1052,10 @@ export default function CheckoutPage() {
                   className="mb-5 flex items-center gap-3 bg-red-50 border border-red-200 rounded-2xl px-5 py-3.5"
                 >
                   <Icon.PiWarningCircleBold size={18} className="text-red-600 flex-shrink-0" />
-                  <p className="text-sm text-red-700 font-medium">{error}</p>
+                  <div className="text-sm text-red-700 font-medium">
+                    <p>{error}</p>
+                    {previousPaymentUrl && <Link href={previousPaymentUrl} className="underline">Check previous payment</Link>}
+                  </div>
                   <button type="button" onClick={() => setError('')} className="ml-auto text-red-400 hover:text-red-600">
                     <Icon.PiXBold size={14} />
                   </button>
@@ -1279,20 +1315,15 @@ export default function CheckoutPage() {
 
                     {!showStripeForm && (
                       <div className="space-y-2.5">
-                        {PAYMENT_METHODS.map(({ id, name, description, icon: Ic, badge, comingSoon }) => {
+                        {PAYMENT_METHODS.filter(({ id }) => id === 'opay' ? isMainSite : isAuthenticated || id === 'bank_transfer').map(({ id, name, description, icon: Ic, badge, comingSoon }) => {
                           const active = activePayment === id;
                           const walletInsufficient = id === 'wallet' && walletBalance !== null && walletBalance < total;
-                          const disabled = walletInsufficient || comingSoon;
+                          const unavailable = id === 'opay' && !canPayWithOpay;
+                          const disabled = walletInsufficient || comingSoon || unavailable;
                           return (
                             <div key={id}>
                               <label
-                                onClick={() => {
-                                  if (disabled) return;
-                                  setActivePayment(id);
-                                  setForm(f => ({ ...f, paymentMethod: id as any }));
-                                  setGiftCardError('');
-                                }}
-                                className={`flex items-center gap-3.5 p-3.5 rounded-xl border transition-all ${
+                                className={`flex items-center gap-3.5 focus-within:ring-2 focus-within:ring-red-700 p-3.5 rounded-xl border transition-all ${
                                   disabled
                                     ? 'border-gray-100 bg-gray-50 opacity-60 cursor-not-allowed'
                                     : active
@@ -1300,7 +1331,14 @@ export default function CheckoutPage() {
                                       : 'border-gray-200 hover:border-red-100 bg-white hover:bg-gray-50 cursor-pointer'
                                 }`}
                               >
-                                <input type="radio" name="payment" checked={active} readOnly className="sr-only" />
+                                <input
+                                  type="radio"
+                                  name="payment"
+                                  checked={active}
+                                  disabled={disabled}
+                                  onChange={() => { setSelectedPayment(id); setGiftCardError(''); }}
+                                  className="peer sr-only"
+                                />
                                 <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 transition-all ${
                                   active ? 'bg-red-700 text-white' : 'bg-gray-100 text-gray-500'
                                 }`}>
@@ -1322,7 +1360,7 @@ export default function CheckoutPage() {
                                       </span>
                                     )}
                                   </div>
-                                  <p className="text-xs text-gray-400 mt-0.5">{description}</p>
+                                  <p className="text-xs text-gray-400 mt-0.5">{unavailable ? 'OPay is currently unavailable' : description}</p>
                                 </div>
                                 <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-all ${
                                   active ? 'border-red-700 bg-red-700' : 'border-gray-300'
@@ -1401,7 +1439,7 @@ export default function CheckoutPage() {
                             </div>
                             <div className="flex-1 min-w-0">
                               <p className="text-sm font-bold text-gray-900 truncate">{item.name}</p>
-                              <p className="text-xs text-gray-400">Qty: {item.quantity || 1}{(item.selectedSizeLabel || item.selectedSize) ? ` · ${item.selectedSizeLabel || item.selectedSize}` : ''}{item.selectedColor ? ` · ${item.selectedColor}` : ''}</p>
+                              <p className="text-xs text-gray-400">Qty: {item.quantity || 1}{visibleSizeLabel(item.selectedSizeLabel, item.selectedSize) ? ` · ${visibleSizeLabel(item.selectedSizeLabel, item.selectedSize)}` : ''}{item.selectedColor ? ` · ${item.selectedColor}` : ''}</p>
                             </div>
                             <span className="text-sm font-black text-gray-900 flex-shrink-0">{fmt(getEffectiveUnitPrice(item) * (item.quantity || 1))}</span>
                           </div>

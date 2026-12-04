@@ -16,6 +16,8 @@ function load(file) {
     if (name === '@/context/FirstOrderPerkContext') return { useFirstOrderPerk: () => probe };
     if (name === 'commerce-core') return load(path.resolve(__dirname, '../../../../../packages/commerce-core/src/first-order-perk.ts'));
     if (name === './banner-link') return { BannerClickLayer: () => null, BannerClickArea: ({children}) => children, isImageClickable: () => false };
+    if (name === '@/lib/fetchWithAuth') return { fetchWithAuth: (...args) => fetch(...args) };
+    if (name === '@/lib/banner-request') return load(require('node:path').resolve(__dirname, '../../lib/banner-request.ts'));
     return require(name);
   };
   fixture._compile(ts.transpileModule(fs.readFileSync(file, 'utf8'), {

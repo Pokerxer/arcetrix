@@ -1,3 +1,4 @@
+import PlacementBanner from '@/components/Banner/PlacementBanner';
 import Image from '@/components/UI/OptimizedImage';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -7,9 +8,12 @@ import * as Icon from 'react-icons/pi';
 import { capSeoTitle } from '@/lib/seoTitle';
 import LinkableBanner from '@/components/Banner/linkable-banner';
 import SeoContextBlock from '@/components/SEO/SeoContextBlock';
+import CategoryBuyingGuide from '@/components/SEO/CategoryBuyingGuide';
+import { getSubcategoryBuyingGuide } from '@/lib/categoryBuyingGuide';
 import { jsonLdHtml } from '@/lib/jsonld';
 import { normalizeDescription } from '@/lib/seoDescription';
 import { publicSiteOrigin } from '@/lib/publicSiteOrigin';
+import { resolveCatalogueHref } from '@/lib/catalogueLinks';
 import DescriptionAudio from '@/components/UI/DescriptionAudio';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || '';
@@ -226,8 +230,9 @@ export async function generateMetadata({
   const canonicalUrl =
     `${BASE_URL}/shop?category=${encodeURIComponent(slug)}` +
     `&subcategory=${encodeURIComponent(subSlug)}`;
+  const guide = getSubcategoryBuyingGuide(slug, subSlug);
   const title = capTitle(
-    sub.metaTitle || `${name} — Buy ${name} Drinks Online in Nigeria`,
+    guide?.searchTitle || sub.metaTitle || `${name} — Buy ${name} Drinks Online in Nigeria`,
   );
   const descriptionCopy = (
     plainText(sub.metaDescription) ||
@@ -235,7 +240,7 @@ export async function generateMetadata({
     plainText(sub.description) ||
     `Shop authentic ${name} on DrinksHarbour with fast delivery across Nigeria.${sub.tagline ? ` ${sub.tagline}.` : ''}`
   );
-  const description = normalizeDescription(
+  const description = guide?.description ?? normalizeDescription(
     descriptionCopy.length < 120 ? `Shop ${name} online in Nigeria. ${descriptionCopy}` : descriptionCopy,
     `Browse ${name} on DrinksHarbour and compare available bottles and prices.`,
   );
@@ -336,11 +341,15 @@ export default async function SubCategoryPage({
     fetchSubCategoryProducts(parentId, String(sub._id)),
     fetchSiblings(parentId, sub.slug),
   ]);
+  const buyingGuide = products.length > 0 && (!sub.status || sub.status === 'published')
+    ? getSubcategoryBuyingGuide(slug, subSlug)
+    : undefined;
+  const collectionDescription = buyingGuide?.description || plainText(sub.description) || plainText(sub.shortDescription);
 
   const name = sub.displayName || sub.name;
   const parentName = sub.parent?.name || 'Categories';
   const parentHref = sub.parent?.slug
-    ? `/categories/${sub.parent.slug}`
+    ? resolveCatalogueHref(`/categories/${sub.parent.slug}`)
     : '/categories';
   // Matches the rel=canonical in generateMetadata — the structured data must
   // describe the consolidated shop URL, not this page's own address.
@@ -393,12 +402,7 @@ export default async function SubCategoryPage({
       ...(sub.bannerImage?.url || sub.featuredImage?.url
         ? { primaryImageOfPage: sub.bannerImage?.url || sub.featuredImage?.url }
         : {}),
-      ...(plainText(sub.description) || plainText(sub.shortDescription)
-        ? {
-            description:
-              plainText(sub.description) || plainText(sub.shortDescription),
-          }
-        : {}),
+      ...(collectionDescription ? { description: collectionDescription } : {}),
       ...(products.length
         ? {
             mainEntity: {
@@ -532,6 +536,8 @@ export default async function SubCategoryPage({
 }`,
         }}
       />
+
+      <PlacementBanner placement="category_top" className="mx-4 my-4 md:mx-6 md:my-6" />
 
       {/* ── Clickable promo banner (admin-set bannerImage + bannerLink) ──── */}
       {heroImage && (
@@ -817,6 +823,8 @@ export default async function SubCategoryPage({
           </section>
         )}
 
+        {buyingGuide && <CategoryBuyingGuide guide={buyingGuide} />}
+
         {/* ── Sibling styles ────────────────────────────────────────────── */}
         {siblings.length > 0 && (
           <section aria-labelledby="related-subcategories-heading">
@@ -850,7 +858,7 @@ export default async function SubCategoryPage({
                 return (
                   <Link
                     key={s.slug}
-                    href={`/categories/${slug}/${s.slug}`}
+                    href={resolveCatalogueHref(`/categories/${slug}/${s.slug}`)}
                     className="group flex flex-col items-center rounded-2xl border border-gray-200 bg-white p-5 text-center shadow-sm transition hover:-translate-y-1 hover:shadow-lg motion-reduce:transition-none motion-reduce:hover:translate-y-0"
                   >
                     <span className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border border-gray-100 bg-gray-50 p-2">

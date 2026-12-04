@@ -16,11 +16,10 @@ export default function DirectoryHero({ totalVendors }: { totalVendors?: number 
           Verified Merchants
         </div>
         <h1 className="text-3xl sm:text-4xl font-black mb-3 tracking-tight">
-          Our Vendors
+          Beverage Stores in Nigeria
         </h1>
         <p className="text-gray-300 text-sm sm:text-base max-w-xl mx-auto leading-relaxed mb-8">
-          Browse our curated network of verified beverage merchants across Nigeria.
-          From premium spirits to craft beers — shop direct from the source.
+          Search by store name or location, then open a storefront to browse its drinks and check current prices.
         </p>
 
         <Link

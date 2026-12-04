@@ -1,12 +1,15 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import * as Icon from 'react-icons/pi';
 import { API_URL } from '@/lib/api';
+import { accountReturnPath, signInHref } from '@/lib/account-return-path';
 import { validateEmail } from 'commerce-core';
 
-export default function ForgotPassword() {
+function ForgotPasswordContent() {
+  const redirect = accountReturnPath(useSearchParams().get('redirect'));
   const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [sent, setSent] = useState(false);
@@ -27,7 +30,7 @@ export default function ForgotPassword() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ email: email.trim().toLowerCase() }),
+        body: JSON.stringify({ email: email.trim().toLowerCase(), redirect }),
       });
 
       const data = await response.json();
@@ -57,7 +60,7 @@ export default function ForgotPassword() {
             <Icon.PiEnvelopeBold size={28} className="text-green-600" />
           </div>
           <h1 className="text-2xl font-black text-gray-900 mb-2">Check your inbox</h1>
-          <p className="text-gray-500 text-sm mb-1">We sent a password reset link to</p>
+          <p className="text-gray-500 text-sm mb-1">If there’s an account with this email, we’ll send a secure password link to</p>
           <p className="font-semibold text-gray-800 mb-6 break-all">{email}</p>
           <p className="text-xs text-gray-400 mb-8">
             Didn&apos;t get it? Check your spam folder, or{' '}
@@ -70,7 +73,7 @@ export default function ForgotPassword() {
             .
           </p>
           <Link
-            href="/login"
+            href={signInHref(redirect)}
             className="inline-flex items-center gap-2 text-sm text-gray-600 hover:text-gray-900"
           >
             <Icon.PiArrowLeftBold size={14} />
@@ -91,9 +94,9 @@ export default function ForgotPassword() {
             <div className="w-12 h-12 mx-auto mb-4 rounded-xl bg-red-50 flex items-center justify-center">
               <Icon.PiLockKeyBold size={22} className="text-[#b20202]" />
             </div>
-            <h1 className="text-xl font-black text-gray-900">Forgot your password?</h1>
+            <h1 className="text-xl font-black text-gray-900">Set or reset your password</h1>
             <p className="mt-2 text-sm text-gray-500">
-              Enter your email and we&apos;ll send you a reset link.
+              Ordered on WhatsApp? Enter the same email you used for your order.
             </p>
           </div>
 
@@ -135,14 +138,14 @@ export default function ForgotPassword() {
               ) : (
                 <>
                   <Icon.PiPaperPlaneTiltBold size={16} />
-                  Send Reset Link
+                  Send password link
                 </>
               )}
             </button>
 
             <div className="text-center">
               <Link
-                href="/login"
+                href={signInHref(redirect)}
                 className="text-sm text-gray-500 hover:text-gray-800 flex items-center justify-center gap-1.5 transition-colors"
               >
                 <Icon.PiArrowLeftBold size={13} />
@@ -153,5 +156,12 @@ export default function ForgotPassword() {
         </div>
       </div>
     </div>
+  );
+}
+export default function ForgotPassword() {
+  return (
+    <Suspense fallback={<p role="status" className="p-6 text-center">Loading…</p>}>
+      <ForgotPasswordContent />
+    </Suspense>
   );
 }

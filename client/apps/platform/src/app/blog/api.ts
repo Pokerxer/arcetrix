@@ -1,10 +1,11 @@
 import type { Post } from './data';
+import { applyWhiskyGuideCopy } from './whiskyGuideCopy';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
 
 function mapPost(raw: any, includeContent = true): Post {
   const iso = raw.publishedAt || raw.createdAt || new Date().toISOString();
-  return {
+  return applyWhiskyGuideCopy({
     id: String(raw._id),
     title: raw.title,
     excerpt: raw.excerpt || '',
@@ -22,7 +23,7 @@ function mapPost(raw: any, includeContent = true): Post {
     // out of client props avoids serializing every full article into the HTML.
     content: includeContent ? raw.content || [] : [],
     seo: raw.seo || {},
-  };
+  });
 }
 
 export async function getPosts(): Promise<Post[]> {

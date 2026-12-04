@@ -37,6 +37,12 @@ export type CalcRow = {
   listName: string;
   /** Round the computed bottle count up to multiples of N (e.g. case size). */
   roundTo?: number;
+  /** Alcoholic rows are planned against adults only (children never inflate them). */
+  alcoholic?: boolean;
+  /** Marks the planner's usual starting categories for this occasion. */
+  popular?: boolean;
+  /** Deprecated legacy metadata; never used to calculate consumption. */
+  lean?: 'male' | 'female';
 };
 
 export type CalcConfig = {

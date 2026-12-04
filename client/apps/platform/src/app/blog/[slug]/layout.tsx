@@ -52,7 +52,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const ogImage = post.seo?.ogImage || post.image;
 
   return {
-    title: metaTitle,
+    title: metaTitle.endsWith(` | ${SITE_NAME}`) ? { absolute: metaTitle } : metaTitle,
     description: metaDescription,
     robots: { index: true, follow: true },
     alternates: {

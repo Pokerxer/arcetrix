@@ -7,6 +7,8 @@ import { fraunces } from '@/app/fonts';
 import * as Icon from 'react-icons/pi';
 import { capSeoTitle } from '@/lib/seoTitle';
 import { buildBrandDescription } from '@/lib/brandSeoDescription';
+import { brandSearchSnippets } from '@/lib/brandSearchSnippets';
+import { getWhiskyBrandGuide } from '@/lib/whiskyBrandSearch';
 import EntityBannerOverlay from '@/components/Banner/entity-banner-overlay';
 import { jsonLdHtml } from '@/lib/jsonld';
 import DescriptionAudio from '@/components/UI/DescriptionAudio';
@@ -163,11 +165,13 @@ export async function generateMetadata({
   }
 
   const url = `${BASE_URL}/brands/${slug}`;
+  const whiskyGuide = getWhiskyBrandGuide(slug);
+  const searchSnippet = Object.hasOwn(brandSearchSnippets, slug) ? brandSearchSnippets[slug] : undefined;
   const title = capTitle(
-    brand.metaTitle ||
+    whiskyGuide?.title || searchSnippet?.metaTitle || brand.metaTitle ||
       `Buy ${brand.name} Online in Nigeria`,
   );
-  const description = buildBrandDescription(brand.name,
+  const description = whiskyGuide?.description ?? searchSnippet?.metaDescription ?? buildBrandDescription(brand.name,
     plainText(brand.metaDescription) ||
     plainText(brand.shortDescription) ||
     plainText(brand.description) ||
@@ -314,6 +318,7 @@ export default async function BrandPage({
   const { slug } = await params;
   const brand = await fetchBrand(slug);
   if (!brand) notFound();
+  const whiskyGuide = getWhiskyBrandGuide(slug);
 
   const [products, relatedBrands] = await Promise.all([
     fetchBrandProducts(brand.name),
@@ -773,6 +778,27 @@ export default async function BrandPage({
                 </div>
               )}
             </div>
+          </section>
+        )}
+
+        {whiskyGuide && (
+          <section aria-labelledby="whisky-price-guide" className="rounded-2xl border border-gray-200 bg-white p-6 sm:p-8">
+            <h2 id="whisky-price-guide" className={`${fraunces.className} text-2xl text-gray-900`}>
+              Compare {brand.name} whisky prices in Nigeria
+            </h2>
+            <p className="mt-3 max-w-3xl text-sm leading-6 text-gray-700">{whiskyGuide.advice}</p>
+            <ul className="mt-4 grid gap-3 text-sm font-semibold sm:grid-cols-2">
+              {whiskyGuide.bottles.map(bottle => (
+                <li key={bottle.slug}>
+                  <Link href={`/product/${bottle.slug}`} className="text-red-800 underline underline-offset-4">{bottle.name}</Link>
+                </li>
+              ))}
+            </ul>
+            {whiskyGuide.comparison && (
+              <Link href={whiskyGuide.comparison.href} className="mt-4 inline-block text-sm font-semibold text-red-800 underline underline-offset-4">
+                {whiskyGuide.comparison.label}
+              </Link>
+            )}
           </section>
         )}
 

@@ -47,6 +47,7 @@ export interface ApiProduct {
   badge?: { name?: string };
   category?: { name: string; slug: string };
   averageRating?: number;
+  flavorProfile?: string[];
   reviewCount?: number;
   totalSold?: number;
   createdAt?: string;
@@ -74,6 +75,7 @@ export interface Product {
   primaryImage?: { url: string };
   category?: { name: string };
   averageRating: number;
+  flavorProfile: string[];
   reviewCount: number;
   isNew: boolean;
   totalSold: number;

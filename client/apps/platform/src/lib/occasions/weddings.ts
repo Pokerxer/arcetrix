@@ -6,9 +6,9 @@ import type { SubpageDoc } from './types';
 export const weddingsSubpages: SubpageDoc[] = [
   {
     slug: 'champagne',
-    title: 'Champagne & sparkling for wedding toasts in Nigeria',
+    title: 'Champagne for Wedding Toasts in Nigeria',
     heading: 'Champagne and sparkling wine for your wedding toast in Nigeria',
-    description: 'Choose champagne or sparkling wine for a wedding toast in Nigeria. Work out how many bottles your toast needs, compare labels, and enquire about stock and venue delivery.',
+    description: 'Choose champagne and sparkling wine for wedding toasts in Nigeria. Estimate bottles and send your toast count for stock and venue delivery checks.',
     intro: 'The toast is one of the few drinks moments where every guest drinks at once, so it is planned on its own. Estimate bottles for one glass each, compare the exact labels you like, then send your toast list to our team to confirm stock and delivery.',
     sections: [
       { heading: 'Plan one glass for every guest', text: 'A toast is served to all guests at the same moment, so count your full guest list, including the children and non-drinkers you will cover with a non-alcoholic toast. One 750ml bottle gives roughly five to six toast pours; get sizes in writing because splits and magnums change the maths. Our estimate is a planning figure, not a promise of what is in stock.' },
@@ -26,9 +26,9 @@ export const weddingsSubpages: SubpageDoc[] = [
   },
   {
     slug: 'traditional-engagement',
-    title: 'Traditional engagement drinks in Nigeria',
+    title: 'Traditional Engagement Drinks in Nigeria',
     heading: 'Drinks for a traditional engagement in Nigeria',
-    description: 'Plan drinks for a traditional engagement in Nigeria. Sort the family list from the guest drinks, compare available bottles, and enquire about stock and delivery to your venue.',
+    description: 'Plan traditional engagement drinks in Nigeria. Share the family list, guest count and venue to check bottles, quantities and delivery with our team.',
     intro: 'A traditional engagement usually carries two drinks lists: the items requested by the families for presentation, and the drinks served to everyone who attends. Keep the two apart, share the family list exactly as it was given, and let our team check what is available.',
     sections: [
       { heading: 'Keep the family list separate', text: 'Presentation items are often specified by name, size and quantity. Reproduce the list exactly as given — brand spellings, bottle sizes and counts — rather than substituting what looks similar. If the families allow alternatives, write down acceptable swaps before you enquire so nothing is settled on the day.' },

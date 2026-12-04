@@ -6,9 +6,9 @@ import type { SubpageDoc } from './types';
 export const housePartiesSubpages: SubpageDoc[] = [
   {
     slug: 'cocktails',
-    title: 'Cocktails for House Parties in Nigeria',
+    title: 'Cocktail Party Drinks in Nigeria',
     heading: 'Cocktails and mixing drinks for a house party in Nigeria',
-    description: 'Plan cocktails for a house party in Nigeria. Choose recipes first, work out the gin, vodka and mixer bottles behind them, then compare stock and delivery before ordering.',
+    description: 'Plan cocktail party drinks in Nigeria. Compare gin, vodka and mixers, choose recipes and send your party brief for help with bottles and delivery.',
     intro: 'A short cocktail menu of two or three recipes is easier to run than a full bar. Choose the recipes first, work out the spirits and mixers behind each one, then compare bottles and delivery before your gathering.',
     sections: [
       { heading: 'Choose the recipes before the bottles', text: 'Every cocktail locks in a spirit, one or two mixers and garnishes, so deciding the menu first keeps the shopping list small. Two or three recipes are usually enough for a house party; most guests still reach for beer and soft drinks between cocktails.' },
@@ -26,9 +26,9 @@ export const housePartiesSubpages: SubpageDoc[] = [
   },
   {
     slug: 'birthday',
-    title: 'Birthday Drinks in Nigeria',
+    title: 'Birthday Party Drinks in Nigeria',
     heading: 'Drinks for a house birthday party in Nigeria',
-    description: 'Plan drinks for a house birthday party in Nigeria. Estimate beer, wine, champagne and non-alcoholic bottles by guest count, then check stock and delivery before ordering.',
+    description: 'Shop birthday party drinks in Nigeria. Compare beer, wine, champagne and alcohol-free choices, then send your guest count, budget and delivery date.',
     intro: 'Match a birthday drinks list to the crowd, the cake table and how long the party runs. Estimate what you need, include real choices for guests who do not drink alcohol, and confirm delivery before the big day.',
     sections: [
       { heading: 'Match drinks to the crowd', text: 'House birthday parties mix ages and habits. Count beer for the adults, soft drinks, water and juice for everyone else, and a genuine option for guests who drive or do not drink alcohol. Guest numbers alone do not set the quantity; party length and preferences matter.' },
