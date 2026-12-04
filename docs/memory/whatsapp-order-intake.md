@@ -60,6 +60,8 @@ fulfillment surface was built.
 
 ## Admin app surfaces (`client/apps/admin`)
 
+- Staff can save and print quotations with an optional customer name and no
+  contact details or saved profile. Actual orders require email and phone.
 - The Orders page links platform staff to `/ecommerce/orders/whatsapp` (intake)
   and the intake links to `/ecommerce/orders/whatsapp/create` (builder).
   The `/ecommerce/:path*` middleware matcher covers both pages and
@@ -204,11 +206,16 @@ as demo data.
 
 The WhatsApp builder uses inventory search for discovery and the platform-admin
 `GET /api/whatsapp-orders/catalogue/offers` endpoint for tenant offers. Both the
-cards and the picker use offer availability from the checkout warehouse, and
-line preview requests checkout stock too. The API calculates the customer
-price with internal cost data and returns only the resulting quote. It excludes
-unpublished and hidden listings, inactive or foreign variants, and offers
-without stock or a valid marketplace price. See
+cards and the picker use the largest quantity available at any single eligible
+warehouse. Line preview uses the same stock rule. Current WhatsApp checkout
+prefers the active default when it can fill the line, then tries the tenant's
+selected marketplace warehouses. The API calculates the customer
+price with internal cost data and returns only the resulting quote. Platform
+staff can quote active internal listings tied to approved catalogue products,
+including unpublished listings. Public checkout still requires a published and
+visible listing. The builder excludes tenant-private products, ineligible sellers,
+inactive or foreign variants, and offers without stock or a valid marketplace
+price. See
 [the catalogue handoff](../superpowers/specs/RESUME-whatsapp-order-catalogue.md).
 
 ### Delivery location and manual fee
@@ -264,5 +271,81 @@ from the catalogue, scan drawer or barcode picker. It keeps the existing row
 key and any note typed on that row. Checkout validation refreshes the price and
 stock ceiling together. An unavailable item blocks submission until removed or
 validated with stock. Current builder submissions identify the saved customer
-and require the same active tenant default warehouse as the catalogue and
-preview. Older manual payloads retain their existing fallback.
+and reserve each variant at one eligible warehouse inside the checkout
+transaction. Duplicate lines of the same variant must fit together in that
+warehouse. Standard checkout and older manual payloads retain their existing
+warehouse rules.
+
+### Pre-order quotations
+
+Use **Save quotation** or **Print quotation** in the WhatsApp builder once its
+product lines have prices. Quotes are stored separately from orders and can be
+reprinted from **Saved quotations** on the WhatsApp intake page. Saving records
+a snapshot of the quoted lines, customer details and delivery fee. Platform
+staff can print a draft before saving. Delivery without a fee displays as
+pending and is excluded from the quoted total. Order creation still validates
+stock, prices and delivery independently.
+
+Platform staff open the shared create builder in edit mode from the intake page.
+Edits keep the quotation reference, recalculate totals and restore saved
+catalogue references and delivery pins. Older snapshot-only lines retain their
+price and quantity and can be matched to a catalogue listing in place. Changing
+the linked marketplace account uses the same scoped customer picker and
+requires the quote to be editable. Once a quotation-specific KoraPay charge starts,
+the quote is locked so the payment amount and document continue to agree.
+A reusable customer payment link can still show the updated amount before a
+customer starts a charge.
+
+WhatsApp quotations and invoices use the DrinksHarbour platform letterhead,
+support contact and platform export defaults. Tenant information stays in
+the order and fulfilment workflow. The hosted invoice identifies DrinksHarbour
+as issuer and its customer-facing product lines omit tenant names.
+
+On the admin order detail, the full-width **WhatsApp invoice** section is
+linked by `#whatsapp-invoice`. The section and the order toolbar open the
+DrinksHarbour invoice PDF preview from the loaded order. The preview offers
+a print-ready PDF and a normal PDF download. The customer link uses the
+platform storefront origin even when revisiting the order from admin.
+
+Platform super-admins can generate or retrieve a KoraPay checkout URL without
+sending a message, and verify a merchant reference or KoraPay transaction ID
+on the order. Verification checks the provider receipt and order amount and
+currency. For standalone dashboard transactions it also checks the order's
+customer email and allocates the receipt once by its gateway transaction ID.
+
+Verified installments are allocated to the order in `whatsappPaymentReceipts`
+under the same transaction as the gateway claim. Admin and customer invoices
+show money received and balance due. New payment links charge the remaining
+balance. Fulfilment, order accounting and loyalty still recognize payment in
+full only when the balance reaches zero. Status and payment updates preserve
+populated product, size and tenant details in the admin order view.
+
+The PDF and hosted invoice show payment status, receipts and the outstanding
+balance. The PDF links to the hosted invoice when payment is due. That page
+offers checkout only while the current charge matches the outstanding balance.
+Payment history shows receipt references, dates, methods and amounts.
+
+Platform super-admins can generate a KoraPay link after saving a quotation,
+including from Saved quotations. The charge uses the saved NGN total,
+including delivery only when the quotation included a fee. The gateway
+claim belongs to the quotation and cannot settle an order. The verified
+webhook records payment against the quotation, with no order or stock
+reservation created.
+
+KoraPay checkout references use the first 46 hex digits of the deterministic
+SHA-256 digest after the four-character prefix. Both the charge reference
+and metadata reference fit the 50-character limit. Saved legacy links are
+still recognized. An uncertain legacy charge is retried under the short
+reference only after KoraPay confirms the old charge was never created.
+
+Marketplace super admins can open WhatsApp orders → Customers → a customer account to generate or copy one reusable payment URL. The customer signs in on the main storefront and can pay saved quotations at their exact total or make installments on open WhatsApp orders. Staff order and quotation payment actions prefer this URL. New quotations bind to the selected customer ID. Earlier quotations can attach during customer link generation or staff quotation link retrieval if the exact saved email matches a marketplace account that existed when the quote was saved. Kora links remain transaction-specific and settlement reuses the existing verified claims and webhooks.
+
+The signed-in customer payment page verifies a returned KoraPay quotation reference server-side and can show confirmation before the webhook arrives. Both confirmation paths settle the same quotation claim. An initialized invoice claim is reserved to its order during verification and transactional allocation. With market foundations enabled, new WhatsApp orders use reviewed KoraPay channel authority and invoice checkout checks that binding before opening a new gateway charge.
+
+Platform staff manage marketplace customer accounts directly from Contacts. The same contact detail screen shows marketplace orders, paid spending, wallet activity, loyalty and internal notes. Super admins generate or copy the reusable link there through the same WhatsApp payment-link endpoint. Tenant Contacts uses its existing tenant-scoped records.
+
+From a marketplace contact record, platform staff can edit the first name, last name, email and phone along with CRM status and notes. Email edits keep the same account ID and reusable payment link, reset email verification, and invalidate the previous sessions.
+
+Reusable customer links and hosted WhatsApp invoices use the canonical public marketplace origin, including KoraPay return URLs for new charges. A saved reusable link stores only its token, so reopening a contact returns the corrected hostname for existing links.
+
+Customers with a saved marketplace account can sign in with the order email. If they need a first password, Sign In → Set or reset password sends a one-time setup link to the saved address. The first password submission verifies control of that address and keeps the original account ID. Setup links can return buyers to their reusable payment page after sign-in. Login and setup prefer exact saved addresses and retain the legacy normalized-address fallback.

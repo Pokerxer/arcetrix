@@ -11,3 +11,7 @@ Handoff: docs/superpowers/specs/RESUME-inventory-locations.md.
 ## Visual source
 
 User requires the SAME theme/design as /inventory/stock. Match inventory-stock-browser.tsx: single full-width rounded gray panel, compact white toolbar, red #b20202 active tabs/actions, 34px input controls, joined icon summary strip, gray uppercase table headers and compact white table rows. Use the small location toolbar/summary/table modules; do not restore a standalone large heading or disconnected cards.
+
+## Staff receiving at a location
+
+The purchase API derives staff receiving permission from the order destination's warehouse grant. Staff record incoming quantities against that destination. An owner or administrator validates the receipt to post inventory. See [multi-shop handoff](../superpowers/specs/RESUME-multi-shop-locations.md).

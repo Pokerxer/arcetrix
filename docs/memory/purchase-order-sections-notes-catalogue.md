@@ -233,3 +233,24 @@ default is updated immediately, not only on the line's wire payload:
   create/edit `ProductSearch` (list badge + picked packSize); failed
   persistence only toasts an error and skips the override so future picks use
   server truth. Sizeless lines (no `sizeId`) never persist.
+
+## Clearing catalogue quantities
+
+The quantity control in `purchases-catalog-card.tsx` is shared by the purchase
+and transfer catalogues. It keeps an empty input draft while the operator
+replaces the digits. The last valid quantity is retained until a positive
+replacement is entered. Leaving the field empty restores that quantity.
+`purchases-catalog-card.test.tsx` covers clearing a selected size, entering a
+replacement and leaving the field empty.
+
+## Purchase catalogue filter sidebar
+
+The purchase create/edit catalogue opens its Filters control as a right-hand
+drawer above the modal. Selections update results immediately and return to page
+one. Category selections narrow the visible subcategories. Clear filters
+resets the selection while keeping sort, and Done or Escape closes the drawer.
+
+The purchase loader sends selected IDs as `subcategories`. The shared catalogue
+aggregation applies them to `product.subCategory` for both rows and counts.
+Subcategory facets use the existing tenant and warehouse scope, and return the
+parent category ID alongside each label.

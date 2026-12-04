@@ -43,8 +43,10 @@ Four compounding causes:
 ## Fixes (files)
 
 - `server/config/db.js` — `waitQueueTimeoutMS` now bounded (Vercel 10s /
-  local 30s / `MONGO_WAIT_QUEUE_TIMEOUT_MS`). Queue failure surfaces as the
-  existing 503 + `Retry-After` path instead of a 300s zombie.
+  local 30s / `MONGO_WAIT_QUEUE_TIMEOUT_MS`). The driver emits a checkout
+  timeout during the query, after the connection guard. The HTTP mapping to
+  503 + `Retry-After` was added on 2026-11-22. See the
+  [pool-timeout handoff](../superpowers/specs/RESUME-mongodb-pool-timeouts.md).
 - `server/services/product.service.js` `searchProducts` — count + page now run
   through ONE `$facet` execution (`page: [skip, limit]`, `count: [$count]`).
   Shopping-location branch unchanged. Verified: identical totals, no page
@@ -58,8 +60,8 @@ Four compounding causes:
   New export `resetDemandMapCacheForTests()`.
 - `server/services/product.service.js` `getTrendingProducts` — market
   eligibility groups resolved once per request (new `categoryFor` import from
-  `marketIngress`, same mapping `listingFilter` uses), per-product
-  SubProduct fetches parallelized (`Promise.all`), order preserved.
+  `marketIngress`, same mapping `listingFilter` uses). The original
+  per-product parallel reads were replaced by a batch on 2026-11-22.
 - `server/services/subproduct.service.js` `getAllSubProducts` — user-supplied
   `search` regex is now `escapeRegex()`-escaped (was raw `$regex` on a PUBLIC
   endpoint — ReDoS tail risk, e.g. `search=b(o)+b`).

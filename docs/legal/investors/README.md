@@ -1,5 +1,9 @@
 # Investor agreement drafts
 
+## Strategic investment proposal — 23 November 2026
+
+A proposed NGN 5,000,000 cash subscription for 20% of DrinksHarbour Limited. The investor may support growth voluntarily as a shareholder. See the [Word draft](DrinksHarbour-Strategic-Investment-Agreement.docx), [editable source](drinksharbour-strategic-investment-agreement.md), and [handoff](../../superpowers/specs/RESUME-strategic-investment-agreement.md). The 5% deal below is an earlier proposal.
+
 ## Grant-first research — 20 October 2026
 
 Latest founder statement: seeking USD250,000, CAC-registered sinceMay2026, and currently pre-revenue. This replaces older paying-tenant/impliedMRR statements for current funding applications; neither registration nor revenue has been independently audited. See [grant research and ranked next steps](grant-research-2026-10-20.md) and `docs/superpowers/specs/RESUME-grant-funding.md`. Earlier loan/equity documents below remain historical proposals; no terms were changed or financing arranged in this research session.

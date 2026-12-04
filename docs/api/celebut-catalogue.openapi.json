@@ -1,0 +1,1488 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "DrinksHarbour Partner API for Celebut",
+    "version": "1.1.0",
+    "summary": "Catalogue feed, paid-order submission, order status and signed status callbacks.",
+    "description": "Server-to-server API. The catalogue key authorises /products; a separate order key authorises /orders. Both are bearer secrets of the form dhc_ followed by 64 lowercase hex characters. Errors return {\"success\":false,\"message\":\"...\"}. Requests share a per-IP limit; read the RateLimit-* response headers."
+  },
+  "servers": [
+    {
+      "url": "https://www.drinksharbour.com/api/partners/v1/celebut"
+    }
+  ],
+  "security": [
+    {
+      "catalogueKey": []
+    }
+  ],
+  "paths": {
+    "/products": {
+      "get": {
+        "operationId": "listProducts",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Product"
+                      }
+                    },
+                    "nextCursor": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^[a-fA-F0-9]{24}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "nextCursor"
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "data": [
+                    {
+                      "id": "674f10000000000000000001",
+                      "slug": "example-wine",
+                      "name": "Example Wine",
+                      "description": "A dry red wine.",
+                      "type": "wine",
+                      "tastingNotes": {
+                        "aroma": [
+                          "Cherry"
+                        ],
+                        "finish": [
+                          "Dry"
+                        ]
+                      },
+                      "foodPairings": [
+                        "Grilled vegetables"
+                      ],
+                      "brand": {
+                        "name": "Example Cellars",
+                        "slug": "example-cellars"
+                      },
+                      "category": {
+                        "name": "Wine",
+                        "slug": "wine"
+                      },
+                      "subcategory": null,
+                      "originCountry": "France",
+                      "alcoholic": true,
+                      "abv": 13.5,
+                      "images": [
+                        {
+                          "url": "https://images.example.com/wine.webp",
+                          "alt": "Example Wine bottle"
+                        }
+                      ],
+                      "currency": "NGN",
+                      "variants": [
+                        {
+                          "id": "674f10000000000000000002",
+                          "name": "750 ml",
+                          "volumeMl": 750,
+                          "unitPrice": 18500,
+                          "packPrice": {
+                            "minQuantity": 6,
+                            "unitPrice": 17200,
+                            "totalPrice": 103200
+                          },
+                          "unitsPerPack": 6,
+                          "packagingType": "glass_bottle",
+                          "minOrderQuantity": 1,
+                          "orderIncrement": 1,
+                          "maxOrderableQuantity": 10,
+                          "available": true
+                        }
+                      ]
+                    }
+                  ],
+                  "nextCursor": null
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "tags": [
+          "Catalogue"
+        ],
+        "security": [
+          {
+            "catalogueKey": []
+          }
+        ]
+      }
+    },
+    "/products/{id}": {
+      "get": {
+        "operationId": "getProduct",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Product"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ]
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "id": "674f10000000000000000001",
+                    "slug": "example-wine",
+                    "name": "Example Wine",
+                    "description": "A dry red wine.",
+                    "type": "wine",
+                    "tastingNotes": {
+                      "aroma": [
+                        "Cherry"
+                      ],
+                      "finish": [
+                        "Dry"
+                      ]
+                    },
+                    "foodPairings": [
+                      "Grilled vegetables"
+                    ],
+                    "brand": {
+                      "name": "Example Cellars",
+                      "slug": "example-cellars"
+                    },
+                    "category": {
+                      "name": "Wine",
+                      "slug": "wine"
+                    },
+                    "subcategory": null,
+                    "originCountry": "France",
+                    "alcoholic": true,
+                    "abv": 13.5,
+                    "images": [
+                      {
+                        "url": "https://images.example.com/wine.webp",
+                        "alt": "Example Wine bottle"
+                      }
+                    ],
+                    "currency": "NGN",
+                    "variants": [
+                      {
+                        "id": "674f10000000000000000002",
+                        "name": "750 ml",
+                        "volumeMl": 750,
+                        "unitPrice": 18500,
+                        "packPrice": {
+                          "minQuantity": 6,
+                          "unitPrice": 17200,
+                          "totalPrice": 103200
+                        },
+                        "unitsPerPack": 6,
+                        "packagingType": "glass_bottle",
+                        "minOrderQuantity": 1,
+                        "orderIncrement": 1,
+                        "maxOrderableQuantity": 10,
+                        "available": true
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "tags": [
+          "Catalogue"
+        ],
+        "security": [
+          {
+            "catalogueKey": []
+          }
+        ]
+      }
+    },
+    "/orders": {
+      "post": {
+        "operationId": "submitOrder",
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Submit a paid purchase and reserve its items",
+        "description": "Send after the customer has paid Celebut. Idempotent by reference: an equivalent retry returns 200 with the existing order.",
+        "security": [
+          {
+            "orderKey": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderRequest"
+              },
+              "example": {
+                "reference": "CB-GIFT-1034",
+                "customerPaymentReference": "CB-PAY-1034",
+                "ageVerified": true,
+                "items": [
+                  {
+                    "productId": "674f10000000000000000001",
+                    "sizeId": "674f10000000000000000002",
+                    "quantity": 6,
+                    "unitPriceMinor": 1720000
+                  }
+                ],
+                "recipient": {
+                  "fullName": "Example Recipient",
+                  "phone": "+2348000000000",
+                  "addressLine1": "1 Example Street",
+                  "city": "Abuja",
+                  "state": "FCT"
+                },
+                "giftMessage": "Happy birthday"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Replay of an existing order with the same reference and equivalent details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderEnvelope"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "reference": "CB-GIFT-1034",
+                    "orderNumber": "CB-0123456789abcdef0123456789abcdef",
+                    "status": "confirmed",
+                    "updatedAt": "2026-12-03T09:00:00.000Z",
+                    "merchandiseTotalMinor": 10320000,
+                    "currency": "NGN",
+                    "settlementStatus": "pending",
+                    "fulfillment": []
+                  }
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Order accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderEnvelope"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "reference": "CB-GIFT-1034",
+                    "orderNumber": "CB-0123456789abcdef0123456789abcdef",
+                    "status": "confirmed",
+                    "updatedAt": "2026-12-03T09:00:00.000Z",
+                    "merchandiseTotalMinor": 10320000,
+                    "currency": "NGN",
+                    "settlementStatus": "pending",
+                    "fulfillment": []
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "description": "Reference reused with different details, or the offer changed (product not in feed, size unavailable, quantity outside bounds, price changed, warehouse changed). Refresh the product and reconcile before resubmitting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Price changed for selected size"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/orders/{orderNumber}": {
+      "get": {
+        "operationId": "getOrder",
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Read order, fulfilment and settlement status",
+        "security": [
+          {
+            "orderKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "orderNumber",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^CB-[a-f0-9]{32}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current order snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderEnvelope"
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "reference": "CB-GIFT-1034",
+                    "orderNumber": "CB-0123456789abcdef0123456789abcdef",
+                    "status": "confirmed",
+                    "updatedAt": "2026-12-03T09:00:00.000Z",
+                    "merchandiseTotalMinor": 10320000,
+                    "currency": "NGN",
+                    "settlementStatus": "pending",
+                    "fulfillment": []
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Unknown order number",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "success": false,
+                  "message": "Celebut order not found"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "catalogueKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Catalogue key issued by DrinksHarbour (dhc_ + 64 hex)."
+      },
+      "orderKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Order key issued by DrinksHarbour. Distinct from the catalogue key."
+      }
+    },
+    "schemas": {
+      "Product": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "type": "string"
+          },
+          "brand": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Taxonomy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Taxonomy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "subcategory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Taxonomy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "originCountry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "alcoholic": {
+            "type": "boolean"
+          },
+          "abv": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Image"
+            }
+          },
+          "currency": {
+            "const": "NGN"
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Variant"
+            }
+          },
+          "shortDescription": {
+            "type": "string"
+          },
+          "tagline": {
+            "type": "string"
+          },
+          "subType": {
+            "type": "string"
+          },
+          "style": {
+            "type": "string"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "barcode": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "producer": {
+            "type": "string"
+          },
+          "productionMethod": {
+            "type": "string"
+          },
+          "ageStatement": {
+            "type": "string"
+          },
+          "caskType": {
+            "type": "string"
+          },
+          "servingSize": {
+            "type": "string"
+          },
+          "volumeMl": {
+            "type": "number"
+          },
+          "proof": {
+            "type": "number"
+          },
+          "vintage": {
+            "type": "number"
+          },
+          "age": {
+            "type": "number"
+          },
+          "servingsPerContainer": {
+            "type": "number"
+          },
+          "averageRating": {
+            "type": "number"
+          },
+          "reviewCount": {
+            "type": "number"
+          },
+          "flavorProfile": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "foodPairings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ingredients": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "allergens": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tastingNotes": {
+            "type": "object",
+            "properties": {
+              "nose": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "aroma": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "palate": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "taste": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "finish": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "mouthfeel": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "appearance": {
+                "type": "string"
+              },
+              "color": {
+                "type": "string"
+              }
+            }
+          },
+          "servingSuggestions": {
+            "type": "object",
+            "properties": {
+              "temperature": {
+                "type": "string"
+              },
+              "glassware": {
+                "type": "string"
+              },
+              "garnish": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "mixers": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "nutritionalInfo": {
+            "type": "object",
+            "properties": {
+              "calories": {
+                "type": "number"
+              },
+              "carbohydrates": {
+                "type": "number"
+              },
+              "sugar": {
+                "type": "number"
+              },
+              "protein": {
+                "type": "number"
+              },
+              "fat": {
+                "type": "number"
+              },
+              "sodium": {
+                "type": "number"
+              },
+              "caffeine": {
+                "type": "number"
+              }
+            }
+          },
+          "isDietary": {
+            "type": "object",
+            "properties": {
+              "vegan": {
+                "type": "boolean"
+              },
+              "vegetarian": {
+                "type": "boolean"
+              },
+              "glutenFree": {
+                "type": "boolean"
+              },
+              "dairyFree": {
+                "type": "boolean"
+              },
+              "organic": {
+                "type": "boolean"
+              },
+              "kosher": {
+                "type": "boolean"
+              },
+              "halal": {
+                "type": "boolean"
+              },
+              "sugarFree": {
+                "type": "boolean"
+              },
+              "lowCalorie": {
+                "type": "boolean"
+              },
+              "lowCarb": {
+                "type": "boolean"
+              }
+            }
+          },
+          "awards": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "organization": {
+                  "type": "string"
+                },
+                "medal": {
+                  "type": "string"
+                },
+                "year": {
+                  "type": "number"
+                },
+                "score": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "certifications": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "issuedBy": {
+                  "type": "string"
+                },
+                "year": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "slug": {
+                  "type": "string"
+                },
+                "color": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "flavors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                },
+                "color": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "description",
+          "type",
+          "brand",
+          "category",
+          "subcategory",
+          "originCountry",
+          "alcoholic",
+          "abv",
+          "images",
+          "currency",
+          "variants"
+        ]
+      },
+      "Variant": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "volumeMl": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unitPrice": {
+            "type": "number"
+          },
+          "packPrice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PackPrice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unitsPerPack": {
+            "type": "integer"
+          },
+          "packagingType": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "minOrderQuantity": {
+            "type": "number"
+          },
+          "orderIncrement": {
+            "type": "integer"
+          },
+          "maxOrderableQuantity": {
+            "type": "integer"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "image": {
+            "$ref": "#/components/schemas/Image"
+          },
+          "isDefault": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "volumeMl",
+          "unitPrice",
+          "packPrice",
+          "unitsPerPack",
+          "packagingType",
+          "minOrderQuantity",
+          "orderIncrement",
+          "maxOrderableQuantity",
+          "available"
+        ]
+      },
+      "Image": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "alt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "url",
+          "alt"
+        ]
+      },
+      "Taxonomy": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "slug"
+        ]
+      },
+      "PackPrice": {
+        "type": "object",
+        "properties": {
+          "minQuantity": {
+            "type": "integer"
+          },
+          "unitPrice": {
+            "type": "number"
+          },
+          "totalPrice": {
+            "type": "number",
+            "description": "Total for exactly minQuantity units of this size in NGN."
+          }
+        },
+        "required": [
+          "minQuantity",
+          "unitPrice",
+          "totalPrice"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": false
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "success",
+          "message"
+        ]
+      },
+      "OrderItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "productId": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "Catalogue product id"
+          },
+          "sizeId": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "variants[].id from the same product. Each size may appear once per order."
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000,
+            "description": "Also bound by the variant minOrderQuantity, orderIncrement and maxOrderableQuantity."
+          },
+          "unitPriceMinor": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Effective price per unit in kobo for this quantity: packPrice.unitPrice when quantity >= packPrice.minQuantity, otherwise unitPrice; multiplied by 100. Excludes Celebut markup and delivery."
+          }
+        },
+        "required": [
+          "productId",
+          "sizeId",
+          "quantity",
+          "unitPriceMinor"
+        ]
+      },
+      "Recipient": {
+        "type": "object",
+        "description": "Delivery recipient in Nigeria. Text must be non-blank and free of control characters.",
+        "properties": {
+          "fullName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "phone": {
+            "type": "string",
+            "pattern": "^\\+?[0-9]{7,15}$"
+          },
+          "addressLine1": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "city": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "state": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "fullName",
+          "phone",
+          "addressLine1",
+          "city",
+          "state"
+        ]
+      },
+      "OrderRequest": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "Celebut purchase id. Idempotency key: reuse it for every retry of the same purchase."
+          },
+          "customerPaymentReference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Celebut's reference for the customer's payment"
+          },
+          "ageVerified": {
+            "type": "boolean",
+            "description": "Must be true when any item is alcoholic, otherwise the request is rejected with 400."
+          },
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/OrderItem"
+            }
+          },
+          "recipient": {
+            "$ref": "#/components/schemas/Recipient"
+          },
+          "giftMessage": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Optional. Omit when unused."
+          }
+        },
+        "required": [
+          "reference",
+          "customerPaymentReference",
+          "items",
+          "recipient"
+        ]
+      },
+      "OrderSummary": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "description": "The Celebut reference sent with the order"
+          },
+          "orderNumber": {
+            "type": "string",
+            "pattern": "^CB-[a-f0-9]{32}$",
+            "description": "DrinksHarbour order number. Derived from the reference, so a retry returns the same number."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "confirmed",
+              "processing",
+              "partially_shipped",
+              "shipped",
+              "delivered",
+              "cancelled",
+              "refunded"
+            ],
+            "description": "Overall order status. New Celebut orders start as confirmed."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Last change. Use it to discard older snapshots."
+          },
+          "merchandiseTotalMinor": {
+            "type": "integer",
+            "description": "Merchandise total in kobo. Excludes delivery and Celebut markup."
+          },
+          "currency": {
+            "const": "NGN"
+          },
+          "settlementStatus": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "paid",
+              "failed",
+              "refunded",
+              "partially_refunded"
+            ],
+            "description": "Payment from Celebut to DrinksHarbour, not the customer payment."
+          },
+          "fulfillment": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "processing",
+                "shipped",
+                "delivered",
+                "cancelled"
+              ]
+            },
+            "description": "Distinct fulfilment states across the sellers on the order. Can be empty. No line-to-state mapping."
+          }
+        },
+        "required": [
+          "reference",
+          "orderNumber",
+          "status",
+          "updatedAt",
+          "merchandiseTotalMinor",
+          "currency",
+          "settlementStatus",
+          "fulfillment"
+        ]
+      },
+      "OrderEnvelope": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "data": {
+            "$ref": "#/components/schemas/OrderSummary"
+          }
+        },
+        "required": [
+          "success",
+          "data"
+        ]
+      },
+      "OrderUpdatedEvent": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "const": "order.updated"
+          },
+          "eventId": {
+            "type": "string",
+            "description": "orderNumber + \":\" + updatedAt. Deduplicate on this value."
+          },
+          "data": {
+            "$ref": "#/components/schemas/OrderSummary"
+          }
+        },
+        "required": [
+          "type",
+          "eventId",
+          "data"
+        ]
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Invalid request",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "success": false,
+              "message": "Use a limit from 1 to 100 and a valid cursor"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Missing or invalid bearer key",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "success": false,
+              "message": "Invalid Celebut API key"
+            }
+          }
+        },
+        "headers": {
+          "WWW-Authenticate": {
+            "schema": {
+              "type": "string"
+            },
+            "example": "Bearer realm=\"Celebut catalogue\""
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Resource is outside this feed or does not exist",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "success": false,
+              "message": "Product not found"
+            }
+          }
+        }
+      },
+      "TooManyRequests": {
+        "description": "Request limit reached",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "success": false,
+              "message": "Too many requests, please try again later."
+            }
+          }
+        },
+        "headers": {
+          "RateLimit-Limit": {
+            "schema": {
+              "type": "integer"
+            }
+          },
+          "RateLimit-Remaining": {
+            "schema": {
+              "type": "integer"
+            }
+          },
+          "RateLimit-Reset": {
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Seconds until the window resets"
+          },
+          "Retry-After": {
+            "schema": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "ServerError": {
+        "description": "Temporary server error. Retry with backoff.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "success": false,
+              "message": "Internal server error"
+            }
+          }
+        }
+      },
+      "Unavailable": {
+        "description": "Integration not activated, or a dependency is unavailable. Retry with backoff.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "success": false,
+              "message": "Celebut catalogue is unavailable"
+            }
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Catalogue",
+      "description": "Read the approved catalogue. Uses the catalogue key."
+    },
+    {
+      "name": "Orders",
+      "description": "Submit paid purchases and read their progress. Uses the order key."
+    }
+  ],
+  "webhooks": {
+    "orderUpdated": {
+      "post": {
+        "summary": "order.updated callback sent to CELEBUT_STATUS_WEBHOOK_URL",
+        "description": "Signed with HMAC-SHA256 (hex) over X-DH-Timestamp + \".\" + raw body using the shared webhook secret. Respond 2xx within 4 seconds. Non-2xx, timeouts and redirects are retried no sooner than 5 minutes later. Intermediate states can be merged into the latest snapshot.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-DH-Timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "Unix time in seconds when the event was signed"
+          },
+          {
+            "name": "X-DH-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderUpdatedEvent"
+              },
+              "example": {
+                "type": "order.updated",
+                "eventId": "CB-0123456789abcdef0123456789abcdef:2026-12-03T09:00:00.000Z",
+                "data": {
+                  "reference": "CB-GIFT-1034",
+                  "orderNumber": "CB-0123456789abcdef0123456789abcdef",
+                  "status": "confirmed",
+                  "updatedAt": "2026-12-03T09:00:00.000Z",
+                  "merchandiseTotalMinor": 10320000,
+                  "currency": "NGN",
+                  "settlementStatus": "pending",
+                  "fulfillment": []
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Event accepted"
+          }
+        }
+      }
+    }
+  }
+}

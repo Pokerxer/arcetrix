@@ -66,7 +66,7 @@ Per-task commit lists:
 - Consumes: nothing (pure function).
 - Produces: `captureNameAlias(product, previousName) → boolean` (mutates `product.nameAliases`; returns `true` when a new alias was stored). Used by Tasks 5, 6, 7.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```js
 // server/__tests__/nameAliases.test.js
@@ -108,12 +108,12 @@ test('creates the aliases array when absent', () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `cd server && node --test __tests__/nameAliases.test.js`
 Expected: FAIL — `Cannot find module '../utils/nameAliases'`
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 ```js
 // server/utils/nameAliases.js
@@ -148,12 +148,12 @@ function captureNameAlias(product, previousName) {
 module.exports = { captureNameAlias };
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `cd server && node --test __tests__/nameAliases.test.js`
 Expected: PASS (5 tests)
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add server/utils/nameAliases.js server/__tests__/nameAliases.test.js
@@ -173,7 +173,7 @@ git commit -m "feat(catalogue): nameAliases capture helper for product renames"
 - Consumes: nothing.
 - Produces: schema paths used by every later task: `Product.submittedName` (String, max 200), `Product.nameAliases` ([String], max 200 each), `SubProduct.tenantLabel` (String max 200, default `null`).
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```js
 // server/__tests__/productNameProvenance.model.test.js
@@ -199,12 +199,12 @@ test('SubProduct.tenantLabel defaults to null (follow canonical name)', () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `cd server && node --test __tests__/productNameProvenance.model.test.js`
 Expected: FAIL — `submittedName exists` assertion fails (path undefined)
 
-- [ ] **Step 3: Add the fields**
+- [x] **Step 3: Add the fields**
 
 In `server/models/Product.js`, inside the identification block right after `sku` (line ~88):
 
@@ -246,12 +246,12 @@ In `server/models/SubProduct.js`, right after `tenantNotes` (line ~199):
     },
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `cd server && node --test __tests__/productNameProvenance.model.test.js`
 Expected: PASS (2 tests)
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add server/models/Product.js server/models/SubProduct.js server/__tests__/productNameProvenance.model.test.js
@@ -270,7 +270,7 @@ git commit -m "feat(catalogue): submittedName/nameAliases on Product, tenantLabe
 - Consumes: Task 2 schema fields.
 - Produces: created Products carry `submittedName` = typed name; created SubProducts carry `tenantLabel` = typed name (only when the form submitted a typed name — `newProductData` present). Later tasks and the UI rely on this.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```js
 // server/__tests__/subproductTenantLabel.test.js
@@ -377,12 +377,12 @@ test('creation stores the typed name as tenantLabel on the SubProduct', async (t
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `cd server && node --test __tests__/subproductTenantLabel.test.js`
 Expected: FAIL — `productPayload.submittedName` is `undefined`
 
-- [ ] **Step 3: Add the payload fields**
+- [x] **Step 3: Add the payload fields**
 
 In `server/services/subproduct.service.js`, in the `productPayload` object (line ~741), add after `name: newProductData.name,`:
 
@@ -402,12 +402,12 @@ In the `subProductPayload` object (line ~892), add after `tenantNotes,` (line ~9
     tenantLabel: newProductData ? String(newProductData.name || '').trim() : null,
 ```
 
-- [ ] **Step 4: Run tests to verify they pass and the existing suite is intact**
+- [x] **Step 4: Run tests to verify they pass and the existing suite is intact**
 
 Run: `cd server && node --test __tests__/subproductTenantLabel.test.js && node --test __tests__/subproductCatalogueLink.test.js`
 Expected: PASS (new file 2 tests; catalogue-link file unchanged — its lookup-count assertion is updated in Task 4)
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add server/services/subproduct.service.js server/__tests__/subproductTenantLabel.test.js
@@ -427,7 +427,7 @@ git commit -m "feat(catalogue): capture submittedName + tenantLabel at tenant su
 - Consumes: Task 2 fields (`nameAliases`, `submittedName`).
 - Produces: deterministic resolution — an exact current-name match always wins; aliases/submittedName only fill the gap. Same tenant-scope `$or` in both steps.
 
-- [ ] **Step 1: Update the existing harness expectations (failing first)**
+- [x] **Step 1: Update the existing harness expectations (failing first)**
 
 In `server/__tests__/subproductCatalogueLink.test.js`, replace the first test body:
 
@@ -465,7 +465,7 @@ test('link-by-name never matches another tenant pending or tenant-private rows',
 Run: `cd server && node --test __tests__/subproductCatalogueLink.test.js`
 Expected: FAIL — `captured.findOneQueries.length` is 1 (service has one lookup)
 
-- [ ] **Step 2: Implement the two-step lookup**
+- [x] **Step 2: Implement the two-step lookup**
 
 In `server/services/subproduct.service.js`, replace lines ~695-704:
 
@@ -501,7 +501,7 @@ In `server/services/subproduct.service.js`, replace lines ~695-704:
     }
 ```
 
-- [ ] **Step 3: Write the fallback + precedence tests**
+- [x] **Step 3: Write the fallback + precedence tests**
 
 ```js
 // server/__tests__/subproductCatalogueAlias.test.js
@@ -608,17 +608,18 @@ test('no match in either step creates the central product (unchanged)', async (t
 });
 ```
 
-- [ ] **Step 4: Run all three test files**
+- [x] **Step 4: Run all three test files**
 
 Run: `cd server && node --test __tests__/subproductCatalogueAlias.test.js && node --test __tests__/subproductCatalogueLink.test.js && node --test __tests__/subproductTenantLabel.test.js`
 Expected: PASS (4 + updated + 2)
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add server/services/subproduct.service.js server/__tests__/subproductCatalogueLink.test.js server/__tests__/subproductCatalogueAlias.test.js
 git commit -m "feat(catalogue): link-by-name resolves renamed products via nameAliases/submittedName"
 ```
+<!-- 2026-11-18 execution: service edit left uncommitted per Execution Addendum commit policy (Task 4 row). -->
 
 ---
 
@@ -633,7 +634,7 @@ git commit -m "feat(catalogue): link-by-name resolves renamed products via nameA
 - Consumes: Task 1 `captureNameAlias`.
 - Produces: `applyProductRename(product, newName, { slug })` (module-scope in `product.service.js`, reused by Task 6); controller audit action `PRODUCT_RENAME` with `changes: { before: { name }, after: { name } }`.
 
-- [ ] **Step 1: Write the failing service test**
+- [x] **Step 1: Write the failing service test**
 
 ```js
 // server/__tests__/productRenameAliases.test.js
@@ -713,12 +714,12 @@ test('same-name update performs no alias capture', async (t) => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `cd server && node --test __tests__/productRenameAliases.test.js`
 Expected: FAIL — `doc.nameAliases` is `[]` (no capture yet)
 
-- [ ] **Step 3: Implement the rename path**
+- [x] **Step 3: Implement the rename path**
 
 In `server/services/product.service.js`, add a module-scope helper (place it directly above `const updateProduct = async (productId, updateData, user, tenant = null) => {` at line ~1267):
 
@@ -759,12 +760,12 @@ In `updateProduct`, replace the STEP 6 name block (lines ~1406-1424):
 
 (The explicit `if (slug !== undefined)` uniqueness block that follows stays exactly as it is.)
 
-- [ ] **Step 4: Run service tests to verify they pass**
+- [x] **Step 4: Run service tests to verify they pass**
 
 Run: `cd server && node --test __tests__/productRenameAliases.test.js`
 Expected: PASS (3 tests)
 
-- [ ] **Step 5: Write the failing controller-audit test**
+- [x] **Step 5: Write the failing controller-audit test**
 
 ```js
 // server/__tests__/productRenameAudit.test.js
@@ -834,12 +835,12 @@ test('no PRODUCT_RENAME entry when the name is unchanged', async (t) => {
 });
 ```
 
-- [ ] **Step 6: Run controller test to verify it fails**
+- [x] **Step 6: Run controller test to verify it fails**
 
 Run: `cd server && node --test __tests__/productRenameAudit.test.js`
 Expected: FAIL — no `PRODUCT_RENAME` entry
 
-- [ ] **Step 7: Wire the audit in the controller**
+- [x] **Step 7: Wire the audit in the controller**
 
 In `server/controllers/product.controller.js`, replace the `updateProduct` body (lines ~91-103):
 
@@ -874,12 +875,12 @@ const updateProduct = asyncHandler(async (req, res) => {
 
 (`Product` is already imported in this controller — it is used by `approveProduct` line ~136.)
 
-- [ ] **Step 8: Run both test files and the neighbours**
+- [x] **Step 8: Run both test files and the neighbours**
 
 Run: `cd server && node --test __tests__/productRenameAliases.test.js && node --test __tests__/productRenameAudit.test.js && node --test __tests__/productDecisionNotifications.test.js && node --test __tests__/productPendingAccess.test.js`
 Expected: PASS
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add server/services/product.service.js server/controllers/product.controller.js server/__tests__/productRenameAliases.test.js server/__tests__/productRenameAudit.test.js
@@ -898,7 +899,7 @@ git commit -m "feat(catalogue): capture rename aliases + PRODUCT_RENAME audit on
 - Consumes: Task 5 `applyProductRename`.
 - Produces: bulk name changes go through the same alias+slug path (fixes the pre-existing gap where bulk renames skipped slug regeneration entirely).
 
-- [ ] **Step 1: Write the failing test** (append to `server/__tests__/productRenameAliases.test.js`)
+- [x] **Step 1: Write the failing test** (append to `server/__tests__/productRenameAliases.test.js`)
 
 ```js
 const productServiceBulk = require('../services/product.service');
@@ -925,12 +926,12 @@ test('bulkUpdateProducts routes name changes through the rename path', async (t)
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `cd server && node --test __tests__/productRenameAliases.test.js`
 Expected: FAIL — `doc.nameAliases` is `[]` (bulk path applies raw assignment)
 
-- [ ] **Step 3: Route the bulk rename through the helper**
+- [x] **Step 3: Route the bulk rename through the helper**
 
 In `bulkUpdateProducts` (line ~2687), replace:
 
@@ -959,12 +960,12 @@ with:
       });
 ```
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `cd server && node --test __tests__/productRenameAliases.test.js`
 Expected: PASS (4 tests)
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add server/services/product.service.js server/__tests__/productRenameAliases.test.js
@@ -983,7 +984,7 @@ git commit -m "fix(catalogue): bulk product renames capture aliases and regenera
 - Consumes: Task 1 `captureNameAlias`; Task 2 `submittedName`.
 - Produces: an approved product whose final name differs from the tenant's submission keeps the submitted name findable (idempotent with captures made during review edits).
 
-- [ ] **Step 1: Write the failing test** (append to `server/__tests__/productRenameAliases.test.js`)
+- [x] **Step 1: Write the failing test** (append to `server/__tests__/productRenameAliases.test.js`)
 
 ```js
 const productDecisionNotification = require('../services/productDecisionNotification');
@@ -1025,12 +1026,12 @@ test('approveProduct adds nothing when the name was never changed', async (t) =>
 
 Note: `approveProduct` calls `Product.findById` twice (initial fetch, then the final populate chain). The single mocked `findById` here returns the plain doc for the first call — the final populate-chain call also receives the same mock return value, which is fine because the test only asserts on the mutated `doc`.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `cd server && node --test __tests__/productRenameAliases.test.js`
 Expected: FAIL — `doc.nameAliases` is `[]`
 
-- [ ] **Step 3: Implement the capture**
+- [x] **Step 3: Implement the capture**
 
 In `approveProduct`, insert immediately **before** `await product.save();` (line ~2547):
 
@@ -1042,12 +1043,12 @@ In `approveProduct`, insert immediately **before** `await product.save();` (line
   require('../utils/nameAliases').captureNameAlias(product, product.submittedName);
 ```
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `cd server && node --test __tests__/productRenameAliases.test.js`
 Expected: PASS (7 tests)
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add server/services/product.service.js server/__tests__/productRenameAliases.test.js
@@ -1066,7 +1067,7 @@ git commit -m "feat(catalogue): approval keeps submittedName findable via nameAl
 - Consumes: Task 2 `submittedName`.
 - Produces: exported pure helpers `isProductRenamed(product) → boolean` and `buildProductDecisionMessage(product, action, reason) → string`; both senders use them.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```js
 // server/__tests__/productDecisionMessage.test.js
@@ -1117,12 +1118,12 @@ test('rejection message addresses the tenant by their submitted name', () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `cd server && node --test __tests__/productDecisionMessage.test.js`
 Expected: FAIL — `isProductRenamed` is not a function
 
-- [ ] **Step 3: Add the helpers and wire the senders**
+- [x] **Step 3: Add the helpers and wire the senders**
 
 In `server/services/notification.service.js`, add above `sendProductApprovedNotification` (line ~264):
 
@@ -1204,12 +1205,12 @@ At the bottom of the module, extend the export object (line ~418) with:
   buildProductDecisionMessage,
 ```
 
-- [ ] **Step 4: Run tests to verify they pass and neighbours are intact**
+- [x] **Step 4: Run tests to verify they pass and neighbours are intact**
 
 Run: `cd server && node --test __tests__/productDecisionMessage.test.js && node --test __tests__/productDecisionNotifications.test.js`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add server/services/notification.service.js server/__tests__/productDecisionMessage.test.js
@@ -1228,7 +1229,7 @@ git commit -m "feat(catalogue): rename-aware product decision notifications"
 - Consumes: Task 2 `tenantLabel` schema path.
 - Produces: `PATCH /api/subproducts/:id` with `{ tenantLabel: "..." | null }` — string sets the label (trimmed, empty string clears to null), explicit `null` is the "Use platform name" switch; absent field leaves it untouched; other tenants' listings rejected.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```js
 // server/__tests__/subproductTenantLabelUpdate.test.js
@@ -1297,12 +1298,12 @@ test('another tenant cannot relabel the listing', async (t) => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `cd server && node --test __tests__/subproductTenantLabelUpdate.test.js`
 Expected: FAIL — `doc.tenantLabel` stays `'My Gin'` (field never applied)
 
-- [ ] **Step 3: Implement the field handling**
+- [x] **Step 3: Implement the field handling**
 
 In `updateSubProduct`, right after the `tenantNotes` block (line ~1720):
 
@@ -1326,12 +1327,12 @@ In `updateSubProduct`, right after the `tenantNotes` block (line ~1720):
 
 (`ValidationError` is already imported at the top of this service.)
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `cd server && node --test __tests__/subproductTenantLabelUpdate.test.js && node --test __tests__/subproductTenantLabel.test.js`
 Expected: PASS (5 + 2)
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add server/services/subproduct.service.js server/__tests__/subproductTenantLabelUpdate.test.js
@@ -1339,6 +1340,8 @@ git commit -m "feat(catalogue): tenant listing label set/clear via subproduct up
 ```
 
 ---
+
+Task 9 execution evidence (2026-11-21): update tests RED (4 failures: ignored set/null/empty and missing length rejection) → GREEN 6/6; creation neighbour GREEN 2/2. Ruling: query-aware findOne mock models cross-tenant miss, and populated refetch mock matches the real service chain; the plan's unconditional mock would incorrectly return another tenant's listing. Added the planned 200-character rejection regression. Service changes intentionally uncommitted per execution addendum. Full-suite verification runs at Task 14.
 
 ### Task 10: Client plumbing — types, validator, transformer
 
@@ -1354,7 +1357,7 @@ git commit -m "feat(catalogue): tenant listing label set/clear via subproduct up
 - Consumes: Task 9 API contract (`tenantLabel: string | null`).
 - Produces: `tenantLabel?: string | null` on `SubProductData` / `SubProductListItem` (added in Task 11) / form data; `submittedName?: string | null` on `PendingProductDTO` (used by Task 13). The form→payload mapping normalises `'' → null` so a blank field always CLEARS the label server-side.
 
-- [ ] **Step 1: Make the edits**
+- [x] **Step 1: Make the edits**
 
 `client/apps/admin/src/services/subproduct.service.ts` — after `tenantNotes?: string;` (line ~81):
 
@@ -1408,12 +1411,12 @@ git commit -m "feat(catalogue): tenant listing label set/clear via subproduct up
   tenantLabel: '' as const,
 ```
 
-- [ ] **Step 2: Typecheck**
+- [x] **Step 2: Typecheck**
 
 Run: `cd client/apps/admin && npx tsc --noEmit 2>&1 | head -20`
 Expected: no new errors mentioning `tenantLabel` or `submittedName` (pre-existing repo errors, if any, are out of scope)
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add client/apps/admin/src/services/subproduct.service.ts client/apps/admin/src/services/product.service.ts client/apps/admin/src/utils/transformers/subProduct.transformer.ts client/apps/admin/src/validators/sub-product.schema.ts client/apps/admin/src/utils/format-zod-errors.ts client/apps/admin/src/app/shared/ecommerce/sub-product/create-edit/form-utils.ts
@@ -1436,7 +1439,7 @@ git commit -m "feat(catalogue): thread tenantLabel + submittedName through admin
 - Consumes: Task 9 API + Task 10 types (`tenantLabel` on list items; `subproductService.updateSubProduct(id, { tenantLabel: null }, token)`).
 - Produces: display rule `tenantLabel?.trim() || product?.name` everywhere in the tenant list; the platform name is shown as a secondary note whenever the label differs from it; the table meta exposes `handleUsePlatformName(row)`.
 
-- [ ] **Step 1: Write the failing component test** (append to `ProductGridCard.test.tsx`)
+- [x] **Step 1: Write the failing component test** (append to `ProductGridCard.test.tsx`)
 
 ```tsx
 // File-scope test (the file's existing `for (const Card of [...])` loop is
@@ -1477,7 +1480,7 @@ it('shows the tenant label with the platform name note when they differ', () => 
 Run: `cd client/apps/admin && npx vitest run src/app/shared/ecommerce/sub-product/sub-product-list/components/ProductGridCard.test.tsx`
 Expected: FAIL — `Henkessy` not found (component still renders `product.product?.name`)
 
-- [ ] **Step 2: Add `tenantLabel` to the list item type and search**
+- [x] **Step 2: Add `tenantLabel` to the list item type and search**
 
 In `client/apps/admin/src/app/shared/ecommerce/sub-product/sub-product-list/filtering.ts`:
 
@@ -1521,7 +1524,7 @@ export function displayLabel(p: Pick<SubProductListItem, 'tenantLabel' | 'produc
 
 (If the existing comparator uses `p.product?.name || ''` inline at line ~574, replace exactly that expression — keep the sort's surrounding signature untouched.)
 
-- [ ] **Step 3: Update the grid cards**
+- [x] **Step 3: Update the grid cards**
 
 In `ProductGridCard.tsx`, replace the name block (line ~161-164):
 
@@ -1565,7 +1568,7 @@ with `import { displayLabel } from '../filtering';` at the top.
 Run: `cd client/apps/admin && npx vitest run src/app/shared/ecommerce/sub-product/sub-product-list/components/ProductGridCard.test.tsx`
 Expected: PASS
 
-- [ ] **Step 4: Write the failing search + display-label tests** (append to `filtering.test.ts`)
+- [x] **Step 4: Write the failing search + display-label tests** (append to `filtering.test.ts`)
 
 The file already imports `filterSubProducts`, `sortSubProducts`, and defines an `item(overrides)` factory plus a local `filter(items, input)` helper (`filterSubProducts(items, { ...NO_FILTERS, ...input })`). Add `displayLabel` to the import list from `./filtering` (Step 2 exports it), then append:
 
@@ -1595,7 +1598,7 @@ describe('tenant label (spec 2026-11-17)', () => {
 Run: `cd client/apps/admin && npx vitest run src/app/shared/ecommerce/sub-product/sub-product-list/filtering.test.ts`
 Expected: FAIL first (label not searched / not sorted by label yet) → after Step 2's edits, PASS. Keep the red step honest: run before applying Step 2.
 
-- [ ] **Step 5: Update the table name cell + CSV + meta action**
+- [x] **Step 5: Update the table name cell + CSV + meta action**
 
 In `client/apps/admin/src/app/shared/ecommerce/sub-product/sub-product-list/columns.tsx`, replace the name `<Text>` block (lines ~313-321):
 
@@ -1664,17 +1667,29 @@ and the CSV export field (line ~552):
       Product: sp.tenantLabel?.trim() || sp.product?.name || 'N/A',
 ```
 
-- [ ] **Step 6: Run the list test suite**
+- [x] **Step 6: Run the list test suite**
 
 Run: `cd client/apps/admin && npx vitest run src/app/shared/ecommerce/sub-product/sub-product-list`
 Expected: PASS (including the pre-existing `table.test.tsx` — if the meta type is declared as an interface, extend it with `handleUsePlatformName?: (row: SubProductListItem) => Promise<void>;`)
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add client/apps/admin/src/app/shared/ecommerce/sub-product/sub-product-list
 git commit -m "feat(catalogue): tenant list shows label + platform name with switch action"
 ```
+
+---
+
+**Execution evidence (2026-11-21):** Initial card/filter RED: 4 failed, 50 passed; card could not find Henkessy, displayLabel missing, tenant-label search empty, name ordering canonical. Initial list GREEN: 7 files / 63 tests passed. Final list GREEN after the chip fix: 7 files / 64 tests passed; commit `b78d638d` contains exactly the seven allowlisted files. Additional product-chip RED: 1 failed, 43 passed (tenant label disappears after Enter).
+
+**Task 11 Ruling:** Run Step 4's filtering tests before Step 2 as its own red-order instruction requires; use literal expected product names and distinct row IDs rather than the plan's changing factory output. This keeps the assertions independent and the RED evidence honest.
+
+**Task 11 Ruling:** Product search chips must also match tenantLabel because Enter converts free text into a product chip. Extend the same pure predicate and add a RED→GREEN regression; otherwise the visible result disappears after committing a label search. Cost if wrong: product chips match the listing's tenant name as well as the canonical name, which is the approved search contract.
+
+**Task 11 projection integration fix (2026-11-21):** The real dashboard requests `view: 'list'`; its positive field projection excluded `tenantLabel`, so the saved label never reached the list UI. A temporary real-service test simulated Mongoose positive projection and proved RED (`undefined` versus `Henkessy`), then GREEN after adding `tenantLabel` alongside `SUBPRODUCT_LIST_FIELDS` in the protected service query. Combined projection + read-speed + creation/update label tests passed 12/12. Only `server/services/subproduct.service.js` changed and remains uncommitted; the shared field helper was untouched. Temporary regression retained at `/tmp/drinksharbour-label-verification/subproductTenantLabelProjection.temporary.test.js`, removed from the repository to comply with the exact commit allowlist. Logs: `task11-projection-red.log`, `task11-projection-green.log` in the same temporary verification directory.
+
+**Task 11 Ruling:** Extend the list query's selection in the already-protected service rather than modifying the unallowlisted projection helper. The intended label must survive the API's lightweight dashboard response. Cost if wrong: one optional string is added to the existing private list response, with no tenant-scope or public-response change.
 
 ---
 
@@ -1689,7 +1704,7 @@ git commit -m "feat(catalogue): tenant list shows label + platform name with swi
 - Consumes: Task 10 types (`tenantLabel` on form data; transformer round-trip).
 - Produces: details header shows the display label + platform name; the create-edit form's Tenant Overrides panel gains an editable "Listing label" field whose empty value clears the label (server normalises `'' → null`).
 
-- [ ] **Step 1: Details viewModel + summary**
+- [x] **Step 1: Details viewModel + summary**
 
 In `product-details.tsx`, change the viewModel name (line ~211):
 
@@ -1735,7 +1750,7 @@ and populate them in the viewModel in `product-details.tsx` (next to `name:`):
     platformName: product.name,
 ```
 
-- [ ] **Step 2: Tenant Overrides field**
+- [x] **Step 2: Tenant Overrides field**
 
 In `create-edit/tenant-overrides.tsx`, the panel already maps override fields with active/clear state (`handleClearOverride` line ~99). Add a listing-label section directly above the description override block in the render tree:
 
@@ -1770,7 +1785,7 @@ In `create-edit/tenant-overrides.tsx`, the panel already maps override fields wi
 
 Match the file's existing `setValue`/`watch` prop names — read the component's props (it receives `register`/`setValue`/`watch` from the parent form; reuse exactly what neighbouring override fields use).
 
-- [ ] **Step 3: Verify**
+- [x] **Step 3: Verify**
 
 Run: `cd client/apps/admin && npx tsc --noEmit 2>&1 | head -20`
 Expected: no new `tenantLabel`/`ListingSummary` errors.
@@ -1778,7 +1793,7 @@ Expected: no new `tenantLabel`/`ListingSummary` errors.
 Also run the touched neighbours: `npx vitest run src/app/shared/ecommerce/catalog-form-effects.test.tsx`
 Expected: PASS (unchanged behaviour).
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add client/apps/admin/src/app/shared/ecommerce/sub-product/product-details.tsx client/apps/admin/src/app/shared/ecommerce/sub-product/product-details-summary.tsx client/apps/admin/src/app/shared/ecommerce/sub-product/create-edit/tenant-overrides.tsx
@@ -1786,6 +1801,15 @@ git commit -m "feat(catalogue): listing label in details header + tenant overrid
 ```
 
 ---
+
+
+**Task 12 execution evidence (2026-11-21):** Temporary behavior test RED 4/4 failures (missing canonical provenance and label editor), then GREEN 13/13 (4 behavior + 6 existing summary + 3 catalog-form-effects). A new-product-mode regression was also observed RED 1/4 then GREEN 4/4. Installed TypeScript 5.9.3 compiler `./node_modules/.bin/tsc --noEmit` exited 0 with no output. Logs and temporary test preserved under `/tmp/drinksharbour-label-verification/task12-*`; temporary repo test removed before commit.
+
+**Task 12 Ruling:** The planned tenant-overrides panel is not mounted by the current form; adding the field there alone would leave it unreachable. Exported focused `TenantListingLabel` from the allowed panel file and mounted it under the live Product step via a minimal `create-edit/index.tsx` edit. The caller file is outside the task commit allowlist and therefore remains **uncommitted**, requiring review/commit with the protected shared files. Cost if omitted: the editor field will not appear. Actual names come from the caller's `linkedProductName` or `subProductData.newProductData.name`, rather than the plan's nonexistent root form paths. Field updates mark dirty/validate so existing navigation protection and autosave see them. In new-product mode the typed product name still initializes creation provenance; no SKU/pricing/public-name behavior changed.
+
+**Task 12 commit:** `441605a6` — exactly three allowlisted production files, 62 insertions / 3 deletions. `client/apps/admin/src/app/shared/ecommerce/sub-product/create-edit/index.tsx` remains uncommitted by policy.
+
+**Task 12 review fix (2026-11-21):** Important: creation derives `tenantLabel` from the submitted name and does not apply the update-only editor value. Restricted the live caller to `isEditMode`, preserving Task 3 creation behavior. Temporary integration tests mounted the actual `CreateEditSubProduct` form with real RHF and label editor, stubbing only heavy child panels/services: RED 1 failed / 1 passed (creation wrongly showed the field); after the gate GREEN 11/11 across 2 integration, 3 catalog-form-effects and 6 summary tests. Logs `task12-review-red.log` and `task12-review-green.log`; temporary test preserved as `/tmp/drinksharbour-label-verification/task12-review-behavior.test.tsx` and removed from the repo. Only the protected uncommitted caller changed; no additional commit. Ruling: label editing is available after listing creation because the approved creation contract auto-fills its submission label. Cost if wrong: a tenant must create then edit to choose a different label.
 
 ### Task 13: Pending queue shows "Submitted as"
 
@@ -1797,7 +1821,7 @@ git commit -m "feat(catalogue): listing label in details header + tenant overrid
 - Consumes: Task 10 `PendingProductDTO.submittedName`.
 - Produces: when `submittedName` differs from `name`, the queue row shows *"Submitted as: {submittedName}"* under the product name.
 
-- [ ] **Step 1: Write the failing test** (append to `pending-queue.test.tsx`)
+- [x] **Step 1: Write the failing test** (append to `pending-queue.test.tsx`)
 
 ```tsx
 it('shows the submitted name when the admin renamed the product during review', async () => {
@@ -1813,7 +1837,7 @@ it('shows the submitted name when the admin renamed the product during review', 
 Run: `cd client/apps/admin && npx vitest run src/app/shared/ecommerce/product/pending-queue/pending-queue.test.tsx`
 Expected: FAIL — text not rendered
 
-- [ ] **Step 2: Render the note**
+- [x] **Step 2: Render the note**
 
 In `pending-queue/columns.tsx`, extend the product cell's inner `min-w-0` div (after the type `<Text>`, line ~91):
 
@@ -1827,12 +1851,12 @@ In `pending-queue/columns.tsx`, extend the product cell's inner `min-w-0` div (a
               )}
 ```
 
-- [ ] **Step 3: Run the test suite**
+- [x] **Step 3: Run the test suite**
 
 Run: `cd client/apps/admin && npx vitest run src/app/shared/ecommerce/product/pending-queue`
 Expected: PASS (new test + all existing queue tests)
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add client/apps/admin/src/app/shared/ecommerce/product/pending-queue
@@ -1840,6 +1864,16 @@ git commit -m "feat(catalogue): pending queue shows the tenant-submitted product
 ```
 
 ---
+
+Task 13 execution evidence (2026-11-21): pending queue RED: 1 failed / 13 passed
+(missing `Submitted as: Henkessy`); GREEN: `npx vitest run
+src/app/shared/ecommerce/product/pending-queue` → 14/14 passed, exit 0.
+Logs: `/tmp/drinksharbour-label-verification/task13-red.log`, `task13-green.log`.
+Ruling: compare nonempty trimmed submitted/canonical names case-insensitively —
+whitespace-only provenance is empty and must not render an empty note; no behavior
+change for ordinary canonical names. Added missing/null/empty/whitespace/same-name
+coverage. Cost if wrong: a whitespace-only submission loses an otherwise empty note.
+Full suites remain Task 14. Only the two exact allowlisted paths are committed.
 
 ### Task 14: Full verification + session docs
 
@@ -1851,29 +1885,49 @@ git commit -m "feat(catalogue): pending queue shows the tenant-submitted product
 - Consumes: Tasks 1-13.
 - Produces: green suites + a cold-reader resume doc.
 
-- [ ] **Step 1: Run the full server suite**
+- [x] **Step 1: Run the full server suite**
 
 Run: `cd server && node --test '__tests__/*.test.js'`
 Expected: PASS — all files, including the new `nameAliases`, `productNameProvenance.model`, `subproductTenantLabel`, `subproductCatalogueAlias`, `subproductTenantLabelUpdate`, `productRenameAliases`, `productRenameAudit`, `productDecisionMessage` files and the updated `subproductCatalogueLink`.
 
-- [ ] **Step 2: Run the full client test suite**
+- [x] **Step 2: Run the full client test suite**
 
 Run: `cd client/apps/admin && npx vitest run 2>&1 | tail -20`
 Expected: PASS — including the extended `ProductGridCard`, `filtering`, `pending-queue` tests.
 
-- [ ] **Step 3: Typecheck**
+- [x] **Step 3: Typecheck**
 
 Run: `cd client/apps/admin && npx tsc --noEmit 2>&1 | tail -20`
 Expected: no errors introduced by this change set.
 
-- [ ] **Step 4: Write the resume doc + memory entry**
+- [x] **Step 4: Write the resume doc + memory entry**
 
 Create `docs/superpowers/specs/RESUME-2026-11-17-subproduct-tenant-label.md` summarising: what shipped (tenantLabel override + clear-to-follow switch, submittedName/nameAliases chain, two-step guard, PRODUCT_RENAME audit, rename-aware notifications), the exact files, the display rule (`tenantLabel?.trim() || product?.name`), and the test commands. Add a project-memory note that `SubProduct.tenantLabel` is tenant-owned (admins never write it) and that `Product.nameAliases` is append-only and matched by the link-by-name guard.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add -f docs/superpowers/specs/RESUME-2026-11-17-subproduct-tenant-label.md
 git add docs/memory
 git commit -m "docs: resume notes for tenant label + rename alias rollout"
 ```
+
+- Task 10 Ruling (2026-11-21): the transformer line references reverse server→form and form→payload. Applied by function semantics: `transformBackendToForm` uses `sp.tenantLabel ?? null`; `transformFormData` trims and normalises blank to null. This preserves the approved nullable override contract; following the reversed locations would send unnormalised blank labels.
+
+- Task 10 verification (2026-11-21): installed admin `./node_modules/.bin/tsc --noEmit` finished exit 0 with no output (parent session 13064, `/tmp/drinksharbour-label-verification/types-local-baseline.log`); schema neighbour `npx vitest run src/validators/sub-product.schema.test.ts` passed 3/3. Exact task uses edits→typecheck (no RED test step). Duplicate compiler checks were cancelled with exit 130 to avoid contention; initial npx baseline attempted a registry lookup and failed ENOTFOUND, so the installed compiler was used. Transformer remains uncommitted.
+
+- Task 10 commit: `68ec7477` (five allowlisted files, 7 inserted lines); protected transformer edited only.
+
+- Task 10 review integration fix (2026-11-21): pending queue runtime Zod parser stripped `submittedName` despite its DTO interface. Added nullable/optional schema path AND transform mapping in the allowlisted `services/product.service.ts`. Temporary real-service response tests proved RED (2 failed, 2 passed: string/null lost), then GREEN (4/4; combined existing service tests 20/20). The listing reader preserves `tenantLabel` without a stripping parser (verified by the fourth test), so no SubProduct service fix was required. Temporary test retained at `/tmp/drinksharbour-label-verification/task10-provenance.temporary.test.ts` and removed from repo to obey the exact commit allowlist.
+
+- Task 10 parser integration fix commit: `7acc95a1` (only `client/apps/admin/src/services/product.service.ts`, two inserted lines).
+
+- Task 14 continuation (2026-11-21): implementer hit its usage limit after the pinned Node 22 server run. Parent resumed directly. Final server exit 1: 5,349 tests, 4,969 pass, 92 missing disposable Mongo URI failures, 288 skip; all failure blocks checked. Pinned Node 22 full admin run is in progress; compiler/docs commit remain pending. No failure is hidden as a pass.
+
+- Task 14 full admin verification: pinned Node 22.23.1, `PATH=/usr/local/bin:$PATH npx vitest run`, exit 0, 608 files / 4,118 tests passed (460.20s). Full output `/tmp/drinksharbour-label-verification/task14-client.log`; exact exit file `.exit`. Compiler check now running under the same pinned runtime.
+
+- Task 14 final verification: installed TypeScript under pinned Node 22.23.1 exited 0 with no errors (`PATH=/usr/local/bin:$PATH ./node_modules/.bin/tsc --noEmit`). The npx wrapper had an ENOTFOUND registry lookup, retained as diagnostic. Full admin 608/608 files and 4,118/4,118 tests pass. Full server 4,969 pass, 92 fixture-URI failures matching baseline, 288 skip. Resume includes every server failure and the exact remaining inventory; only resume/new memory will be committed.
+
+- Task 14 documentation commit: `886572ad`, exactly the force-added resume and NEW tenant-label memory file, 552 inserted lines. Full cached-index check and `git commit --only -- <two exact paths>` preserved concurrent user work. Updated plan remains uncommitted by policy; final fresh documentation review requested.
+
+- Task 14 final review: fresh reviewer PASS for `886572ad`; logs/exit codes, all 92 baseline fixture failures, contracts and four shared implementation paths verified. Documentation-only follow-up `6095a85b` dates the concurrent inventory snapshot and includes later additions. All Task 14 steps complete; plan intentionally uncommitted.

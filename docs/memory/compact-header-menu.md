@@ -29,3 +29,8 @@ is unverified. No dependency, commit, push or deployment; preserve unrelated wor
 Final storefront suite: 131 passed, 0 failed. Type check reports 18 existing
 diagnostics outside changed header/location files. Other ongoing work changed
 the suite/diagnostic counts from the previous session; no unrelated edits reverted.
+
+The marketplace keeps Shop, Occasions, For Business and Sale in primary
+navigation. Send a gift, Weddings and Parties are Browse links on desktop
+and in the mobile drawer. The mobile drawer uses the same primary-link
+rule for the marketplace and retains the full tenant navigation grouping.

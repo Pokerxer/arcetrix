@@ -75,3 +75,36 @@ Full evidence, files, validation and remaining work:
 
 - Corrected the store layout's SEO context to derive the store name locally from its slug, avoiding an undefined browser-global reference during server rendering.
 - Commit scope excludes unrelated document-template, popup-banner and POS changes. No push or deployment requested.
+
+2026-11-22 Search Console follow-up. Windsor.ai can see the URL-prefix property
+but pauses data reads on the current plan. The existing Search Console baseline
+guided new visible links from the Scotch and red-wine shop pages to Old
+Smuggler and Asconi Agor. See the storefront review for the time period,
+verification, and current data gap.
+
+2026-11-22 scope expansion. Added unique buying notes on 13 product pages and
+expanded eight canonical category guides. The storefront review lists the 21
+URLs and identifies which product selections used historical Search Console
+queries. The connector still did not return current performance data.
+
+Additional batch. Added 40 distinct marketplace product buying notes and
+category links based on public product pages. Cumulative coverage is 53 product
+pages and eight category pages. The storefront review lists the exact routes.
+84 focused tests passed. Search Console reads remained paused by Windsor.ai.
+
+2026-11-22 next batch. Added 100 public catalogue product routes with visible
+buying guidance and shop category links. Cumulative coverage is 153 products
+and eight category guides. The 84 focused SEO tests passed. Search Console
+remains connected, with reads paused by Windsor.ai's account limit. SiteGuru
+access still requires a different plan. See docs/seo/storefront-review-2026-11-21.md
+for category counts, exact slug files, and verification status.
+
+2026-11-22 additional 200-product batch. The public catalogue links were
+checked for all 200 new entries. Cumulative coverage is 353 products and eight
+category guides. The storefront review links the exact slug and copy files.
+The 28-day Search Console read is still paused at the current account limit.
+
+2026-11-22 additional 400-product batch. Checked all added routes and comparison
+destinations against Drinks A–Z. Cumulative coverage is 753 product pages and
+eight category guides. See docs/seo/storefront-review-2026-11-21.md for route
+inventories. Search Console reads remain paused by the connector plan limit.

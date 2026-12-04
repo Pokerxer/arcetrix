@@ -90,14 +90,16 @@ const banners = (await drinks('/banners?placement=home_hero&device=desktop&limit
 
 Optional filters: `placement` (a supported banner placement, e.g. `home_hero`),
 `device` (`desktop`, `mobile`, `tablet`) and `limit` (1–100, default 10).
-The API key selects the tenant. Results sort by display order, newest creation
-and ID. Only enabled active banners and due scheduled banners within their
+The API key selects the tenant. Results sort by lower display order, higher
+priority among ties, newest creation and ID. A device remains eligible unless
+it was explicitly turned off. Only enabled active banners and due scheduled banners within their
 schedule appear. Drafts, paused, expired, future, logged-in/VIP audience and
 other tenants' banners are excluded. The feed serves guest storefront visitors.
 
 Each banner includes `id`, text, placement, ordering, display styling, desktop
 `image` and optional `mobileImage` (`url`, `alt`, optional dimensions), device
-visibility and CTA fields. Internal notes, staff, analytics and media management
+visibility and CTA fields. Popup banners also include their layout variant and
+position when set. Internal notes, staff, analytics and media management
 IDs are omitted. Render text safely; prefer the mobile image on small screens.
 Use `ctaLink` only when present. Links must be root-relative store paths or HTTPS
 URLs. Set product paths to match your custom website.
