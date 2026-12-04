@@ -63,3 +63,33 @@ impression-weighted average position for both forms, then one of:
 
 A verdict is about *one* pair. The brands and categories decisions are
 independent and can legitimately land differently.
+
+## Notify Bing and other IndexNow participants
+
+Status (2026-12-01): Google Search Console (`https://www.drinksharbour.com/`
+URL-prefix property) and Bing Webmaster Tools (imported from GSC) are both
+connected and reading `/sitemap.xml`. `INDEXNOW_KEY` is set on the storefront
+Vercel project `drinks-harbour-h1qm` (not `drinks-harbour`, which is admin).
+The key file goes live with the first storefront deploy that includes
+`client/apps/platform/src/app/indexnow-key.txt/route.ts`.
+
+Set `INDEXNOW_KEY` in the production storefront environment and redeploy. Use
+a generated value such as the output of `openssl rand -hex 16`. The protocol
+uses this public value to verify site ownership. Check that
+`https://www.drinksharbour.com/indexnow-key.txt` returns it as plain text.
+
+Run the tool with the same `INDEXNOW_KEY` in your shell. Use only URLs added,
+updated, or removed since the last submission. The tool previews, validates and
+deduplicates URLs by default. The second command sends them to IndexNow after
+confirming the live ownership file.
+
+```bash
+node scripts/seo/submit-indexnow.mjs /brands/the-macallan '/shop?category=wine&subcategory=red-wine'
+node scripts/seo/submit-indexnow.mjs --submit /brands/the-macallan '/shop?category=wine&subcategory=red-wine'
+```
+
+For Bing Webmaster Tools HTML verification, set `BING_SITE_VERIFICATION` to
+the value Bing provides and redeploy. Verify the site there and add
+`https://www.drinksharbour.com/sitemap.xml` if it is missing. Use Google Search
+Console for Google's sitemap and URL Inspection. IndexNow acceptance confirms
+receipt, and each search engine decides when to crawl and index.
