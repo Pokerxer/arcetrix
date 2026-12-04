@@ -353,6 +353,44 @@ export const bannerService = {
     return readJson(response);
   },
 
+  /** Promotion page copy + SEO, written by AI from the banner image. */
+  async generatePromotionSeo(
+    params: {
+      imageUrl?: string;
+      title?: string;
+      subtitle?: string;
+      description?: string;
+      ctaText?: string;
+      ctaLink?: string;
+    },
+    token: string
+  ) {
+    const response = await fetch(`${API_URL}/api/banner-ai/promotion-seo`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(params),
+    });
+
+    if (!response.ok) {
+      const error = await readError(response);
+      throw new Error(error.message || 'Failed to generate promotion copy');
+    }
+
+    return readJson<{
+      success: boolean;
+      data: {
+        pageTitle: string;
+        pageDescription: string;
+        seoTitle: string;
+        seoDescription: string;
+        seoKeywords: string[];
+      };
+    }>(response);
+  },
+
   async generateImagePrompt(
     params: {
       title: string;

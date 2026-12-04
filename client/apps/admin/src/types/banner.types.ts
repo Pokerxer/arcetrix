@@ -132,6 +132,12 @@ export interface Banner {
   title?: string;
   subtitle?: string;
   description?: string;
+  /** Promotion landing page (/promotions/<slug>). Not shown on the banner itself. */
+  pageTitle?: string;
+  pageDescription?: string;
+  seoTitle?: string;
+  seoDescription?: string;
+  seoKeywords?: string[];
   slug: string;
   image?: BannerImage;
   mobileImage?: BannerImage;
@@ -246,6 +252,14 @@ export interface BannerFormData {
   title?: string;
   subtitle?: string;
   description?: string;
+  /** Promotion landing page (/promotions/<slug>). Not shown on the banner itself. */
+  pageTitle?: string;
+  pageDescription?: string;
+  seoTitle?: string;
+  seoDescription?: string;
+  seoKeywords?: string[];
+  /** Read-only: set by the server; used for the promotion page link. */
+  slug?: string;
   image?: BannerImage;
   mobileImage?: BannerImage;
   type: BannerType;

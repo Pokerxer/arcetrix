@@ -149,6 +149,82 @@ function sanitizeBannerData(data) {
   return out;
 }
 
+// ── Promotion page copy + SEO (/promotions/<slug> on the storefront) ──────────
+// Limits mirror models/Banner.js (pageTitle 100 / pageDescription 1000 /
+// seoTitle 60 / seoDescription 160), tightened where shorter reads better.
+// Never writes title/subtitle/description: those are overlaid on the banner.
+const PROMOTION_SEO_LIMITS = { pageTitle: 80, pageDescription: 600, seoTitle: 60, seoDescription: 160 };
+const SEO_KEYWORD_MAX = 10;
+const SEO_KEYWORD_LENGTH = 50;
+
+// Cut at the last word boundary that fits, so clamped copy never ends mid-word.
+function clampWords(value, limit) {
+  const text = String(value || '').replace(/\s+/g, ' ').trim();
+  if (text.length <= limit) return text;
+  const cut = text.slice(0, limit + 1);
+  const space = cut.lastIndexOf(' ');
+  return (space > limit * 0.6 ? cut.slice(0, space) : text.slice(0, limit)).replace(/[\s,;:.-]+$/, '');
+}
+
+// Accepts an array or a comma-separated string; returns unique, trimmed,
+// lower-cased keywords, at most SEO_KEYWORD_MAX of them.
+function normalizeSeoKeywords(value) {
+  const raw = Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : [];
+  const seen = new Set();
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const keyword = item.replace(/\s+/g, ' ').trim().toLowerCase().slice(0, SEO_KEYWORD_LENGTH).trim();
+    if (keyword) seen.add(keyword);
+    if (seen.size >= SEO_KEYWORD_MAX) break;
+  }
+  return [...seen];
+}
+
+// Shape raw model output into storable promotion fields. Missing fields come
+// back as '' / [] so the editor can tell "AI had nothing" from a value.
+function sanitizePromotionSeo(data) {
+  const d = data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+  const text = (field) => clampWords(typeof d[field] === 'string' ? d[field] : '', PROMOTION_SEO_LIMITS[field]);
+  return {
+    pageTitle: text('pageTitle').replace(/\s*[|\-–—:]\s*drinks\s*harbou?r\s*$/i, '').trim(),
+    pageDescription: text('pageDescription'),
+    // The storefront appends " | DrinksHarbour" itself; models add it anyway.
+    seoTitle: text('seoTitle').replace(/\s*[|\-–—:]\s*drinks\s*harbou?r\s*$/i, '').trim(),
+    seoDescription: text('seoDescription'),
+    seoKeywords: normalizeSeoKeywords(d.seoKeywords),
+  };
+}
+
+// Prompt for the promotion copy generator. The banner IMAGE is sent alongside
+// (most promotional banners are image-only and carry the offer in the artwork),
+// so the model is told to read it and never invent terms that are not shown.
+function buildPromotionSeoPrompt({ title, subtitle, description, ctaText, ctaLink, hasImage } = {}) {
+  const known = [
+    title && `Title: "${title}"`,
+    subtitle && `Subtitle: "${subtitle}"`,
+    description && `Description: "${description}"`,
+    ctaText && `Button text: "${ctaText}"`,
+    ctaLink && `Button goes to: ${ctaLink}`,
+  ].filter(Boolean).join('\n');
+  return `Write the landing-page copy and SEO for a DrinksHarbour promotion. The page lives at /promotions/<slug> on drinksharbour.com, an Abuja-based Nigerian online drinks store. Customers are 18+.
+
+${hasImage ? 'The attached image is the promotion banner. Read the offer, brands, products, prices and conditions from it.' : 'There is no image; work from the details below only.'}
+${known ? `Details from the admin:\n${known}\n` : ''}
+Rules:
+- State only what the image or details show. Never invent prices, discounts, dates, free items or conditions.
+- Prices are in Naira (₦). Use Nigerian English.
+- No health claims, no appeals to under-18s, nothing that links drinking to success or driving.
+
+Return ONLY this JSON:
+{
+  "pageTitle": "On-page headline, under 80 characters, names the offer",
+  "pageDescription": "2-4 short sentences: what the offer is, which products or brands, how to get it, under 600 characters",
+  "seoTitle": "Search result title, under 45 characters (the site appends ' | DrinksHarbour'), lead with the offer or brand",
+  "seoDescription": "Search snippet, 120-155 characters, offer plus a reason to click, mention delivery in Abuja when it fits",
+  "seoKeywords": ["5-8 lowercase search phrases a Nigerian shopper would type, e.g. brand + 'promo abuja'"]
+}`;
+}
+
 // ── Storefront CTA links ─────────────────────────────────────────────────────
 // Built from the RESOLVED context, never from an AI-generated URL.
 //
@@ -239,6 +315,10 @@ module.exports = {
   clampField,
   parseAiJson,
   sanitizeBannerData,
+  PROMOTION_SEO_LIMITS,
+  normalizeSeoKeywords,
+  sanitizePromotionSeo,
+  buildPromotionSeoPrompt,
   productCtaLink,
   categoryCtaLink,
   subcategoryCtaLink,

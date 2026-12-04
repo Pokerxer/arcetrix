@@ -175,6 +175,13 @@ router.use(resolveTenantContext);
 router.use((req, res, next) => ['super_admin', 'admin'].includes(req.user.role) ? next() : requireOwnTenant(req, res, next));
 
 /**
+ * Generate /promotions/<slug> page copy + SEO from the banner image
+ * @example POST /api/banner-ai/promotion-seo
+ * @body { imageUrl?, title?, subtitle?, description?, ctaText?, ctaLink? }
+ */
+router.post('/promotion-seo', bannerGeminiController.generatePromotionSeo);
+
+/**
  * Get context data for banner generation (categories, products, brands)
  * @example GET /api/banner-ai/context-data
  */

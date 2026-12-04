@@ -32,3 +32,14 @@ test('saving scheduled draft and paused banners does not silently publish them',
     await banner.save(); assert.equal(banner.status, status);
   }
 });
+test('banner SEO fields are accepted and keywords normalised', () => {
+  const { bannerInput } = require('../services/bannerOwnership');
+  const req = { user: { role: 'tenant_owner', tenant: owner } };
+  const data = bannerInput(req, { pageTitle: 'Spend ₦1.5M, get Blue Label', seoTitle: 'Blue Label Reward', seoDescription: 'Spend and get', seoKeywords: 'Blue Label, blue label, whisky abuja' });
+  assert.equal(data.pageTitle, 'Spend ₦1.5M, get Blue Label');
+  assert.equal(data.seoTitle, 'Blue Label Reward');
+  assert.equal(data.seoDescription, 'Spend and get');
+  assert.deepEqual(data.seoKeywords, ['blue label', 'whisky abuja']);
+  assert.equal(bannerInput(req, { seoTitle: null }).seoTitle, '');
+  assert.throws(() => bannerInput(req, { seoDescription: { $gt: '' } }), e => e.statusCode === 400);
+});

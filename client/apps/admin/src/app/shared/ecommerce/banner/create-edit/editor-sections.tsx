@@ -16,6 +16,7 @@ import {
   TagsSection,
   NotesSection,
 } from './form-sections-settings';
+import { PromotionSeoSection } from './promotion-seo-section';
 type Props = ComponentProps<typeof CtaSection> & {
   deviceTargeting: BannerDeviceTargeting;
   setDeviceTargeting: Dispatch<SetStateAction<BannerDeviceTargeting>>;
@@ -47,6 +48,9 @@ export default function BannerEditorSections({
         onEnhanceField={onEnhanceField}
       />
       <ImagesSection formData={formData} set={set} token={token} />
+      {formData.type === 'promotional' && (
+        <PromotionSeoSection formData={formData} set={set} token={token} />
+      )}
       {formData.placement === 'popup' && (
         <PopupBehaviorSection formData={formData} set={set} />
       )}

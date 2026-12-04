@@ -21,6 +21,8 @@ const {
   clampField,
   parseAiJson,
   sanitizeBannerData,
+  sanitizePromotionSeo,
+  buildPromotionSeoPrompt,
 } = require('../services/banner.helpers');
 
 const HAIKU_MODEL = process.env.ANTHROPIC_FAST_MODEL || 'claude-haiku-4-5';
@@ -709,6 +711,63 @@ Return ONLY {"value": "..."} — the revised ${label} as a single JSON string. N
   }
 });
 
+// Banner images are HTTPS-only at save time (bannerOwnership.bannerInput); the
+// model fetches the URL itself, so only a clean https URL is passed through.
+function httpsImageUrl(value) {
+  if (typeof value !== 'string' || !value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : null;
+  } catch { return null; }
+}
+
+const shortText = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
+
+/**
+ * Generate the /promotions/<slug> page copy + SEO for a promotional banner.
+ * Reads the banner image (most promotions are image-only) with Haiku vision.
+ * POST /api/banner-ai/promotion-seo
+ * @body { imageUrl?, title?, subtitle?, description?, ctaText?, ctaLink? }
+ * Writes pageTitle/pageDescription (the landing page), never the banner's own
+ * title/subtitle/description, which the storefront overlays on the image.
+ * @returns { pageTitle, pageDescription, seoTitle, seoDescription, seoKeywords[] }
+ */
+const generatePromotionSeo = asyncHandler(async (req, res) => {
+  if (!anthropic) return res.status(503).json({ message: 'AI is not configured (ANTHROPIC_API_KEY missing)' });
+  const body = req.body || {};
+  const imageUrl = httpsImageUrl(body.imageUrl);
+  const details = {
+    title: shortText(body.title, 100),
+    subtitle: shortText(body.subtitle, 200),
+    description: shortText(body.description, 500),
+    ctaText: shortText(body.ctaText, 30),
+    ctaLink: shortText(body.ctaLink, 300),
+  };
+  if (!imageUrl && !details.title && !details.subtitle && !details.description) {
+    return res.status(400).json({ message: 'Add the banner image (or a title/description) before generating' });
+  }
+
+  const content = [];
+  if (imageUrl) content.push({ type: 'image', source: { type: 'url', url: imageUrl } });
+  content.push({ type: 'text', text: buildPromotionSeoPrompt({ ...details, hasImage: Boolean(imageUrl) }) });
+
+  try {
+    const message = await anthropic.messages.create({
+      model: HAIKU_MODEL,
+      max_tokens: 1024,
+      system: 'You are an expert e-commerce and SEO copywriter for DrinksHarbour, a premium Nigerian drinks marketplace. Respond with ONLY valid JSON — no markdown code fences, no explanation, no preamble.',
+      messages: [{ role: 'user', content }],
+    });
+    if (message.stop_reason === 'refusal') throw new Error('Claude declined the request');
+    const data = sanitizePromotionSeo(parseAiJson(message.content?.[0]?.text || '', null));
+    if (!data.pageTitle && !data.seoTitle && !data.seoDescription) throw new Error('AI returned empty copy');
+    return res.json({ success: true, data, metadata: { usedImage: Boolean(imageUrl), generatedAt: new Date().toISOString() } });
+  } catch (err) {
+    console.error('generatePromotionSeo AI error:', err.message);
+    return res.status(502).json({ message: 'AI returned an unusable response — try again' });
+  }
+});
+
 /**
  * Generate banner image prompt
  * POST /api/banner-ai/image-prompt
@@ -784,6 +843,7 @@ module.exports = {
   generateBannerSuggestions,
   enhanceBannerContent,
   enhanceField,
+  generatePromotionSeo,
   generateImagePrompt,
   getContextData,
   // Exported for scripts/tests that need to check the picker payload against a

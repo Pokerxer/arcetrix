@@ -404,6 +404,21 @@ const bannerSchema = new mongoose.Schema(
       default: 0,
     },
 
+    // Promotion landing page (/promotions/<slug> on the storefront). Separate
+    // from title/subtitle/description, which the site's banner components
+    // overlay on the image — an image-only banner must stay text-free there.
+    pageTitle: {
+      type: String,
+      trim: true,
+      maxlength: [100, 'Page title cannot exceed 100 characters'],
+    },
+
+    pageDescription: {
+      type: String,
+      trim: true,
+      maxlength: [1000, 'Page description cannot exceed 1000 characters'],
+    },
+
     // SEO
     seoTitle: {
       type: String,

@@ -5,6 +5,7 @@ import { getOccasionSubpages } from '@/lib/occasions';
 import { dedupeVariantSubcategoryId } from '@/lib/subcategorySitemap';
 import { CATEGORY_SLUGS, fetchPublicCatalogue, INVENTORY_CONFIRMED_CATEGORY_SLUGS } from "@/lib/publicCatalogue";
 import { publicSiteOrigin } from '@/lib/publicSiteOrigin';
+import { getPromotions } from './promotions/promotions-data';
 
 // Generated on request rather than at build. This route reads from several APIs, so
 // prerendering it paid Vercel build CPU to sit and wait on the backend — and a
@@ -201,14 +202,26 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${BASE_URL}/vendors/register`,            changeFrequency: "monthly", priority: 0.6 },
   ];
 
-  const [productData, brands, categories, subcats, vendors, posts] = await Promise.all([
+  const [productData, brands, categories, subcats, vendors, posts, promotions] = await Promise.all([
     fetchPublicCatalogue(API_URL).catch(() => ({ items: [], brandCounts: null, categoryCounts: null })),
     fetchBrands(),
     fetchCategories(),
     fetchSubcategories(),
     fetchVendors(),
     getPosts(),
+    // Live promotional banners only (see promotions/promotions-data.ts).
+    getPromotions().catch(() => []),
   ]);
+
+  const promotionPages: MetadataRoute.Sitemap = [
+    { url: `${BASE_URL}/promotions`, changeFrequency: "daily", priority: 0.7 },
+    ...promotions.filter((banner) => banner.slug).map((banner) => ({
+      url: `${BASE_URL}/promotions/${encodeURIComponent(banner.slug!)}`,
+      lastModified: realDate(banner.updatedAt),
+      changeFrequency: "weekly" as const,
+      priority: 0.7,
+    })),
+  ];
 
   const products = productData.items;
   const { brandCounts, categoryCounts } = productData;
@@ -320,6 +333,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   return [
     ...staticPages,
+    ...promotionPages,
     ...categoryPages,
     ...subcategoryPages,
     ...brandPages,

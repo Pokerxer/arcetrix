@@ -241,3 +241,47 @@ test('CTA links encode names and slugs so a URL never breaks', () => {
     '/shop?category=wines&subcategory=c%C3%B4tes-du-rh%C3%B4ne'
   );
 });
+
+// ── Promotion page copy + SEO ────────────────────────────────────────────────
+const {
+  normalizeSeoKeywords,
+  sanitizePromotionSeo,
+  buildPromotionSeoPrompt,
+  PROMOTION_SEO_LIMITS,
+} = require('../services/banner.helpers');
+
+test('normalizeSeoKeywords accepts arrays or comma strings, dedupes, caps at 10', () => {
+  assert.deepStrictEqual(normalizeSeoKeywords(' Blue Label , blue label,  whisky promo abuja '), ['blue label', 'whisky promo abuja']);
+  assert.deepStrictEqual(normalizeSeoKeywords(['A', 3, '', null, 'b']), ['a', 'b']);
+  assert.strictEqual(normalizeSeoKeywords(Array.from({ length: 20 }, (_, i) => `k${i}`)).length, 10);
+  assert.ok(normalizeSeoKeywords(['x'.repeat(80)])[0].length <= 50);
+  assert.deepStrictEqual(normalizeSeoKeywords(undefined), []);
+});
+
+test('sanitizePromotionSeo clamps every field at a word boundary and tolerates garbage', () => {
+  const long = 'Spend big on qualifying spirits and get a bottle of Johnnie Walker Blue Label delivered free in Abuja today only';
+  const out = sanitizePromotionSeo({ pageTitle: long, seoTitle: long, seoDescription: long.repeat(3), seoKeywords: 'a, b', pageDescription: 5, title: 'never copied' });
+  assert.ok(out.pageTitle.length <= PROMOTION_SEO_LIMITS.pageTitle);
+  assert.strictEqual(out.title, undefined, 'never writes the banner overlay title');
+  assert.ok(out.seoTitle.length <= 60);
+  assert.ok(out.seoDescription.length <= 160);
+  assert.ok(long.startsWith(out.seoTitle) && !out.seoTitle.endsWith(' '), 'cut on a word boundary');
+  assert.strictEqual(out.pageDescription, '');
+  assert.deepStrictEqual(out.seoKeywords, ['a', 'b']);
+  assert.deepStrictEqual(sanitizePromotionSeo(null), { pageTitle: '', pageDescription: '', seoTitle: '', seoDescription: '', seoKeywords: [] });
+});
+
+test('buildPromotionSeoPrompt says whether an image is attached and includes known details', () => {
+  const withImage = buildPromotionSeoPrompt({ hasImage: true, ctaLink: '/brands/kopke' });
+  assert.match(withImage, /attached image is the promotion banner/);
+  assert.match(withImage, /\/brands\/kopke/);
+  assert.match(withImage, /Never invent/);
+  assert.match(buildPromotionSeoPrompt({ title: 'Kopke deal' }), /There is no image[\s\S]*Kopke deal/);
+});
+
+test('sanitizePromotionSeo strips a brand suffix the storefront already appends', () => {
+  assert.strictEqual(sanitizePromotionSeo({ seoTitle: 'Blue Label Reward | Free Johnnie Walker | DrinksHarbour' }).seoTitle, 'Blue Label Reward | Free Johnnie Walker');
+  assert.strictEqual(sanitizePromotionSeo({ seoTitle: 'Kopke Port Deal – Drinks Harbour' }).seoTitle, 'Kopke Port Deal');
+  assert.strictEqual(sanitizePromotionSeo({ seoTitle: 'DrinksHarbour Christmas Deals' }).seoTitle, 'DrinksHarbour Christmas Deals');
+  assert.strictEqual(sanitizePromotionSeo({ pageTitle: 'Drumshanbo Gin Collection | DrinksHarbour' }).pageTitle, 'Drumshanbo Gin Collection');
+});

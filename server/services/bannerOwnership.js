@@ -1,11 +1,13 @@
 'use strict';
 const { getTenantId } = require('../utils/tenantContext');
 const { ForbiddenError, ValidationError } = require('../utils/errors');
+const { normalizeSeoKeywords } = require('./banner.helpers');
 const PLATFORM = ['super_admin', 'admin'];
 const FIELDS = ['title', 'subtitle', 'description', 'image', 'mobileImage', 'type', 'placement', 'displayOrder', 'priority',
   'ctaText', 'ctaLink', 'ctaStyle', 'linkType', 'imageClickable', 'targetProduct', 'targetCategory', 'targetBrand', 'targetCollection',
   'backgroundColor', 'textColor', 'overlayOpacity', 'textAlignment', 'contentPosition', 'imageFit', 'gradientIntensity', 'blurIntensity',
-  'startDate', 'endDate', 'isScheduled', 'isActive', 'status', 'visibleTo', 'deviceTargeting', 'animation', 'popup', 'tags', 'notes'];
+  'startDate', 'endDate', 'isScheduled', 'isActive', 'status', 'visibleTo', 'deviceTargeting', 'animation', 'popup', 'tags', 'notes',
+  'pageTitle', 'pageDescription', 'seoTitle', 'seoDescription', 'seoKeywords'];
 function adminScope(req) {
   if (!PLATFORM.includes(req.user?.role) && !req.user?.tenant) throw new ForbiddenError('Your account must belong to a tenant');
   const tenant = getTenantId(req, { required: !PLATFORM.includes(req.user?.role) });
@@ -21,6 +23,11 @@ function bannerInput(req, body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ValidationError('Invalid banner data');
   const scope = adminScope(req), data = {};
   for (const field of FIELDS) if (body[field] !== undefined) data[field] = body[field];
+  if (data.seoKeywords !== undefined) data.seoKeywords = normalizeSeoKeywords(data.seoKeywords);
+  for (const field of ['pageTitle', 'pageDescription', 'seoTitle', 'seoDescription']) {
+    if (data[field] === null) data[field] = '';
+    else if (data[field] !== undefined && typeof data[field] !== 'string') throw new ValidationError(`Invalid ${field}`);
+  }
   if (data.ctaLink != null && !safeLink(data.ctaLink)) throw new ValidationError('Use a store path or HTTPS URL for the banner link');
   for (const field of ['image', 'mobileImage']) {
     if (data[field] != null) {
