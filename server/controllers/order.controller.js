@@ -18,6 +18,7 @@ const { resolveRevenueRates, resolveLineRates, resolveEffectiveUnitPrice, calcul
 const inventoryService = require('../services/inventory.service');
 const { applyOrderStatus, APPLICABLE_STATUSES } = require('../services/orderStatus.service');
 const { getTenantId, normalizeTenantId } = require('../utils/tenantContext');
+const { normaliseClickId } = require('../services/attribution.helpers');
 const { calculateShipping, DISTANCE_MIN_FEE } = require('../data/shipping-zones');
 const { resolveFirstOrderPerk, recordPerkUsage } = require('../services/firstOrderPerk.service');
 const { normalizePaymentMethod, buildOrderPaymentFields } = require('../utils/paymentMethods');
@@ -59,7 +60,16 @@ exports.createOrder = asyncHandler(async (req, res) => {
   if (accepted) return res.status(200).json(recovery.response(accepted));
   const marketContext = require('../services/marketContext');
   if (marketContext.enabled()) await require('../services/country').resolveCountry(marketContext.currentMarket());
-  const { customer, shipping, paymentMethod, paymentDetails, items, shippingFee, shippingInfo, total, couponCode, ageVerified, status, paymentStatus, utmSource, utmMedium, utmCampaign, bannerId, gift } = req.body;
+  const { customer, shipping, paymentMethod, paymentDetails, items, shippingFee, shippingInfo, total, couponCode, ageVerified, status, paymentStatus, utmSource, utmMedium, utmCampaign, bannerId, gift, clickId, clickIdType, clickIdAt } = req.body;
+
+  // Re-validate the click id on the server. The client is a convenience, not a
+  // source of truth: this value came from a query string and is bound for the
+  // Google Ads API. An invalid id drops the whole trio rather than storing a
+  // half-attributed order.
+  const safeClickId   = normaliseClickId(clickId) || '';
+  const safeClickType = safeClickId && ['gclid', 'wbraid', 'gbraid'].includes(clickIdType) ? clickIdType : '';
+  const parsedClickAt = safeClickId && clickIdAt ? new Date(clickIdAt) : null;
+  const safeClickAt   = parsedClickAt && !Number.isNaN(parsedClickAt.getTime()) ? parsedClickAt : null;
 
   // Fold accepted aliases ('bank', 'cod', …) into a storable enum value. The
   // route validator has already rejected anything unrecognisable, so a null here
@@ -449,6 +459,9 @@ exports.createOrder = asyncHandler(async (req, res) => {
     utmSource: utmSource || '',
     utmMedium: utmMedium || '',
     utmCampaign: utmCampaign || '',
+    clickId:     safeClickId,
+    clickIdType: safeClickType,
+    clickIdAt:   safeClickAt,
     bannerId: bannerId || null,
     status: canonicalPaymentMethod === 'cash_on_delivery' ? 'confirmed' : 'pending',
     platformCommissionTotal: calculatedPlatformCommission,

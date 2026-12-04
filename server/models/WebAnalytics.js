@@ -31,7 +31,10 @@ const WebAnalyticsSchema = new Schema(
     },
     source: {
       type: String,
-      enum: ['google', 'facebook', 'instagram', 'youtube', 'twitter', 'email', 'direct', 'referral', 'other'],
+      // 'google_paid' is forward-only: historical paid clicks cannot be split
+      // out retrospectively, because the click id identifying them was never
+      // stored. Any report spanning the cutover must say so.
+      enum: ['google', 'google_paid', 'facebook', 'instagram', 'youtube', 'twitter', 'email', 'direct', 'referral', 'other'],
       default: 'direct',
     },
     medium: {
@@ -110,6 +113,24 @@ const WebAnalyticsSchema = new Schema(
     utmCampaign: {
       type: String,
       default: '',
+    },
+
+    // ── Google click identifiers ────────────────────────────────────────────
+    // Captured on the landing page and carried to checkout. This is what makes
+    // a conversion uploadable back to Google Ads; UTM params tell us, not them.
+    clickId: {
+      type: String,
+      default: '',
+      index: true,
+    },
+    clickIdType: {
+      type: String,
+      enum: ['gclid', 'wbraid', 'gbraid', ''],
+      default: '',
+    },
+    clickIdAt: {
+      type: Date,
+      default: null,
     },
   },
   { timestamps: true }

@@ -13,9 +13,9 @@ import CouponComponent from '@/components/Coupon/Coupon';
 import PaymentHandler from '@/components/Payment/PaymentHandler';
 import { API_URL } from '@/lib/api';
 import { fetchWithAuth } from '@/lib/fetchWithAuth';
-import { readUTMParams } from '@/lib/utm';
-import { beginCheckoutEvent, gtagEvent, type GTagItem } from '@/lib/gtag';
+import { readAttribution } from '@/lib/attribution';
 import { fireBeginCheckout } from '@/lib/pixels';
+import { beginCheckoutEvent, gtagEvent, type GTagItem } from '@/lib/gtag';
 import AddressAutocomplete, { type AddressDetails } from '@/components/AddressAutocomplete/AddressAutocomplete';
 import LocationPickerMap from '@/components/LocationPickerMap/LocationPickerMap';
 import PlacementBanner from '@/components/Banner/PlacementBanner';
@@ -160,7 +160,7 @@ export default function CheckoutPage() {
   const [shippingLoading, setShippingLoading] = useState(false);
   const [shippingQuoteKey, setShippingQuoteKey] = useState('');
   const [shippingQuoteAttempt, retryShippingQuote] = useState(0);
-  const utmRef = useRef(readUTMParams());
+  const utmRef = useRef(readAttribution());
 
   // Validation modal state
   const [checkoutValidation, setCheckoutValidation] = useState<Awaited<ReturnType<typeof validateCartItems>>>();
@@ -569,10 +569,13 @@ export default function CheckoutPage() {
         shippingInfo: buildShippingInfo(),
         total,
         couponCode: appliedCoupon || undefined,
-        utmSource: utmRef.current.source,
-        utmMedium: utmRef.current.medium,
-        utmCampaign: utmRef.current.campaign,
         ...(giftPayload ? { gift: giftPayload } : {}),
+        utmSource: utmRef.current.utmSource,
+        utmMedium: utmRef.current.utmMedium,
+        utmCampaign: utmRef.current.utmCampaign,
+        clickId: utmRef.current.clickId,
+        clickIdType: utmRef.current.clickIdType,
+        clickIdAt: utmRef.current.clickIdAt,
         status: 'processing',
         paymentStatus: 'paid',
       }),
@@ -673,9 +676,12 @@ export default function CheckoutPage() {
         couponCode: appliedCoupon,
         // JSON.stringify drops the key entirely when null — no gift, no key.
         gift: giftPayload,
-        utmSource: utmRef.current.source,
-        utmMedium: utmRef.current.medium,
-        utmCampaign: utmRef.current.campaign,
+        utmSource: utmRef.current.utmSource,
+        utmMedium: utmRef.current.utmMedium,
+        utmCampaign: utmRef.current.utmCampaign,
+        clickId: utmRef.current.clickId,
+        clickIdType: utmRef.current.clickIdType,
+        clickIdAt: utmRef.current.clickIdAt,
       };
       localStorage.setItem(`pendingPayment:${pending.reference}`, JSON.stringify(pending));
       window.location.href = data.data.authorizationUrl;
@@ -701,10 +707,13 @@ export default function CheckoutPage() {
           items: buildItems(),
           subtotal, shippingFee: shipping, shippingInfo: buildShippingInfo(), total,
           couponCode: appliedCoupon || undefined,
-          utmSource: utmRef.current.source,
-          utmMedium: utmRef.current.medium,
-          utmCampaign: utmRef.current.campaign,
           ...(giftPayload ? { gift: giftPayload } : {}),
+          utmSource: utmRef.current.utmSource,
+          utmMedium: utmRef.current.utmMedium,
+          utmCampaign: utmRef.current.utmCampaign,
+          clickId: utmRef.current.clickId,
+          clickIdType: utmRef.current.clickIdType,
+          clickIdAt: utmRef.current.clickIdAt,
         }),
       });
       const data = await res.json();

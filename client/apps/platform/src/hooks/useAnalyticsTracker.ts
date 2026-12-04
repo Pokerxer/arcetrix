@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { hasConsent } from '@/lib/consent';
 import { useOptionalConsent } from './useOptionalConsent';
+import { captureAttribution, readAttribution } from '@/lib/attribution';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || '';
 
@@ -54,12 +55,6 @@ function detectDevice(): 'mobile' | 'tablet' | 'desktop' {
   return 'desktop';
 }
 
-function parseUTMParams() {
-  if (typeof window === 'undefined') return { utmSource: null, utmMedium: null, utmCampaign: null };
-  const p = new URLSearchParams(window.location.search);
-  return { utmSource: p.get('utm_source'), utmMedium: p.get('utm_medium'), utmCampaign: p.get('utm_campaign') };
-}
-
 // ── Hook ──────────────────────────────────────────────────────────────────────
 
 export default function useAnalyticsTracker(): void {
@@ -69,7 +64,25 @@ export default function useAnalyticsTracker(): void {
   const sessionIdRef     = useRef<string>('');
   const trackedThisMount = useRef<boolean>(false);
 
-  const { analytics: analyticsAllowed } = useOptionalConsent();
+  const { analytics: analyticsAllowed, marketing: marketingAllowed } = useOptionalConsent();
+
+  // ── Attribution capture ───────────────────────────────────────────────────
+  // Deliberately its OWN effect, and deliberately NOT behind `analyticsAllowed`.
+  // The two consent categories are independent toggles in the banner, so
+  // "marketing yes, analytics no" is a state a visitor can actually choose —
+  // and it is precisely the state in which a click id MUST still be captured.
+  // Capturing from inside the pageview effect silently lost those clicks.
+  //
+  // Runs on `marketingAllowed` as well as `pathname` because the banner is
+  // shown ON the ad landing page: consent is granted a moment AFTER the first
+  // render, while `?gclid=` is still in the URL. Without that dependency the
+  // capture never re-runs and the click id is lost on the very first visit,
+  // which is the only visit that carries it.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!marketingAllowed) return;
+    captureAttribution();
+  }, [pathname, marketingAllowed]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -95,7 +108,9 @@ export default function useAnalyticsTracker(): void {
     startTimeRef.current = now;
     currentPageRef.current = pathname;
 
-    const { utmSource, utmMedium, utmCampaign } = parseUTMParams();
+    // Capture already ran in its own effect above (gated on MARKETING consent,
+    // independently of the analytics consent gating this one). Read-only here.
+    const { utmSource, utmMedium, utmCampaign, clickId, clickIdType, clickIdAt } = readAttribution();
 
     fetch(`${API_URL}/api/analytics/track`, {
       method: 'POST',
@@ -113,6 +128,7 @@ export default function useAnalyticsTracker(): void {
         ...(utmSource   && { utmSource }),
         ...(utmMedium   && { utmMedium }),
         ...(utmCampaign && { utmCampaign }),
+        ...(clickId     && { clickId, clickIdType, clickIdAt }),
       }),
     }).catch(() => {});
 
