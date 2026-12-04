@@ -33,7 +33,7 @@ vi.mock('next/link', () => ({
   ),
 }));
 
-const fetchMock = vi.fn((url: any) => {
+const fetchMock = vi.fn((url: RequestInfo | URL, _options?: RequestInit) => {
   const u = String(url);
   if (u.includes('/api/banners/placement/popup')) {
     return Promise.resolve({
