@@ -23,6 +23,7 @@ import { PiSparkle, PiSpinner } from 'react-icons/pi';
 import { useSession } from 'next-auth/react';
 import { geminiService } from '@/services/gemini.service';
 import toast from 'react-hot-toast';
+import { requireGeneratedValue } from './generated-value';
 
 interface ProductDietaryProps {
   className?: string;
@@ -166,10 +167,8 @@ export default function ProductDietary({
   const genDietary = () =>
     withAi('dietary', async () => {
       const res = await geminiService.generateDietary(productName, token, watch('type'));
-      if (res.data.isDietary) {
-        Object.entries(res.data.isDietary).forEach(([key, val]) => {
-          setValue(`isDietary.${key}`, val);
-        });
+      for (const [key, value] of Object.entries(requireGeneratedValue(res.data.isDietary, res.note))) {
+        setValue(`isDietary.${key}`, value);
       }
       toast.success('Dietary info generated!');
     });
@@ -177,7 +176,7 @@ export default function ProductDietary({
   const genAllergens = () =>
     withAi('allergens', async () => {
       const res = await geminiService.generateAllergens(productName, token, watch('type'));
-      if (res.data.allergens) setValue('allergens', res.data.allergens);
+      setValue('allergens', requireGeneratedValue(res.data.allergens, res.note));
       toast.success('Allergens generated!');
     });
 
@@ -190,13 +189,9 @@ export default function ProductDietary({
         watch('abv'),
         watch('volumeMl')
       );
-      if (res.data.nutritionalInfo) {
-        const n = res.data.nutritionalInfo;
-        if (n.calories !== undefined) setValue('nutritionalInfo.calories', n.calories);
-        if (n.carbohydrates !== undefined) setValue('nutritionalInfo.carbohydrates', n.carbohydrates);
-        if (n.sugar !== undefined) setValue('nutritionalInfo.sugar', n.sugar);
-        if (n.protein !== undefined) setValue('nutritionalInfo.protein', n.protein);
-        if (n.fat !== undefined) setValue('nutritionalInfo.fat', n.fat);
+      if (res.unverified === true) throw new Error(res.note || 'No source confirmed the nutrition details.');
+      for (const [key, value] of Object.entries(res.data.nutritionalInfo || {})) {
+        if (typeof value === 'number') setValue(`nutritionalInfo.${key}`, value);
       }
       toast.success('Nutritional info generated!');
     });

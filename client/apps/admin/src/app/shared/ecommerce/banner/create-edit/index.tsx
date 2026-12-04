@@ -158,6 +158,14 @@ export default function CreateEditBanner({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (!Number.isSafeInteger(formData.displayOrder) || formData.displayOrder < 0) {
+      toast.error('Enter a whole display order of 0 or higher');
+      return;
+    }
+    if (formData.status === 'scheduled' && (!formData.isScheduled || !formData.startDate)) {
+      toast.error('Enable scheduling and choose a start date for a scheduled banner');
+      return;
+    }
     if (!formData.image?.url?.trim()) {
       toast.error('Banner image is required');
       return;

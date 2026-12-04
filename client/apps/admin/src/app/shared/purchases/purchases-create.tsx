@@ -18,7 +18,6 @@ import {
   PiCaretDown,
   PiWarning,
   PiCaretRight,
-  PiStorefront,
   PiBookmarkSimple,
   PiTextT,
   PiDotsSixVertical,
@@ -30,7 +29,7 @@ import { purchaseOrderService } from '@/services/purchaseOrder.service';
 import { useRestockPrefill, forgetRestockDraft } from './use-restock-prefill';
 import { preparedPurchaseReference } from './restock-preparation';
 import type { RestockDraft } from '../notifications/vendor-orders/order-draft';
-import { vendorService } from '@/services/vendor.service';
+import PurchaseVendorSearch, { paymentTermLabel } from './purchase-vendor-search';
 import { subproductService } from '@/services/subproduct.service';
 import {
   CURRENCIES,
@@ -175,209 +174,6 @@ function lineTax(item: LineItem) {
 
 function lineTotal(item: LineItem) {
   return lineSubtotal(item) + lineTax(item);
-}
-
-function initials(name: string) {
-  return name
-    .split(' ')
-    .slice(0, 2)
-    .map((w) => w[0])
-    .join('')
-    .toUpperCase();
-}
-
-function paymentTermLabel(t: string) {
-  return t.replace('_', ' ').replace('net', 'Net');
-}
-
-// ─── Vendor Search ────────────────────────────────────────────────────────────
-
-function VendorSearch({
-  token,
-  selected,
-  onSelect,
-  onClear,
-}: {
-  token: string;
-  selected: Vendor | null;
-  onSelect: (v: Vendor) => void;
-  onClear: () => void;
-}) {
-  const [query, setQuery] = useState('');
-  const [initial, setInitial] = useState<Vendor[]>([]);
-  const [results, setResults] = useState<Vendor[]>([]);
-  const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [initialLoaded, setInitialLoaded] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  async function ensureInitial() {
-    if (initialLoaded || !token) return;
-    setLoading(true);
-    try {
-      const list = await vendorService.getAll(token);
-      const limited = list.slice(0, 8);
-      setInitial(limited);
-      setResults(limited);
-      setInitialLoaded(true);
-    } catch {
-      setInitial([]);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    if (!token) return;
-    if (query.trim().length < 2) {
-      setResults(initial);
-      return;
-    }
-    const t = setTimeout(async () => {
-      setLoading(true);
-      try {
-        const res = await vendorService.search(query, token);
-        setResults(res.slice(0, 8));
-      } catch {
-        setResults([]);
-      } finally {
-        setLoading(false);
-      }
-    }, 300);
-    return () => clearTimeout(t);
-  }, [query, token, initial]);
-
-  useEffect(() => {
-    function onClick(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node))
-        setOpen(false);
-    }
-    document.addEventListener('mousedown', onClick);
-    return () => document.removeEventListener('mousedown', onClick);
-  }, []);
-
-  if (selected) {
-    return (
-      <div className="flex items-center gap-3 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#b20202]/10 text-sm font-bold text-[#b20202]">
-          {initials(selected.name)}
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold text-gray-900">
-            {selected.name}
-          </p>
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
-            {selected.email && (
-              <span className="text-xs text-gray-500">{selected.email}</span>
-            )}
-            {selected.phone && (
-              <span className="text-xs text-gray-500">{selected.phone}</span>
-            )}
-            {selected.paymentTerms && (
-              <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-medium text-blue-700">
-                {paymentTermLabel(selected.paymentTerms)}
-              </span>
-            )}
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={onClear}
-          className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-200 hover:text-gray-700"
-          title="Change vendor"
-        >
-          <PiX className="h-4 w-4" />
-        </button>
-      </div>
-    );
-  }
-
-  return (
-    <div ref={ref} className="relative">
-      <div className="relative">
-        <PiMagnifyingGlass className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-        <input
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setOpen(false);
-          }}
-          onFocus={() => {
-            ensureInitial();
-            setOpen(true);
-          }}
-          placeholder="Search vendors…"
-          className={`pl-9 pr-9 ${INPUT_CLS}`}
-        />
-        {loading && (
-          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400">
-            …
-          </span>
-        )}
-      </div>
-
-      {open && (
-        <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg">
-          {results.length === 0 && !loading ? (
-            <div className="flex items-center gap-2 px-4 py-3 text-sm text-gray-400">
-              <PiStorefront className="h-4 w-4" />
-              {query.trim().length >= 2
-                ? `No vendors match "${query}"`
-                : 'No vendors in your account yet'}
-            </div>
-          ) : (
-            <div className="max-h-60 overflow-y-auto">
-              {results.map((v) => (
-                <button
-                  key={v._id}
-                  type="button"
-                  onMouseDown={() => {
-                    onSelect(v);
-                    setQuery('');
-                    setOpen(false);
-                  }}
-                  className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-gray-50"
-                >
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#b20202]/10 text-xs font-bold text-[#b20202]">
-                    {initials(v.name)}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-gray-900">
-                      {v.name}
-                    </p>
-                    <div className="flex items-center gap-2">
-                      {v.email && (
-                        <span className="truncate text-xs text-gray-400">
-                          {v.email}
-                        </span>
-                      )}
-                      {v.paymentTerms && (
-                        <span className="shrink-0 rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-600">
-                          {paymentTermLabel(v.paymentTerms)}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="border-t border-gray-100">
-            <a
-              href={routes.eCommerce.purchaseVendors}
-              target="_blank"
-              rel="noreferrer"
-              onMouseDown={(e) => e.stopPropagation()}
-              className="flex w-full items-center gap-2 px-4 py-2.5 text-sm font-medium text-[#b20202] hover:bg-gray-50"
-            >
-              <PiPlus className="h-4 w-4" />
-              Add new vendor
-            </a>
-          </div>
-        </div>
-      )}
-    </div>
-  );
 }
 
 // ─── Product + Size Search ────────────────────────────────────────────────────
@@ -1101,10 +897,10 @@ export default function PurchasesCreate() {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {/* Vendor */}
               <div className="sm:col-span-2">
-                <label className="mb-1.5 block text-xs font-medium text-gray-600">
+                <label htmlFor="purchase-vendor" className="mb-1.5 block text-xs font-medium text-gray-600">
                   Vendor
                 </label>
-                <VendorSearch
+                <PurchaseVendorSearch
                   token={token}
                   selected={vendor}
                   onSelect={setVendor}

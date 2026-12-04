@@ -21,7 +21,8 @@ interface DeliveryQuote {
 export default function useDeliveryQuote(
   delivery: DeliveryDraft,
   subtotal: number,
-  tenantIds: string[]
+  tenantIds: string[],
+  quotation = false
 ) {
   const params = new URLSearchParams({
     state: delivery.state,
@@ -89,8 +90,8 @@ export default function useDeliveryQuote(
   const feeInput = delivery.feeOverride;
   const override =
     feeInput !== undefined &&
-    /^\d+$/.test(feeInput) &&
-    Number.isSafeInteger(Number(feeInput))
+    (quotation ? /^\d+(?:\.\d{1,2})?$/ : /^\d+$/).test(feeInput) &&
+    Number.isSafeInteger(quotation ? Math.round(Number(feeInput) * 100) : Number(feeInput))
       ? Number(feeInput)
       : undefined;
   return {

@@ -8,7 +8,8 @@ import type { Order } from './order.service';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
 
-export type ContactSource = 'instore' | 'ecommerce' | 'both';
+export type ContactSource = 'instore' | 'ecommerce' | 'both' | 'platform';
+export type ContactScope = 'tenant' | 'platform';
 
 /** Avatar payload sent to the API. `null` clears the stored photo. */
 export interface AvatarInput {
@@ -22,7 +23,7 @@ export interface Contact {
   source: ContactSource;
   /** "source:id" — used for routing + per-contact API calls. */
   key: string;
-  ids: { instore?: string; ecommerce?: string };
+  ids: { instore?: string; ecommerce?: string; platform?: string };
   firstName: string;
   lastName: string;
   email: string;
@@ -160,7 +161,8 @@ export type LoyaltyTxType =
   | 'redeem'
   | 'adjustment'
   | 'bonus'
-  | 'expiry';
+  | 'expiry'
+  | 'referral';
 
 export interface LoyaltyTransaction {
   _id: string;
@@ -233,6 +235,8 @@ export interface ContactOrdersParams {
 }
 
 export interface ContactListParams {
+  scope?: ContactScope;
+  page?: number;
   source?: ContactSource;
   status?: ContactStatus;
   search?: string;
@@ -255,18 +259,21 @@ const jsonAuth = (token: string) => ({
 export const contactService = {
   async getContacts(
     token: string,
-    params?: ContactListParams
+    params?: ContactListParams,
+    signal?: AbortSignal
   ): Promise<{
     success: boolean;
-    data: { contacts: Contact[]; stats: ContactStats };
+    data: { contacts: Contact[]; stats: ContactStats; pagination?: ContactOrdersPagination };
   }> {
     const qs = new URLSearchParams();
+    if (params?.scope === 'platform') qs.set('scope', 'platform');
+    if (params?.page) qs.set('page', String(params.page));
     if (params?.source) qs.set('source', params.source);
     if (params?.status) qs.set('status', params.status);
     if (params?.search) qs.set('search', params.search);
     const url = `${API_URL}/api/contacts${qs.toString() ? `?${qs}` : ''}`;
     return handle(
-      await fetch(url, { headers: auth(token) }),
+      await fetch(url, { headers: auth(token), signal }),
       'Failed to load contacts'
     );
   },
@@ -284,13 +291,14 @@ export const contactService = {
     );
   },
 
-  /** Creates an in-store contact (a POSCustomer). */
+  /** Creates a contact in the requested workspace. */
   async createContact(
     data: ContactInput,
-    token: string
+    token: string,
+    scope: ContactScope = 'tenant'
   ): Promise<{ success: boolean; data: { contact: Contact } }> {
     return handle(
-      await fetch(`${API_URL}/api/contacts`, {
+      await fetch(`${API_URL}/api/contacts${scope === 'platform' ? '?scope=platform' : ''}`, {
         method: 'POST',
         headers: jsonAuth(token),
         body: JSON.stringify(data),

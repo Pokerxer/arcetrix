@@ -190,15 +190,15 @@ export function PlacementLabel({ placement }: { placement?: string }) {
 // ─── Class maps (content position / CTA style) ───────────────────────────────
 
 export const POSITION_GRID_CLS: Record<string, string> = {
-  'top-left': 'items-start justify-start text-left',
-  'top-center': 'items-start justify-center text-center',
-  'top-right': 'items-start justify-end text-right',
-  'center-left': 'items-center justify-start text-left',
-  center: 'items-center justify-center text-center',
-  'center-right': 'items-center justify-end text-right',
-  'bottom-left': 'items-end justify-start text-left',
-  'bottom-center': 'items-end justify-center text-center',
-  'bottom-right': 'items-end justify-end text-right',
+  'top-left': 'justify-start items-start text-left',
+  'top-center': 'justify-start items-center text-center',
+  'top-right': 'justify-start items-end text-right',
+  'center-left': 'justify-center items-start text-left',
+  center: 'justify-center items-center text-center',
+  'center-right': 'justify-center items-end text-right',
+  'bottom-left': 'justify-end items-start text-left',
+  'bottom-center': 'justify-end items-center text-center',
+  'bottom-right': 'justify-end items-end text-right',
 };
 
 export const CTA_STYLE_CLS: Record<string, string> = {

@@ -13,6 +13,7 @@ export interface ProductRecord {
     sellingPrice: number;
     availableStock: number;
     sku?: string;
+    barcode?: string;
   }[];
   /** Already resolved (override → parent product) before it is stored. */
   images?: { url: string; thumbnail?: string; isPrimary?: boolean }[];

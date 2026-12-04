@@ -56,7 +56,7 @@ export const PLACEMENT_PREVIEW: Record<
   footer: { aspect: 'auto', label: 'Footer — promo strip', layout: 'footer' },
   popup: {
     aspect: 'aspect-[3/4]',
-    label: 'Popup — portrait modal overlay',
+    label: 'Storefront popup',
     layout: 'modal',
   },
   header: {

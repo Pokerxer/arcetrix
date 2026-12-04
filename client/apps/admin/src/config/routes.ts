@@ -15,8 +15,12 @@ export const routes = {
   whatsappOrders: {
     list: '/ecommerce/orders/whatsapp',
     create: '/ecommerce/orders/whatsapp/create',
+    editQuotation: (id: string) => `/ecommerce/orders/whatsapp/quotations/${encodeURIComponent(id)}/edit`,
+    customers: '/ecommerce/orders/whatsapp/customers',
+    customer: (id: string) => `/ecommerce/orders/whatsapp/customers/${id}`,
   },
   occasionRequests: '/occasion-requests',
+  businessOperations: '/business-operations',
   venue: '/venue',
   venueCompletion: '/venue-completion',
   retailTools: '/retail-tools',
@@ -99,6 +103,7 @@ export const routes = {
   publicKiosk: (token: string) => `/kiosk/${encodeURIComponent(token)}`,
   contacts: {
     list: '/contacts',
+    tenantList: '/contacts?scope=tenant',
     // `key` is the "source:id" handle returned on each Contact.
     detail: (key: string) => `/contacts/${key}`,
   },

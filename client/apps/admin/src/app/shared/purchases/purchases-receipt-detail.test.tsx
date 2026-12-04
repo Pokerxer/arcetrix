@@ -11,13 +11,13 @@ import {
 import { purchaseOrderService } from '@/services/purchaseOrder.service';
 import PurchasesReceiptDetail from './purchases-receipt-detail';
 
-const { push, query } = vi.hoisted(() => ({ push: vi.fn(), query: { value: 'mode=validate' } }));
+const { push, query } = vi.hoisted(() => ({ push: vi.fn(), query: { value: 'mode=validate', role: 'tenant_owner' } }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push }),
   useSearchParams: () => new URLSearchParams(query.value),
 }));
 vi.mock('next-auth/react', () => ({
-  useSession: () => ({ data: { user: { token: 'token' } } }),
+  useSession: () => ({ data: { user: { token: 'token', role: query.role } } }),
 }));
 vi.mock('@/services/warehouse.service', () => ({
   warehouseService: { getWarehouses: async () => ({ data: [{ _id: 'warehouse-1', name: 'Warehouse', isDefault: true }] }) },
@@ -28,6 +28,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   push.mockClear();
   query.value = 'mode=validate';
+  query.role = 'tenant_owner';
 });
 
 it('validates a recorded partial receipt without receiving the outstanding units', async () => {
@@ -139,5 +140,33 @@ it('names each missing expiry, links to its input and clears resolved lines', as
   expect(receive).toHaveBeenCalledWith('purchase-1', [
     expect.objectContaining({ itemId: 'line-1', expiryDate: '2027-08-15' }),
     expect.objectContaining({ itemId: 'line-3' }),
-  ], 'token', 'warehouse-1');
+  ], 'token', 'warehouse-1', undefined);
+});
+
+it.each([true, false])('honours the staff receiving grant (%s) without posting inventory', async (canReceiveAtLocation) => {
+  query.role = 'tenant_staff';
+  query.value = '';
+  const data = {
+    _id: 'purchase-1', poNumber: 'PO-001', status: 'confirmed' as const,
+    currency: 'NGN', warehouse: 'assigned-shop', canReceiveAtLocation,
+    items: [{ _id: 'line', productName: 'Bottle', subProductName: 'Bottle', sku: 'B',
+      quantity: 3, receivedQty: 0, subProductId: 'product', packSize: 1, packQty: 0,
+      unitPrice: 10, packPrice: 0, type: 'product' }],
+  };
+  vi.spyOn(purchaseOrderService, 'getPurchaseOrder').mockResolvedValue({ success: true, data });
+  const receive = vi.spyOn(purchaseOrderService, 'receivePurchaseOrder').mockResolvedValue({ success: true, data });
+  const validate = vi.spyOn(purchaseOrderService, 'updatePurchaseOrderStatus');
+  render(<PurchasesReceiptDetail id="purchase-1" />);
+  if (canReceiveAtLocation) {
+    fireEvent.click(await screen.findByRole('button', { name: 'Record delivery' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm delivery' }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/purchases/purchase-1'));
+    expect(receive).toHaveBeenCalledExactlyOnceWith('purchase-1', [
+      expect.objectContaining({ itemId: 'line', receivedQty: 3 }),
+    ], 'token', 'assigned-shop', undefined);
+  } else {
+    await screen.findByText(/no receipt to process/i);
+    expect(receive).not.toHaveBeenCalled();
+  }
+  expect(validate).not.toHaveBeenCalled();
 });

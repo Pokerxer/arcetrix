@@ -53,6 +53,8 @@ it('retains the request ID after an uncertain failure and blocks duplicate submi
   const done = vi.fn();
   render(<AdjustmentModal token="t" close={vi.fn()} done={done} />);
   await waitFor(() => expect(screen.getByRole('option', { name: 'Wine · WINE' })).toBeTruthy());
+  expect(warehouseService.getWarehouses).toHaveBeenCalledWith('t', { isActive: true, purpose: 'adjustment' });
+  expect(warehouseStockService.getAllStock).toHaveBeenCalledWith('t', { includeUnstocked: true, purpose: 'adjustment' });
   fireEvent.change(screen.getByRole('combobox', { name: 'Product' }), {
     target: { value: 'wine' },
   });

@@ -1,11 +1,11 @@
 'use client';
 import React from 'react';
 const fmtNgn = (n: number) =>
-  new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(n);
+  new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', minimumFractionDigits: 0 }).format(n);
 
 export default function BuilderReviewPanel({ customerName, customerPhone, productCount, unitCount, subtotal, shippingFee, total, deliverySummary }: {
   customerName: string; customerPhone: string; productCount: number; unitCount: number;
-  subtotal: number; shippingFee: number; total: number; deliverySummary: string;
+  subtotal: number; shippingFee: number | null; total: number; deliverySummary: string;
 }) {
   const row = (label: string, value: React.ReactNode, strong = false) => (
     <div className={`flex items-center justify-between ${strong ? 'border-t border-gray-100 pt-2 font-bold text-gray-900' : 'text-sm text-gray-600'}`}>
@@ -22,7 +22,7 @@ export default function BuilderReviewPanel({ customerName, customerPhone, produc
       <div className="space-y-1.5">
         {row('Products', `${productCount} line${productCount === 1 ? '' : 's'} · ${unitCount} unit${unitCount === 1 ? '' : 's'}`)}
         {row('Subtotal', fmtNgn(subtotal))}
-        {row('Delivery', shippingFee > 0 ? fmtNgn(shippingFee) : '—')}
+        {row('Delivery', shippingFee === null ? 'To be confirmed' : fmtNgn(shippingFee))}
         {row('Total', fmtNgn(total), true)}
       </div>
       {deliverySummary && <p className="rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-500">{deliverySummary}</p>}

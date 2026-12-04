@@ -908,11 +908,14 @@ export const posApi = {
 
   async getReportSummary(
     token: string,
-    params?: { dateFrom?: string; dateTo?: string }
+    params?: { dateFrom?: string; dateTo?: string; shopId?: string; warehouse?: string }
   ) {
     const qs = new URLSearchParams();
     if (params?.dateFrom) qs.set('dateFrom', params.dateFrom);
     if (params?.dateTo) qs.set('dateTo', params.dateTo);
+    // Without shopId the server reports the built-in Retail register only.
+    if (params?.shopId) qs.set('shopId', params.shopId);
+    if (params?.warehouse) qs.set('warehouse', params.warehouse);
     return request<{
       dateFrom: string;
       dateTo: string;
@@ -950,7 +953,7 @@ export const posApi = {
   },
 
   async listShops(token: string) {
-    return request<{ shops: POSShop[] }>(`${API_URL}/api/pos/shops`, {
+    return request<{ shops: POSShop[]; retailAllowed?: boolean }>(`${API_URL}/api/pos/shops`, {
       headers: authHeaders(token),
     });
   },

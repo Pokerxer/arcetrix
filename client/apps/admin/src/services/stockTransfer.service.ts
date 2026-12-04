@@ -89,6 +89,7 @@ export interface StockTransfer {
   transferNumber: string;
   sourceWarehouse: string | TransferWarehouseRef;
   destinationWarehouse: string | TransferWarehouseRef;
+  warehouseAccess?: { dispatch: boolean; receive: boolean };
   status: TransferStatus;
   currency?: string;
   items: TransferItem[];
@@ -195,9 +196,10 @@ export const stockTransferService = {
 
   async list(
     token: string,
-    params?: { status?: string; page?: number; limit?: number; search?: string }
+    params?: { status?: string; page?: number; limit?: number; search?: string; warehouse?: string }
   ): Promise<ListResponse> {
     const qs = new URLSearchParams();
+    if (params?.warehouse) qs.set('warehouse', params.warehouse);
     if (params?.status) qs.set('status', params.status);
     if (params?.page) qs.set('page', String(params.page));
     if (params?.limit) qs.set('limit', String(params.limit));
@@ -296,13 +298,14 @@ export const stockTransferService = {
   async receive(
     id: string,
     lines: { itemIndex: number; quantity: number; note?: string }[],
-    token: string
+    token: string,
+    requestId?: string
   ) {
     return handle(
       await fetch(`${API_URL}/api/stock-transfers/${id}/receive`, {
         method: 'POST',
         headers: jsonAuth(token),
-        body: JSON.stringify({ lines }),
+        body: JSON.stringify({ lines, requestId }),
       }),
       'Failed to record receipt'
     );

@@ -118,7 +118,9 @@ export default function ContactsNavHeader() {
       {/* Nav links */}
       <div className="flex min-w-0 flex-1 flex-wrap items-center pl-2">
         {navItems.map((item) => {
-          const isDirectActive = 'href' in item && item.href === pathname;
+          const isDirectActive = item.href === routes.contacts.list
+            ? pathname === routes.contacts.list || pathname.startsWith(`${routes.contacts.list}/`)
+            : item.href === pathname;
           const isDropdownActive =
             'items' in item &&
             (item.items?.some(
@@ -135,6 +137,7 @@ export default function ContactsNavHeader() {
               <Link
                 key={item.label}
                 href={item.href}
+                aria-current={isDirectActive ? (item.href === pathname ? 'page' : 'location') : undefined}
                 className={`relative flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-3 text-sm transition-colors md:px-4 ${
                   isActive
                     ? `${activeCls} text-[#b20202]`

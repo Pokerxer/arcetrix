@@ -4,6 +4,8 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname } from 'next/navigation';
+import { useSession } from 'next-auth/react';
+import { useAuthorization } from '@/hooks/use-authorization';
 import {
   PiCaretDown,
   PiClipboardTextDuotone,
@@ -171,8 +173,31 @@ const navItems: NavItem[] = [
   },
 ];
 
+/**
+ * tenant_staff may open only the PO list/detail, Receive Goods and stock
+ * transfers (see `config/route-roles.ts`); every other entry would bounce them.
+ */
+export function purchaseNavItemsForRole(role?: string | null, locationActions: string[] = []): NavItem[] {
+  if (role !== 'tenant_staff') return navItems;
+  const staffHrefs = new Set<string>([routes.eCommerce.purchases, routes.eCommerce.stockTransfers]);
+  // Receiving needs the purchase:receive grant (route-roles.ts).
+  if (locationActions.includes('purchase:receive')) staffHrefs.add(routes.eCommerce.receivePurchase);
+  return navItems
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((s) => staffHrefs.has(s.href.split('?')[0])),
+    }))
+    .filter((group) => group.items.length > 0);
+}
+
 export default function PurchasesNavHeader() {
   const pathname = usePathname();
+  const { data: session } = useSession();
+  const { locationActions } = useAuthorization();
+  const visibleNavItems = purchaseNavItemsForRole(
+    (session?.user as { role?: string } | undefined)?.role,
+    locationActions ?? []
+  );
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const navRef = useRef<HTMLElement>(null);
 
@@ -213,7 +238,7 @@ export default function PurchasesNavHeader() {
       </Link>
 
       <div className="flex min-w-0 flex-1 flex-wrap items-center pl-2">
-        {navItems.map((item) => {
+        {visibleNavItems.map((item) => {
           const isDropdownActive = item.items.some(
             (s) => s.href !== '#' && pathname.startsWith(s.href.split('?')[0])
           );

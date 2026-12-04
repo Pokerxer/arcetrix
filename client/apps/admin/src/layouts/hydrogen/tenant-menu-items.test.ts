@@ -17,7 +17,13 @@ test('owner can reach every administrator menu entry', () => {
 test('staff do not receive manager-only module links', () => {
   const tiles = buildTenantGroups('pro', 'tenant_staff').flatMap(group => group.tiles);
   const links = tiles.flatMap(tile => [tile.href, ...(tile.children ?? []).map(child => child.href)]);
-  expect(links.some(href => href.startsWith('/warehouses') || href.startsWith('/purchases') || href.startsWith('/contacts'))).toBe(false);
+  expect(links.some(href => href.startsWith('/warehouses') || href.startsWith('/contacts'))).toBe(false);
+  // Purchases (owner decision 2026-12-03): hidden unless granted in Roles & Permissions.
+  expect(links.some(href => href.startsWith('/purchases'))).toBe(false);
+  const granted = buildTenantGroups('pro', 'tenant_staff', undefined, ['purchase:view'])
+    .flatMap(group => group.tiles)
+    .flatMap(tile => [tile.href, ...(tile.children ?? []).map(child => child.href)]);
+  expect([...new Set(granted.filter(href => href.startsWith('/purchases')))]).toEqual(['/purchases']);
 });
 test('tenant owner can find document templates in the launcher', () => {
   const tiles = buildTenantGroups('pro', 'tenant_owner').flatMap(group => group.tiles);

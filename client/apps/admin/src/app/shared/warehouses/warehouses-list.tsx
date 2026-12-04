@@ -28,6 +28,9 @@ import {
 } from '@/services/warehouse.service';
 import { routes } from '@/config/routes';
 
+import LocationCardStats from './location/location-card-stats';
+import { useLocationSummary } from './location/use-location-summary';
+import type { LocationSummary } from '@/services/location-summary.service';
 import WarehouseFormModal, {
   EMPTY_WAREHOUSE_FORM as EMPTY,
   warehouseToForm,
@@ -107,11 +110,13 @@ function StatCard({
 
 function WarehouseCard({
   w,
+  summary,
   onView,
   onEdit,
   onDelete,
 }: {
   w: Warehouse;
+  summary?: LocationSummary;
   onView: () => void;
   onEdit: () => void;
   onDelete: () => void;
@@ -169,6 +174,7 @@ function WarehouseCard({
             </p>
           </div>
         </div>
+        <LocationCardStats summary={summary} />
 
         {/* Actions */}
         <div className="mt-auto flex items-center justify-between gap-2">
@@ -177,7 +183,7 @@ function WarehouseCard({
             onClick={onView}
             className="flex items-center gap-2 rounded-lg bg-[#b20202] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#9f0101]"
           >
-            View stock
+            Open
             <PiArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
           </button>
 
@@ -228,6 +234,7 @@ export default function WarehousesList() {
   const [form, setForm] = useState<WarehouseInput>(EMPTY);
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
+  const summaries = useLocationSummary(token);
 
   const load = useCallback(async () => {
     if (!token) {
@@ -331,10 +338,10 @@ export default function WarehousesList() {
                 DrinksHarbour
               </p>
               <h1 className="mt-0.5 text-2xl font-bold text-white">
-                Warehouses
+                Shops &amp; Locations
               </h1>
               <p className="mt-0.5 text-sm text-red-200">
-                Manage stock locations, stores & distribution centers
+                Shops, warehouses and distribution centres — with their registers and staff
               </p>
             </div>
           </div>
@@ -401,7 +408,7 @@ export default function WarehousesList() {
         {/* Section label */}
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-sm font-semibold text-gray-700">
-            All Warehouses
+            All locations
           </h2>
         </div>
 
@@ -439,6 +446,7 @@ export default function WarehousesList() {
               <WarehouseCard
                 key={w._id}
                 w={w}
+                summary={summaries.byId.get(w._id)}
                 onView={() => router.push(routes.warehouses.detail(w._id))}
                 onEdit={() => openEdit(w)}
                 onDelete={() => remove(w)}

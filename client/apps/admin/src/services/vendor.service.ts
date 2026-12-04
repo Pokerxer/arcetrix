@@ -55,6 +55,23 @@ async function apiFetch<T>(url: string, options?: RequestInit): Promise<T> {
 }
 
 export const vendorService = {
+  async searchPage(
+    query: string,
+    token: string,
+    page: number,
+    signal: AbortSignal
+  ): Promise<{ vendors: Vendor[]; hasMore: boolean }> {
+    const qs = new URLSearchParams({
+      q: query.trim(),
+      page: String(page),
+      limit: '20',
+    });
+    return apiFetch<{ vendors: Vendor[]; hasMore: boolean }>(
+      `${API_URL}/api/vendors/search?${qs}`,
+      { headers: { Authorization: `Bearer ${token}` }, signal }
+    );
+  },
+
   async search(query: string, token: string): Promise<Vendor[]> {
     if (!query || query.trim().length < 2) return [];
     const qs = new URLSearchParams({ q: query.trim(), limit: '10' });

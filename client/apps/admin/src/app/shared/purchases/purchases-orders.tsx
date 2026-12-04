@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import DocumentAuthorCell from './document-author-cell';
+import PurchaseOrdersPagination from './purchase-orders-pagination';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
@@ -77,6 +78,7 @@ function printOrderDoc(order: PurchaseOrder, companyName: string) {
 type TabKey = 'all' | 'rfq' | 'po' | 'to_receive' | 'to_bill';
 type ViewMode = 'list' | 'grid' | 'graph';
 type GraphPeriod = 'day' | 'month' | 'year';
+const ORDERS_PER_PAGE = 25;
 type SortCol =
   | 'poNumber'
   | 'vendor'
@@ -268,16 +270,19 @@ function OrderCard({
   onDelete,
   deleting,
   showBillNow,
+  canManage = true,
 }: {
   order: PurchaseOrder;
   onDelete: (e: React.MouseEvent, id: string) => void;
   deleting: string | null;
   showBillNow?: boolean;
+  /** false for tenant_staff — the server refuses edit/delete/bill for them */
+  canManage?: boolean;
 }) {
   const router = useRouter();
   const { tenant } = useTenant();
   const total = orderTotal(order);
-  const canModify = canModifyPurchaseDraft(order);
+  const canModify = canManage && canModifyPurchaseDraft(order);
   const ageDays = showBillNow
     ? daysSince(order.arrivalDate ?? order.updatedAt)
     : 0;
@@ -357,7 +362,7 @@ function OrderCard({
           })}
         </p>
         <div className="flex gap-1">
-          {showBillNow && (
+          {showBillNow && canManage && (
             <Link
               href={`${routes.eCommerce.createVendorBill}?po=${order._id}`}
               title="Create Bill"
@@ -1026,11 +1031,13 @@ function EmptyState({
   msg,
   vendorParam,
   inline,
+  canCreate = true,
 }: {
   tab: TabKey;
   msg: string;
   vendorParam: string | null;
   inline?: boolean;
+  canCreate?: boolean;
 }) {
   return (
     <div
@@ -1038,7 +1045,7 @@ function EmptyState({
     >
       <PiPackage className="h-10 w-10 text-gray-200" />
       <p className="text-sm font-medium text-gray-500">{msg}</p>
-      {tab === 'all' && (
+      {tab === 'all' && canCreate && (
         <Link
           href={
             vendorParam
@@ -1062,9 +1069,16 @@ export default function PurchasesOrders() {
   const { data: session } = useSession();
   const { tenant } = useTenant();
   const token = (session?.user as { token?: string })?.token ?? '';
+  // Staff hold purchase:view / purchase:receive grants only — no create, edit,
+  // delete or billing (the API refuses those for tenant_staff).
+  const canManage = (session?.user as { role?: string })?.role !== 'tenant_staff';
+  const visibleTabs = canManage ? TABS : TABS.filter((t) => t.key !== 'to_bill');
 
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const activeLoad = useRef<AbortController | null>(null);
+  const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState<TabKey>('all');
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -1079,22 +1093,30 @@ export default function PurchasesOrders() {
 
   const load = useCallback(async () => {
     if (!token) return;
+    activeLoad.current?.abort();
+    const controller = new AbortController();
+    activeLoad.current = controller;
     setLoading(true);
+    setLoadError('');
     try {
-      const params: Record<string, string> = {};
-      if (vendorParam) params.vendor = vendorParam;
-      const res = await purchaseOrderService.getPurchaseOrders(token, params);
-      const data: PurchaseOrder[] = res.data ?? res.data ?? [];
-      setOrders(data);
+      const { orders } = await purchaseOrderService.getAllPurchaseOrders(token, {
+        vendor: vendorParam ?? undefined,
+        maxPages: Infinity,
+        signal: controller.signal,
+      });
+      if (!controller.signal.aborted) setOrders(orders);
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to load orders');
+      if (controller.signal.aborted) return;
+      setOrders([]);
+      setLoadError(err instanceof Error ? err.message : 'Failed to load orders');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, [token, vendorParam]);
 
   useEffect(() => {
-    load();
+    void load();
+    return () => activeLoad.current?.abort();
   }, [load]);
 
   function toggleSort(col: SortCol) {
@@ -1223,6 +1245,24 @@ export default function PurchasesOrders() {
     sortDir,
   ]);
 
+  useEffect(() => {
+    setPage(1);
+  }, [
+    activeTab,
+    search,
+    vendorFilter,
+    warehouseFilter,
+    datePreset,
+    sortCol,
+    sortDir,
+    vendorParam,
+  ]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / ORDERS_PER_PAGE));
+  const currentPage = Math.min(page, totalPages);
+  const firstIndex = (currentPage - 1) * ORDERS_PER_PAGE;
+  const visibleOrders = filtered.slice(firstIndex, firstIndex + ORDERS_PER_PAGE);
+
   const EMPTY_MSGS: Record<TabKey, string> = {
     all: 'No purchase orders yet',
     rfq: 'No open quotation requests',
@@ -1230,6 +1270,10 @@ export default function PurchasesOrders() {
     to_receive: 'All goods have been received',
     to_bill: 'All received orders have been billed — great work!',
   };
+  const emptyMessage =
+    search.trim() || hasActiveFilters
+      ? 'No purchase orders match your search or filters'
+      : EMPTY_MSGS[activeTab];
 
   const Th = ({
     col,
@@ -1288,21 +1332,24 @@ export default function PurchasesOrders() {
           <button
             type="button"
             onClick={load}
+            disabled={deletingId !== null}
             title="Refresh"
             className={`rounded-lg border border-gray-200 p-2 text-gray-500 hover:bg-gray-50 ${loading ? 'animate-spin' : ''}`}
           >
             <PiArrowClockwise className="h-4 w-4" />
           </button>
-          <Link
-            href={
-              vendorParam
-                ? `${routes.eCommerce.createPurchase}?vendor=${vendorParam}`
-                : routes.eCommerce.createPurchase
-            }
-            className="flex items-center gap-1.5 rounded-lg bg-[#b20202] px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-[#9a0101]"
-          >
-            <PiPlus className="h-4 w-4" /> New Order
-          </Link>
+          {canManage && (
+            <Link
+              href={
+                vendorParam
+                  ? `${routes.eCommerce.createPurchase}?vendor=${vendorParam}`
+                  : routes.eCommerce.createPurchase
+              }
+              className="flex items-center gap-1.5 rounded-lg bg-[#b20202] px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-[#9a0101]"
+            >
+              <PiPlus className="h-4 w-4" /> New Order
+            </Link>
+          )}
         </div>
       </div>
 
@@ -1339,7 +1386,7 @@ export default function PurchasesOrders() {
               v > 0 ? `${v} · ${fmtCurrency(outstandingTotal, currency)}` : '0',
             onClick: () => setActiveTab('to_bill'),
           },
-        ].map(({ icon, iconCls, label, value, fmt, onClick }) => (
+        ].filter((card) => canManage || card.label !== 'Outstanding (To Bill)').map(({ icon, iconCls, label, value, fmt, onClick }) => (
           <div
             key={label}
             onClick={onClick}
@@ -1365,7 +1412,7 @@ export default function PurchasesOrders() {
       {/* ── Tabs ────────────────────────────────────────────────── */}
       <div className="mb-4 border-b border-gray-200">
         <div className="flex overflow-x-auto">
-          {TABS.map((tab) => (
+          {visibleTabs.map((tab) => (
             <button
               key={tab.key}
               type="button"
@@ -1468,6 +1515,7 @@ export default function PurchasesOrders() {
           <div className="relative min-w-[220px] max-w-sm flex-1">
             <PiMagnifyingGlass className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
             <input
+              aria-label="Search purchase orders"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search PO#, vendor, warehouse, product…"
@@ -1475,6 +1523,8 @@ export default function PurchasesOrders() {
             />
             {search && (
               <button
+                type="button"
+                aria-label="Clear purchase order search"
                 onClick={() => setSearch('')}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
               >
@@ -1483,7 +1533,7 @@ export default function PurchasesOrders() {
             )}
           </div>
         )}
-        {view !== 'graph' && !loading && (
+        {view !== 'graph' && !loading && !loadError && (
           <p className="shrink-0 text-sm text-gray-400">
             {filtered.length} result{filtered.length !== 1 ? 's' : ''}
           </p>
@@ -1604,8 +1654,17 @@ export default function PurchasesOrders() {
         </div>
       )}
 
+      {loadError && (
+        <p
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+        >
+          {loadError}
+        </p>
+      )}
+
       {/* ── Grid view ───────────────────────────────────────────── */}
-      {view === 'grid' &&
+      {!loadError && view === 'grid' &&
         (loading ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {Array.from({ length: 6 }).map((_, i) => (
@@ -1615,25 +1674,27 @@ export default function PurchasesOrders() {
         ) : filtered.length === 0 ? (
           <EmptyState
             tab={activeTab}
-            msg={EMPTY_MSGS[activeTab]}
+            msg={emptyMessage}
             vendorParam={vendorParam}
+            canCreate={canManage}
           />
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((o) => (
+            {visibleOrders.map((o) => (
               <OrderCard
                 key={o._id}
                 order={o}
                 onDelete={handleDelete}
                 deleting={deletingId}
                 showBillNow={activeTab === 'to_bill'}
+                canManage={canManage}
               />
             ))}
           </div>
         ))}
 
       {/* ── List view ───────────────────────────────────────────── */}
-      {view === 'list' && (
+      {!loadError && view === 'list' && (
         <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
           <table className="w-full text-sm">
             <thead className="sticky top-0 z-10 bg-gray-50/95 backdrop-blur">
@@ -1672,14 +1733,15 @@ export default function PurchasesOrders() {
                   <td colSpan={9} className="py-16 text-center">
                     <EmptyState
                       tab={activeTab}
-                      msg={EMPTY_MSGS[activeTab]}
+                      msg={emptyMessage}
                       vendorParam={vendorParam}
                       inline
+                      canCreate={canManage}
                     />
                   </td>
                 </tr>
               ) : (
-                filtered.map((order) => {
+                visibleOrders.map((order) => {
                   const total = orderTotal(order);
                   const canModify = canModifyPurchaseDraft(order);
                   const isDeleting = deletingId === order._id;
@@ -1801,7 +1863,7 @@ export default function PurchasesOrders() {
                             </div>
                           ) : (
                             <>
-                              {isOutstanding && (
+                              {isOutstanding && canManage && (
                                 <Link
                                   href={`${routes.eCommerce.createVendorBill}?po=${order._id}`}
                                   title="Create Bill"
@@ -1839,7 +1901,7 @@ export default function PurchasesOrders() {
                               >
                                 <PiEye className="h-4 w-4" />
                               </Link>
-                              {canModify && (
+                              {canModify && canManage && (
                                 <Link
                                   href={routes.eCommerce.editPurchase(
                                     order._id
@@ -1850,7 +1912,7 @@ export default function PurchasesOrders() {
                                   <PiPencilSimple className="h-4 w-4" />
                                 </Link>
                               )}
-                              {canModify && (
+                              {canModify && canManage && (
                                 <button
                                   type="button"
                                   title="Delete"
@@ -1890,8 +1952,16 @@ export default function PurchasesOrders() {
         </div>
       )}
 
+      {!loadError && !loading && view !== 'graph' && totalPages > 1 && (
+        <PurchaseOrdersPagination
+          page={currentPage}
+          totalPages={totalPages}
+          onPageChange={setPage}
+        />
+      )}
+
       {/* ── Graph view ──────────────────────────────────────────── */}
-      {view === 'graph' &&
+      {!loadError && view === 'graph' &&
         (loading ? (
           <div className="space-y-4">
             <div className="h-64 animate-pulse rounded-xl border border-gray-200 bg-white" />

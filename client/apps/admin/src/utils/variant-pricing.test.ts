@@ -89,6 +89,19 @@ it('shows the base price when single-item mode retains hidden size rows', () => 
 });
 
 describe('variant pricing with optional base defaults', () => {
+  it('omits stock counts from the size editor payload', () => {
+    const payload = transformFormData({
+      subProductData: {
+        ...variantProduct.subProductData,
+        sizes: [{ ...variantProduct.subProductData.sizes[0], stock: 84, reservedStock: 4, availableStock: 80 }],
+      },
+    });
+    expect(payload.sizes[0]).toMatchObject({ size: '50cl', basePrice: 1500 });
+    for (const field of ['stock', 'reservedStock', 'availableStock']) {
+      expect(payload.sizes[0]).not.toHaveProperty(field);
+    }
+  });
+
   it('handles numeric input strings without treating zero as an explicit default', () => {
     expect(
       resolveSubProductPricing({

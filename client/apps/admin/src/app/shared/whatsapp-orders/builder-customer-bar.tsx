@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+import { routes } from '@/config/routes';
 import { useEffect, useState } from 'react';
 import {
   Combobox,
@@ -22,6 +24,7 @@ export interface CustomerDraft {
   lastName: string;
   email: string;
   phone: string;
+  quotationName?: string;
   _id?: string;
   loyaltyPoints?: number;
   loyaltyTier?: string;
@@ -45,6 +48,7 @@ export default function BuilderCustomerBar({
   liveLoyalty,
   loyaltyLoading,
   loyaltyUnavailable,
+  editingQuotation = false,
 }: {
   value: CustomerDraft;
   onChange: (customer: CustomerDraft) => void;
@@ -52,6 +56,7 @@ export default function BuilderCustomerBar({
   liveLoyalty?: Pick<WhatsAppCustomer, 'loyaltyPoints' | 'loyaltyTier'>;
   loyaltyLoading?: boolean;
   loyaltyUnavailable?: boolean;
+  editingQuotation?: boolean;
 }) {
   const [search, setSearch] = useState('');
   const [result, setResult] = useState<{
@@ -160,6 +165,10 @@ export default function BuilderCustomerBar({
                   )}
                 </p>
               </div>
+              <div className="flex flex-wrap gap-4">
+              <Link href={routes.whatsappOrders.customer(value._id)} className="text-xs font-semibold text-gray-700 hover:underline">
+                Customer account
+              </Link>
               <button
                 type="button"
                 onClick={() => {
@@ -170,10 +179,18 @@ export default function BuilderCustomerBar({
               >
                 Change customer
               </button>
+              </div>
             </div>
-            {(value.needsLastName || !value.lastName) && (
+            {editingQuotation && (
               <label className="mt-3 block text-sm">
-                Last name for this order
+                First name for quotation
+                <input className={fieldClass} value={value.firstName}
+                  onChange={e => onChange({ ...value, firstName: e.target.value })} />
+              </label>
+            )}
+            {(editingQuotation || value.needsLastName || !value.lastName) && (
+              <label className="mt-3 block text-sm">
+                {editingQuotation ? 'Last name for quotation' : 'Last name for this order'}
                 <input
                   className={fieldClass}
                   value={value.lastName}
@@ -183,9 +200,9 @@ export default function BuilderCustomerBar({
                 />
               </label>
             )}
-            {(value.needsPhone || !value.phone) && (
+            {(editingQuotation || value.needsPhone || !value.phone) && (
               <label className="mt-3 block text-sm">
-                Phone for this order
+                {editingQuotation ? 'Phone for quotation (optional)' : 'Phone for this order'}
                 <input
                   type="tel"
                   className={fieldClass}
@@ -325,6 +342,32 @@ export default function BuilderCustomerBar({
               </ComboboxOptions>
             </div>
           </Combobox>
+        )}
+        {!value._id && !adding && (
+          <label className="mt-3 block space-y-1 text-sm">
+            <span>Customer name for quotation (optional)</span>
+            <input
+              className={fieldClass}
+              value={value.quotationName ?? ''}
+              maxLength={300}
+              onChange={(event) => onChange({ ...value, quotationName: event.target.value })}
+            />
+            <span className="block text-xs text-gray-500">You can save a quotation without a phone or email.</span>
+          </label>
+        )}
+        {editingQuotation && !value._id && !adding && (
+          <div className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+            <label>
+              Quotation email (optional)
+              <input className={fieldClass} type="email" value={value.email}
+                onChange={e => onChange({ ...value, email: e.target.value })} />
+            </label>
+            <label>
+              Quotation phone (optional)
+              <input className={fieldClass} type="tel" value={value.phone}
+                onChange={e => onChange({ ...value, phone: e.target.value })} />
+            </label>
+          </div>
         )}
       </div>
     </section>

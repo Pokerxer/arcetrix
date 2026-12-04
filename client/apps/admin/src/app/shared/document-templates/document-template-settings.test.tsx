@@ -24,9 +24,10 @@ vi.mock('@/hooks/use-authorization', () => ({
 vi.mock('@/services/document-template.service', () => ({
   documentPreferences: vi.fn(),
 }));
+vi.mock('@/utils/print/pdf-render', () => ({ renderDocument: vi.fn() }));
 vi.mock('./pdf-preview', () => ({
   default: ({ model }: { model: DocumentModel }) => (
-    <output>{model.templateId}</output>
+    <output aria-label="Document preview">{model.templateId} · {model.companyName}</output>
   ),
 }));
 
@@ -51,7 +52,7 @@ it('saves an invoice default and loads it in a new invoice export', async () => 
   const settings = render(<DocumentTemplateSettings />);
   const invoices = await screen.findByRole('combobox', { name: 'Invoices' });
   expect((invoices as HTMLSelectElement).value).toBe('');
-  expect(screen.getByRole('status').textContent).toBe('modern');
+  expect(screen.getByRole('status').textContent).toBe('modern · My Shop');
 
   fireEvent.change(invoices, { target: { value: 'balance-first' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }));
@@ -94,5 +95,54 @@ it('saves an invoice default and loads it in a new invoice export', async () => 
     expect(saved.families?.invoice).toBe('balance-first');
   } finally {
     dialog.showModal = showModal;
+  }
+});
+
+it('previews a platform invoice with its own letterhead and template defaults', async () => {
+  vi.mocked(documentPreferences).mockClear();
+  const dialog = HTMLDialogElement.prototype;
+  const showModal = dialog.showModal;
+  dialog.showModal = function () {
+    this.open = true;
+  };
+  try {
+    render(
+      <DocumentExportDialog
+        request={{ models: [{ ...templateSample('invoice', 'DrinksHarbour'), issuerScope: 'platform' }] }}
+        onClose={() => {}}
+      />
+    );
+    expect((await screen.findByLabelText('Document preview')).textContent).toBe('classic · DrinksHarbour');
+    expect(documentPreferences).not.toHaveBeenCalled();
+    expect(screen.queryByRole('link', { name: 'Manage defaults' })).toBeNull();
+  } finally {
+    dialog.showModal = showModal;
+  }
+});
+
+it('sends the selected quotation template through the chosen channel', async () => {
+  const { renderDocument } = await import('@/utils/print/pdf-render');
+  const renderPdf = vi.mocked(renderDocument);
+  renderPdf.mockImplementation(model => ({
+    output: () => `data:application/pdf;base64,${model.templateId}`,
+  }) as ReturnType<typeof renderDocument>);
+  const send = vi.fn().mockResolvedValue(undefined);
+  const original = HTMLDialogElement.prototype.showModal;
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  try {
+    render(<DocumentExportDialog request={{
+      models: [{ ...templateSample('sales'), kind: 'quotation', issuerScope: 'platform' }],
+      share: { email: 'buyer@example.com', phone: '08012345678', send },
+    }} onClose={() => {}} />);
+    const picker = await screen.findByRole('combobox', { name: 'Template' });
+    fireEvent.change(picker, { target: { value: 'folio' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send by email' }));
+    await screen.findByText('Quotation sent by email.');
+    expect(send).toHaveBeenCalledWith('email', 'folio');
+    fireEvent.click(screen.getByRole('button', { name: 'Send by WhatsApp' }));
+    await screen.findByText('Quotation submitted to WhatsApp.');
+    expect(send).toHaveBeenCalledWith('whatsapp', 'folio');
+  } finally {
+    HTMLDialogElement.prototype.showModal = original;
   }
 });

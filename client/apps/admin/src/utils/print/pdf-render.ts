@@ -79,8 +79,17 @@ export function renderDocument(model: DocumentModel, target?: jsPDF): jsPDF {
   if (t.totalsPlacement !== 'before-items') totals();
   if (m.words) paragraph('Amount in words', m.words);
   for (const table of m.miniTables ?? []) {
-    ensure(60);
-    paragraph(table.title, '');
+    if (table.compact) {
+      // Keep the short heading with the table header and first row.
+      ensure(68);
+      doc.setFont(t.font, 'bold').setFontSize(8);
+      color(doc, '#374151');
+      doc.text(table.title, M, y + 8);
+      y += 16;
+    } else {
+      ensure(60);
+      paragraph(table.title, '');
+    }
     y =
       drawTable(
         doc,
@@ -89,11 +98,32 @@ export function renderDocument(model: DocumentModel, target?: jsPDF): jsPDF {
         table.rows,
         y,
         true
-      ) + 14;
+      ) + (table.compact ? 10 : 14);
   }
   for (const group of m.kvGroups ?? [])
     paragraph(group.title, group.items.map(([label, value]) => `${label}: ${value}`).join('\n'));
-  for (const section of m.sections) paragraph(section.title, section.body);
+  for (const section of m.sections) {
+    const link = section.link;
+    const inset = section.compact ? 0 : 14;
+    if (section.compact) {
+      doc.setFont(t.font, 'normal').setFontSize(8.5);
+      const lines = doc.splitTextToSize(`${section.title} — ${section.body}`, CW) as string[];
+      ensure(lines.length * 12 + (link ? 30 : 8));
+      color(doc, '#374151');
+      doc.text(lines, M, y + 9);
+      y += lines.length * 12 + 4;
+    } else {
+      if (link) ensure(86);
+      paragraph(section.title, section.body);
+    }
+    if (link) {
+      ensure(26);
+      doc.setFont(t.font, 'bold').setFontSize(9);
+      color(doc, '#1d4ed8');
+      doc.textWithLink(link.label, M + inset, y + (section.compact ? 8 : 0), { url: link.url });
+      y += 20;
+    }
+  }
   if (m.signatures.length) {
     const width = CW / m.signatures.length;
     const columns = m.signatures.map((signature) => {

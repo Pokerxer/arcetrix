@@ -104,12 +104,13 @@ const jsonAuth = (token: string) => ({
 export const warehouseService = {
   async getWarehouses(
     token: string,
-    params?: { isActive?: boolean; type?: string }
+    params?: { isActive?: boolean; type?: string; purpose?: 'adjustment' }
   ): Promise<{success: boolean; data: Warehouse[]}> {
     const qs = new URLSearchParams();
     if (params?.isActive !== undefined)
       qs.set('isActive', String(params.isActive));
     if (params?.type) qs.set('type', params.type);
+    if (params?.purpose) qs.set('purpose', params.purpose);
     const url = `${API_URL}/api/warehouses${qs.toString() ? `?${qs}` : ''}`;
     return handle(
       await fetch(url, { headers: auth(token) }),

@@ -1,28 +1,23 @@
 'use client';
 
 // app/shared/warehouses/warehouse-detail/managers-panel.tsx
-// Manager picker for this location. Fetches the tenant's staff-level users
-// once on mount (limit 200), filters them client-side to the tenant-scoped
-// roles, and lets an admin tick who manages this warehouse. Saving replaces
+// Manager picker for this location. Fetches the tenant's own staff once on
+// mount from GET /api/employees (tenant owner/admin, tenant taken from the
+// session — the same guard as the managers PATCH; /api/users is platform-admin
+// only and denied tenant owners), and lets an admin tick who manages it. Saving replaces
 // the whole list via PATCH /api/warehouses/:id/managers and asks the parent
 // to refetch so the rest of the screen reflects the new manager set.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { PiMagnifyingGlassBold, PiUsersBold } from 'react-icons/pi';
-import {
-  listAdminUsers,
-  TENANT_SCOPED_ROLES,
-  type AdminUserRow,
-} from '@/services/adminUser.service';
+import { employeeService, type Employee } from '@/services/employee.service';
 import { warehouseService, type Warehouse } from '@/services/warehouse.service';
 
-/** Only tenant-scoped roles can be handed warehouse responsibility. */
-const MANAGER_ROLES = new Set<string>(TENANT_SCOPED_ROLES);
+type StaffRow = Pick<Employee, '_id' | 'firstName' | 'lastName' | 'email' | 'role'>;
 
-function rowName(u: AdminUserRow): string {
+function rowName(u: StaffRow): string {
   return (
-    u.displayName ||
     [u.firstName, u.lastName].filter(Boolean).join(' ').trim() ||
     u.email ||
     u._id
@@ -38,7 +33,7 @@ export default function ManagersPanel({
   token: string;
   onChanged: () => void;
 }) {
-  const [users, setUsers] = useState<AdminUserRow[] | null>(null);
+  const [users, setUsers] = useState<StaffRow[] | null>(null);
   const [loadError, setLoadError] = useState('');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<Set<string>>(() => loadSelected(warehouse));
@@ -48,8 +43,8 @@ export default function ManagersPanel({
     if (!token) return;
     setLoadError('');
     try {
-      const res = await listAdminUsers({ limit: 200 }, token);
-      setUsers(res.users.filter((u) => MANAGER_ROLES.has(u.role)));
+      const res = await employeeService.getEmployees(token);
+      setUsers(res.data?.employees ?? []);
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : 'Failed to load users');
     }

@@ -26,6 +26,7 @@ export default function PurchasesPODetail({ id }: { id: string }) {
   const router = useRouter();
   const { data: session } = useSession();
   const { tenant } = useTenant();
+  const isStaff = session?.user?.role === 'tenant_staff';
   const token = (session?.user as { token?: string })?.token ?? '';
 
   const [po, setPO] = useState<PurchaseOrder | null>(null);
@@ -39,7 +40,7 @@ export default function PurchasesPODetail({ id }: { id: string }) {
     try {
       const [poRes, returnsRes] = await Promise.all([
         purchaseOrderService.getPurchaseOrder(id, token),
-        vendorReturnService
+        isStaff ? null : vendorReturnService
           .getVendorReturns(token, { purchaseOrder: id, limit: 50 })
           .catch(() => null),
       ]);
@@ -50,7 +51,7 @@ export default function PurchasesPODetail({ id }: { id: string }) {
     } finally {
       setLoading(false);
     }
-  }, [id, token]);
+  }, [id, token, isStaff]);
 
   useEffect(() => {
     load();
@@ -220,7 +221,13 @@ export default function PurchasesPODetail({ id }: { id: string }) {
         </div>
       </div>
 
-      <PurchaseWorkflowActions
+      {isStaff ? (
+        po.canReceiveAtLocation && getPurchaseWorkflow(po).canReceive && (
+          <Link href={routes.eCommerce.purchaseReceipt(id)} className="mb-4 inline-block rounded-lg bg-[#b20202] px-4 py-2 text-sm font-semibold text-white">
+            Receive Products
+          </Link>
+        )
+      ) : <PurchaseWorkflowActions
         order={po}
         busy={acting}
         onAction={(action) => actionHandlers[action]()}
@@ -231,7 +238,7 @@ export default function PurchasesPODetail({ id }: { id: string }) {
         }}
         onDuplicate={handleDuplicate}
         onDelete={handleDelete}
-      />
+      />}
 
       <div className="mb-5 grid grid-cols-1 overflow-hidden rounded-xl border border-gray-200 bg-white sm:grid-cols-2 xl:grid-cols-5">
         {[
@@ -275,7 +282,7 @@ export default function PurchasesPODetail({ id }: { id: string }) {
         </div>
       )}
 
-      <PurchaseDetailReturns returns={returns} currency={po.currency} />
+      {!isStaff && <PurchaseDetailReturns returns={returns} currency={po.currency} />}
     </div>
   );
 }

@@ -268,7 +268,7 @@ export const ROUTE_CAPABILITIES: RouteRequirement[] = [
   { prefix: '/point-of-sale', anyOf: ANY_POS, label: 'Point of Sale' },
   { prefix: '/pos', anyOf: ANY_POS, label: 'Point of Sale' },
   { prefix: '/inventory', anyOf: ['inventory'], label: 'Inventory' },
-  { prefix: '/warehouses', anyOf: ['inventory'], label: 'Warehouses' },
+  { prefix: '/warehouses', anyOf: ['inventory'], label: 'Shops & Locations' },
 
   {
     prefix: '/analytics',

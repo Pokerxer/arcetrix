@@ -265,6 +265,11 @@ export default function SettingsWarehouseCards({
   const needsBatches = requiresBatchTracking(wh);
   const batchOffNote = 'Requires batch & expiry tracking';
   const q = query.trim().toLowerCase();
+  const activeWarehouses = warehouses.filter((warehouse) => warehouse.isActive);
+  const defaultUnavailable = Boolean(wh.defaultWarehouse && !activeWarehouses.some((warehouse) => warehouse._id === wh.defaultWarehouse));
+  const fallbackOrder = [...activeWarehouses].sort((a, b) => a._id.localeCompare(b._id));
+  const automaticDefault = fallbackOrder.find((warehouse) => warehouse.isDefault) ??
+    fallbackOrder.find((warehouse) => wh.marketplaceWarehouses?.includes(warehouse._id));
   const vis = (...terms: string[]) =>
     !q || terms.some((t) => t.toLowerCase().includes(q));
 
@@ -294,21 +299,24 @@ export default function SettingsWarehouseCards({
       <SectionCard id="wh_general" icon={<PiWarehouse size={16} />} title="General">
         <Row
           label="Default warehouse"
-          sub="Used for DrinksHarbour checkout and pre-selected for stock operations and receiving."
+          sub="Preferred for DrinksHarbour checkout and WhatsApp orders. Automatic uses the location marked as default or an active marketplace warehouse if none is marked."
         >
           <select
+            aria-label="Default warehouse"
             value={wh.defaultWarehouse}
             onChange={(e) => setWhField('defaultWarehouse', e.target.value)}
             className="max-w-[220px] truncate rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-900 shadow-sm focus:border-[#b20202] focus:outline-none focus:ring-2 focus:ring-[#b20202]/20"
           >
-            <option value="">No default</option>
-            {warehouses.map((w) => (
+            <option value="">{automaticDefault ? `Automatic (${automaticDefault.name})` : 'Automatic'}</option>
+            {defaultUnavailable && <option value={wh.defaultWarehouse} disabled>Unavailable default warehouse</option>}
+            {activeWarehouses.map((w) => (
               <option key={w._id} value={w._id}>
                 {w.name}
                 {w.code ? ` (${w.code})` : ''}
               </option>
             ))}
           </select>
+          {defaultUnavailable && <p className="mt-1 max-w-[220px] text-xs text-amber-800">Choose an active warehouse or Automatic to restore standard checkout.</p>}
         </Row>
         <MarketplaceWarehousePicker
           warehouses={warehouses}

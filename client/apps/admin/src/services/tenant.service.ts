@@ -245,9 +245,34 @@ export async function getAdminTenantById(
 }
 
 export interface OwnerInvite {
-  email: string;
-  /** false when the account was created but the invite email failed to send */
+  email: string | null;
+  /** false when the account exists but the invite email was not delivered */
   emailSent: boolean;
+  /** true when the email carries a set-password link (7 days) */
+  setupLinkIncluded?: boolean;
+  /** 'no_owner' when the tenant has no owner account to email */
+  reason?: string;
+}
+
+/** One sentence for a toast; never claims an email went out when it did not. */
+export function ownerInviteMessage(invite: OwnerInvite): { ok: boolean; text: string } {
+  if (invite.reason === 'no_owner' || !invite.email) {
+    return { ok: false, text: 'No owner account — add an owner email in Edit tenant' };
+  }
+  if (!invite.emailSent) {
+    return { ok: false, text: `Could not email ${invite.email} — use Resend invite once email is working` };
+  }
+  return { ok: true, text: `Login email sent to ${invite.email}` };
+}
+
+export async function resendOwnerInvite(
+  token: string,
+  id: string
+): Promise<{ ownerInvite: OwnerInvite }> {
+  return apiFetch(`${API_URL}/api/tenants/admin/${id}/resend-invite`, {
+    method: 'POST',
+    headers: authHeaders(token),
+  });
 }
 
 export async function createAdminTenant(
@@ -265,7 +290,7 @@ export async function updateAdminTenant(
   token: string,
   id: string,
   data: Partial<TenantFormData>
-): Promise<{ tenant: AdminTenant }> {
+): Promise<{ tenant: AdminTenant; ownerInvite?: OwnerInvite }> {
   return apiFetch(`${API_URL}/api/tenants/admin/${id}`, {
     method: 'PUT',
     headers: authHeaders(token),

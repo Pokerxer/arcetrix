@@ -1,6 +1,6 @@
 import ModuleNavHeader from '@/app/shared/module-nav-header';
 import { routes } from '@/config/routes';
-import { PiPlusCircleDuotone, PiReceiptDuotone, PiWhatsappLogoDuotone } from 'react-icons/pi';
+import { PiPlusCircleDuotone, PiReceiptDuotone, PiWhatsappLogoDuotone, PiUsersDuotone } from 'react-icons/pi';
 
 const LIST_HREF = routes.whatsappOrders.list;
 
@@ -25,6 +25,11 @@ export default function WhatsAppOrdersLayout({
               label: 'Intake',
               href: LIST_HREF,
               icon: <PiWhatsappLogoDuotone />,
+            },
+            {
+              label: 'Customers',
+              href: routes.whatsappOrders.customers,
+              icon: <PiUsersDuotone />,
             },
             {
               label: 'New order',

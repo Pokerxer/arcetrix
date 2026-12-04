@@ -11,7 +11,10 @@ import {
 import { PiX, PiArrowClockwise, PiPackage } from 'react-icons/pi';
 import CatalogueSearch from '../sales/sales-catalog-search';
 import CatalogueFooter from '../sales/sales-catalog-footer';
-import SalesCatalogueFilters from '../sales/sales-catalog-filters';
+import { emptyFilters } from '../sales/sales-catalog-data';
+import PurchaseCatalogueFilterSidebar, {
+  activePurchaseCatalogueFilters,
+} from './purchase-catalogue-filter-sidebar';
 import { usePurchaseCatalogue } from './use-purchase-catalogue';
 import PurchasesCatalogCard from './purchases-catalog-card';
 import type { ProductLineSelection } from '../sales/product-line-search';
@@ -76,11 +79,7 @@ export default function PurchasesCatalogModal({
   const pagination = data?.pagination;
   const products = data?.products || [];
   const filtered =
-    !!query.trim() ||
-    filters.inStock ||
-    filters.categories.length > 0 ||
-    filters.brands.length > 0 ||
-    filters.types.length > 0;
+    !!query.trim() || activePurchaseCatalogueFilters(filters) > 0;
   return (
     <Dialog open={open} onClose={onClose} className="relative z-[90]">
       <DialogBackdrop className="fixed inset-0 bg-gray-950/50 backdrop-blur-sm" />
@@ -107,21 +106,16 @@ export default function PurchasesCatalogModal({
               </button>
             </div>
             <CatalogueSearch value={query} onChange={setQuery} />
-          </header>
-          <div
-            ref={scroll}
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-gray-50/60"
-          >
-            <SalesCatalogueFilters
-              filters={filters}
-              facets={facets}
-              onChange={setFilters}
-            />
-            <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
+            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+              <PurchaseCatalogueFilterSidebar
+                filters={filters}
+                facets={facets}
+                onChange={setFilters}
+              />
               <p
                 role="status"
                 aria-live="polite"
-                className="text-xs text-gray-500"
+                className="flex-1 text-xs text-gray-500"
               >
                 {error
                   ? 'Catalogue unavailable'
@@ -140,6 +134,11 @@ export default function PurchasesCatalogModal({
                 Refresh
               </button>
             </div>
+          </header>
+          <div
+            ref={scroll}
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-gray-50/60 py-3"
+          >
             <section
               aria-label="Catalogue results"
               aria-busy={loading}
@@ -189,13 +188,7 @@ export default function PurchasesCatalogModal({
                       type="button"
                       onClick={() => {
                         setQuery('');
-                        setFilters({
-                          categories: [],
-                          brands: [],
-                          types: [],
-                          inStock: false,
-                          sort: 'name',
-                        });
+                        setFilters(emptyFilters);
                       }}
                       className="min-h-10 rounded-lg border border-gray-200 px-4 text-xs font-semibold text-gray-700"
                     >

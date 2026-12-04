@@ -58,6 +58,21 @@ import {
 // because the matching `routes` entry points somewhere else (noted inline).
 export const menuItems = [
   { name: 'Occasion requests', href: '/occasion-requests', icon: <PiClipboardTextDuotone />, platformOnly: true },
+  {
+    name: 'DrinksHarbour Business',
+    href: '#',
+    icon: <PiBuildingsDuotone />,
+    platformOnly: true,
+    dropdownItems: [
+      { name: 'Business overview', href: routes.businessOperations },
+      { name: 'Business accounts', href: `${routes.businessOperations}/accounts` },
+      { name: 'Procurement requests', href: `${routes.businessOperations}/requests` },
+      { name: 'External suppliers', href: `${routes.businessOperations}/suppliers` },
+      { name: 'Membership settings', href: `${routes.businessOperations}/memberships` },
+      { name: 'Business quotations', href: `${routes.businessOperations}/quotations` },
+      { name: 'Business orders', href: `${routes.businessOperations}/orders` },
+    ],
+  },
   // ─── Overview ───────────────────────────────────────────────
   {
     name: 'Overview',
@@ -270,11 +285,11 @@ export const menuItems = [
     ],
   },
   {
-    name: 'Warehouses',
+    name: 'Shops & Locations',
     href: '#',
     icon: <PiWarehouseDuotone />,
     dropdownItems: [
-      { name: 'All Warehouses', href: routes.warehouses.list },
+      { name: 'All Locations', href: routes.warehouses.list },
       { name: 'Warehouse Analysis', href: routes.warehouses.analysis },
     ],
   },

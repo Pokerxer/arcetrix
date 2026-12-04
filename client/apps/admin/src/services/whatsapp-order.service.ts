@@ -47,7 +47,7 @@ export interface ManualPrintLine {
 
 /** Manual order payload v2 — v1 plus the printLines presentation block. */
 export type ManualOrderPayloadV2 = Omit<ManualOrderPayload, 'manualOrder'> & {
-  manualOrder: { originChannel: 'whatsapp'; printLines?: ManualPrintLine[]; deliveryFeeOverride?: number; customerId?: string };
+  manualOrder: { originChannel: 'whatsapp'; printLines?: ManualPrintLine[]; deliveryFeeOverride?: number; customerId?: string; customerType?: 'retail' | 'business' };
 };
 
 /** The client line model for ALL builder line types (products, sections, notes). */
@@ -65,9 +65,41 @@ export interface BuilderLine {
   quantity: number;
   /** Server-priced (preview) — null/absent means "pricing…". */
   unitPrice?: number;
+  preserveQuotePrice?: boolean;
+  checkoutUnitPrice?: number;
   availableStock?: number;
   /** Per-line note / section fallback text. */
   description?: string;
+}
+
+export interface WhatsAppQuotationDraft {
+  customerId?: string | null;
+  customer: Pick<NonNullable<Order['shippingAddress']>, 'fullName' | 'email' | 'phone' | 'addressLine1' | 'city' | 'state' | 'country'>;
+  lines: Array<Pick<BuilderLine, 'lineType' | 'productName' | 'sizeName' | 'tenantName' | 'description' | 'subProductId' | 'productId' | 'sizeId' | 'tenantId'> & {
+    quantity?: number;
+    unitPrice?: number;
+  }>;
+  shippingFee: number | null;
+  delivery?: { zipCode: string; pin?: { lat: number; lon: number } };
+}
+
+export interface WhatsAppQuotation extends WhatsAppQuotationDraft {
+  _id: string;
+  createdAt: string;
+  subtotal: number;
+  total: number;
+  revision?: number;
+  customerAccount?: string;
+  paymentLocked?: boolean;
+}
+
+export interface WhatsAppQuotationPayment {
+  paid: boolean;
+  authorizationUrl?: string;
+  reference?: string;
+  customerPaymentUrl?: string;
+  amount: number;
+  currency: string;
 }
 
 export interface TenantOffer {
@@ -112,13 +144,60 @@ export interface WhatsAppCustomerContext {
 }
 
 export interface InvoiceIssueResult {
-  invoiceUrl: string;
-  reference: string;
+  invoiceUrl: string | null;
+  reference?: string;
+  customerPaymentUrl?: string;
   authorizationUrl: string | null;
   resendOnly: boolean;
+  invoice?: Order['invoice'];
 }
 
 export const whatsappOrderService = {
+  async customerPaymentLink(token: string, customerId: string, create = false) {
+    const res = await fetch(`${API_URL}/api/whatsapp-orders/customers/${encodeURIComponent(customerId)}/payment-link`, {
+      method: create ? 'POST' : 'GET', headers: authHeaders(token), cache: 'no-store',
+    });
+    return unwrap<{ url: string | null }>(res, 'Could not load the customer payment link');
+  },
+
+  async saveQuotation(token: string, id: string, draft: WhatsAppQuotationDraft) {
+    const res = await fetch(`${API_URL}/api/whatsapp-orders/quotations/${encodeURIComponent(id)}`, {
+      method: 'PUT', headers: authHeaders(token), body: JSON.stringify(draft),
+    });
+    return unwrap<{ quote: WhatsAppQuotation }>(res, 'Could not save quotation');
+  },
+
+  async generateQuotationPaymentLink(token: string, quotationId: string) {
+    const res = await fetch(`${API_URL}/api/whatsapp-orders/quotations/${encodeURIComponent(quotationId)}/korapay-link`, {
+      method: 'POST', headers: authHeaders(token),
+    });
+    return unwrap<{ payment: WhatsAppQuotationPayment }>(res, 'Could not generate the quotation payment link');
+  },
+
+  async updateQuotation(token: string, id: string, revision: number, draft: WhatsAppQuotationDraft) {
+    const res = await fetch(`${API_URL}/api/whatsapp-orders/quotations/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: authHeaders(token),
+      body: JSON.stringify({ ...draft, revision }),
+    });
+    return unwrap<{ quote: WhatsAppQuotation }>(res, 'Could not update quotation');
+  },
+
+  async getQuotation(token: string, id: string, signal: AbortSignal) {
+    const res = await fetch(`${API_URL}/api/whatsapp-orders/quotations/${encodeURIComponent(id)}`, {
+      headers: authHeaders(token), cache: 'no-store', signal,
+    });
+    return unwrap<{ quote: WhatsAppQuotation }>(res, 'Could not load quotation');
+  },
+
+  async listQuotations(token: string, page: number, signal: AbortSignal) {
+    const res = await fetch(`${API_URL}/api/whatsapp-orders/quotations?page=${page}`, {
+      headers: authHeaders(token), cache: 'no-store', signal,
+    });
+    return unwrap<{ quotes: WhatsAppQuotation[]; hasMore: boolean }>(res, 'Could not load quotations');
+  },
+
+
   async searchCustomers(token: string, search: string, signal: AbortSignal) {
     const query = new URLSearchParams({ search });
     const res = await fetch(`${API_URL}/api/whatsapp-orders/customers?${query}`, {
@@ -152,6 +231,20 @@ export const whatsappOrderService = {
       page: String(params.page ?? 1), limit: String(params.limit ?? 20) });
     const res = await fetch(`${API_URL}/api/orders?${qs}`, { headers: authHeaders(token) });
     return unwrap(res, 'Failed to load WhatsApp orders');
+  },
+
+  async generateKorapayLink(token: string, orderId: string) {
+    const res = await fetch(`${API_URL}/api/whatsapp-orders/${orderId}/korapay-link`, {
+      method: 'POST', headers: authHeaders(token),
+    });
+    return unwrap<InvoiceIssueResult>(res, 'Could not generate the KoraPay link');
+  },
+
+  async verifyKorapayPayment(token: string, orderId: string, reference: string) {
+    const res = await fetch(`${API_URL}/api/whatsapp-orders/${orderId}/korapay-verify`, {
+      method: 'POST', headers: authHeaders(token), body: JSON.stringify({ reference }),
+    });
+    return unwrap<{ payment: Pick<Order, 'paymentStatus' | 'paymentMethod' | 'paymentDetails' | 'paymentReference' | 'paidAt' | 'status' | 'whatsappPaymentReceipts'> }>(res, 'Could not verify the KoraPay payment');
   },
 
   async issueInvoice(token: string, orderId: string, force = false): Promise<InvoiceIssueResult> {

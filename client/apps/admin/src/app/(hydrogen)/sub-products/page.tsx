@@ -1,5 +1,5 @@
 // @ts-nocheck
-import SubProductsTable from '@/app/shared/ecommerce/sub-product/sub-product-list/table';
+import ListingAccessGate from '@/app/shared/ecommerce/sub-product/sub-product-list/listing-access-gate';
 import { metaObject } from '@/config/site.config';
 import POSNavHeader from '@/app/shared/point-of-sale/pos-nav-header';
 import { DEFAULT_SUBPRODUCT_PAGE_SIZE } from '@/utils/sub-product-pagination';
@@ -31,7 +31,7 @@ export default async function SubProductsPage({
         </div>
       ) : null}
       <div className={fromPOS ? '' : 'mt-4'}>
-        <SubProductsTable pageSize={DEFAULT_SUBPRODUCT_PAGE_SIZE} />
+        <ListingAccessGate pageSize={DEFAULT_SUBPRODUCT_PAGE_SIZE} />
       </div>
     </>
   );

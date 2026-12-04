@@ -11,6 +11,7 @@
  */
 
 import { Suspense } from 'react';
+import { useSession } from 'next-auth/react';
 import { useSearchParams } from 'next/navigation';
 import ModuleNavHeader from '@/app/shared/module-nav-header';
 import { routes } from '@/config/routes';
@@ -31,12 +32,14 @@ const TABS = [
 
 function SubProductsNavHeader() {
   const searchParams = useSearchParams();
+  const { data } = useSession();
+  const role = (data?.user as { role?: string } | undefined)?.role;
   if (searchParams.get('from') === 'pos') return null;
   return (
     <ModuleNavHeader
       brand="Sub-Products"
       brandHref={routes.eCommerce.subProducts}
-      tabs={TABS}
+      tabs={role === 'tenant_staff' ? TABS.slice(0, 1) : TABS}
     />
   );
 }

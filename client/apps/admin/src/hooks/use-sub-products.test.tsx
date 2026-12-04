@@ -153,3 +153,19 @@ it('requests archive records only while an archive filter is enabled', async () 
   rerender({ includeArchived: false });
   await waitFor(() => expect(result.current.items.map(item => item._id)).toEqual(['active']));
 });
+
+it('asks for one location\'s stock when a location is chosen and refetches when it changes', async () => {
+  const get = vi.spyOn(subproductService, 'getSubProducts').mockResolvedValue({
+    success: true,
+    data: { subProducts: [{ _id: 'one' }] },
+  });
+  const { result, rerender } = renderHook(
+    ({ stockAt }) => useSubProducts('token', { clientSideMode: true, stockAt }),
+    { initialProps: { stockAt: undefined as string | undefined } }
+  );
+  await waitFor(() => expect(result.current.items).toHaveLength(1));
+  expect(get.mock.calls[0][1]).not.toHaveProperty('stockAt');
+  rerender({ stockAt: 'wh1' });
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+  expect(get.mock.calls[1][1]).toMatchObject({ stockAt: 'wh1', view: 'list' });
+});

@@ -1224,10 +1224,11 @@ export default function SettingsPage() {
         setSavedPurch({ ...purch });
       }
       if (objDirty(wh, savedWh)) {
-        const { marketplaceWarehouse: _legacyWarehouse, marketplaceWarehouses, ...warehouseSettings } = wh;
+        const { marketplaceWarehouse: _legacyWarehouse, marketplaceWarehouses, defaultWarehouse, ...warehouseSettings } = wh;
         const locationsChanged = JSON.stringify(marketplaceWarehouses) !== JSON.stringify(savedWh.marketplaceWarehouses);
         await warehouseService.updateWarehouseSettings(token, {
           ...warehouseSettings,
+          ...(defaultWarehouse !== savedWh.defaultWarehouse ? { defaultWarehouse } : {}),
           ...(locationsChanged ? { marketplaceWarehouses } : {}),
         });
         setSavedWh({ ...wh });

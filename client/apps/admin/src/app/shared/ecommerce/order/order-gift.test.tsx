@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import OrderView from './order-view';
 import OrderTableRow from './order-list/order-table-row';
 import type { Order } from '@/services/order.service';
@@ -51,6 +51,23 @@ const baseOrder = {
 
 const giftOrder: Order = { ...baseOrder, gift } as Order & { gift?: OrderGift };
 const plainOrder: Order = baseOrder;
+
+test('order detail groups the order title, summary and print action in one header', () => {
+  const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+  try {
+    render(<OrderView orderId={plainOrder._id} initialOrder={plainOrder} />);
+    const header = screen.getByRole('heading', { level: 1, name: 'Order #DH-100200' }).closest('header');
+    expect(header).not.toBeNull();
+    expect(screen.getByRole('link', { name: 'Orders' }).getAttribute('href')).toBe('/ecommerce/orders');
+    expect(header?.textContent).toContain('Paid');
+    expect(header?.textContent).toContain('50,000');
+    expect(header?.querySelector('time')?.dateTime).toBe('2026-10-20T09:30:00.000Z');
+    fireEvent.click(screen.getByRole('button', { name: 'Print' }));
+    expect(print).toHaveBeenCalledOnce();
+  } finally {
+    print.mockRestore();
+  }
+});
 
 test('gift order detail renders the read-only Gift panel with from/to/message/date/packaging', async () => {
   render(<OrderView orderId={giftOrder._id} initialOrder={giftOrder} />);

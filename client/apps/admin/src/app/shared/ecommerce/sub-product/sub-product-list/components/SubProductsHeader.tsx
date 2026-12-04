@@ -19,11 +19,14 @@ export default function SubProductsHeader({
   lowStock,
   onNew,
   onAddProduct,
+  locationSlot,
 }: {
   total: number;
   lowStock: number;
   onNew: () => void;
   onAddProduct: () => void;
+  /** Optional stock-location switcher, shown before the create actions. */
+  locationSlot?: React.ReactNode;
 }) {
   return (
     <motion.div
@@ -47,6 +50,7 @@ export default function SubProductsHeader({
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
+        {locationSlot}
         <motion.button
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.97 }}

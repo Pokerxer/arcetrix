@@ -1,0 +1,98 @@
+.section {
+  container: whatsapp-intake / inline-size;
+}
+
+.table {
+  width: 100%;
+  font-size: 0.875rem;
+}
+
+.table thead {
+  background: #f4f7f6;
+  color: #43564f;
+  font-size: 0.75rem;
+}
+
+.table thead th {
+  padding: 0.75rem 1.5rem;
+  text-align: left;
+  font-weight: 600;
+}
+
+.table tbody tr {
+  border-top: 1px solid #e8eeeb;
+}
+
+.table tbody tr:hover {
+  background: #fafcfb;
+}
+
+.table td,
+.table tbody th {
+  padding: 0.875rem 1.5rem;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.table [data-align="right"] {
+  text-align: right;
+}
+
+.mobileLabel {
+  display: none;
+}
+
+@container whatsapp-intake (max-width: 719px) {
+  .table,
+  .table tbody {
+    display: block;
+  }
+
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.875rem 1rem;
+    padding: 1rem;
+  }
+
+  .table td,
+  .table tbody th {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .table [data-align="right"] {
+    text-align: left;
+  }
+
+  .table [data-actions="true"] {
+    grid-column: 1 / -1;
+  }
+
+  .mobileLabel {
+    display: block;
+    margin-bottom: 0.125rem;
+    font-size: 0.75rem;
+    color: #43564f;
+  }
+}
+
+@container whatsapp-intake (min-width: 720px) and (max-width: 950px) {
+  .table thead th,
+  .table td,
+  .table tbody th {
+    padding-inline: 1rem;
+  }
+}

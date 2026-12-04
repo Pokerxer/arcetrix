@@ -48,6 +48,8 @@ import OdooSearchPanel, {
 } from './components/OdooSearchPanel';
 import GridPagination, { PAGE_SIZE_OPTIONS } from './components/GridPagination';
 import ExpandedSubProductRow from './components/ExpandedSubProductRow';
+import LocationSwitcher from './components/LocationSwitcher';
+import { readLocationPreference, writeLocationPreference } from './location-preference';
 import SubProductsHeader from './components/SubProductsHeader';
 import SubProductSearchField from './components/SubProductSearchField';
 import {
@@ -226,6 +228,17 @@ export default function SubProductsTable({
     quickFilters: spActiveFilters,
     includeArchived,
   });
+  // Location switcher (multi-shop Phase 3): '' = all locations. Remembered per tenant.
+  const tenantKey = session?.user?.tenantId as string | undefined;
+  const [stockAt, setStockAtState] = useState(() => readLocationPreference(tenantKey));
+  useEffect(() => { setStockAtState(readLocationPreference(tenantKey)); }, [tenantKey]);
+  const setStockAt = useCallback((warehouseId: string) => {
+    setStockAtState(warehouseId);
+    writeLocationPreference(tenantKey, warehouseId);
+  }, [tenantKey]);
+  const locationSwitcher = (
+    <LocationSwitcher token={session?.user?.token} value={stockAt} onChange={setStockAt} />
+  );
   const {
     items: allSubProducts,
     isLoading,
@@ -237,6 +250,7 @@ export default function SubProductsTable({
     initialPageSize: pageSize,
     clientSideMode: true,
     includeArchived: archiveFilterEnabled,
+    stockAt: stockAt || undefined,
   });
 
   // ── Outside-click handlers ─────────────────────────────────────────────────
@@ -740,6 +754,7 @@ export default function SubProductsTable({
           lowStock={catalogStats.lowStock}
           onNew={goCreateSubProduct}
           onAddProduct={goAddProduct}
+          locationSlot={locationSwitcher}
         />
         <div className="overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-sm">
           <LoadingSkeleton />
@@ -757,6 +772,7 @@ export default function SubProductsTable({
           lowStock={catalogStats.lowStock}
           onNew={goCreateSubProduct}
           onAddProduct={goAddProduct}
+          locationSlot={locationSwitcher}
         />
         <StatsHeader
           stats={stats}
@@ -782,6 +798,7 @@ export default function SubProductsTable({
         lowStock={catalogStats.lowStock}
         onNew={goCreateSubProduct}
         onAddProduct={goAddProduct}
+        locationSlot={locationSwitcher}
       />
 
       <StatsHeader

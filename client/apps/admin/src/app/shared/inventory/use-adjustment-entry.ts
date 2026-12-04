@@ -37,8 +37,8 @@ export function useAdjustmentEntry(token: string, done: () => void) {
     setQuantity('');
     try {
       const [stock, places] = await Promise.all([
-        warehouseStockService.getAllStock(token, { includeUnstocked: true }),
-        warehouseService.getWarehouses(token, { isActive: true }),
+        warehouseStockService.getAllStock(token, { includeUnstocked: true, purpose: 'adjustment' }),
+        warehouseService.getWarehouses(token, { isActive: true, purpose: 'adjustment' }),
       ]);
       if (id !== generation.current) return;
       const active = (places.data as Warehouse[]).filter((w) => w.isActive !== false);

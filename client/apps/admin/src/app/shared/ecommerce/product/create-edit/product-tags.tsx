@@ -12,7 +12,6 @@ import { geminiService } from '@/services/gemini.service';
 import toast from 'react-hot-toast';
 
 export default function ProductTags({ className }: { className?: string }) {
-  const { data: session } = useSession();
   const [isGenerating, setIsGenerating] = useState(false);
   return (
     <FormGroup
@@ -30,6 +29,7 @@ export default function ProductTags({ className }: { className?: string }) {
 }
 
 function AutoGenerateTags({ isGenerating, setIsGenerating }: { isGenerating: boolean; setIsGenerating: (v: boolean) => void }) {
+  const { data: session } = useSession();
   const { watch, setValue } = useFormContext();
   const productName = watch('name') || '';
   const productType = watch('type') || '';

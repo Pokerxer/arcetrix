@@ -5,7 +5,7 @@ import { transferReturnSummary } from './invoice-return-summary';
 import TransferReturnPanel from './transfer-return-panel';
 import { isManagerOf } from './transfer-receive-panel-helpers';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
@@ -215,6 +215,7 @@ export default function StockTransferDetail({ id }: { id: string }) {
   // else must be a manager of the relevant side. Mirrors the server's
   // assertWarehouseSide — the server remains authoritative.
   const uid = session?.user?.id ?? '';
+  const isStaff = session?.user?.role === 'tenant_staff';
   const isAdminRole = ['super_admin', 'tenant_owner', 'tenant_admin'].includes(
     session?.user?.role ?? '',
   );
@@ -226,11 +227,12 @@ export default function StockTransferDetail({ id }: { id: string }) {
       const res = await stockTransferService.get(id, token);
       setTransfer(res.data);
     } catch (e) {
+      if (isStaff) setTransfer(null);
       toast.error(e instanceof Error ? e.message : 'Failed to load');
     } finally {
       setLoading(false);
     }
-  }, [id, token]);
+  }, [id, token, isStaff]);
 
   useEffect(() => {
     load();
@@ -271,14 +273,14 @@ export default function StockTransferDetail({ id }: { id: string }) {
   );
 
   useEffect(() => {
-    if (transfer && (transfer.status === 'draft' || transfer.status === 'confirmed')) {
+    if (!isStaff && transfer && (transfer.status === 'draft' || transfer.status === 'confirmed')) {
       const whId =
         typeof transfer.sourceWarehouse === 'string'
           ? transfer.sourceWarehouse
           : transfer.sourceWarehouse?._id;
       if (whId) fetchSourceStock(whId, transfer.items);
     }
-  }, [transfer, fetchSourceStock]);
+  }, [transfer, fetchSourceStock, isStaff]);
 
   async function handleConfirm() {
     if (!confirmAction) return;
@@ -309,10 +311,17 @@ export default function StockTransferDetail({ id }: { id: string }) {
     }
   }
 
+  const receiptRequest = useRef<{ signature: string; id: string } | null>(null);
+
   async function handleReceive(lines: ReceiveLineInput[]) {
+    const signature = JSON.stringify([id, lines]);
+    if (receiptRequest.current?.signature !== signature) {
+      receiptRequest.current = { signature, id: crypto.randomUUID() };
+    }
     setActing(true);
     try {
-      await stockTransferService.receive(id, lines, token);
+      await stockTransferService.receive(id, lines, token, receiptRequest.current.id);
+      receiptRequest.current = null;
       setShowReceivePanel(false);
       await load();
       toast.success('Receipt recorded');
@@ -352,17 +361,22 @@ export default function StockTransferDetail({ id }: { id: string }) {
     );
 
   const style = STATUS_STYLE[transfer.status] ?? STATUS_STYLE.draft;
-  const canEdit = transfer.status === 'draft';
-  const canConfirm = transfer.status === 'draft';
-  const canApprove = transfer.status === 'pending_approval';
-  const canReject = transfer.status === 'pending_approval';
-  const canDispatch = canSendTransfer(transfer, uid, isAdminRole);
-  const canReceive = canReceiveTransfer(transfer, uid, isAdminRole);
-  const canClose = canCloseOperation(transfer, uid, isAdminRole);
-  const canCancel =
+  const canEdit = !isStaff && transfer.status === 'draft';
+  const canConfirm = canEdit;
+  const canApprove = !isStaff && transfer.status === 'pending_approval';
+  const canReject = canApprove;
+  const canDispatch = isStaff
+    ? transfer.warehouseAccess?.dispatch && transfer.status === 'confirmed'
+    : canSendTransfer(transfer, uid, isAdminRole);
+  const canReceive = isStaff
+    ? transfer.warehouseAccess?.receive && ['in_transit', 'partially_received'].includes(transfer.status)
+    : canReceiveTransfer(transfer, uid, isAdminRole);
+  const canClose = !isStaff && canCloseOperation(transfer, uid, isAdminRole);
+  const canCancel = !isStaff && (
     transfer.status === 'draft' ||
     transfer.status === 'confirmed' ||
-    transfer.status === 'pending_approval';
+    transfer.status === 'pending_approval');
+  const showSourceStock = !isStaff && transfer.status !== 'completed';
   const totalUnits = transfer.items.reduce((s, it) => s + it.quantity, 0);
   const totalTransferred = transfer.items.reduce((s, it) => s + it.transferredQty, 0);
   const invoiceSummary = transferReturnSummary(transfer);
@@ -431,14 +445,14 @@ export default function StockTransferDetail({ id }: { id: string }) {
           >
             <PiPrinter className="h-4 w-4" /> Print
           </button>
-          <button
+          {!isStaff && <button
             type="button"
             disabled={acting}
             onClick={handleDuplicate}
             className="flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
           >
             <PiCopy className="h-4 w-4" /> Duplicate
-          </button>
+          </button>}
           {canEdit && (
             <Link
               href={`${routes.eCommerce.stockTransferDetails(transfer._id)}/edit`}
@@ -716,7 +730,7 @@ export default function StockTransferDetail({ id }: { id: string }) {
         transfer={transfer}
         token={token}
         canReturn={
-          ['completed', 'partially_received'].includes(transfer.status) &&
+          !isStaff && ['completed', 'partially_received'].includes(transfer.status) &&
           (isAdminRole || isManagerOf(transfer.destinationWarehouse, uid))
         }
         onComplete={async (updated) => {
@@ -789,7 +803,7 @@ export default function StockTransferDetail({ id }: { id: string }) {
                   Remaining
                 </th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500">Progress</th>
-                {transfer.status !== 'completed' && (
+                {showSourceStock && (
                   <th className="px-4 py-3 text-right text-xs font-medium text-gray-500">
                     Source Stock
                   </th>
@@ -803,7 +817,7 @@ export default function StockTransferDetail({ id }: { id: string }) {
                   return (
                     <tr key={i} className="bg-gray-50/80">
                       <td
-                        colSpan={transfer.status !== 'completed' ? 10 : 9}
+                        colSpan={showSourceStock ? 10 : 9}
                         className="px-4 py-2.5 text-sm font-bold text-gray-900"
                       >
                         {item.name}
@@ -815,7 +829,7 @@ export default function StockTransferDetail({ id }: { id: string }) {
                   return (
                     <tr key={i} className="bg-amber-50/40">
                       <td
-                        colSpan={transfer.status !== 'completed' ? 10 : 9}
+                        colSpan={showSourceStock ? 10 : 9}
                         className="px-4 py-2.5 text-xs italic text-gray-600"
                       >
                         {item.description}
@@ -876,7 +890,7 @@ export default function StockTransferDetail({ id }: { id: string }) {
                         </span>
                       </div>
                     </td>
-                    {transfer.status !== 'completed' && (
+                    {showSourceStock && (
                       <td className="px-4 py-3 text-right tabular-nums">
                         {stockLoading ? (
                           <PiSpinner className="ml-auto h-3.5 w-3.5 animate-spin text-gray-300" />
@@ -919,7 +933,7 @@ export default function StockTransferDetail({ id }: { id: string }) {
                 </td>
                 <td className="px-4 py-3 text-right text-orange-700">{invoiceSummary.returned}</td>
                 <td className="px-4 py-3 text-right">{invoiceSummary.remaining}</td>
-                <td colSpan={transfer.status !== 'completed' ? 2 : 1} className="px-4 py-3" />
+                <td colSpan={showSourceStock ? 2 : 1} className="px-4 py-3" />
               </tr>
             </tfoot>
           </table>

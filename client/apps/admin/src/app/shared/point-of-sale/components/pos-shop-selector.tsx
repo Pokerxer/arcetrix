@@ -4,18 +4,8 @@ import { posApi } from '../api';
 import { usePOSShops, usePOSActiveShop } from '../store';
 import type { POSShop } from '../types';
 import NewShopModal from './pos-new-shop-modal';
+import { RETAIL_SHOP, tillShops } from '../shop-entry';
 import { PiCaretDown, PiPlus, PiCheck } from 'react-icons/pi';
-const BUILT_IN: POSShop[] = [
-  {
-    _id: 'retail',
-    name: 'RETAIL',
-    mode: 'retail',
-    color: '#f97316',
-    description: 'Front-counter sales',
-    active: true,
-    createdAt: '',
-  },
-];
 
 export default function ShopSelector({ token }: { token: string }) {
   const { shops, setShops } = usePOSShops();
@@ -24,16 +14,27 @@ export default function ShopSelector({ token }: { token: string }) {
   const [showModal, setShowModal] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
-  const activeId = activeShopId ?? 'retail';
-  const allShops = [...BUILT_IN, ...shops];
-  const active = allShops.find((s) => s._id === activeId) ?? BUILT_IN[0];
+  // Until the server says otherwise, Retail is offered (today's behaviour).
+  const [retailAllowed, setRetailAllowed] = useState(true);
+  const allShops: POSShop[] = tillShops(shops, retailAllowed);
+  const activeId = activeShopId ?? (retailAllowed ? 'retail' : allShops[0]?._id ?? 'retail');
+  const active = allShops.find((s) => s._id === activeId) ?? allShops[0] ?? RETAIL_SHOP;
 
   useEffect(() => {
     posApi
       .listShops(token)
-      .then(({ shops: loaded }) => setShops(loaded))
+      .then(({ shops: loaded, retailAllowed: allowed }) => {
+        setShops(loaded);
+        setRetailAllowed(allowed !== false);
+      })
       .catch(() => {});
   }, [token, setShops]);
+
+  // A cashier not assigned to Retail (server refuses it with 403) is moved
+  // onto their first assigned register instead of a register they can't use.
+  useEffect(() => {
+    if (!retailAllowed && (activeShopId ?? 'retail') === 'retail' && shops[0]) setActiveShopId(shops[0]._id);
+  }, [retailAllowed, activeShopId, shops, setActiveShopId]);
 
   useEffect(() => {
     function onOutside(e: MouseEvent) {

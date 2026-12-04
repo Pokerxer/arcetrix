@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
+import { useAuthorization } from '@/hooks/use-authorization';
 import {
   PiCaretLeftBold,
   PiHouseDuotone,
@@ -50,12 +51,15 @@ export default function AppLauncher() {
   const role = session?.user?.role ?? '';
   const isTenantUser = TENANT_ROLES.includes(role as any);
   const isPlatformAdmin = ['super_admin', 'admin'].includes(role);
+  const authz = useAuthorization();
+  const grantedKey = [...authz.customPermissions, ...(authz.locationActions ?? [])].join(',');
+  const grantedPermissions = useMemo(() => (grantedKey ? grantedKey.split(',') : []), [grantedKey]);
 
   const groups = useMemo(() => {
     if (!isMainSite || isTenantUser)
-      return buildTenantGroups(tenant?.plan, role, tenant?.capabilities);
+      return buildTenantGroups(tenant?.plan, role, tenant?.capabilities, grantedPermissions);
     return buildPlatformGroups(isPlatformAdmin);
-  }, [isMainSite, isTenantUser, isPlatformAdmin, role, tenant?.plan, tenant?.capabilities]);
+  }, [isMainSite, isTenantUser, isPlatformAdmin, role, tenant?.plan, tenant?.capabilities, grantedPermissions]);
 
   const hasTiles = groups.some((g) => g.tiles.length > 0);
 

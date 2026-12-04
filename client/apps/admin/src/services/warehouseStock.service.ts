@@ -168,11 +168,14 @@ const jsonAuth = (token: string) => ({
 export const warehouseStockService = {
   async getAllStock(
     token: string,
-    options: { includeUnstocked?: boolean } = {}
+    options: { includeUnstocked?: boolean; purpose?: 'adjustment' } = {}
   ): Promise<{ success: boolean; data: StockRow[] }> {
+    const query = new URLSearchParams();
+    if (options.includeUnstocked) query.set('includeUnstocked', 'true');
+    if (options.purpose) query.set('purpose', options.purpose);
     return handle<{ success: boolean; data: StockRow[] }>(
       await fetch(
-        `${API_URL}/api/warehouses/stock/all${options.includeUnstocked ? '?includeUnstocked=true' : ''}`,
+        `${API_URL}/api/warehouses/stock/all${query.size ? `?${query}` : ''}`,
         { headers: auth(token) }
       ),
       'Failed to load warehouse stock'

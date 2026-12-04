@@ -13,7 +13,11 @@ export interface ErmPlan {
   priceMonthly: number;
   skuLimit: number | null;
   staffLimit: number | null;
+  /** Included plain warehouses (no POS register, not a store). */
   warehouseLimit: number | null;
+  /** Included shops (₦12k slots); undefined on older servers. */
+  shopLimit?: number | null;
+  /** Included POS registers (2 per shop). */
   posLimit: number | null;
   commissionRate: number;
   features: string[];
@@ -55,6 +59,10 @@ export interface ErmStatus {
   cancelAtPeriodEnd?: boolean;
   revenueModel?: string;
   entitlementReason: string;
+  /** Which checkout the billing page offers. Absent on older APIs → Paystack UI. */
+  billingProvider?: 'korapay' | 'paystack';
+  /** Gateway that paid the current period, or null (trial / never paid). */
+  paidVia?: 'korapay' | 'paystack' | null;
   /**
    * Additive 2026-11-02 industry taxonomy scope: the server-resolved tenant
    * profile (explicit `Tenant.industries` first, then business-type
@@ -84,6 +92,8 @@ export interface ErmStatus {
     staff: { used: number; limit: number | null };
     warehouses: { used: number; limit: number | null };
     shops: { used: number; limit: number | null };
+    /** Phase 6: registers ride on shop slots (perShop each). Absent on older servers. */
+    registers?: { used: number; limit: number | null; perShop: number };
   };
   addOns: ErmAddOn[];
 }
@@ -211,4 +221,61 @@ export async function getPendingPlanChange(token: string, signal?: AbortSignal):
     throw new Error(body?.message || 'Unable to check pending plan changes. Please retry.');
   }
   return body.data;
+}
+
+// ── Korapay prepaid periods (docs/superpowers/specs/RESUME-erm-korapay-billing.md)
+
+export const KORAPAY_MONTH_OPTIONS = [1, 3, 6, 12] as const;
+
+export interface KorapayRenewalInput {
+  planKey: string;
+  months: number;
+  addOns?: Partial<Record<ErmAddOnType, number>>;
+}
+
+export interface KorapayQuote {
+  planKey: string;
+  months: number;
+  lines: { label: string; monthly: number; quantity: number }[];
+  monthlyTotal: number;
+  amount: number;
+  appliesAs: 'extend' | 'restart';
+  startsAt: string;
+  endsAt: string;
+}
+
+export type KorapaySettleResult = {
+  status: 'paid' | 'pending' | 'needs_review' | 'unknown' | 'failed';
+  alreadyApplied?: boolean;
+  periodEnd?: string;
+};
+
+async function ermRequest<T>(url: string, init: RequestInit, fallback: string): Promise<T> {
+  const res = await fetch(url, init);
+  const json = (await res.json().catch(() => null)) as { message?: string; data?: T } | null;
+  if (!res.ok) throw new Error(json?.message || fallback);
+  return json?.data as T;
+}
+
+function renewalQuery(input: KorapayRenewalInput): string {
+  const q = new URLSearchParams({ planKey: input.planKey, months: String(input.months) });
+  for (const [type, qty] of Object.entries(input.addOns || {})) {
+    if (qty) q.set(type, String(qty));
+  }
+  return q.toString();
+}
+
+export function getKorapayQuote(input: KorapayRenewalInput, token: string, signal?: AbortSignal): Promise<KorapayQuote> {
+  return ermRequest(`${API_URL}/api/erm/korapay/quote?${renewalQuery(input)}`,
+    { headers: authHeaders(token), cache: 'no-store', signal }, 'Unable to price this plan');
+}
+
+export function startKorapayCheckout(input: KorapayRenewalInput, token: string): Promise<{ authorizationUrl: string; reference: string; amount: number }> {
+  return ermRequest(`${API_URL}/api/erm/korapay/checkout`,
+    { method: 'POST', headers: authHeaders(token), body: JSON.stringify(input) }, 'Unable to start payment');
+}
+
+export function verifyKorapayPayment(reference: string, token: string): Promise<KorapaySettleResult> {
+  return ermRequest(`${API_URL}/api/erm/korapay/verify/${encodeURIComponent(reference)}`,
+    { headers: authHeaders(token), cache: 'no-store' }, 'Unable to check payment');
 }

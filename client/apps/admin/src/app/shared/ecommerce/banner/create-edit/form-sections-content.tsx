@@ -14,13 +14,9 @@ import {
   PiPaletteBold,
   PiInfo,
 } from 'react-icons/pi';
-import cn from '@core/utils/class-names';
 import {
   BANNER_TYPE_OPTIONS,
-  BANNER_PLACEMENT_OPTIONS,
-  BANNER_PRIORITY_OPTIONS,
   BANNER_CTA_STYLE_OPTIONS,
-  BANNER_CONTENT_POSITION_OPTIONS,
   BANNER_LINK_TYPE_OPTIONS,
   BannerFormData,
 } from '@/types/banner.types';
@@ -30,26 +26,13 @@ import {
   FieldSparkle,
 } from './form-fields';
 import LinkSelector from './link-selector';
-import { PLACEMENT_TYPE_HINT } from './placement';
+import { ContentPositionControl } from './placement-controls';
+import { POPUP_LAYOUT_OPTIONS, POPUP_POSITION_OPTIONS, resolvePopupPlacement } from './popup-placement';
 
 export interface SectionBaseProps {
   formData: BannerFormData;
   set: (field: keyof BannerFormData, value: any) => void;
 }
-
-const PRIORITY_DOTS: Record<string, string> = {
-  low: 'bg-gray-400',
-  medium: 'bg-amber-500',
-  high: 'bg-orange-500',
-  urgent: 'bg-red-500',
-};
-
-const PRIORITY_ACTIVE_CLS: Record<string, string> = {
-  low: 'border-gray-300 bg-gray-50 text-gray-700',
-  medium: 'border-amber-300 bg-amber-50 text-amber-700',
-  high: 'border-orange-300 bg-orange-50 text-orange-700',
-  urgent: 'border-red-300 bg-red-50 text-red-700',
-};
 
 export function BasicInfoSection({
   formData,
@@ -60,19 +43,12 @@ export function BasicInfoSection({
   enhancingField: string | null;
   onEnhanceField: (field: 'title' | 'subtitle' | 'ctaText') => void;
 }) {
-  const recommended = PLACEMENT_TYPE_HINT[formData.placement];
-  const mismatch =
-    recommended &&
-    formData.type !== recommended &&
-    formData.type !== 'custom' &&
-    formData.type !== 'promotional';
-
   return (
     <CollapsibleSection
       icon={<PiInfoBold className="h-5 w-5 text-blue-600" />}
       iconBg="bg-blue-100"
       title="Basic Information"
-      subtitle="Title, subtitle, type and placement"
+      subtitle="Title, subtitle and type"
     >
       <div className="space-y-4">
         <Input
@@ -119,87 +95,13 @@ export function BasicInfoSection({
           rows={2}
           className="w-full"
         />
-        <div className="grid grid-cols-2 gap-4">
-          <Select
-            label="Type"
-            options={BANNER_TYPE_OPTIONS}
-            value={formData.type}
-            onChange={(v: any) => set('type', v?.value ?? v)}
-            getOptionValue={(o) => o.value}
-            displayValue={(v: any) => v}
-          />
-          <Select
-            label="Placement"
-            options={BANNER_PLACEMENT_OPTIONS}
-            value={formData.placement}
-            onChange={(v: any) => set('placement', v?.value ?? v)}
-            getOptionValue={(o) => o.value}
-            displayValue={(v: any) => v}
-          />
-        </div>
-
-        {/* Type + Placement combination hint */}
-        <div
-          className={cn(
-            'flex items-center gap-2 rounded-lg px-3 py-2 text-xs',
-            mismatch ? 'bg-amber-50 text-amber-700' : 'bg-blue-50 text-blue-600'
-          )}
-        >
-          <PiInfo className="h-3.5 w-3.5 flex-shrink-0" />
-          {mismatch ? (
-            <span>
-              Tip: <strong className="capitalize">{recommended}</strong> type is
-              typically used for{' '}
-              <strong className="capitalize">
-                {String(formData.placement).replace(/_/g, ' ')}
-              </strong>
-              . Your current type is{' '}
-              <strong className="capitalize">{formData.type}</strong>.
-            </span>
-          ) : (
-            <span>
-              Preview shows how this banner renders on the storefront as a{' '}
-              <strong className="capitalize">
-                {String(formData.placement).replace(/_/g, ' ')}
-              </strong>
-              .
-            </span>
-          )}
-        </div>
-
-        {/* Priority — visual segmented control with color dots */}
-        <div>
-          <label className="mb-1.5 block text-sm font-medium text-gray-700">
-            Priority
-          </label>
-          <div className="grid grid-cols-4 gap-2">
-            {BANNER_PRIORITY_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => set('priority', opt.value)}
-                className={`flex items-center justify-center gap-1.5 rounded-lg border-2 py-2 text-xs font-semibold transition ${
-                  formData.priority === opt.value
-                    ? PRIORITY_ACTIVE_CLS[opt.value]
-                    : 'border-gray-200 text-gray-500 hover:border-gray-300 hover:bg-gray-50'
-                }`}
-              >
-                <span
-                  className={`h-2 w-2 rounded-full ${PRIORITY_DOTS[opt.value]}`}
-                />
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <Input
-          label="Display Order"
-          type="number"
-          min={0}
-          value={formData.displayOrder}
-          onChange={(e) => set('displayOrder', parseInt(e.target.value) || 0)}
-          hint="Lower numbers appear first"
+        <Select
+          label="Type"
+          options={BANNER_TYPE_OPTIONS}
+          value={formData.type}
+          onChange={(v: any) => set('type', v?.value ?? v)}
+          getOptionValue={(o) => o.value}
+          displayValue={(value: string) => BANNER_TYPE_OPTIONS.find(option => option.value === value)?.label ?? value}
         />
       </div>
     </CollapsibleSection>
@@ -467,14 +369,12 @@ export function StylingSection({ formData, set }: SectionBaseProps) {
             displayValue={(v: any) => v}
             onChange={(v: any) => set('textAlignment', v?.value ?? v)}
           />
-          <Select
-            label="Content Position"
-            options={BANNER_CONTENT_POSITION_OPTIONS}
-            value={formData.contentPosition}
-            getOptionValue={(o) => o.value}
-            displayValue={(v: any) => v}
-            onChange={(v: any) => set('contentPosition', v?.value ?? v)}
-          />
+          {(['header', 'checkout', 'footer'].includes(formData.placement) ||
+            (formData.placement === 'popup' && resolvePopupPlacement(formData.popup).variant !== 'modal')) ? (
+            <p className="self-center text-xs text-gray-600">This placement uses a fixed strip layout.</p>
+          ) : (
+            <ContentPositionControl formData={formData} set={set} />
+          )}
         </div>
         <div>
           <label className="mb-1.5 block text-sm font-medium text-gray-700">
@@ -546,6 +446,7 @@ export function StylingSection({ formData, set }: SectionBaseProps) {
 // ── Popup behaviour — when this banner's placement is 'popup' ────────────────
 export function PopupBehaviorSection({ formData, set }: SectionBaseProps) {
   const popup = formData.popup || {};
+  const { variant, position, hasBackdrop } = resolvePopupPlacement(popup);
   const pset = (field: string, value: any) =>
     set('popup', { ...formData.popup, [field]: value });
 
@@ -599,7 +500,7 @@ export function PopupBehaviorSection({ formData, set }: SectionBaseProps) {
                 { value: 'once_per_day', label: 'Once per day (recommended)' },
                 { value: 'once_per_session', label: 'Once per session' },
                 { value: 'once_ever', label: 'Once ever' },
-                { value: 'every_visit', label: 'Every visit (annoying)' },
+                { value: 'every_visit', label: 'Every visit' },
               ]}
             />
           </div>
@@ -641,45 +542,23 @@ export function PopupBehaviorSection({ formData, set }: SectionBaseProps) {
               />
             </div>
           ) : null}
-          <div>
-            <label className="mb-1.5 block text-sm font-medium text-gray-700">
-              Layout
+          <label className="block text-sm font-medium text-gray-700">
+            Popup layout
+            <select value={variant} onChange={event => pset('variant', event.currentTarget.value)}
+              className="mt-1.5 min-h-10 w-full rounded-lg border border-gray-200 bg-white px-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+              {POPUP_LAYOUT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+          </label>
+          {variant !== 'full_screen' && (
+            <label className="block text-sm font-medium text-gray-700">
+              Popup position
+              <select value={position} onChange={event => pset('position', event.currentTarget.value)}
+                className="mt-1.5 min-h-10 w-full rounded-lg border border-gray-200 bg-white px-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+                {POPUP_POSITION_OPTIONS.filter(option => variant === 'modal' || option.value !== 'center')
+                  .map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
             </label>
-            <Select
-              size="sm"
-              value={popup.variant || 'modal'}
-              onChange={(v: any) => pset('variant', v?.value ?? v)}
-              getOptionValue={(o) => o.value}
-              displayValue={(v: any) => v}
-              options={[
-                { value: 'modal', label: 'Center modal' },
-                { value: 'slide_in', label: 'Slide-in corner' },
-                { value: 'notification', label: 'Notification' },
-                { value: 'full_screen', label: 'Full screen (mobile risk)' },
-              ]}
-            />
-          </div>
-          {(popup.variant || 'modal') === 'slide_in' ||
-          (popup.variant || '') === 'notification' ? (
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700">
-                Corner position
-              </label>
-              <Select
-                size="sm"
-                value={popup.position || 'bottom-right'}
-                onChange={(v: any) => pset('position', v?.value ?? v)}
-              getOptionValue={(o) => o.value}
-              displayValue={(v: any) => v}
-                options={[
-                  { value: 'bottom-right', label: 'Bottom right' },
-                  { value: 'bottom-left', label: 'Bottom left' },
-                  { value: 'top-right', label: 'Top right' },
-                  { value: 'top-left', label: 'Top left' },
-                ]}
-              />
-            </div>
-          ) : null}
+          )}
         </div>
 
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -691,14 +570,16 @@ export function PopupBehaviorSection({ formData, set }: SectionBaseProps) {
             />
             Show close button
           </label>
-          <label className="flex items-center gap-2 text-sm text-gray-700">
-            <Switch
-              size="sm"
-              checked={popup.closeOnBackdrop ?? true}
-              onChange={(v: boolean) => pset('closeOnBackdrop', v)}
-            />
-            Click outside closes
-          </label>
+          {hasBackdrop && (
+            <label className="flex items-center gap-2 text-sm text-gray-700">
+              <Switch
+                size="sm"
+                checked={popup.closeOnBackdrop ?? true}
+                onChange={(v: boolean) => pset('closeOnBackdrop', v)}
+              />
+              Click outside closes
+            </label>
+          )}
           <label className="flex items-center gap-2 text-sm text-gray-700">
             <Switch
               size="sm"

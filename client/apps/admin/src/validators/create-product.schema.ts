@@ -17,6 +17,12 @@ const numberWithDefault = (schema: z.ZodNumber, def: number) =>
     schema.default(def)
   );
 
+// Null clears an empty optional number while leaving omitted fields omitted.
+const nullableFormNumber = (schema = z.number()) => z.preprocess(
+  (value) => (value === '' || Number.isNaN(value) ? null : value),
+  schema.finite().nullable().optional()
+);
+
 // Media item schema
 const mediaItemSchema = z.object({
   url: z.string().optional(),
@@ -183,12 +189,12 @@ export const productFormSchema = z.object({
   subType: z.string().optional(),
   isAlcoholic: z.boolean().default(false),
   tracksBatch: z.boolean().optional(),
-  abv: z.number().min(0).max(100).nullable().optional(),
-  proof: z.number().min(0).max(200).nullable().optional(),
-  volumeMl: z.number().nullable().optional(),
+  abv: nullableFormNumber(z.number().min(0).max(100)),
+  proof: nullableFormNumber(z.number().min(0).max(200)),
+  volumeMl: nullableFormNumber(),
   standardSizes: z.array(z.string()).default([]),
   servingSize: z.string().optional(),
-  servingsPerContainer: z.number().nullable().optional(),
+  servingsPerContainer: nullableFormNumber(),
 
   // ═══════════════════════════════════════════════════════════════════
   // ORIGIN & PRODUCTION
@@ -283,13 +289,13 @@ export const productFormSchema = z.object({
   ingredients: z.array(z.string()).default([]),
   nutritionalInfo: z
     .object({
-      calories: z.number().nullable().optional(),
-      carbohydrates: z.number().nullable().optional(),
-      sugar: z.number().nullable().optional(),
-      protein: z.number().nullable().optional(),
-      fat: z.number().nullable().optional(),
-      sodium: z.number().nullable().optional(),
-      caffeine: z.number().nullable().optional(),
+      calories: nullableFormNumber(),
+      carbohydrates: nullableFormNumber(),
+      sugar: nullableFormNumber(),
+      protein: nullableFormNumber(),
+      fat: nullableFormNumber(),
+      sodium: nullableFormNumber(),
+      caffeine: nullableFormNumber(),
     })
     .default({}),
 
@@ -351,6 +357,9 @@ export const productFormSchema = z.object({
   // SETTINGS
   // ═══════════════════════════════════════════════════════════════════
   isFeatured: z.boolean().default(false),
+  // Homepage Featured Products shelves (platform admins only).
+  isStaffPick: z.boolean().default(false),
+  isGiftReady: z.boolean().default(false),
   allowReviews: z.boolean().default(true),
   requiresAgeVerification: z.boolean().optional(),
   isPublished: z.boolean().default(false),
@@ -425,7 +434,7 @@ export const productFormSchema = z.object({
         .enum(['percentage', 'fixed', 'flash_sale', 'bundle', 'bogo'])
         .nullable()
         .optional(),
-      saleDiscountValue: z.number().min(0).nullable().optional(),
+      saleDiscountValue: nullableFormNumber(z.number().min(0)),
       saleBanner: z
         .object({
           url: z.string().optional(),

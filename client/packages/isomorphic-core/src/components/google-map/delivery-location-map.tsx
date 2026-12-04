@@ -26,56 +26,67 @@ const MAP_ID         = 'DEMO_MAP_ID';
 
 // ── Loader ────────────────────────────────────────────────────────────────────
 
-type LoadState = 'idle' | 'loading' | 'ready';
-let loadState: LoadState = 'idle';
-let attempt = 0;
-const MAX_ATTEMPTS = 3;
-const RETRY_DELAYS  = [1000, 3000]; // ms before retry 1 and retry 2
+const RETRY_DELAYS = [1000, 3000];
+const SCRIPT_TIMEOUT = 10000;
 
 interface Subscriber { onReady: () => void; onError: () => void; }
-let subscribers: Subscriber[] = [];
+const subscribers = new Set<Subscriber>();
+let loading = false;
+const mapsReady = () => Boolean(window.google?.maps?.Map && window.google?.maps?.marker?.AdvancedMarkerElement);
 
-function injectScript(apiUrl: string) {
-  const s   = document.createElement('script');
-  s.async   = true;
-  s.defer   = true;
-  s.src     = `${apiUrl}/api/places/maps-script?callback=${CALLBACK_NAME}&libraries=marker`;
-  s.onerror = () => {
-    s.remove();
-    attempt += 1;
-    if (attempt < MAX_ATTEMPTS) {
-      setTimeout(() => injectScript(apiUrl), RETRY_DELAYS[attempt - 1]);
+function finishLoad(ready: boolean) {
+  loading = false;
+  delete window.__mapsInitCallback;
+  const waiting = [...subscribers];
+  subscribers.clear();
+  waiting.forEach(subscriber => ready ? subscriber.onReady() : subscriber.onError());
+}
+
+function injectScript(apiUrl: string, attempt = 0) {
+  const script = document.createElement('script');
+  script.async = true;
+  script.src = `${apiUrl}/api/places/maps-script?callback=${CALLBACK_NAME}&libraries=marker`;
+
+  let settled = false;
+  const timeout = window.setTimeout(() => complete(false), SCRIPT_TIMEOUT);
+  function complete(ready: boolean) {
+    if (settled) return;
+    settled = true;
+    window.clearTimeout(timeout);
+    if (ready) {
+      finishLoad(true);
       return;
     }
-    loadState = 'idle';
-    console.error('[Maps] Failed to load Google Maps JS API after retries');
-    subscribers.forEach(s => s.onError());
-    subscribers = [];
-  };
-  document.head.appendChild(s);
+    script.remove();
+    const retryDelay = RETRY_DELAYS[attempt];
+    if (retryDelay !== undefined && subscribers.size) {
+      window.setTimeout(() => {
+        if (subscribers.size) injectScript(apiUrl, attempt + 1);
+        else finishLoad(false);
+      }, retryDelay);
+    } else {
+      finishLoad(false);
+    }
+  }
+
+  window.__mapsInitCallback = () => complete(mapsReady());
+  script.onerror = () => complete(false);
+  document.head.appendChild(script);
 }
 
 function loadMaps(apiUrl: string, onReady: () => void, onError: () => void) {
-  // Already in window (e.g. HMR reload) — sync the module state and call back
-  if (window.google?.maps?.marker?.AdvancedMarkerElement) {
-    loadState = 'ready';
+  if (mapsReady()) {
     onReady();
-    return;
+    return () => {};
   }
-  if (loadState === 'ready') { onReady(); return; }
 
-  subscribers.push({ onReady, onError });
-  if (loadState === 'loading') return;
-  loadState = 'loading';
-  attempt   = 0;
-
-  (window as any)[CALLBACK_NAME] = () => {
-    loadState = 'ready';
-    subscribers.forEach(s => s.onReady());
-    subscribers = [];
-  };
-
-  injectScript(apiUrl);
+  const subscriber = { onReady, onError };
+  subscribers.add(subscriber);
+  if (!loading) {
+    loading = true;
+    injectScript(apiUrl);
+  }
+  return () => { subscribers.delete(subscriber); };
 }
 
 // ── Reverse geocode ───────────────────────────────────────────────────────────
@@ -119,12 +130,11 @@ const LocationPickerMap: React.FC<LocationPickerMapProps> = ({ apiUrl, lat, lon,
   const [gpsError,   setGpsError]   = useState('');
 
   // ── Load Maps SDK ────────────────────────────────────────────────────────────
-  const beginLoad = useCallback(() => {
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  useEffect(() => {
     setLoadFailed(false);
-    loadMaps(apiUrl, () => setReady(true), () => setLoadFailed(true));
-  }, [apiUrl]);
-
-  useEffect(() => { beginLoad(); }, [beginLoad]);
+    return loadMaps(apiUrl, () => setReady(true), () => setLoadFailed(true));
+  }, [apiUrl, loadAttempt]);
 
   const callbacks = useRef({ onPinChange, onLocationChange });
   callbacks.current = { onPinChange, onLocationChange };
@@ -262,7 +272,7 @@ const LocationPickerMap: React.FC<LocationPickerMapProps> = ({ apiUrl, lat, lon,
         {allowGeolocation && <button
           type="button"
           onClick={handleLocateMe}
-          disabled={locating || !ready}
+          disabled={locating}
           className="flex items-center gap-1.5 text-xs font-semibold text-red-700 hover:text-red-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {locating
@@ -288,10 +298,10 @@ const LocationPickerMap: React.FC<LocationPickerMapProps> = ({ apiUrl, lat, lon,
           <div className="absolute inset-0 flex items-center justify-center bg-gray-100">
             <div className="flex flex-col items-center gap-2 text-center px-4">
               <Icon.PiWarningCircle size={18} className="text-amber-500" />
-              <span className="text-xs text-gray-500">Couldn&apos;t load the map</span>
+              <span className="text-xs text-gray-500">Couldn&apos;t load the map. You can still enter your address.</span>
               <button
                 type="button"
-                onClick={beginLoad}
+                onClick={() => setLoadAttempt(attempt => attempt + 1)}
                 className="text-xs font-semibold text-red-700 hover:text-red-900"
               >
                 Retry

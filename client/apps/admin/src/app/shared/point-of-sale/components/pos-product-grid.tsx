@@ -37,6 +37,7 @@ import {
   usePOSProducts,
   usePOSActiveShop,
   usePOSWarehouse,
+  usePOSSettings,
 } from '@/app/shared/point-of-sale/store';
 import { applyPricelistToProduct } from '@/app/shared/point-of-sale/utils';
 import {
@@ -45,6 +46,7 @@ import {
   PRODUCT_RENDER_STEP,
 } from '@/app/shared/point-of-sale/components/pos-product-window';
 import { useBarcodeScanner } from '@/app/shared/point-of-sale/hooks/useBarcodeScanner';
+import { findPOSScanMatch } from './pos-size-scan';
 import toast from 'react-hot-toast';
 
 type ProductGridProps = {
@@ -243,8 +245,9 @@ export default function POSProductGrid({ onAddToCart }: ProductGridProps) {
 
   const isOnline = useOnlineStatus();
   const { token } = usePOSAuth();
-  const { searchQuery, setSearchQuery, selectedCategory, setSelectedCategory } =
+  const { activeView, searchQuery, setSearchQuery, selectedCategory, setSelectedCategory } =
     usePOSUI();
+  const { allowOverselling } = usePOSSettings();
   const { saleCounter } = usePOSSaleSignal();
   const { selectedPricelist } = usePOSPricelist();
   const { items: cartItems, addItem } = usePOSCart();
@@ -360,69 +363,57 @@ export default function POSProductGrid({ onAddToCart }: ProductGridProps) {
   // ── Barcode scan handler ────────────────────────────────────────────────────
   const handleScan = useCallback(
     (code: string) => {
-      const q = code.trim().toUpperCase();
-      if (!q) return;
-
-      // Search every loaded product's sizes for matching barcode or SKU.
-      // Apply pricelist here so the price added to cart matches what the grid shows.
-      for (const raw of allProducts) {
-        const product = applyPricelistToProduct(raw, selectedPricelist);
-
-        // No-size product
-        if (!product.sizes?.length || product.sellWithoutSizeVariants) {
-          if (product.sku?.toUpperCase() === q) {
-            if (product.availableStock <= 0) {
-              setScanResult({
-                status: 'err',
-                label: `Out of stock: ${product.product?.name}`,
-              });
-              return;
-            }
-            onAddToCart(product, undefined, 1);
-            setScanResult({
-              status: 'ok',
-              label: `Added: ${product.product?.name || product.sku || 'Product'}`,
-            });
-            setFlashId(product._id);
-            setTimeout(() => setFlashId(null), 1200);
-            return;
-          }
-        }
-
-        // Sized product
-        if (product.sizes?.length) {
-          for (const size of product.sizes) {
-            const matchSku = size.sku?.toUpperCase() === q;
-            const matchBarcode = size.barcode?.toUpperCase() === q;
-            if (matchSku || matchBarcode) {
-              if (size.availableStock <= 0) {
-                setScanResult({
-                  status: 'err',
-                  label: `Out of stock: ${product.product?.name} – ${size.displayName}`,
-                });
-                return;
-              }
-              onAddToCart(product, size._id, 1);
-              setScanResult({
-                status: 'ok',
-                label: `Added: ${product.product?.name} – ${size.displayName}`,
-              });
-              setFlashId(product._id);
-              setTimeout(() => setFlashId(null), 1200);
-              return;
-            }
-          }
-        }
+      if (!code.trim() || activeView !== 'sell' || loading) return;
+      const match = findPOSScanMatch(allProducts, code);
+      if (!match) {
+        setScanResult({ status: 'err', label: `No match for: ${code}` });
+        setSearchQuery(code);
+        searchRef.current?.focus();
+        return;
       }
 
-      setScanResult({ status: 'err', label: `No match for: ${code}` });
-      setSearchQuery(code);
-      searchRef.current?.focus();
+      const { product, size } = match;
+      const label = [
+        product.product?.name || product.sku || 'Product',
+        size?.displayName,
+      ]
+        .filter(Boolean)
+        .join(' – ');
+      const stock = size?.availableStock ?? product.availableStock;
+      const quantityInCart = cartItems.reduce(
+        (total, line) =>
+          line.subProductId === product._id && line.sizeId === size?._id
+            ? total + line.quantity
+            : total,
+        0
+      );
+      if (!allowOverselling && quantityInCart >= stock) {
+        setScanResult({ status: 'err', label: `Out of stock: ${label}` });
+        return;
+      }
+
+      onAddToCart(applyPricelistToProduct(product, selectedPricelist), size?._id, 1);
+      setSearchQuery('');
+      setScanResult({ status: 'ok', label: `Added: ${label}` });
+      setFlashId(product._id);
+      setTimeout(() => setFlashId(null), 1200);
     },
-    [allProducts, selectedPricelist, onAddToCart, setSearchQuery]
+    [
+      activeView,
+      loading,
+      allProducts,
+      cartItems,
+      allowOverselling,
+      selectedPricelist,
+      onAddToCart,
+      setSearchQuery,
+    ]
   );
 
-  useBarcodeScanner(handleScan);
+  useBarcodeScanner(handleScan, {
+    enabled: activeView === 'sell' && !loading,
+    searchInput: searchRef,
+  });
 
   // ── Client-side filter + search ─────────────────────────────────────────────
   const categories = useMemo(

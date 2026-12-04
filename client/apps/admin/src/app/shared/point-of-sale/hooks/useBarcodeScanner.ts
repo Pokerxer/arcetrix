@@ -1,106 +1,95 @@
-import { useEffect, useRef, useCallback } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 
-// Barcode scanners type each character in < 30 ms and end with Enter.
-// Human typing is typically > 100 ms between characters.
 const SCANNER_MAX_CHAR_MS = 40;
-const SCANNER_MIN_LENGTH  = 3;
+const SCANNER_MIN_LENGTH = 3;
+const SCANNER_IDLE_MS = 80;
 
-/**
- * Listens globally for barcode-scanner input.
- * A scan is detected when:
- *   - Every consecutive character arrived within SCANNER_MAX_CHAR_MS
- *   - The sequence ends with Enter (or reaches 50+ chars, for scanners without Enter)
- *   - The total sequence is at least SCANNER_MIN_LENGTH chars long
- *
- * Ignored when the focused element is a <textarea>.
- * For <input> elements: if the target is the POS search bar we let it handle the
- * search naturally; for *other* inputs we still intercept (some scanners focus a
- * hidden input deliberately).
- */
-export function useBarcodeScanner(onScan: (barcode: string) => void) {
-  const chars      = useRef<string[]>([]);
-  const times      = useRef<number[]>([]);
-  const resetTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+type ScannerOptions = {
+  enabled?: boolean;
+  searchInput?: RefObject<HTMLInputElement | null>;
+};
 
-  const flush = useCallback(() => {
-    const code = chars.current.join('');
-    chars.current = [];
-    times.current = [];
-    if (code.length >= SCANNER_MIN_LENGTH) onScan(code.trim());
-  }, [onScan]);
-
-  const reset = useCallback(() => {
-    chars.current = [];
-    times.current = [];
-    clearTimeout(resetTimer.current);
-  }, []);
+/** Capture keyboard-wedge scans while keeping the buffer across React rerenders. */
+export function useBarcodeScanner(
+  onScan: (barcode: string) => void,
+  { enabled = true, searchInput }: ScannerOptions = {}
+) {
+  const latestScan = useRef(onScan);
 
   useEffect(() => {
-    function onKeyDown(e: KeyboardEvent) {
-      // Never intercept inside textareas
-      const target = e.target as HTMLElement;
-      if (target.tagName === 'TEXTAREA') return;
-      // Don't intercept modifier combos
-      if (e.ctrlKey || e.altKey || e.metaKey) return;
+    latestScan.current = onScan;
+  }, [onScan]);
 
-      const now = Date.now();
+  useEffect(() => {
+    if (!enabled) return;
+    let code = '';
+    let lastCharacterTime = 0;
+    let sequenceTarget: EventTarget | null = null;
+    let idleTimer: ReturnType<typeof setTimeout>;
 
-      if (e.key === 'Enter') {
-        // Determine if this Enter closes a barcode sequence
-        if (chars.current.length >= SCANNER_MIN_LENGTH) {
-          // All gaps must be ≤ SCANNER_MAX_CHAR_MS
-          const allFast = times.current.every(
-            (t, i) => i === 0 || t - times.current[i - 1] <= SCANNER_MAX_CHAR_MS
-          );
-          if (allFast) {
-            // Prevent the Enter from submitting forms / triggering buttons
-            e.preventDefault();
-            e.stopPropagation();
-            flush();
-            return;
-          }
-        }
+    function reset() {
+      code = '';
+      sequenceTarget = null;
+      clearTimeout(idleTimer);
+    }
+
+    function flush() {
+      const scannedCode = code.trim();
+      reset();
+      if (scannedCode.length >= SCANNER_MIN_LENGTH) {
+        latestScan.current(scannedCode);
+      }
+    }
+
+    function onKeyDown(event: KeyboardEvent) {
+      const target = event.target;
+      const inSearch = !!searchInput?.current && target === searchInput.current;
+      const element = target instanceof Element ? target : null;
+      if (
+        event.isComposing || event.ctrlKey || event.altKey || event.metaKey ||
+        element?.matches('textarea') ||
+        (searchInput && !inSearch &&
+          element?.closest('input, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"]'))
+      ) {
         reset();
         return;
       }
 
-      if (e.key.length !== 1) return; // ignore Shift, Backspace, etc.
+      const now = Date.now();
+      if (sequenceTarget !== target) reset();
 
-      // If the gap since the last char is too long, this is human typing → reset
-      if (times.current.length > 0) {
-        const gap = now - times.current[times.current.length - 1];
-        if (gap > SCANNER_MAX_CHAR_MS) {
+      if (event.key === 'Enter') {
+        if (code.trim().length >= SCANNER_MIN_LENGTH) {
+          event.preventDefault();
+          event.stopPropagation();
+          flush();
+        } else {
           reset();
         }
+        return;
       }
 
-      chars.current.push(e.key);
-      times.current.push(now);
-
-      // Auto-flush for scanners that don't send Enter (after 50+ chars or 80ms silence)
-      clearTimeout(resetTimer.current);
-      if (chars.current.length >= 50) {
-        flush();
-      } else {
-        resetTimer.current = setTimeout(() => {
-          // After 80ms of silence: if it was fast enough, treat as scan
-          if (chars.current.length >= SCANNER_MIN_LENGTH) {
-            const allFast = times.current.every(
-              (t, i) => i === 0 || t - times.current[i - 1] <= SCANNER_MAX_CHAR_MS
-            );
-            if (allFast) flush();
-            else reset();
-          } else {
-            reset();
-          }
-        }, 80);
+      if (event.key === 'Shift') return;
+      if (event.key.length !== 1 || event.repeat) {
+        reset();
+        return;
       }
+
+      if (now - lastCharacterTime > SCANNER_MAX_CHAR_MS) reset();
+      sequenceTarget = target;
+      code += event.key;
+      lastCharacterTime = now;
+
+      clearTimeout(idleTimer);
+      // In search, Enter confirms the code and ordinary typing stays a filter.
+      // Outside search, scanners without an Enter suffix can finish on silence.
+      idleTimer = setTimeout(inSearch ? reset : flush, SCANNER_IDLE_MS);
     }
 
     window.addEventListener('keydown', onKeyDown, { capture: true });
     return () => {
       window.removeEventListener('keydown', onKeyDown, { capture: true });
-      clearTimeout(resetTimer.current);
+      reset();
     };
-  }, [flush, reset]);
+  }, [enabled, searchInput]);
 }

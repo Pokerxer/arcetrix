@@ -286,8 +286,8 @@ export default function POSLockScreen() {
               passwordValue
             )
           : await posApi.staffLogin(tenantSlug, selectedStaff._id, pinValue);
-        const { shops: freshShops } = await posApi.listShops(data.token);
-        const entry = resolveShopEntry(requestedShop, freshShops);
+        const { shops: freshShops, retailAllowed } = await posApi.listShops(data.token);
+        const entry = resolveShopEntry(requestedShop, freshShops, retailAllowed !== false);
         setShops(freshShops);
         setAuth(data.token, data.staff, data.tenant, entry);
         router.push(routes.pos.sell);
@@ -446,8 +446,8 @@ export default function POSLockScreen() {
               onClick={async () => {
                 if (!token || !currentStaff || !currentTenant) return;
                 try {
-                  const { shops: freshShops } = await posApi.listShops(token);
-                  const entry = resolveShopEntry(requestedShop, freshShops);
+                  const { shops: freshShops, retailAllowed } = await posApi.listShops(token);
+                  const entry = resolveShopEntry(requestedShop, freshShops, retailAllowed !== false);
                   setShops(freshShops);
                   setAuth(token, currentStaff, currentTenant, entry);
                   router.push(routes.pos.sell);

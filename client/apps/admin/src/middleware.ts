@@ -118,12 +118,16 @@ const authMiddleware = withAuth(
 
     // ── Role-based access control ────────────────────────────────────────────
     let customPermissions: string[] = [];
-    if (role === 'tenant_staff' && (path === '/inventory' || path.startsWith('/inventory/') || path.startsWith('/notifications/') || path === '/settings/api-keys')) {
+    if (role === 'tenant_staff' && (path === '/inventory' || path.startsWith('/inventory/') || path === '/purchases' || path.startsWith('/purchases/') || path.startsWith('/notifications/') || path === '/settings/api-keys')) {
       try {
         const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001'}/api/users/me/permissions`, {
           headers: { Authorization: `Bearer ${token?.accessToken}` }, cache: 'no-store', signal: AbortSignal.timeout(3000),
         });
-        if (response.ok) customPermissions = (await response.json() as { data: { customPermissions: string[] } }).data.customPermissions;
+        if (response.ok) {
+          // Location grants (purchase:view, …) from Roles & Permissions also open staff routes.
+          const { data } = await response.json() as { data: { customPermissions: string[]; locationActions?: string[] } };
+          customPermissions = [...data.customPermissions, ...(data.locationActions ?? [])];
+        }
       } catch { /* Fail closed when fresh grants cannot be loaded. */ }
     }
     if (!roleCanAccessRoute(path, role, customPermissions)) {
@@ -222,6 +226,7 @@ export const config = {
     '/sales/:path*',
     '/contacts/:path*',
     '/occasion-requests/:path*',
+    '/business-operations/:path*',
     '/blog/:path*',
     '/settings/:path*',
     '/bookings/:path*',

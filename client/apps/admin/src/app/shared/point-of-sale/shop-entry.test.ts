@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { resolveShopEntry, historyAccess } from './shop-entry';
+import { resolveShopEntry, historyAccess, tillShops } from './shop-entry';
 import { posApi } from './api';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -41,4 +41,18 @@ test('history requests use all shops instead of the saved Retail drawer', async 
   await posApi.getSessions(access.token!, 1, 20, undefined, undefined, undefined, access.defaultShop);
   expect(urls).toHaveLength(2);
   expect(urls.every(url => new URL(url).searchParams.get('shopId') === 'all')).toBe(true);
+});
+
+// Multi-shop Phase 4: a cashier not assigned to the built-in Retail register
+// (GET /api/pos/shops → retailAllowed: false) never sees or enters it.
+test('Retail is offered only when the server permits it', () => {
+  const shops = [{ _id: 'wuse', name: 'Wuse Bar', mode: 'retail' as const, active: true }];
+  expect(tillShops(shops, true).map(shop => shop._id)).toEqual(['retail', 'wuse']);
+  expect(tillShops(shops, false).map(shop => shop._id)).toEqual(['wuse']);
+});
+test('a cashier without Retail enters their first assigned register instead', () => {
+  const shops = [{ _id: 'wuse', name: 'Wuse Bar', mode: 'retail' as const, active: true }];
+  expect(resolveShopEntry('retail', shops, false).shopId).toBe('wuse');
+  expect(() => resolveShopEntry('retail', [], false)).toThrow(/not assigned/);
+  expect(resolveShopEntry('retail', shops).shopId).toBe('retail');
 });

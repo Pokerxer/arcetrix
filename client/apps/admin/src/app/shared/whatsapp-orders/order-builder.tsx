@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 import { useAuthorization } from '@/hooks/use-authorization';
 import { routes } from '@/config/routes';
 import BuilderHeader from './builder-header';
+import BuilderQuotationActions from './builder-quotation-actions';
 import BuilderCustomerBar, { type CustomerDraft } from './builder-customer-bar';
 import BuilderReviewPanel from './builder-review-panel';
 import BuilderTotalsCard from './builder-totals-card';
@@ -22,7 +23,7 @@ import useCustomerContext from './use-customer-context';
 import CustomerDeliveryOptions from './customer-delivery-options';
 import { printOrderDocuments } from '@/utils/print/whatsapp-order-print';
 import {
-  whatsappOrderService, type BuilderLine, type ManualPrintLine,
+  whatsappOrderService, type BuilderLine, type ManualPrintLine, type WhatsAppQuotation,
 } from '@/services/whatsapp-order.service';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
@@ -33,15 +34,14 @@ const fmtNgn = (n: number) =>
   new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(n);
 
 /** Idempotency key survives retries of the same submission (checkout pattern). */
-function attemptKey(): string {
-  let v = window.sessionStorage.getItem('dh:wa-order-attempt');
+function attemptKey(storageKey: string): string {
+  let v = window.sessionStorage.getItem(storageKey);
   if (!v) {
     v = `wa-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-    window.sessionStorage.setItem('dh:wa-order-attempt', v);
+    window.sessionStorage.setItem(storageKey, v);
   }
   return v;
 }
-function finishAttempt() { window.sessionStorage.removeItem('dh:wa-order-attempt'); }
 
 interface DraftShape {
   customer: CustomerDraft;
@@ -49,22 +49,45 @@ interface DraftShape {
   lines: BuilderLine[];
 }
 
-export default function OrderBuilder() {
+function restoreQuotation(quote?: WhatsAppQuotation): DraftShape {
+  const [firstName = '', ...names] = (quote?.customer.fullName ?? '').split(' ');
+  return {
+    customer: {
+      firstName, lastName: names.join(' '), email: quote?.customer.email ?? '', phone: quote?.customer.phone ?? '',
+      _id: quote?.customerAccount, quotationName: quote?.customer.fullName,
+    },
+    delivery: quote ? {
+      address: quote.customer.addressLine1 ?? '', lga: quote.customer.city ?? '', state: quote.customer.state ?? '',
+      country: quote.customer.country || 'Nigeria', zipCode: quote.delivery?.zipCode ?? '',
+      pin: quote.delivery?.pin ? { ...quote.delivery.pin, manual: true } : undefined,
+      feeOverride: quote.shippingFee == null ? '' : String(quote.shippingFee),
+    } : EMPTY_DELIVERY,
+    lines: quote?.lines.map((line, index) => ({
+      ...line, key: `quote-line-${index}`, quantity: line.quantity ?? 0, preserveQuotePrice: line.lineType === 'product',
+    })) ?? [],
+  };
+}
+
+export default function OrderBuilder({ quotation, business = false }: { quotation?: WhatsAppQuotation; business?: boolean } = {}) {
   const { user } = useAuthorization() as unknown as { user: { token?: string } };
   const token = user?.token || '';
 
-  const [customer, setCustomer] = useState<DraftShape['customer']>({ firstName: '', lastName: '', email: '', phone: '' });
-  const [delivery, setDelivery] = useState<DeliveryDraft>(EMPTY_DELIVERY);
+  const [initial] = useState(() => restoreQuotation(quotation));
+  const editing = Boolean(quotation);
+  const orderAttemptStorageKey = quotation ? `dh:wa-order-attempt:${quotation._id}` : 'dh:wa-order-attempt';
+  const [customer, setCustomer] = useState(initial.customer);
+  const [delivery, setDelivery] = useState(initial.delivery);
   const customerContext = useCustomerContext(token, customer._id);
   // Lines are owned by useBuilderLines (line mutators + live server-priced
   // preview). The draft below restores/saves through its setLines/lines.
   const {
     lines, setLines, addProductLine, addLines, addSection, addNote, remove, update, setQuantity, previewing,
-  } = useBuilderLines([]);
+  } = useBuilderLines(initial.lines, token);
   const [submitting, setSubmitting] = useState(false);
   const [created, setCreated] = useState<{ orderId: string; orderNumber: string; totalAmount: number } | null>(null);
   // Overlays mounted by Tasks 6–7 (catalogue modal, scan drawer).
   const [catalogOpen, setCatalogOpen] = useState(false);
+  const [catalogMatch, setCatalogMatch] = useState<string>();
   const [scanOpen, setScanOpen] = useState(false);
   // Barcode wedge offer target — a scan opens the shared tenant picker for the
   // matched product (per-tenant offers resolve inside it).
@@ -102,8 +125,9 @@ export default function OrderBuilder() {
   // write the initial empty state over the stored draft, and any remount (the
   // admin shell re-renders when the auth session loads) would then restore the
   // clobbered value. `hydrated` gates saving until the restore has committed.
-  const [hydrated, setHydrated] = useState(false);
+  const [hydrated, setHydrated] = useState(editing);
   useEffect(() => {
+    if (editing) return;
     try {
       const raw = sessionStorage.getItem(DRAFT_KEY);
       if (raw) {
@@ -112,22 +136,32 @@ export default function OrderBuilder() {
       }
     } catch { /* ignore */ }
     setHydrated(true);
-  }, []);
+  }, [editing, setLines]);
   useEffect(() => {
-    if (!hydrated || created) return;
+    if (editing || !hydrated || created) return;
     try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ customer, delivery, lines })); } catch { /* ignore */ }
-  }, [hydrated, customer, delivery, lines, created]);
+  }, [editing, hydrated, customer, delivery, lines, created]);
 
   const productLines = lines.filter((l) => l.lineType === 'product');
   const subtotal = productLines.reduce((s, l) => s + (l.unitPrice || 0) * l.quantity, 0);
-  const deliveryQuote = useDeliveryQuote(delivery, subtotal, productLines.flatMap(line => line.tenantId ? [line.tenantId] : []));
+  const deliveryQuote = useDeliveryQuote(delivery, subtotal, productLines.flatMap(line => line.tenantId ? [line.tenantId] : []), editing);
   const shippingFee = deliveryQuote.fee;
+  const quotedDeliveryFee = deliveryQuote.hasFee ? shippingFee : null;
   const total = subtotal + shippingFee;
+  const canQuote = Boolean(token && hydrated && !submitting && !previewing &&
+    lines.length <= 200 && productLines.length && productLines.every(line =>
+      (editing || line.subProductId) && line.productName?.trim() && Number.isSafeInteger(line.quantity) &&
+      line.quantity > 0 && Number.isFinite(line.unitPrice) && (line.unitPrice ?? 0) > 0
+    ) && (!editing || !delivery.feeOverride || deliveryQuote.hasFee));
+  const requiresCatalogueMatch = editing && productLines.some(line => line.productName && (!line.subProductId || !line.sizeId));
+  const quotePriceMismatch = editing && productLines.some(line => line.preserveQuotePrice
+    && line.checkoutUnitPrice != null && line.checkoutUnitPrice !== line.unitPrice);
   const canSubmit = Boolean(
     customer._id && customer.firstName.trim() && customer.lastName.trim() && customer.phone.trim() && customer.email.trim() &&
     delivery.address.trim() && delivery.state.trim() && delivery.lga.trim() &&
-    productLines.length > 0 && token && !submitting && deliveryQuote.hasFee &&
-    productLines.every((line) => line.subProductId && line.unitPrice != null && line.availableStock !== 0)
+    productLines.length > 0 && token && !submitting && deliveryQuote.hasFee && Number.isSafeInteger(shippingFee) &&
+    productLines.every((line) => line.subProductId && line.sizeId && line.unitPrice != null && line.availableStock !== 0
+      && (!editing || !line.preserveQuotePrice || (line.checkoutUnitPrice === line.unitPrice && (line.availableStock ?? 0) >= line.quantity)))
   );
 
   const submit = useCallback(async () => {
@@ -153,16 +187,16 @@ export default function OrderBuilder() {
         paymentMethod: 'bank_transfer',
         items: productLines.map((l) => ({ subProductId: l.subProductId!, productId: l.productId, sizeId: l.sizeId!, quantity: l.quantity, price: l.unitPrice! })),
         subtotal, shippingFee, total, shippingInfo: deliveryQuote.info,
-        manualOrder: { originChannel: 'whatsapp', printLines, deliveryFeeOverride: deliveryQuote.override, customerId: customer._id },
-      }, attemptKey());
-      finishAttempt();
-      sessionStorage.removeItem(DRAFT_KEY);
+        manualOrder: { originChannel: 'whatsapp', printLines, deliveryFeeOverride: deliveryQuote.override, customerId: customer._id, ...(business ? { customerType: 'business' as const } : {}) },
+      }, attemptKey(orderAttemptStorageKey));
+      sessionStorage.removeItem(orderAttemptStorageKey);
+      if (!editing) sessionStorage.removeItem(DRAFT_KEY);
       setCreated({ orderId: (order as { _id: string })._id, orderNumber: order.orderNumber, totalAmount: order.totalAmount });
       toast.success(`Order ${order.orderNumber} created`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Could not create the order', { duration: 6000 });
     } finally { setSubmitting(false); }
-  }, [canSubmit, submitting, lines, customer, delivery, subtotal, shippingFee, total, token, deliveryQuote.info, deliveryQuote.override]);
+  }, [canSubmit, submitting, lines, customer, delivery, subtotal, shippingFee, total, token, deliveryQuote.info, deliveryQuote.override, orderAttemptStorageKey, editing]);
 
   if (created) {
     return (
@@ -189,24 +223,47 @@ export default function OrderBuilder() {
             className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">
             Print invoice
           </button>
-          <button onClick={() => { setCreated(null); setLines([]); setCustomer({ firstName: '', lastName: '', email: '', phone: '' }); setDelivery(EMPTY_DELIVERY); }}
-            className="rounded-lg px-4 py-2 text-sm font-semibold text-brand hover:bg-brand/5">
-            Create another
-          </button>
+          {editing ? (
+            <Link href={`${routes.whatsappOrders.list}#saved-quotations`} className="rounded-lg px-4 py-2 text-sm font-semibold text-brand hover:bg-brand/5">Back to quotations</Link>
+          ) : (
+            <button onClick={() => { setCreated(null); setLines([]); setCustomer({ firstName: '', lastName: '', email: '', phone: '' }); setDelivery(EMPTY_DELIVERY); }}
+              className="rounded-lg px-4 py-2 text-sm font-semibold text-brand hover:bg-brand/5">
+              Create another
+            </button>
+          )}
         </div>
       </div>
     );
   }
 
-  const customerStatus = customer._id ? 'Saved marketplace customer' : 'Select or add a customer';
+  const customerName = customer._id
+    ? `${customer.firstName} ${customer.lastName}`.trim()
+    : (customer.quotationName ?? `${customer.firstName} ${customer.lastName}`).trim();
+  const customerStatus = customer._id && customer.email.trim() && customer.phone.trim()
+    ? 'Saved marketplace customer'
+    : 'Orders require a saved customer, email and phone';
   return (
     <div className="pb-24">
-      <BuilderHeader customerStatus={customerStatus} busy={submitting} canSubmit={canSubmit}
-        onSubmit={submit} onOpenCatalog={() => setCatalogOpen(true)} onOpenScan={() => setScanOpen(true)} />
+      <BuilderHeader title={business ? 'New business order' : quotation ? 'Edit quotation' : undefined} editing={editing} business={business}
+        customerStatus={quotation ? `WAQ-${quotation._id.toUpperCase()}` : customerStatus} busy={submitting} canSubmit={canSubmit}
+        onSubmit={submit}
+        quotationActions={<BuilderQuotationActions original={quotation} token={token} disabled={!canQuote} draft={{
+          customerId: customer._id ?? (editing ? null : undefined),
+          customer: {
+            fullName: customerName,
+            email: customer.email, phone: customer.phone, addressLine1: delivery.address,
+            city: delivery.lga, state: delivery.state, country: delivery.country,
+          },
+          lines: lines.map(({ lineType, productName, sizeName, tenantName, description, quantity, unitPrice, subProductId, productId, sizeId, tenantId }) =>
+            ({ lineType, productName, sizeName, tenantName, description, quantity, unitPrice, subProductId, productId, sizeId, tenantId })),
+          shippingFee: quotedDeliveryFee,
+          delivery: { zipCode: delivery.zipCode, pin: delivery.pin && { lat: delivery.pin.lat, lon: delivery.pin.lon } },
+        }} />} />
       <div className="grid min-w-0 grid-cols-1 gap-5 2xl:grid-cols-[minmax(0,1fr)_288px]">
         <fieldset disabled={submitting} className="min-w-0 space-y-5">
           <BuilderCustomerBar
             value={customer}
+            editingQuotation={editing}
             liveLoyalty={customerContext.context?.customer}
             loyaltyLoading={customerContext.loading}
             loyaltyUnavailable={customerContext.failed}
@@ -216,29 +273,36 @@ export default function OrderBuilder() {
             }}
             token={token}
           />
-          <BuilderLineTable lines={lines} previewing={previewing}
+          <BuilderLineTable lines={lines} previewing={previewing} editingQuotation={editing}
             onAddProduct={() => addProductLine({})} onAddSection={addSection} onAddNote={addNote}
             onOpenCatalog={() => setCatalogOpen(true)} onOpenScan={() => setScanOpen(true)}
+            onMatchProduct={key => { setCatalogMatch(key); setCatalogOpen(true); }}
             onUpdate={update} onSetQuantity={setQuantity} onRemove={remove} />
+          {(requiresCatalogueMatch || quotePriceMismatch) && (
+            <p className="px-1 text-xs text-gray-600">
+              {requiresCatalogueMatch ? 'Match saved product lines to the catalogue before creating an order.'
+                : 'Use the current order price on each changed line before creating an order.'}
+            </p>
+          )}
           {/* Totals under the lines table (SalesTotals placement), its own card. */}
           <div className="rounded-xl border border-gray-200 bg-white">
-            <BuilderTotalsCard subtotal={subtotal} shippingFee={shippingFee} total={total} />
+            <BuilderTotalsCard subtotal={subtotal} shippingFee={quotedDeliveryFee} total={total} editingQuotation={editing} />
           </div>
-          <DeliveryCard value={delivery} onChange={setDelivery} quote={deliveryQuote}
+          <DeliveryCard value={delivery} onChange={setDelivery} quote={deliveryQuote} editingQuotation={editing}
             savedAddresses={<CustomerDeliveryOptions customer={customerContext} onApply={setDelivery} />} />
         </fieldset>
         <aside className="min-w-0 space-y-5 2xl:sticky 2xl:top-4 2xl:self-start">
-          <BuilderReviewPanel customerName={`${customer.firstName} ${customer.lastName}`.trim()}
+          <BuilderReviewPanel customerName={customerName}
             customerPhone={customer.phone} productCount={productLines.length}
             unitCount={productLines.reduce((s, l) => s + l.quantity, 0)}
-            subtotal={subtotal} shippingFee={shippingFee} total={total}
+            subtotal={subtotal} shippingFee={quotedDeliveryFee} total={total}
             deliverySummary={delivery.state ? `${delivery.address} · ${delivery.lga}, ${delivery.state}` : ''} />
         </aside>
       </div>
       {/* Catalog (Task 6) + scan drawer / barcode wedge (Task 7) overlays */}
-      <BuilderCatalogModal open={catalogOpen} onClose={() => setCatalogOpen(false)} token={token}
+      <BuilderCatalogModal open={catalogOpen} onClose={() => { setCatalogMatch(undefined); setCatalogOpen(false); }} token={token}
         lines={lines}
-        onAdd={addLines} />
+        onAdd={selection => { addLines(selection, catalogMatch); setCatalogMatch(undefined); }} />
       <BuilderScanDrawer open={scanOpen} onClose={() => setScanOpen(false)} token={token}
         onAdd={(ls) => { addLines(ls); setScanOpen(false); }} />
       <BuilderTenantPicker open={Boolean(barcodeTarget)} onClose={() => setBarcodeTarget(null)} token={token}

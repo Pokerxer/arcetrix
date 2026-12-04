@@ -96,6 +96,7 @@ export interface SubProductFormData {
   customKeywords?: string[];
   embeddingOverride?: number[];
   tenantNotes?: string;
+  tenantLabel?: string | null;
   sizes: SizeFormData[];
   sellWithoutSizeVariants?: boolean;
   defaultSize?: string;
@@ -233,15 +234,15 @@ const toBoolean = (val: any): boolean | undefined => {
   return undefined;
 };
 
-const transformSize = (size: SizeFormData): SizeFormData => {
+const transformSize = (size: SizeFormData) => {
+  const { stock, reservedStock, availableStock, ...editableFields } = size;
   const volumeMl = toNumber(size.volumeMl);
   return {
-    ...size,
+    ...editableFields,
     sizeCategory: size.sizeCategory || 'standard',
     unitsPerPack: toNumber(size.unitsPerPack) ?? 6,
     basePrice: toNumber(size.basePrice) ?? 0,
     costPrice: toNumber(size.costPrice) ?? 0,
-    stock: toNumber(size.stock) ?? 0,
     volumeMl: volumeMl !== undefined && volumeMl > 0 ? volumeMl : 0,
     weightGrams: toNumber(size.weightGrams) ?? 0,
     servingsPerUnit: toNumber(size.servingsPerUnit) ?? 0,
@@ -256,8 +257,6 @@ const transformSize = (size: SizeFormData): SizeFormData => {
     maxOrderQuantity: toNumber(size.maxOrderQuantity) ?? 0,
     orderIncrement: toNumber(size.orderIncrement) ?? 1,
     rank: toNumber(size.rank) ?? 1,
-    availableStock: toNumber(size.availableStock) ?? 0,
-    reservedStock: toNumber(size.reservedStock) ?? 0,
     isOnSale: toBoolean(size.isOnSale) ?? false,
     isDefault: toBoolean(size.isDefault) ?? false,
     isFeatured: toBoolean(size.isFeatured) ?? false,
@@ -334,6 +333,7 @@ export const transformFormData = (data: SubProductFormInput) => {
     customKeywords: sp.customKeywords || [],
     embeddingOverride: sp.embeddingOverride || [],
     tenantNotes: sp.tenantNotes || '',
+    tenantLabel: (sp.tenantLabel || '').trim() || null,
     sizes: (sp.sizes || []).map(transformSize),
     sellWithoutSizeVariants: sp.sellWithoutSizeVariants ?? false,
     defaultSize: sp.defaultSize || '',
@@ -574,6 +574,7 @@ export const transformBackendToForm = (
       customKeywords: sp.customKeywords || [],
       embeddingOverride: sp.embeddingOverride || [],
       tenantNotes: sp.tenantNotes || '',
+      tenantLabel: sp.tenantLabel ?? null,
       sizes: transformedSizes,
       sellWithoutSizeVariants: sp.sellWithoutSizeVariants ?? false,
       defaultSize: sp.defaultSize?._id || sp.defaultSize || '',

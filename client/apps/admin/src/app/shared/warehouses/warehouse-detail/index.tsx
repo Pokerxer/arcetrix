@@ -46,6 +46,13 @@ import TransferStockModal from './transfer-stock-modal';
 import ManagersPanel from './managers-panel';
 import SubProductInventoryDrawer from './subproduct-inventory-drawer';
 import { GridSkeleton, TableSkeleton } from './skeletons';
+import WarehouseAccess from '@/app/shared/roles-permissions/warehouse-access';
+import LocationTabBar from '../location/location-tab-bar';
+import RegistersPanel from '../location/registers-panel';
+import LocationActivity from '../location/location-activity';
+import LocationSalesSummary from '../location/location-sales-summary';
+import { parseLocationTab, readyLocationTabs, type LocationTabKey } from '../location/location-tabs';
+import { useLocationSummary } from '../location/use-location-summary';
 import {
   EmptyState,
   ErrorState,
@@ -144,6 +151,17 @@ export default function WarehouseDetail({
   // ── Data ──
   const { phase, errorMessage, warehouse, rows, lowStock, stats, reload } =
     useWarehouseDetail(warehouseId);
+
+  // ── Shops & Locations tabs (?tab=) ──
+  const summaries = useLocationSummary(token);
+  const summary = summaries.byId.get(warehouseId);
+  const registers = summary?.registers ?? [];
+  // Null until the location and its summary have loaded: no tab bar and no
+  // tab content yet, so POS tabs never flash on a plain warehouse and a
+  // ?tab= deep link is not judged (or replaced) against a guessed type.
+  const tabs = readyLocationTabs(warehouse, summaries.loaded, registers.length);
+  const tab = tabs ? parseLocationTab(searchParams.get('tab'), tabs) : null;
+  const setTab = useCallback((key: LocationTabKey) => syncUrl({ tab: key === 'overview' ? null : key }), [syncUrl]);
 
   // ── Batches (expanded row cache) ──
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -305,6 +323,55 @@ export default function WarehouseDetail({
         <ErrorState message={errorMessage} onRetry={reload} />
       ) : (
         <>
+          {tabs && tab ? (
+            <LocationTabBar tabs={tabs} active={tab} onChange={setTab} />
+          ) : (
+            <div aria-hidden data-testid="location-tabs-loading" className="flex gap-2 border-b border-gray-200 pb-2">
+              {[...Array(4)].map((_, i) => (
+                <div key={i} className="h-7 w-20 animate-pulse rounded-md bg-gray-100" />
+              ))}
+            </div>
+          )}
+
+          {tab === 'overview' && (
+            <>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                {[
+                  { label: 'Units on hand', value: summary ? summary.units.toLocaleString('en-NG') : '—', go: 'stock' as const },
+                  { label: 'POS registers', value: summary ? String(registers.length) : '—', go: 'registers' as const },
+                  { label: 'Staff assigned', value: summary ? String(summary.staffCount) : '—', go: 'staff' as const },
+                ].map(card => (
+                  <button key={card.label} type="button"
+                    onClick={() => setTab(tabs?.some(t => t.key === card.go) ? card.go : 'overview')}
+                    className="rounded-xl border border-gray-200 bg-white p-4 text-left hover:border-gray-300">
+                    <p className="text-xs font-medium uppercase tracking-wide text-gray-400">{card.label}</p>
+                    <p className="mt-1 text-2xl font-bold tabular-nums text-gray-900">{card.value}</p>
+                  </button>
+                ))}
+              </div>
+              {phase === 'ready' && warehouse && (
+                <ManagersPanel warehouse={warehouse} token={token} onChanged={reload} />
+              )}
+            </>
+          )}
+
+          {tab === 'registers' && (
+            <RegistersPanel token={token} warehouseId={warehouseId} registers={registers} onChanged={summaries.reload} />
+          )}
+
+          {tab === 'staff' && token && (
+            <WarehouseAccess token={token} warehouseId={warehouseId} registers={registers} />
+          )}
+
+          {tab === 'sales' && token && (
+            <LocationSalesSummary token={token} warehouseId={warehouseId} />
+          )}
+
+          {(tab === 'transfers' || tab === 'purchases' || tab === 'sales') && (
+            <LocationActivity kind={tab} token={token} warehouseId={warehouseId} registers={registers} />
+          )}
+
+          {tab === 'stock' && (<>
           <StatsCards
             stats={{ ...stats, lowOut: lowOutCount }}
             activeFilter={filter}
@@ -381,14 +448,7 @@ export default function WarehouseDetail({
               <TotalsBar totals={totals} count={filteredRows.length} inline />
             </>
           )}
-
-          {phase === 'ready' && warehouse && (
-            <ManagersPanel
-              warehouse={warehouse}
-              token={token}
-              onChanged={reload}
-            />
-          )}
+          </>)}
         </>
       )}
 

@@ -440,8 +440,8 @@ export default function ContactWallet({ contactKey }: { contactKey: string }) {
               </div>
             </div>
 
-            {/* Admin actions */}
-            <div className="flex items-center gap-2">
+            {/* Tenant credit actions */}
+            {contact.source !== 'platform' && <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setAction('topup')}
@@ -456,7 +456,7 @@ export default function ContactWallet({ contactKey }: { contactKey: string }) {
               >
                 <PiSlidersHorizontal className="h-4 w-4" /> Adjust
               </button>
-            </div>
+            </div>}
           </div>
         </div>
       </div>

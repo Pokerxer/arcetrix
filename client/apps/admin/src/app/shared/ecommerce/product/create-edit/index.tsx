@@ -3,6 +3,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import ProductEditHeader from './header/ProductEditHeader';
+import { applyProductDraft } from './apply-product-draft';
 import { productWebsiteUrl } from './header/website-preview';
 import ProductSoldModal from './sold/ProductSoldModal';
 import { useProductSales } from './sold/useProductSales';
@@ -284,6 +285,8 @@ const transformFormData = (data: CreateProductInput) => {
     metaKeywords: data.metaKeywords,
     canonicalUrl: data.canonicalUrl,
     isFeatured: data.isFeatured,
+    isStaffPick: data.isStaffPick,
+    isGiftReady: data.isGiftReady,
     allowReviews: data.allowReviews,
     requiresAgeVerification,
     isPublished: data.isPublished ?? false,
@@ -371,110 +374,20 @@ export default function CreateEditProduct({
         session.user.token
       );
       const data = res?.data;
-      if (!data) throw new Error('No data returned from AI');
+      if (!data || res.fallback) throw new Error(res?.note || 'No usable product draft returned');
 
-      const sv = methods.setValue as any;
-      // Helper: only set if the value is non-empty
-      const set = (field: string, value: any) => {
-        if (value !== null && value !== undefined && value !== '') {
-          sv(field, value, { shouldDirty: true });
-        }
-      };
-      // Helper: always set arrays (even empty)
-      const setArr = (field: string, value: any) => {
-        sv(field, Array.isArray(value) ? value : [], { shouldDirty: true });
-      };
-
-      // ── Identification ──────────────────────────────────────────────────
-      set('name', data.name);
-      set('slug', data.slug);
-      set('type', data.type);
-      set('subType', data.subType);
-      set('style', data.style);
-      if (data.category) sv('category', data.category, { shouldDirty: true });
-      if (data.subCategory)
-        sv('subCategory', data.subCategory, { shouldDirty: true });
-      if (data.brand) sv('brand', data.brand, { shouldDirty: true });
-
-      // ── Beverage info ───────────────────────────────────────────────────
-      if (data.isAlcoholic !== undefined)
-        sv('isAlcoholic', data.isAlcoholic, { shouldDirty: true });
-      set('abv', data.abv);
-      set('proof', data.proof);
-      set('volumeMl', data.volumeMl);
-      setArr('standardSizes', data.standardSizes);
-      set('servingSize', data.servingSize);
-      set('servingsPerContainer', data.servingsPerContainer);
-
-      // ── Origin ──────────────────────────────────────────────────────────
-      set('originCountry', data.originCountry);
-      set('region', data.region);
-      set('appellation', data.appellation);
-      set('producer', data.producer);
-      set('distilleryName', data.distilleryName);
-      set('breweryName', data.breweryName);
-      set('wineryName', data.wineryName);
-      set('vintage', data.vintage);
-      set('age', data.age);
-      set('ageStatement', data.ageStatement);
-
-      // ── Production ──────────────────────────────────────────────────────
-      set('productionMethod', data.productionMethod);
-      set('caskType', data.caskType);
-      set('finish', data.finish);
-
-      // ── Descriptions ────────────────────────────────────────────────────
-      set('specifications', data.specifications || {});
-      set('shortDescription', data.shortDescription);
-      set('description', data.description);
-
-      // ── Tasting notes (nested) ───────────────────────────────────────────
-      if (data.tastingNotes) {
-        const tn = data.tastingNotes;
-        setArr('tastingNotes.nose', tn.nose);
-        setArr('tastingNotes.aroma', tn.aroma);
-        setArr('tastingNotes.palate', tn.palate);
-        setArr('tastingNotes.taste', tn.taste);
-        setArr('tastingNotes.finish', tn.finish);
-        setArr('tastingNotes.mouthfeel', tn.mouthfeel);
-        set('tastingNotes.appearance', tn.appearance);
-        set('tastingNotes.color', tn.color);
+      const previousCategory = methods.getValues('category');
+      applyProductDraft(data, methods);
+      for (const field of ['category', 'subCategory', 'brand'] as const) {
+        if (data[field]) methods.setValue(field, data[field], { shouldDirty: true });
       }
-
-      // ── Flavor & pairings ───────────────────────────────────────────────
-      setArr('flavorProfile', data.flavorProfile);
-      setArr('foodPairings', data.foodPairings);
-
-      // ── Serving suggestions (nested) ─────────────────────────────────────
-      if (data.servingSuggestions) {
-        const ss = data.servingSuggestions;
-        set('servingSuggestions.temperature', ss.temperature);
-        set('servingSuggestions.glassware', ss.glassware);
-        setArr('servingSuggestions.garnish', ss.garnish);
-        setArr('servingSuggestions.mixers', ss.mixers);
+      if (data.category && !data.subCategory && data.category !== previousCategory) {
+        methods.setValue('subCategory', '', { shouldDirty: true });
       }
-
-      // ── Dietary & ingredients ────────────────────────────────────────────
-      if (data.isDietary && typeof data.isDietary === 'object') {
-        sv('isDietary', data.isDietary, { shouldDirty: true });
-      }
-      setArr('allergens', data.allergens);
-      setArr('ingredients', data.ingredients);
-
-      // ── Nutritional info ─────────────────────────────────────────────────
-      if (data.nutritionalInfo && typeof data.nutritionalInfo === 'object') {
-        sv('nutritionalInfo', data.nutritionalInfo, { shouldDirty: true });
-      }
-
-      // ── SEO ──────────────────────────────────────────────────────────────
-      set('metaTitle', data.metaTitle);
-      set('seoH1', data.seoH1);
-      set('metaDescription', data.metaDescription);
-      setArr('metaKeywords', data.keywords || data.metaKeywords);
 
       toast.success(
         Array.isArray(res.unverified) && res.unverified.length
-          ? 'Draft generated. Unverified specifications are blank; review before saving.'
+          ? 'Draft generated. Existing values were kept where facts could not be verified.'
           : 'Draft generated. Review the details before saving.',
         { id: toastId }
       );
@@ -550,6 +463,8 @@ export default function CreateEditProduct({
     metaKeywords: 'SEO',
     canonicalUrl: 'SEO',
     isFeatured: 'Settings',
+    isStaffPick: 'Settings',
+    isGiftReady: 'Settings',
     allowReviews: 'Settings',
     requiresAgeVerification: 'Settings',
     isPublished: 'Settings',
@@ -645,6 +560,8 @@ export default function CreateEditProduct({
     metaKeywords: 'Meta Keywords',
     canonicalUrl: 'Canonical URL',
     isFeatured: 'Featured',
+    isStaffPick: 'Staff Pick',
+    isGiftReady: 'Gift-ready',
     allowReviews: 'Allow Reviews',
     requiresAgeVerification: 'Age Verification',
     isPublished: 'Published',
@@ -950,6 +867,18 @@ export default function CreateEditProduct({
     setCurrentStep(stepIndex);
   };
 
+  const onInvalidSave = (invalidFields: typeof errors) => {
+    const currentSection = displaySteps[currentStep]?.label || 'Identification';
+    const [first] = formatFormErrorsForSummary(invalidFields, currentSection);
+    if (first) {
+      const sectionIndex = displaySteps.findIndex(step => step.label === first.section);
+      if (sectionIndex >= 0 && sectionIndex !== currentStep) handleStepClick(sectionIndex);
+      toast.error(`${first.field}: ${first.message}`);
+    } else {
+      toast.error('Review the highlighted product fields before saving.');
+    }
+  };
+
   const onSubmit: SubmitHandler<CreateProductInput> = async (data) => {
     if (!session?.user?.token) {
       toast.error('Authentication required');
@@ -1195,7 +1124,7 @@ export default function CreateEditProduct({
             searchContext={navContextSummary}
             onBack={() => router.push(routes.eCommerce.products)}
             onNew={() => router.push(routes.eCommerce.createProduct)}
-            onSave={methods.handleSubmit(onSubmit)}
+            onSave={methods.handleSubmit(onSubmit, onInvalidSave)}
             onGenerate={handleGenerate}
             onPrevious={handlePrevProduct}
             onNext={handleNextProduct}
@@ -1495,7 +1424,7 @@ export default function CreateEditProduct({
                 variant="solid"
                 onClick={
                   currentStep === displaySteps.length - 1
-                    ? methods.handleSubmit(onSubmit)
+                    ? methods.handleSubmit(onSubmit, onInvalidSave)
                     : handleNext
                 }
                 disabled={isLoading}

@@ -47,6 +47,7 @@ export default function PurchasesReceiptDetail({ id }: { id: string }) {
   const router = useRouter();
   const validateOnly = useSearchParams().get('mode') === 'validate';
   const { data: session } = useSession();
+  const isStaff = session?.user?.role === 'tenant_staff';
   const token = (session?.user as { token?: string })?.token ?? '';
 
   const [po, setPO] = useState<PurchaseOrder | null>(null);
@@ -88,7 +89,7 @@ export default function PurchasesReceiptDetail({ id }: { id: string }) {
   }, [load]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || isStaff) return;
     let cancelled = false;
     (async () => {
       try {
@@ -107,7 +108,7 @@ export default function PurchasesReceiptDetail({ id }: { id: string }) {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, isStaff]);
 
   // Seeding is its own effect because the PO and the warehouse list arrive from two
   // independent fetches — whichever lands second must still be able to seed. The
@@ -173,7 +174,7 @@ export default function PurchasesReceiptDetail({ id }: { id: string }) {
 
   const workflow = po ? getPurchaseWorkflow(po) : null;
   const canProcessReceipt = workflow &&
-    (workflow.canValidate || (!validateOnly && workflow.canReceive));
+    (isStaff ? po?.canReceiveAtLocation && !validateOnly && workflow.canReceive : workflow.canValidate || (!validateOnly && workflow.canReceive));
   const pendingUnits = po?.items.reduce((sum, line) =>
     sum + Math.max(0, line.receivedQty - (line.postedQty ?? 0)), 0) ?? 0;
   const allAlreadyReceived = po
@@ -223,7 +224,7 @@ export default function PurchasesReceiptDetail({ id }: { id: string }) {
 
   function handleValidateClick() {
     const hasChanges = Object.values(receivedQtys).some((v) => v !== 0);
-    if (!hasChanges && !workflow?.canValidate) {
+    if (!hasChanges && (isStaff || !workflow?.canValidate)) {
       toast.error('Enter at least one unit to process');
       return;
     }
@@ -267,8 +268,14 @@ export default function PurchasesReceiptDetail({ id }: { id: string }) {
           id,
           receiptLines,
           token,
-          warehouseId
+          isStaff ? poWarehouseId : warehouseId,
+          notes.trim() || undefined
         );
+      }
+      if (isStaff) {
+        toast.success('Delivery recorded for validation.');
+        router.push(routes.eCommerce.purchaseDetails(id));
+        return;
       }
       await purchaseOrderService.updatePurchaseOrderStatus(
         id,
@@ -714,15 +721,15 @@ export default function PurchasesReceiptDetail({ id }: { id: string }) {
           className="mb-5 overflow-hidden rounded-xl border border-[#b20202]/30 bg-red-50 px-5 py-4"
         >
           <h3 className="mb-1 font-semibold text-gray-900">
-            Confirm Receipt Validation
+            {isStaff ? 'Confirm delivery' : 'Confirm Receipt Validation'}
           </h3>
           <p className="mb-3 text-sm text-gray-600">
-            This will add{' '}
+            {isStaff ? 'An owner or administrator will validate this delivery before it enters stock.' : <>This will add{' '}
             <b className="text-gray-900">
               {totals.unitsReceiving + pendingUnits} unit
               {totals.unitsReceiving + pendingUnits !== 1 ? 's' : ''}
             </b>{' '}
-            to inventory and cannot be undone.
+            to inventory and cannot be undone.</>}
             {totals.backorderUnits > 0 && (
               <>
                 {' '}
@@ -752,7 +759,7 @@ export default function PurchasesReceiptDetail({ id }: { id: string }) {
               </ul>
             </div>
           )}
-          {validateOnly ? null : warehouses.length === 0 ? (
+          {validateOnly || isStaff ? null : warehouses.length === 0 ? (
             <div className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
               No warehouses exist yet. You must{' '}
               <Link
@@ -799,11 +806,11 @@ export default function PurchasesReceiptDetail({ id }: { id: string }) {
             <button
               type="button"
               onClick={handleValidate}
-              disabled={validating || (!validateOnly && (warehouses.length === 0 || !warehouseId))}
+              disabled={validating || (!isStaff && !validateOnly && (warehouses.length === 0 || !warehouseId))}
               className="flex items-center gap-1.5 rounded-lg bg-[#b20202] px-5 py-2 text-sm font-semibold text-white hover:bg-[#9a0101] disabled:opacity-50"
             >
               <PiCheck className="h-4 w-4" />
-              {validating ? 'Validating…' : 'Yes, Add to Stock'}
+              {isStaff ? (validating ? 'Recording…' : 'Confirm delivery') : validating ? 'Validating…' : 'Yes, Add to Stock'}
             </button>
           </div>
         </div>
@@ -859,7 +866,7 @@ export default function PurchasesReceiptDetail({ id }: { id: string }) {
               className="flex items-center gap-1.5 rounded-lg bg-[#b20202] px-5 py-2 text-sm font-semibold text-white hover:bg-[#9a0101] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <PiCheck className="h-4 w-4" />
-              {validating ? 'Validating…' : 'Validate & Add Stock'}
+              {isStaff ? (validating ? 'Recording…' : 'Record delivery') : validating ? 'Validating…' : 'Validate & Add Stock'}
             </button>
           </div>
         </div>

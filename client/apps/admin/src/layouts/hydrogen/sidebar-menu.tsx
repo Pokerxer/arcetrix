@@ -292,7 +292,9 @@ function TenantSidebarMenu({
 
   const activeStyle = { color: accentColor };
   const { tenant } = useTenant();
-  const { customPermissions } = useAuthorization();
+  const authz = useAuthorization();
+  // Custom-role permissions + staff location grants (purchase:view, …) both open routes.
+  const customPermissions = [...authz.customPermissions, ...(authz.locationActions ?? [])];
   const customRoute = (href?: string) => Boolean(href && (
     (href === '/inventory' || href.startsWith('/inventory/')) && customPermissions.includes('inventory:read') ||
     href === '/settings/api-keys' && customPermissions.includes('settings:read')));

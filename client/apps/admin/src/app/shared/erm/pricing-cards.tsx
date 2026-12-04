@@ -103,10 +103,10 @@ export default function PricingCards({
                   : `${plan.staffLimit} staff user${plan.staffLimit !== 1 ? 's' : ''}`}
               </li>
               <li className="text-xs font-semibold text-gray-700 dark:text-gray-300">
-                {plan.warehouseLimit === undefined ? 'Stock location allowance unavailable' : plan.warehouseLimit === null ? 'Unlimited stock locations' : `${plan.warehouseLimit} stock location${plan.warehouseLimit !== 1 ? 's' : ''}`}
+                {plan.shopLimit === undefined ? 'Shop allowance unavailable' : plan.shopLimit === null ? 'Unlimited shops and POS registers' : `${plan.shopLimit} shop${plan.shopLimit !== 1 ? 's' : ''} · ${plan.posLimit ?? plan.shopLimit * 2} POS registers`}
               </li>
               <li className="text-xs font-semibold text-gray-700 dark:text-gray-300">
-                {plan.posLimit === undefined ? 'POS allowance unavailable' : plan.posLimit === null ? 'Unlimited POS terminals' : `${plan.posLimit} POS terminal${plan.posLimit !== 1 ? 's' : ''}`}
+                {plan.warehouseLimit === undefined ? 'Warehouse allowance unavailable' : plan.warehouseLimit === null ? 'Unlimited warehouses' : plan.warehouseLimit === 0 ? 'No separate warehouse' : `${plan.warehouseLimit} separate warehouse${plan.warehouseLimit !== 1 ? 's' : ''}`}
               </li>
               {plan.features.map((f) => (
                 <li

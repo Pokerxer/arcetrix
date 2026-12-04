@@ -43,6 +43,8 @@ export async function loadPurchaseCataloguePage({
     catalogueSort: filters.sort,
     facets: String(facets),
   });
+  if (filters.subcategories?.length)
+    params.set('subcategories', filters.subcategories.join(','));
   if (warehouseId) params.set('warehouseId', warehouseId);
   const response = await fetch(
     `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001'}/api/subproducts?${params}`,

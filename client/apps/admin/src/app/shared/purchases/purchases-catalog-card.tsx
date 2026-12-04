@@ -46,6 +46,7 @@ function Quantity({
   onChange: (qty: number) => void;
   onRemove: () => void;
 }) {
+  const [isCleared, setIsCleared] = useState(false);
   const button =
     'flex h-9 w-9 shrink-0 items-center justify-center rounded-md hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-30';
   return (
@@ -66,12 +67,20 @@ function Quantity({
           type="number"
           min="1"
           step="1"
-          value={qty}
+          value={isCleared ? '' : qty}
           className="w-11 border-0 bg-transparent p-0 text-center text-sm font-semibold focus:ring-0"
+          onBlur={() => setIsCleared(false)}
           onChange={(event) => {
-            const value = Number(event.target.value);
-            if (Number.isFinite(value) && value >= 1)
+            const raw = event.currentTarget.value;
+            if (raw === '') {
+              setIsCleared(true);
+              return;
+            }
+            const value = Number(raw);
+            if (Number.isFinite(value) && value >= 1) {
+              setIsCleared(false);
               onChange(Math.floor(value));
+            }
           }}
         />
         <button

@@ -5,13 +5,15 @@ import * as Icon from 'react-icons/pi';
 import type { BuilderLine } from '@/services/whatsapp-order.service';
 
 const fmtNgn = (n: number) =>
-  new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(n);
+  new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', minimumFractionDigits: 0 }).format(n);
 
-export default function BuilderProductRow({ line: l, sectionSubtotal, onOpenCatalog, onUpdate, onSetQuantity, onRemove }: {
+export default function BuilderProductRow({ line: l, sectionSubtotal, onOpenCatalog, onMatchProduct, onUpdate, onSetQuantity, onRemove, editingQuotation }: {
   line: BuilderLine; sectionSubtotal?: number;
   onOpenCatalog: () => void;
+  onMatchProduct?: (key: string) => void;
   onUpdate: (key: string, patch: Partial<BuilderLine>) => void;
   onSetQuantity: (key: string, q: number) => void; onRemove: (key: string) => void;
+  editingQuotation?: boolean;
 }) {
   if (l.lineType === 'section') {
     return (
@@ -46,7 +48,14 @@ export default function BuilderProductRow({ line: l, sectionSubtotal, onOpenCata
   return (
     <tr className="border-t border-gray-50 align-top" data-label="Product">
       <td className="px-4 py-2" data-label="Product">
-        {l.subProductId ? (
+        {editingQuotation && l.preserveQuotePrice && !l.subProductId ? (
+          <>
+            <input aria-label="Product name" value={l.productName ?? ''} onChange={e => onUpdate(l.key, { productName: e.target.value })}
+              className="w-full rounded-md border border-gray-200 px-2 py-1 font-semibold text-gray-900" maxLength={300} />
+            <button type="button" onClick={() => onMatchProduct?.(l.key)}
+              className="mt-1 block text-xs font-medium text-brand hover:underline">Match catalogue product</button>
+          </>
+        ) : l.subProductId ? (
           <p className="font-semibold text-gray-900">{l.productName}</p>
         ) : (
           <button type="button" onClick={onOpenCatalog} className="font-semibold text-brand hover:underline">
@@ -61,13 +70,27 @@ export default function BuilderProductRow({ line: l, sectionSubtotal, onOpenCata
       <td className="px-3 py-2" data-label="Qty">
         <div className="flex items-center gap-1">
           <button type="button" onClick={() => onSetQuantity(l.key, Math.max(1, l.quantity - 1))} className="h-6 w-6 rounded border border-gray-200 font-bold text-gray-600">−</button>
-          <input type="number" min={1} value={l.quantity} onChange={(e) => onSetQuantity(l.key, Math.max(1, Number(e.target.value) || 1))}
+          <input aria-label="Quantity" type="number" min={1} value={l.quantity} onChange={(e) => onSetQuantity(l.key, Math.max(1, Number(e.target.value) || 1))}
             className="w-12 rounded border border-gray-200 px-1 py-0.5 text-center text-sm" />
           <button type="button" onClick={() => onSetQuantity(l.key, l.quantity + 1)} className="h-6 w-6 rounded border border-gray-200 font-bold text-gray-600">+</button>
         </div>
       </td>
       <td className="px-3 py-2 text-right" data-label="Unit price">
-        {l.unitPrice == null ? <span className="text-xs text-gray-400">pricing…</span> : fmtNgn(l.unitPrice)}
+        {editingQuotation && (l.preserveQuotePrice || l.subProductId) ? (
+          <>
+            <input aria-label="Unit price (₦)" type="number" min={0.01} step={0.01} value={l.unitPrice ?? ''}
+              onChange={e => onUpdate(l.key, {
+                unitPrice: e.target.value === '' ? undefined : e.target.valueAsNumber,
+                preserveQuotePrice: true,
+                checkoutUnitPrice: l.checkoutUnitPrice ?? (!l.preserveQuotePrice ? l.unitPrice : undefined),
+              })}
+              className="w-28 max-w-full rounded border border-gray-200 px-2 py-1 text-right text-sm" />
+            {l.checkoutUnitPrice != null && l.checkoutUnitPrice !== l.unitPrice && (
+              <button type="button" onClick={() => onUpdate(l.key, { unitPrice: l.checkoutUnitPrice })}
+                className="mt-1 block text-xs font-medium text-brand hover:underline">Use {fmtNgn(l.checkoutUnitPrice)} order price</button>
+            )}
+          </>
+        ) : l.unitPrice == null ? <span className="text-xs text-gray-400">pricing…</span> : fmtNgn(l.unitPrice)}
       </td>
       <td className="px-3 py-2 text-right font-semibold text-gray-900" data-label="Line total">
         {l.unitPrice == null ? '—' : fmtNgn(total)}

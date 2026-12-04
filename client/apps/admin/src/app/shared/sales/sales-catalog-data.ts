@@ -5,8 +5,10 @@ import type {
 import type { POSBundleDeal } from '@/app/shared/point-of-sale/types';
 
 export type Option = { id: string; name: string };
+export type SubcategoryOption = Option & { categoryId?: string };
 export type CatalogueFilters = {
   categories: string[];
+  subcategories?: string[];
   brands: string[];
   types: string[];
   inStock: boolean;
@@ -28,7 +30,12 @@ export type CataloguePage = {
     hasNext: boolean;
     hasPrev: boolean;
   };
-  facets?: { categories: Option[]; brands: Option[]; types: Option[] };
+  facets?: {
+    categories: Option[];
+    subcategories?: SubcategoryOption[];
+    brands: Option[];
+    types: Option[];
+  };
 };
 type RawProduct = {
   salesPricing?: CatalogSalesPricing;

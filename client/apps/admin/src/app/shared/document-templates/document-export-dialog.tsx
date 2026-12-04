@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { routes } from '@/config/routes';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { withDocumentIssuer } from '@/utils/print/document-issuer';
-import type { DocumentExportRequest } from '@/utils/print/document-export';
+import type { DocumentExportRequest, DocumentShareChannel } from '@/utils/print/document-export';
 import { resolveTemplate, TEMPLATES, type TemplateId } from '@/utils/print/templates/registry';
 import { useDocumentPreferences } from './use-document-preferences';
 import PdfPreview from './pdf-preview';
@@ -16,11 +16,15 @@ export default function DocumentExportDialog({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const alive = useRef(true);
-  const { preferences, error, loading, reload, tenant, token } = useDocumentPreferences();
+  const platformIssued = request.models.every(model => model.issuerScope === 'platform');
+  const { preferences, error, loading, reload, tenant, token } = useDocumentPreferences(
+    platformIssued ? 'platform' : undefined
+  );
   const [override, setOverride] = useState<TemplateId>();
   const [index, setIndex] = useState(0);
   const [busy, setBusy] = useState(false);
   const [exportError, setExportError] = useState('');
+  const [deliveryNotice, setDeliveryNotice] = useState('');
   useEffect(() => {
     alive.current = true;
     dialog.current?.showModal();
@@ -59,6 +63,24 @@ export default function DocumentExportDialog({
       setBusy(false);
     }
   }
+  async function send(channel: DocumentShareChannel) {
+    if (!request.share || busy) return;
+    setBusy(true);
+    setExportError('');
+    setDeliveryNotice('');
+    try {
+      const { renderDocument } = await import('@/utils/print/pdf-render');
+      if (!alive.current) return;
+      const pdf = renderDocument(model).output('datauristring').split(',')[1];
+      if (!pdf) throw new Error(`Could not prepare the ${original.docTitle.toLowerCase()} PDF.`);
+      await request.share.send(channel, pdf);
+      setDeliveryNotice(channel === 'email' ? `${original.docTitle} sent by email.` : `${original.docTitle} submitted to WhatsApp.`);
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : `Unable to send the ${original.docTitle.toLowerCase()}.`);
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <dialog
       ref={dialog}
@@ -70,10 +92,10 @@ export default function DocumentExportDialog({
       <div className="mb-5 flex items-start justify-between gap-4">
         <div>
           <h2 id="document-export-title" className="text-xl font-semibold">
-            Preview & export
+            {request.share ? `Preview and send ${original.docTitle.toLowerCase()}` : 'Preview & export'}
           </h2>
           <p className="mt-1 text-sm text-gray-500">
-            Choose a style for this document. Saved defaults stay unchanged.
+            Choose a template for this document.
           </p>
         </div>
         <button type="button" onClick={onClose} className="rounded border px-3 py-2">
@@ -98,6 +120,7 @@ export default function DocumentExportDialog({
               Template
               <select
                 value={selected}
+                disabled={busy}
                 onChange={(e) => setOverride(e.target.value as TemplateId)}
                 className="rounded-lg border-gray-300"
               >
@@ -142,10 +165,27 @@ export default function DocumentExportDialog({
                 Download all as one PDF
               </button>
             )}
-            <Link href={routes.documentTemplates} onClick={onClose} className="py-2 text-sm underline">
-              Manage defaults
-            </Link>
+            {!platformIssued && (
+              <Link href={routes.documentTemplates} onClick={onClose} className="py-2 text-sm underline">
+                Manage defaults
+              </Link>
+            )}
           </div>
+          {request.share && (
+            <div className="mb-4 flex flex-wrap gap-3">
+              <div className="grid gap-1 text-xs text-gray-600">
+                <button type="button" disabled={busy || !request.share.email} onClick={() => void send('email')}
+                  className="rounded-lg border px-3 py-2 text-sm font-semibold text-gray-900 disabled:opacity-50">Send by email</button>
+                <span>{request.share.email || 'No customer email saved'}</span>
+              </div>
+              <div className="grid gap-1 text-xs text-gray-600">
+                <button type="button" disabled={busy || !request.share.phone} onClick={() => void send('whatsapp')}
+                  className="rounded-lg border px-3 py-2 text-sm font-semibold text-gray-900 disabled:opacity-50">Send by WhatsApp</button>
+                <span>{request.share.phone || 'No customer phone saved'}</span>
+              </div>
+            </div>
+          )}
+          {deliveryNotice && <p role="status" className="mb-3 text-sm text-emerald-800">{deliveryNotice}</p>}
           {request.models.length > 1 && (
             <p className="mb-3 text-sm text-gray-500">
               {request.models.length} documents selected. Choose each document above to preview and
@@ -157,9 +197,9 @@ export default function DocumentExportDialog({
               {exportError}
             </p>
           )}
-          <PdfPreview model={model} />
+          <PdfPreview model={model} exportControls />
           <p className="mt-3 text-xs text-gray-500">
-            Use the PDF preview’s print control, or open it in a new tab to print.
+            If the print dialog doesn’t open, use the print control in the PDF tab.
           </p>
         </>
       )}

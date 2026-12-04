@@ -76,7 +76,7 @@ export default function PurchasesReceive() {
         )
       );
       const all = responses.flatMap((response) => response.data ?? [])
-        .filter((order) => getPurchaseWorkflow(order).canReceive);
+        .filter((order) => order.canReceiveAtLocation !== false && getPurchaseWorkflow(order).canReceive);
       // Sort: overdue first, then by expected arrival ascending
       all.sort((a, b) => {
         if (isOverdue(a) && !isOverdue(b)) return -1;

@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import type { SubmitHandler } from 'react-hook-form';
 import type { TenantFormInput } from '@/validators/create-tenant.schema';
-import { createAdminTenant, updateAdminTenant, type TenantFormData } from '@/services/tenant.service';
+import { createAdminTenant, ownerInviteMessage, updateAdminTenant, type TenantFormData } from '@/services/tenant.service';
 import { routes } from '@/config/routes';
 import toast from 'react-hot-toast';
 
@@ -87,8 +87,12 @@ export function useTenantSubmit(id: string | undefined, logoFile: File | null, o
       };
 
       if (id) {
-        await updateAdminTenant(token, id, formData);
+        const { ownerInvite } = await updateAdminTenant(token, id, formData);
         toast.success('Tenant updated');
+        if (ownerInvite) {
+          const invite = ownerInviteMessage(ownerInvite);
+          if (invite.ok) toast.success(invite.text); else toast.error(invite.text, { duration: 8000 });
+        }
       } else {
         // Owner provisioning is create-only — changing an existing tenant's
         // owner is a separate, riskier operation
@@ -102,7 +106,7 @@ export function useTenantSubmit(id: string | undefined, logoFile: File | null, o
         toast.success('Tenant created');
         if (ownerInvite && !ownerInvite.emailSent) {
           toast.error(
-            `Owner account created, but the invite email to ${ownerInvite.email} could not be sent. Send them a password reset link.`,
+            `Owner account created, but the invite email to ${ownerInvite.email} could not be sent. Use Resend invite on the tenant page.`,
             { duration: 8000 }
           );
         }

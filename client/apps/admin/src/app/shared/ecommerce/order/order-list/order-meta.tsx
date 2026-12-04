@@ -184,6 +184,7 @@ export const SOURCE_CONFIG: Record<
   app: { label: 'App', Icon: PiGlobeBold },
   pos: { label: 'POS', Icon: PiStorefrontBold },
   manual: { label: 'Manual', Icon: PiStorefrontBold },
+  celebut: { label: 'Celebut', Icon: PiStorefrontBold },
 };
 
 // ── Badges ────────────────────────────────────────────────────────────────────

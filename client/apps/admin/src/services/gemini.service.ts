@@ -24,6 +24,7 @@ export interface GroundingMeta {
 
 interface ProductDetailsResponse extends GroundingMeta {
   success: boolean;
+  fallback?: boolean;
   data: {
     specifications?: Record<string, string>;
     category?: string;
@@ -71,6 +72,7 @@ interface ProductDetailsResponse extends GroundingMeta {
     allergens: string[];
     ingredients: string;
     metaTitle: string;
+    seoH1?: string;
     metaDescription: string;
     keywords: string[];
   };
@@ -119,13 +121,22 @@ interface BeverageInfoResponse extends GroundingMeta {
   };
 }
 
+type ProductSeoContext = {
+  subType?: string;
+  originCountry?: string;
+  region?: string;
+  abv?: number | string | null;
+  description?: string;
+  flavorProfile?: string[];
+};
+
 interface SeoResponse extends GroundingMeta {
   success: boolean;
   data: {
     metaTitle: string;
-    seoH1?: string;
+    seoH1: string;
     metaDescription: string;
-    keywords: string[];
+    metaKeywords: string[];
   };
 }
 
@@ -254,6 +265,7 @@ interface CaskTypeResponse extends GroundingMeta {
   success: boolean;
   data: {
     caskType: string;
+    finish?: string;
   };
 }
 
@@ -425,7 +437,8 @@ export const geminiService = {
     name: string,
     token: string,
     category?: string,
-    industry?: string
+    industry?: string,
+    brand?: string
   ): Promise<ProductDetailsResponse> {
     const url = `${API_URL}/api/gemini/generate-product`;
 
@@ -436,7 +449,7 @@ export const geminiService = {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ name, category, type: category, industry }),
+        body: JSON.stringify({ name, category, type: category, industry, brand }),
       });
 
       if (!response.ok) {
@@ -568,9 +581,30 @@ export const geminiService = {
     token: string,
     shortDescription?: string,
     type?: string,
-    brand?: string
+    brand?: string,
+    context?: ProductSeoContext
   ): Promise<SeoResponse> {
-    const url = `${API_URL}/api/gemini/generate-seo`;
+    return this.requestProductSeo<SeoResponse>('generate-seo', token, {
+      name, shortDescription, type, brand, ...context,
+    });
+  },
+
+  async generateSeoH1(
+    name: string,
+    token: string,
+    type: string,
+    brand: string,
+    context: ProductSeoContext
+  ): Promise<{ success: boolean; data: { seoH1: string } }> {
+    return this.requestProductSeo('seo-h1', token, { name, type, brand, ...context });
+  },
+
+  async requestProductSeo<T>(
+    endpoint: 'generate-seo' | 'seo-h1',
+    token: string,
+    body: Record<string, unknown>
+  ): Promise<T> {
+    const url = `${API_URL}/api/gemini/${endpoint}`;
 
     try {
       const response = await fetch(url, {
@@ -579,7 +613,7 @@ export const geminiService = {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ name, shortDescription, type, brand }),
+        body: JSON.stringify(body),
       });
 
       if (!response.ok) {
@@ -1245,7 +1279,7 @@ export const geminiService = {
     token: string,
     brand?: string,
     type?: string,
-    options?: { subType?: string; originCountry?: string; region?: string }
+    options?: ProductSeoContext
   ): Promise<MetaTitleResponse> {
     const url = `${API_URL}/api/gemini/meta-title`;
     try {
@@ -1273,12 +1307,7 @@ export const geminiService = {
     brand?: string,
     type?: string,
     shortDescription?: string,
-    options?: {
-      subType?: string;
-      originCountry?: string;
-      region?: string;
-      abv?: number | string;
-    }
+    options?: ProductSeoContext
   ): Promise<MetaDescriptionResponse> {
     const url = `${API_URL}/api/gemini/meta-description`;
     try {

@@ -41,6 +41,10 @@ interface ProductSeoProps {
   className?: string;
 }
 
+const SITE_TITLE_SUFFIX = ' | DrinksHarbour';
+const TITLE_BUDGET = 60 - SITE_TITLE_SUFFIX.length;
+const PRODUCT_URL_BASE = 'https://www.drinksharbour.com/product/';
+
 const itemVariants = {
   hidden: { opacity: 0, y: 20 },
   visible: { opacity: 1, y: 0 },
@@ -81,6 +85,12 @@ export default function ProductSeo({ className }: ProductSeoProps) {
   const region = watch('region') || '';
   const abv = watch('abv');
   const slug = watch('slug') || '';
+  const canonicalUrl = watch('canonicalUrl') || '';
+  const flavorProfile = watch('flavorProfile');
+  const seoContext = { subType, originCountry, region, abv, description: fullDesc, flavorProfile };
+  const titleBase = metaTitle.trim().replace(/\s*[|·•/,:–—-]\s*DrinksHarbour$/i, '');
+  const previewSlug = slug || productName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const previewUrl = canonicalUrl || PRODUCT_URL_BASE + (previewSlug || 'product-name');
   // useWatch creates a proper reactive subscription — reads current form store value
   // even when this component mounts after methods.reset() has already been called
   const isPublished = useWatch({ control, name: 'isPublished' });
@@ -110,7 +120,7 @@ export default function ProductSeo({ className }: ProductSeoProps) {
 
   // Calculate SEO score — 100pt system across 6 criteria
   useEffect(() => {
-    const titleLen = metaTitle.length;
+    const titleLen = titleBase.length;
     const descLen = metaDescription.length;
     const kwCount = Array.isArray(metaKeywords) ? metaKeywords.length : 0;
     const titleLower = metaTitle.toLowerCase();
@@ -119,8 +129,8 @@ export default function ProductSeo({ className }: ProductSeoProps) {
 
     // 1. Meta title quality (25 pts)
     let titleScore = 0;
-    if (titleLen >= 40 && titleLen <= 60) titleScore = 25;
-    else if (titleLen >= 30 && titleLen < 40) titleScore = 20;
+    if (titleLen >= 30 && titleLen <= TITLE_BUDGET) titleScore = 25;
+    else if (titleLen >= 30) titleScore = 20;
     else if (titleLen >= 20) titleScore = 15;
     else if (titleLen > 0) titleScore = 8;
     const titleHasName =
@@ -129,17 +139,10 @@ export default function ProductSeo({ className }: ProductSeoProps) {
 
     // 2. Meta description quality (25 pts)
     let descScore = 0;
-    if (descLen >= 130 && descLen <= 160) descScore = 25;
-    else if (descLen >= 100 && descLen < 130) descScore = 20;
+    if (descLen >= 100 && descLen <= 160) descScore = 25;
     else if (descLen >= 70) descScore = 15;
     else if (descLen >= 40) descScore = 10;
     else if (descLen > 0) descScore = 5;
-    const descHasCta =
-      /order|shop|buy|discover|get yours|available|check|view/i.test(
-        metaDescription
-      );
-    if (descLen >= 70 && descHasCta && descScore < 25)
-      descScore = Math.min(descScore + 3, 25);
 
     // 3. Keywords (20 pts)
     let kwScore = 0;
@@ -190,6 +193,7 @@ export default function ProductSeo({ className }: ProductSeoProps) {
     ]);
   }, [
     metaTitle,
+    titleBase,
     metaDescription,
     metaKeywords,
     brand,
@@ -206,7 +210,7 @@ export default function ProductSeo({ className }: ProductSeoProps) {
     }
   }, [isAlcoholic, setValue]);
 
-  const titleLength = metaTitle.length;
+  const titleLength = titleBase.length;
   const descLength = metaDescription.length;
 
   // Generate meta title
@@ -227,11 +231,7 @@ export default function ProductSeo({ className }: ProductSeoProps) {
         session.user.token,
         brand,
         type,
-        {
-          subType,
-          originCountry,
-          region,
-        }
+        seoContext
       );
       if (response.data.metaTitle) {
         setValue('metaTitle', response.data.metaTitle);
@@ -244,7 +244,7 @@ export default function ProductSeo({ className }: ProductSeoProps) {
     }
   };
 
-  // Generate SEO H1 heading (uses the combined SEO generator, which returns seoH1)
+  // Generate the on-page heading
   const handleGenerateSeoH1 = async () => {
     if (!productName || productName.length < 3) {
       toast.error('Please enter a product name first');
@@ -257,12 +257,12 @@ export default function ProductSeo({ className }: ProductSeoProps) {
 
     setGeneratingField('seoH1');
     try {
-      const response = await geminiService.generateSeo(
+      const response = await geminiService.generateSeoH1(
         productName,
         session.user.token,
-        shortDesc,
         type,
-        typeof brand === 'string' ? brand : ''
+        brand,
+        seoContext
       );
       if (response.data.seoH1) {
         setValue('seoH1', response.data.seoH1);
@@ -294,7 +294,7 @@ export default function ProductSeo({ className }: ProductSeoProps) {
         brand,
         type,
         shortDesc,
-        { subType, originCountry, region, abv }
+        seoContext
       );
       if (response.data.metaDescription) {
         setValue('metaDescription', response.data.metaDescription);
@@ -372,40 +372,18 @@ export default function ProductSeo({ className }: ProductSeoProps) {
     toast.loading('Generating SEO content with AI...', { id: 'ai-seo' });
 
     try {
-      // Generate all in parallel with full context
-      const [titleRes, descRes, keywordsRes] = await Promise.all([
-        geminiService.generateMetaTitle(
-          productName,
-          session.user.token,
-          brand,
-          type,
-          { subType, originCountry, region }
-        ),
-        geminiService.generateMetaDescription(
-          productName,
-          session.user.token,
-          brand,
-          type,
-          shortDesc,
-          { subType, originCountry, region, abv }
-        ),
-        geminiService.generateKeywords(productName, session.user.token, {
-          brand,
-          type,
-          subType,
-          originCountry,
-          region,
-          abv,
-          shortDescription: shortDesc,
-        }),
-      ]);
-
-      if (titleRes.data.metaTitle)
-        setValue('metaTitle', titleRes.data.metaTitle);
-      if (descRes.data.metaDescription)
-        setValue('metaDescription', descRes.data.metaDescription);
-      if (keywordsRes.data.keywords)
-        setValue('metaKeywords', keywordsRes.data.keywords);
+      const { data } = await geminiService.generateSeo(
+        productName,
+        session.user.token,
+        shortDesc,
+        type,
+        brand,
+        seoContext
+      );
+      if (data.metaTitle) setValue('metaTitle', data.metaTitle);
+      if (data.seoH1) setValue('seoH1', data.seoH1);
+      if (data.metaDescription) setValue('metaDescription', data.metaDescription);
+      if (data.metaKeywords?.length) setValue('metaKeywords', data.metaKeywords);
 
       toast.success('SEO content generated!', { id: 'ai-seo' });
     } catch (error: any) {
@@ -506,7 +484,7 @@ export default function ProductSeo({ className }: ProductSeoProps) {
                 <div>
                   <h4 className="text-base font-semibold text-gray-900">
                     {seoScore >= 90
-                      ? 'Excellent SEO'
+                      ? 'Metadata checklist complete'
                       : seoScore >= 75
                         ? 'Almost There!'
                         : seoScore >= 50
@@ -515,12 +493,12 @@ export default function ProductSeo({ className }: ProductSeoProps) {
                   </h4>
                   <p className="mt-0.5 max-w-[220px] text-xs text-gray-600">
                     {seoScore >= 90
-                      ? 'Your product is fully optimized for search engines.'
+                      ? 'The main fields in this checklist are filled.'
                       : seoScore >= 75
                         ? `${90 - seoScore} points to excellent! Fill remaining items.`
                         : seoScore >= 50
-                          ? 'Fill all SEO fields and use AI to boost your score.'
-                          : 'Use "Generate All" to quickly optimize your product.'}
+                          ? 'Review your title, description and product details.'
+                          : 'Use Generate All to draft the search fields.'}
                   </p>
                   {seoScore < 90 && (
                     <button
@@ -602,7 +580,7 @@ export default function ProductSeo({ className }: ProductSeoProps) {
               <label className="flex items-center gap-2 text-sm font-semibold text-gray-900">
                 <Search className="h-4 w-4 text-blue-500" />
                 Meta Title
-                <Tooltip content="The title that appears in search engine results">
+                <Tooltip content="The product title submitted to search engines. The storefront adds the DrinksHarbour suffix.">
                   <Info className="h-4 w-4 cursor-help text-gray-400" />
                 </Tooltip>
               </label>
@@ -627,69 +605,18 @@ export default function ProductSeo({ className }: ProductSeoProps) {
             <Input
               placeholder={
                 productName
-                  ? `${productName} | Premium Quality`
+                  ? productName
                   : 'Product meta title'
               }
               {...register('metaTitle')}
               className="w-full"
             />
 
-            <div className="mt-2 flex items-center justify-between">
-              <div className="relative h-1.5 flex-1 rounded-full bg-gray-200">
-                <motion.div
-                  className={cn(
-                    'h-full rounded-full transition-colors',
-                    titleLength > 60
-                      ? 'bg-red-500'
-                      : titleLength >= 40
-                        ? 'bg-green-500'
-                        : titleLength >= 30
-                          ? 'bg-amber-500'
-                          : 'bg-gray-400'
-                  )}
-                  initial={{ width: 0 }}
-                  animate={{
-                    width: `${Math.min((titleLength / 60) * 100, 100)}%`,
-                  }}
-                  transition={{ duration: 0.3 }}
-                />
-                {/* Target zone markers */}
-                <div
-                  className="absolute top-0 h-full w-px bg-amber-400 opacity-60"
-                  style={{ left: '50%' }}
-                  title="30 chars"
-                />
-                <div
-                  className="absolute top-0 h-full w-px bg-green-500 opacity-60"
-                  style={{ left: '66.7%' }}
-                  title="40 chars"
-                />
-              </div>
-              <span
-                className={cn(
-                  'ml-2 text-xs font-medium',
-                  titleLength > 60
-                    ? 'text-red-500'
-                    : titleLength >= 40
-                      ? 'text-green-600'
-                      : titleLength >= 30
-                        ? 'text-amber-600'
-                        : 'text-gray-500'
-                )}
-              >
-                {titleLength}/60
-                {titleLength >= 40 && titleLength <= 60 && (
-                  <span className="ml-1 text-green-500">✓</span>
-                )}
+            <p className="mt-2 text-xs text-gray-500">
+              <span className={cn(titleLength > TITLE_BUDGET && 'text-red-600')}>
+                {titleLength}/{TITLE_BUDGET} characters
               </span>
-            </div>
-            <p className="mt-1 text-xs text-gray-400">
-              Optimal: 40–60 characters · Current:{' '}
-              {titleLength < 40
-                ? `${40 - titleLength} chars short`
-                : titleLength > 60
-                  ? `${titleLength - 60} chars over`
-                  : 'in range'}
+              {' · '}The storefront adds “{SITE_TITLE_SUFFIX}”.
             </p>
 
             {/* Google Preview */}
@@ -705,16 +632,13 @@ export default function ProductSeo({ className }: ProductSeoProps) {
                   </div>
                   <div className="flex-1 overflow-hidden">
                     <p className="line-clamp-1 cursor-pointer text-sm text-blue-800 hover:underline">
-                      {metaTitle || 'Page Title'}
+                      {titleBase + SITE_TITLE_SUFFIX}
                     </p>
                     <p className="mt-1 text-xs text-green-700">
-                      https://drinksharbour.com/products/
-                      {productName.toLowerCase().replace(/\s+/g, '-') ||
-                        'product-name'}
+                      {previewUrl}
                     </p>
                     <p className="mt-1 line-clamp-2 text-sm text-gray-600">
-                      {metaDescription ||
-                        'Product description will appear here in search results...'}
+                      {metaDescription || shortDesc || 'Add a product summary to preview it here.'}
                     </p>
                   </div>
                 </div>
@@ -781,8 +705,7 @@ export default function ProductSeo({ className }: ProductSeoProps) {
               </span>
             </div>
             <p className="mt-1 text-xs text-gray-400">
-              The keyword-rich H1 shown on the product page. Include the product
-              name + beverage type; no “Buy”/price/“Nigeria” filler.
+              The visible product heading. Use the exact product name and its type.
             </p>
           </div>
         </motion.div>
@@ -794,7 +717,7 @@ export default function ProductSeo({ className }: ProductSeoProps) {
               <label className="flex items-center gap-2 text-sm font-semibold text-gray-900">
                 <FileText className="h-4 w-4 text-indigo-500" />
                 Meta Description
-                <Tooltip content="The description that appears in search engine results">
+                <Tooltip content="A concise summary search engines may use in the result.">
                   <Info className="h-4 w-4 cursor-help text-gray-400" />
                 </Tooltip>
               </label>
@@ -826,61 +749,11 @@ export default function ProductSeo({ className }: ProductSeoProps) {
               className="min-h-[100px] resize-none"
             />
 
-            <div className="mt-2 flex items-center justify-between">
-              <div className="relative h-1.5 flex-1 rounded-full bg-gray-200">
-                <motion.div
-                  className={cn(
-                    'h-full rounded-full transition-colors',
-                    descLength > 160
-                      ? 'bg-red-500'
-                      : descLength >= 130
-                        ? 'bg-green-500'
-                        : descLength >= 80
-                          ? 'bg-amber-500'
-                          : 'bg-gray-400'
-                  )}
-                  initial={{ width: 0 }}
-                  animate={{
-                    width: `${Math.min((descLength / 160) * 100, 100)}%`,
-                  }}
-                  transition={{ duration: 0.3 }}
-                />
-                <div
-                  className="absolute top-0 h-full w-px bg-amber-400 opacity-60"
-                  style={{ left: '50%' }}
-                  title="80 chars"
-                />
-                <div
-                  className="absolute top-0 h-full w-px bg-green-500 opacity-60"
-                  style={{ left: '81.25%' }}
-                  title="130 chars"
-                />
-              </div>
-              <span
-                className={cn(
-                  'ml-2 text-xs font-medium',
-                  descLength > 160
-                    ? 'text-red-500'
-                    : descLength >= 130
-                      ? 'text-green-600'
-                      : descLength >= 80
-                        ? 'text-amber-600'
-                        : 'text-gray-500'
-                )}
-              >
-                {descLength}/160
-                {descLength >= 130 && descLength <= 160 && (
-                  <span className="ml-1 text-green-500">✓</span>
-                )}
+            <p className="mt-2 text-xs text-gray-500">
+              <span className={cn(descLength > 160 && 'text-red-600')}>
+                {descLength}/160 characters
               </span>
-            </div>
-            <p className="mt-1 text-xs text-gray-400">
-              Optimal: 130–160 characters ·{' '}
-              {descLength < 130
-                ? `${130 - descLength} chars short`
-                : descLength > 160
-                  ? `${descLength - 160} chars over`
-                  : 'in range'}
+              {' · '}Summarise what makes this product worth exploring.
             </p>
           </div>
         </motion.div>
@@ -1038,7 +911,7 @@ export default function ProductSeo({ className }: ProductSeoProps) {
 
             <div className="flex items-center gap-2">
               <span className="text-sm text-gray-500">
-                drinksharbour.com/products/
+                drinksharbour.com/product/
               </span>
               <Input
                 placeholder={
@@ -1070,7 +943,7 @@ export default function ProductSeo({ className }: ProductSeoProps) {
             </label>
 
             <Input
-              placeholder="https://drinksharbour.com/products/..."
+              placeholder="https://drinksharbour.com/product/..."
               {...register('canonicalUrl')}
               className="w-full"
             />
@@ -1107,6 +980,47 @@ export default function ProductSeo({ className }: ProductSeoProps) {
                   </span>
                   <span className="block text-xs text-gray-500">
                     Display in featured sections
+                  </span>
+                </div>
+              </motion.label>
+
+              {/* Homepage Featured Products shelves */}
+              <motion.label
+                variants={itemVariants}
+                whileHover={{ scale: 1.02 }}
+                className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-gray-200 bg-white p-4 transition-all hover:border-amber-300 hover:bg-amber-50/30"
+              >
+                <input
+                  type="checkbox"
+                  {...register('isStaffPick')}
+                  className="mt-0.5 h-5 w-5 rounded border-gray-300 text-amber-600 focus:ring-amber-500"
+                />
+                <div>
+                  <span className="block text-sm font-semibold text-gray-900">
+                    Staff Pick
+                  </span>
+                  <span className="block text-xs text-gray-500">
+                    Show on the homepage "Staff picks" shelf
+                  </span>
+                </div>
+              </motion.label>
+
+              <motion.label
+                variants={itemVariants}
+                whileHover={{ scale: 1.02 }}
+                className="flex cursor-pointer items-start gap-3 rounded-xl border-2 border-gray-200 bg-white p-4 transition-all hover:border-amber-300 hover:bg-amber-50/30"
+              >
+                <input
+                  type="checkbox"
+                  {...register('isGiftReady')}
+                  className="mt-0.5 h-5 w-5 rounded border-gray-300 text-amber-600 focus:ring-amber-500"
+                />
+                <div>
+                  <span className="block text-sm font-semibold text-gray-900">
+                    Gift-ready
+                  </span>
+                  <span className="block text-xs text-gray-500">
+                    Show on the homepage "Gift-ready" shelf
                   </span>
                 </div>
               </motion.label>

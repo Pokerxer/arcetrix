@@ -23,6 +23,7 @@ import { PiSparkle, PiSpinner } from 'react-icons/pi';
 import { useSession } from 'next-auth/react';
 import { geminiService } from '@/services/gemini.service';
 import toast from 'react-hot-toast';
+import { requireGeneratedValue } from './generated-value';
 
 interface ProductBeverageInfoProps {
   className?: string;
@@ -153,11 +154,10 @@ export default function ProductBeverageInfo({
         watch('type')
       );
       const d = res.data;
-      if (d.abv) {
-        setValue('abv', d.abv);
-        setValue('proof', parseFloat((d.abv * 2).toFixed(1)));
-      }
-      if (d.isAlcoholic !== undefined) setValue('isAlcoholic', d.isAlcoholic);
+      const abv = requireGeneratedValue(d.abv, res.note);
+      setValue('abv', abv);
+      setValue('proof', parseFloat((abv * 2).toFixed(1)));
+      if (d.isAlcoholic != null) setValue('isAlcoholic', d.isAlcoholic);
       toast.success('ABV generated!');
     });
 
@@ -168,7 +168,7 @@ export default function ProductBeverageInfo({
         token,
         watch('type')
       );
-      if (res.data.volumeMl) setValue('volumeMl', res.data.volumeMl);
+      setValue('volumeMl', requireGeneratedValue(res.data.volumeMl, res.note));
       toast.success('Volume generated!');
     });
 
@@ -180,8 +180,7 @@ export default function ProductBeverageInfo({
         watch('type'),
         watch('volumeMl')
       );
-      if (res.data.standardSizes)
-        setValue('standardSizes', res.data.standardSizes);
+      setValue('standardSizes', requireGeneratedValue(res.data.standardSizes, res.note));
       toast.success('Bottle sizes generated!');
     });
 
@@ -192,7 +191,7 @@ export default function ProductBeverageInfo({
         token,
         watch('type')
       );
-      if (res.data.servingSize) setValue('servingSize', res.data.servingSize);
+      setValue('servingSize', requireGeneratedValue(res.data.servingSize, res.note));
       if (res.data.servingsPerContainer)
         setValue('servingsPerContainer', res.data.servingsPerContainer);
       toast.success('Serving info generated!');
@@ -205,8 +204,7 @@ export default function ProductBeverageInfo({
         token,
         watch('type')
       );
-      if (res.data.servingsPerContainer)
-        setValue('servingsPerContainer', res.data.servingsPerContainer);
+      setValue('servingsPerContainer', requireGeneratedValue(res.data.servingsPerContainer, res.note));
       toast.success('Servings per container generated!');
     });
 
@@ -229,16 +227,20 @@ export default function ProductBeverageInfo({
 
       const data = response.data;
 
-      setValue('isAlcoholic', data.isAlcoholic ?? true);
-      setValue('abv', data.abv);
-      setValue('volumeMl', data.volumeMl);
-      setValue('proof', data.proof);
-      setValue('standardSizes', data.standardSizes || []);
+      if (data.isAlcoholic != null) setValue('isAlcoholic', data.isAlcoholic);
+      if (data.abv != null) setValue('abv', data.abv);
+      if (data.volumeMl != null) setValue('volumeMl', data.volumeMl);
+      if (data.proof != null) setValue('proof', data.proof);
+      if (data.standardSizes?.length) setValue('standardSizes', data.standardSizes);
       if (data.servingSize) setValue('servingSize', data.servingSize);
       if (data.servingsPerContainer)
         setValue('servingsPerContainer', data.servingsPerContainer);
 
-      toast.success('Beverage details generated!', { id: 'ai-beverage' });
+      if (response.unverified && Array.isArray(response.unverified) && response.unverified.length) {
+        toast('Applied verified details where available.', { id: 'ai-beverage' });
+      } else {
+        toast.success('Beverage details generated!', { id: 'ai-beverage' });
+      }
     } catch (error: any) {
       console.error('AI generation error:', error);
       const errorMessage =

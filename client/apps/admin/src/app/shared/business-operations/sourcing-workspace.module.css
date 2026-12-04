@@ -1,0 +1,21 @@
+@media (prefers-reduced-motion: no-preference) {
+  details[open] > .reveal {
+    animation: sourcing-reveal 180ms ease-out both;
+  }
+
+  section.reveal {
+    animation: sourcing-reveal 180ms ease-out both;
+  }
+}
+
+@keyframes sourcing-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

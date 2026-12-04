@@ -89,8 +89,11 @@ export default function BannerMobileCards({
               </div>
             </div>
 
-            <div className="mt-3 flex items-center justify-between border-t border-gray-100 pt-3">
-              <PlacementLabel placement={banner.placement} />
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3">
+              <div className="min-w-0">
+                <PlacementLabel placement={banner.placement} />
+                <p className="text-xs tabular-nums text-gray-500">Display order {banner.displayOrder ?? 0}</p>
+              </div>
               <div className="flex items-center gap-3 text-xs tabular-nums text-gray-500">
                 <span>{(banner.impressions ?? 0).toLocaleString()} imp</span>
                 <span>{(banner.clicks ?? 0).toLocaleString()} clk</span>

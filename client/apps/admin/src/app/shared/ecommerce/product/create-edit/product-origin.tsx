@@ -34,6 +34,7 @@ import {
 } from './countries';
 import { brandService } from '@/services/brand.service';
 import toast from 'react-hot-toast';
+import { requireGeneratedValue } from './generated-value';
 
 interface ProductOriginProps {
   className?: string;
@@ -180,69 +181,63 @@ export default function ProductOrigin({
   const genOriginCountry = () =>
     withAi('originCountry', async () => {
       const res = await geminiService.generateOriginCountry(productName, token, watch('type'), watch('brand'));
-      if (res.data.originCountry) setValue('originCountry', res.data.originCountry);
+      setValue('originCountry', requireGeneratedValue(res.data.originCountry, res.note));
       toast.success('Origin country generated!');
     });
 
   const genRegion = () =>
     withAi('region', async () => {
       const res = await geminiService.generateRegion(productName, token, watch('type'), watch('originCountry'));
-      if (res.data.region) setValue('region', res.data.region);
+      setValue('region', requireGeneratedValue(res.data.region, res.note));
       toast.success('Region generated!');
     });
 
   const genAppellation = () =>
     withAi('appellation', async () => {
       const res = await geminiService.generateAppellation(productName, token, watch('type'), watch('originCountry'), watch('region'));
-      if (res.data.appellation) setValue('appellation', res.data.appellation);
+      setValue('appellation', requireGeneratedValue(res.data.appellation, res.note));
       toast.success('Appellation generated!');
     });
 
   const genProducer = () =>
     withAi('producer', async () => {
       const res = await geminiService.generateProducer(productName, token, watch('brand'), watch('type'));
-      if (res.data.producer) setValue('producer', res.data.producer);
+      setValue('producer', requireGeneratedValue(res.data.producer, res.note));
       toast.success('Producer generated!');
     });
 
   const genVintage = () =>
     withAi('vintage', async () => {
       const res = await geminiService.generateVintage(productName, token, watch('type'));
-      if (res.data.vintage) {
-        setValue('vintage', res.data.vintage);
-        setValue('age', currentYear - res.data.vintage);
-      }
+      setValue('vintage', requireGeneratedValue(res.data.vintage, res.note));
       toast.success('Vintage generated!');
     });
 
   const genAgeStatement = () =>
     withAi('ageStatement', async () => {
       const res = await geminiService.generateAgeStatement(productName, token, watch('type'), watch('vintage'));
-      if (res.data.ageStatement) setValue('ageStatement', res.data.ageStatement);
+      setValue('ageStatement', requireGeneratedValue(res.data.ageStatement, res.note));
       toast.success('Age statement generated!');
     });
 
   const genProductionMethod = () =>
     withAi('productionMethod', async () => {
       const res = await geminiService.generateProductionMethod(productName, token, watch('type'));
-      if (res.data.productionMethod) setValue('productionMethod', res.data.productionMethod);
+      setValue('productionMethod', requireGeneratedValue(res.data.productionMethod, res.note));
       toast.success('Production method generated!');
     });
 
   const genCaskType = () =>
     withAi('caskType', async () => {
       const res = await geminiService.generateCaskType(productName, token, watch('type'), watch('productionMethod'));
-      if (res.data.caskType) {
-        setValue('caskType', res.data.caskType);
-        setValue('finish', `Cask finished in ${res.data.caskType}`);
-      }
+      setValue('caskType', requireGeneratedValue(res.data.caskType, res.note));
       toast.success('Cask type generated!');
     });
 
   const genFinish = () =>
     withAi('finish', async () => {
       const res = await geminiService.generateCaskType(productName, token, watch('type'), watch('productionMethod'));
-      if (res.data.caskType) setValue('finish', `Cask finished in ${res.data.caskType}`);
+      setValue('finish', requireGeneratedValue(res.data.finish, 'No source confirmed the cask finish.'));
       toast.success('Finish generated!');
     });
 
@@ -262,7 +257,7 @@ export default function ProductOrigin({
         watch('type'),
         watch('brand')
       );
-      setValue('originCountry', countryRes.data.originCountry || '');
+      if (countryRes.data.originCountry) setValue('originCountry', countryRes.data.originCountry);
 
       // Generate region
       const regionRes = await geminiService.generateRegion(
@@ -271,7 +266,7 @@ export default function ProductOrigin({
         watch('type'),
         countryRes.data.originCountry
       );
-      setValue('region', regionRes.data.region || '');
+      if (regionRes.data.region) setValue('region', regionRes.data.region);
 
       // Generate producer
       const producerRes = await geminiService.generateProducer(
@@ -280,7 +275,7 @@ export default function ProductOrigin({
         watch('brand'),
         watch('type')
       );
-      setValue('producer', producerRes.data.producer || '');
+      if (producerRes.data.producer) setValue('producer', producerRes.data.producer);
 
       if (!isBeverage) {
         toast.success('Origin and manufacturer generated', { id: 'ai-origin' });
@@ -295,7 +290,7 @@ export default function ProductOrigin({
         countryRes.data.originCountry,
         regionRes.data.region
       );
-      setValue('appellation', appellationRes.data.appellation || '');
+      if (appellationRes.data.appellation) setValue('appellation', appellationRes.data.appellation);
 
       // Generate vintage
       const vintageRes = await geminiService.generateVintage(
@@ -303,7 +298,7 @@ export default function ProductOrigin({
         token,
         watch('type')
       );
-      setValue('vintage', vintageRes.data.vintage);
+      if (vintageRes.data.vintage) setValue('vintage', vintageRes.data.vintage);
 
       // Generate age statement
       const ageRes = await geminiService.generateAgeStatement(
@@ -312,8 +307,7 @@ export default function ProductOrigin({
         watch('type'),
         vintageRes.data.vintage
       );
-      setValue('ageStatement', ageRes.data.ageStatement || '');
-      setValue('age', vintageRes.data.vintage ? currentYear - vintageRes.data.vintage : undefined);
+      if (ageRes.data.ageStatement) setValue('ageStatement', ageRes.data.ageStatement);
 
       // Generate production method
       const methodRes = await geminiService.generateProductionMethod(
@@ -321,7 +315,7 @@ export default function ProductOrigin({
         token,
         watch('type')
       );
-      setValue('productionMethod', methodRes.data.productionMethod || '');
+      if (methodRes.data.productionMethod) setValue('productionMethod', methodRes.data.productionMethod);
 
       // Generate cask type
       const caskRes = await geminiService.generateCaskType(
@@ -330,12 +324,10 @@ export default function ProductOrigin({
         watch('type'),
         methodRes.data.productionMethod
       );
-      setValue('caskType', caskRes.data.caskType || '');
+      if (caskRes.data.caskType) setValue('caskType', caskRes.data.caskType);
 
       // Generate finish
-      if (caskRes.data.caskType) {
-        setValue('finish', `Cask finished in ${caskRes.data.caskType}`);
-      }
+      if (caskRes.data.finish) setValue('finish', caskRes.data.finish);
 
       toast.success('Origin details generated!', { id: 'ai-origin' });
     } catch (error: any) {

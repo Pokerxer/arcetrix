@@ -29,6 +29,7 @@ import {
   PiTrolley,
 } from 'react-icons/pi';
 import ProductStep from './product-step';
+import { TenantListingLabel } from './tenant-overrides';
 import { resolveSubProductPricing, resolveToolbarPrice } from '@/utils/sub-product-pricing';
 import { clearSubProductDraft } from './draft-cleanup';
 import { requestDuplicate } from './duplicate-intent';
@@ -1336,11 +1337,16 @@ function SubProductForm({
                     const key = STEPS[currentStep].key;
                     if (key === formParts.basicPricingSizes) {
                       return (
-                        <ProductStep
-                          onProductSelect={(_, name) => {
-                            if (name) setLinkedProductName(name);
-                          }}
-                        />
+                        <div className="space-y-6">
+                          <ProductStep
+                            onProductSelect={(_, name) => {
+                              if (name) setLinkedProductName(name);
+                            }}
+                          />
+                          {isEditMode && (
+                            <TenantListingLabel platformName={linkedProductName} />
+                          )}
+                        </div>
                       );
                     }
                     const Component = COMPONENTS[key];

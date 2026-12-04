@@ -1,5 +1,6 @@
 'use client';
 import type { ComponentProps, Dispatch, SetStateAction } from 'react';
+import { PlacementControls } from './placement-controls';
 import type { BannerDeviceTargeting } from '@/types/banner.types';
 import {
   BasicInfoSection,
@@ -37,7 +38,8 @@ export default function BannerEditorSections({
   canManageGlobal,
 }: Props) {
   return (
-    <div className="space-y-4 lg:col-span-2">
+    <div className="@container space-y-4 lg:col-span-2">
+      <PlacementControls formData={formData} set={set} />
       <BasicInfoSection
         formData={formData}
         set={set}

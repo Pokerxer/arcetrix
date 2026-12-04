@@ -6,7 +6,7 @@ import { Badge, Button, Loader, Text } from 'rizzui';
 import toast from 'react-hot-toast';
 import PageHeader from '@/app/shared/page-header';
 import { routes } from '@/config/routes';
-import { updateAdminTenant } from '@/services/tenant.service';
+import { ownerInviteMessage, resendOwnerInvite, updateAdminTenant } from '@/services/tenant.service';
 import { useTenantRecord } from '@/app/shared/ecommerce/tenant/use-tenant-record';
 import { TenantDetailSections } from '@/app/shared/ecommerce/tenant/detail-sections';
 
@@ -22,11 +22,25 @@ export default function TenantDetailPage() {
     if (['suspended', 'archived'].includes(status) && !window.confirm(`Set ${tenant?.name} to ${status}? This restricts access to the tenant.`)) return;
     setBusy(true);
     try {
-      await updateAdminTenant(token, id, { status, ...(status === 'rejected' ? { rejectionReason: rejectionReason.trim() } : {}) });
+      const { ownerInvite } = await updateAdminTenant(token, id, { status, ...(status === 'rejected' ? { rejectionReason: rejectionReason.trim() } : {}) });
       toast.success(`Tenant ${status}`);
+      if (ownerInvite) {
+        const invite = ownerInviteMessage(ownerInvite);
+        if (invite.ok) toast.success(invite.text); else toast.error(invite.text, { duration: 8000 });
+      }
       setRejecting(false);
       await reload();
     } catch (error) { toast.error(error instanceof Error ? error.message : 'Unable to update tenant'); }
+    finally { setBusy(false); }
+  }
+  async function resendInvite() {
+    if (!token || busy) return;
+    setBusy(true);
+    try {
+      const { ownerInvite } = await resendOwnerInvite(token, id);
+      const invite = ownerInviteMessage(ownerInvite);
+      if (invite.ok) toast.success(invite.text); else toast.error(invite.text, { duration: 8000 });
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'Unable to resend invite'); }
     finally { setBusy(false); }
   }
   return <div className="min-w-0 space-y-5">
@@ -42,6 +56,7 @@ export default function TenantDetailPage() {
         <div className="flex flex-wrap gap-2">
           {tenant.status !== 'approved' && <Button size="sm" disabled={busy} onClick={() => void changeStatus('approved')}>Approve</Button>}
           {tenant.status === 'pending' && <Button size="sm" variant="outline" disabled={busy} onClick={() => setRejecting(!rejecting)}>Reject</Button>}
+          {tenant.status === 'approved' && <Button size="sm" variant="outline" disabled={busy} title="Email the owner a new 7-day set-password link" onClick={() => void resendInvite()}>Resend invite</Button>}
           {tenant.status === 'approved' && <Button size="sm" variant="outline" disabled={busy} onClick={() => void changeStatus('suspended')}>Suspend</Button>}
           {tenant.status !== 'archived' && <Button size="sm" variant="outline" disabled={busy} onClick={() => void changeStatus('archived')}>Archive</Button>}
         </div>

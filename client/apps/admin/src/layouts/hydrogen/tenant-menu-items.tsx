@@ -176,7 +176,7 @@ export const tenantMenuItems: TenantMenuEntry[] = [
     icon: <PiListBulletsDuotone />,
     dropdownItems: [
       { name: 'All Products', href: routes.eCommerce.subProducts },
-      { name: 'Add Product', href: routes.eCommerce.createSubProduct },
+      { name: 'Add Product', href: routes.eCommerce.createSubProduct, minRole: 'tenant_admin' },
     ],
   },
 
@@ -198,7 +198,7 @@ export const tenantMenuItems: TenantMenuEntry[] = [
     ],
   },
   {
-    name: 'Warehouses',
+    name: 'Shops & Locations',
     href: routes.warehouses.list,
     icon: <PiWarehouseDuotone />,
     // available on all plans

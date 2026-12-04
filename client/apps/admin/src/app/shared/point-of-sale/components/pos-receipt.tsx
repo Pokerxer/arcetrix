@@ -803,6 +803,9 @@ export function ReceiptPaper({
                     </div>
                   </>
                 )}
+                <p style={{ ...R.center, ...R.muted, fontSize: 10, marginTop: 8 }}>
+                  powered by soltian
+                </p>
               </div>
             </div>
   );

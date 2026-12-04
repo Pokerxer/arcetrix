@@ -25,6 +25,7 @@ export interface AuthorizedUser {
   role: UserRole;
   tenantId?: string | null;
   token?: string;
+  mfaToken?: string;
 }
 
 export function useAuthorization() {
@@ -78,6 +79,8 @@ export function useAuthorization() {
     checkTenantAccess,
     permissions,
     customPermissions: effective?.customPermissions ?? [],
+    /** Staff location actions held anywhere (purchase:view, …) — Roles & Permissions grants. */
+    locationActions: effective?.locationActions ?? [],
   };
 }
 

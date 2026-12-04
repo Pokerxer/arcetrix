@@ -37,6 +37,7 @@ import {
   type ContactInput,
   type ContactStatus,
 } from '@/services/contact.service';
+import CustomerPaymentLink from '@/app/shared/whatsapp-orders/customer-payment-link';
 import { uploadService } from '@/services/upload.service';
 import { pricelistService } from '@/services/pricelist.service';
 import { routes } from '@/config/routes';
@@ -58,14 +59,16 @@ const LABEL_CLS =
 
 function Field({
   label,
+  htmlFor,
   children,
 }: {
   label: string;
+  htmlFor?: string;
   children: React.ReactNode;
 }) {
   return (
     <div>
-      <label className={LABEL_CLS}>{label}</label>
+      <label htmlFor={htmlFor} className={LABEL_CLS}>{label}</label>
       {children}
     </div>
   );
@@ -144,8 +147,11 @@ export default function ContactDetail({ contactKey }: { contactKey: string }) {
   const photoInputRef = useRef<HTMLInputElement>(null);
   const isDirty = !!form && JSON.stringify(form) !== baseline;
 
-  // Ecommerce customers are storefront-owned: only status is editable here.
-  const locked = contact?.source === 'ecommerce';
+  const marketplace = contactKey.startsWith('platform:');
+  const platformStaff = ['super_admin', 'admin'].includes(session?.user?.role ?? '');
+  const directoryHref = platformStaff && !marketplace ? routes.contacts.tenantList : routes.contacts.list;
+  const storefrontOwned = contact?.source === 'ecommerce';
+  const accountContact = marketplace || storefrontOwned;
 
   const set = useCallback((key: keyof ContactInput, value: string | number) => {
     setForm((f) => (f ? { ...f, [key]: value } : f));
@@ -162,7 +168,7 @@ export default function ContactDetail({ contactKey }: { contactKey: string }) {
     try {
       const [one, list] = await Promise.all([
         contactService.getContact(contactKey, token),
-        contactService.getContacts(token).catch(() => null),
+        contactService.getContacts(token, marketplace ? { scope: 'platform' } : undefined).catch(() => null),
       ]);
       const c = one.data.contact;
       const f = contactToForm(c);
@@ -176,7 +182,7 @@ export default function ContactDetail({ contactKey }: { contactKey: string }) {
     } finally {
       setLoading(false);
     }
-  }, [contactKey, token, status]);
+  }, [contactKey, token, status, marketplace]);
 
   useEffect(() => {
     load();
@@ -184,12 +190,12 @@ export default function ContactDetail({ contactKey }: { contactKey: string }) {
 
   // Load the tenant's pricelists once (for the in-store assignment select).
   useEffect(() => {
-    if (!token) return;
+    if (!token || marketplace) return;
     pricelistService
       .list(token)
       .then((res) => setPricelists(res.data?.pricelists ?? []))
       .catch(() => {});
-  }, [token]);
+  }, [token, marketplace]);
 
   // Warn before leaving with unsaved edits.
   useEffect(() => {
@@ -218,25 +224,37 @@ export default function ContactDetail({ contactKey }: { contactKey: string }) {
 
   const handleSave = async () => {
     if (!contact || !form) return;
-    if (!locked && !form.firstName.trim()) {
+    if (!storefrontOwned && !form.firstName.trim()) {
       toast.error('First name is required');
       return;
     }
     setSaving(true);
     try {
-      const payload: Partial<ContactInput> = locked
-        ? { status: form.status }
-        : {
-            firstName: form.firstName,
-            lastName: form.lastName,
-            email: form.email,
-            phone: form.phone,
-            notes: form.notes,
-            loyaltyPoints: form.loyaltyPoints,
-            totalSpent: form.totalSpent,
-            totalOrders: form.totalOrders,
-            pricelist: form.pricelist ?? null,
-          };
+      let payload: Partial<ContactInput>;
+      if (marketplace) {
+        payload = {
+          ...(form.firstName !== contact.firstName ? { firstName: form.firstName } : {}),
+          ...(form.lastName !== contact.lastName ? { lastName: form.lastName } : {}),
+          ...(form.email !== contact.email ? { email: form.email } : {}),
+          ...(form.phone !== contact.phone ? { phone: form.phone } : {}),
+          ...(form.status !== contact.status ? { status: form.status } : {}),
+          ...(form.notes !== contact.notes ? { notes: form.notes } : {}),
+        };
+      } else if (storefrontOwned) {
+        payload = { status: form.status };
+      } else {
+        payload = {
+          firstName: form.firstName,
+          lastName: form.lastName,
+          email: form.email,
+          phone: form.phone,
+          notes: form.notes,
+          loyaltyPoints: form.loyaltyPoints,
+          totalSpent: form.totalSpent,
+          totalOrders: form.totalOrders,
+          pricelist: form.pricelist ?? null,
+        };
+      }
       const res = await contactService.updateContact(
         contact.key,
         payload,
@@ -262,7 +280,7 @@ export default function ContactDetail({ contactKey }: { contactKey: string }) {
   // Upload + persist the customer photo immediately (in-store contacts only —
   // ecommerce avatars are owned by the storefront).
   const handlePhotoUpload = async (file?: File) => {
-    if (!file || !contact) return;
+    if (!file || !contact || accountContact) return;
     if (!file.type.startsWith('image/')) {
       toast.error('Please choose an image file');
       return;
@@ -324,7 +342,7 @@ export default function ContactDetail({ contactKey }: { contactKey: string }) {
         <PiUsersThree className="text-5xl" />
         <p>Contact not found</p>
         <Link
-          href={routes.contacts.list}
+          href={directoryHref}
           className="text-sm text-[#b20202] hover:underline"
         >
           Back to contacts
@@ -350,7 +368,7 @@ export default function ContactDetail({ contactKey }: { contactKey: string }) {
           {/* ① New + Breadcrumb + Gear */}
           <div className="flex shrink-0 items-center gap-3 border-r border-gray-100 px-4 py-2">
             <Link
-              href={routes.contacts.list}
+              href={directoryHref}
               className="flex items-center gap-1 rounded-md border border-gray-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-gray-600 transition-all hover:border-gray-300 hover:bg-gray-50 hover:text-gray-800 active:scale-95"
             >
               <PiPlus className="h-3 w-3" />
@@ -359,7 +377,7 @@ export default function ContactDetail({ contactKey }: { contactKey: string }) {
 
             <div className="flex items-center gap-1.5">
               <Link
-                href={routes.contacts.list}
+                href={directoryHref}
                 className="text-xs font-medium text-[#b20202] transition-colors hover:text-[#7a0000]"
               >
                 Contacts
@@ -410,7 +428,7 @@ export default function ContactDetail({ contactKey }: { contactKey: string }) {
                     </div>
                     <div className="p-1">
                       {/* Status toggle — only ecommerce customers carry a status */}
-                      {locked && (
+                      {accountContact && (
                         <button
                           type="button"
                           onClick={() => {
@@ -442,7 +460,7 @@ export default function ContactDetail({ contactKey }: { contactKey: string }) {
                           Send Email
                         </a>
                       )}
-                      <div className="my-1 h-px bg-gray-100" />
+                      {!marketplace && <><div className="my-1 h-px bg-gray-100" />
                       <button
                         type="button"
                         onClick={() => {
@@ -453,7 +471,7 @@ export default function ContactDetail({ contactKey }: { contactKey: string }) {
                       >
                         <PiTrash className="h-3.5 w-3.5 shrink-0" />
                         Delete Contact
-                      </button>
+                      </button></>}
                     </div>
                   </div>
                 </>
@@ -579,9 +597,9 @@ export default function ContactDetail({ contactKey }: { contactKey: string }) {
           <div className="flex items-center gap-5">
             {/* Avatar + status dot (click to upload for in-store contacts) */}
             <div
-              className={`group relative shrink-0 ${locked ? '' : 'cursor-pointer'}`}
-              onClick={() => !locked && photoInputRef.current?.click()}
-              title={locked ? undefined : 'Click to upload photo'}
+              className={`group relative shrink-0 ${accountContact ? '' : 'cursor-pointer'}`}
+              onClick={() => !accountContact && photoInputRef.current?.click()}
+              title={accountContact ? undefined : 'Click to upload photo'}
             >
               <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-[#b20202] to-[#6b0101] text-2xl font-black text-white shadow-2xl shadow-[#b20202]/40 ring-2 ring-white/10">
                 {form.avatar?.url || contact.avatar ? (
@@ -595,7 +613,7 @@ export default function ContactDetail({ contactKey }: { contactKey: string }) {
                   initials(contact)
                 )}
               </div>
-              {!locked && (
+              {!accountContact && (
                 <>
                   <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/50 opacity-0 transition-opacity group-hover:opacity-100">
                     {uploadingPhoto ? (
@@ -627,7 +645,7 @@ export default function ContactDetail({ contactKey }: { contactKey: string }) {
 
             {/* Name + badges */}
             <div className="min-w-0 flex-1">
-              {locked ? (
+              {accountContact ? (
                 <h1 className="text-2xl font-bold text-white">
                   {fullName(contact)}
                 </h1>
@@ -713,10 +731,11 @@ export default function ContactDetail({ contactKey }: { contactKey: string }) {
         </div>
 
         {/* Online-store notice */}
-        {locked && (
-          <div className="border-b border-sky-100 bg-sky-50 px-6 py-2.5 text-xs text-sky-700">
-            This is an online-store customer. Their profile is managed from the
-            storefront — you can change their status here.
+        {accountContact && (
+          <div id="contact-email-help" className="border-b border-sky-100 bg-sky-50 px-6 py-2.5 text-xs text-sky-700">
+            {marketplace
+              ? 'Changing the email also changes the customer’s sign-in address.'
+              : 'The customer manages their profile from the storefront. You can update their status here.'}
           </div>
         )}
 
@@ -729,40 +748,49 @@ export default function ContactDetail({ contactKey }: { contactKey: string }) {
             </h3>
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-2">
-                <Field label="First name">
+                <Field label="First name" htmlFor="contact-first-name">
                   <input
+                    id="contact-first-name"
+                    maxLength={marketplace ? 50 : undefined}
                     value={form.firstName}
-                    disabled={locked}
+                    disabled={storefrontOwned}
                     onChange={(e) => set('firstName', e.target.value)}
                     placeholder="Ada"
                     className={INPUT_CLS}
                   />
                 </Field>
-                <Field label="Last name">
+                <Field label="Last name" htmlFor="contact-last-name">
                   <input
+                    id="contact-last-name"
+                    maxLength={marketplace ? 50 : undefined}
                     value={form.lastName ?? ''}
-                    disabled={locked}
+                    disabled={storefrontOwned}
                     onChange={(e) => set('lastName', e.target.value)}
                     placeholder="Obi"
                     className={INPUT_CLS}
                   />
                 </Field>
               </div>
-              <Field label="Email">
+              <Field label="Email" htmlFor="contact-email">
                 <input
+                    id="contact-email"
+                    maxLength={marketplace ? 254 : undefined}
+                    aria-describedby={marketplace ? "contact-email-help" : undefined}
                   type="email"
                   value={form.email ?? ''}
-                  disabled={locked}
+                  disabled={storefrontOwned}
                   onChange={(e) => set('email', e.target.value)}
                   placeholder="ada@example.com"
                   className={INPUT_CLS}
                 />
               </Field>
-              <Field label="Phone">
+              <Field label="Phone" htmlFor="contact-phone">
                 <input
+                    id="contact-phone"
+                    maxLength={marketplace ? 35 : undefined}
                   type="tel"
                   value={form.phone ?? ''}
-                  disabled={locked}
+                  disabled={storefrontOwned}
                   onChange={(e) => set('phone', e.target.value)}
                   placeholder="+234…"
                   className={INPUT_CLS}
@@ -776,7 +804,7 @@ export default function ContactDetail({ contactKey }: { contactKey: string }) {
             <h3 className="mb-5 flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-gray-400">
               <PiCoins className="text-[#b20202]" /> Loyalty &amp; Spend
             </h3>
-            {locked ? (
+            {accountContact ? (
               <div className="space-y-3">
                 <Field label="Status">
                   <select
@@ -792,7 +820,7 @@ export default function ContactDetail({ contactKey }: { contactKey: string }) {
                   </select>
                 </Field>
                 <p className="rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-400">
-                  Loyalty and spend are tracked for in-store customers only.
+                  {marketplace ? 'Wallet, loyalty and spending totals come from platform activity.' : 'Loyalty and spend are tracked for in-store customers only.'}
                 </p>
               </div>
             ) : (
@@ -896,6 +924,11 @@ export default function ContactDetail({ contactKey }: { contactKey: string }) {
           </div>
 
           <div className="px-6 py-5">
+            {activeTab === 'notes' && marketplace && contact.status === 'active' && session?.user?.role === 'super_admin' && token && (
+              <div className="mb-6 max-w-2xl">
+                <CustomerPaymentLink key={contact._id} id={contact._id} token={token} />
+              </div>
+            )}
             {/* Notes */}
             {activeTab === 'notes' && (
               <div>
@@ -906,13 +939,14 @@ export default function ContactDetail({ contactKey }: { contactKey: string }) {
                   Preferences, allergies, anything worth remembering about this
                   contact.
                 </p>
-                {locked ? (
+                {storefrontOwned ? (
                   <p className="rounded-xl border-2 border-dashed border-gray-200 py-10 text-center text-sm text-gray-400">
                     Notes are available for in-store contacts only.
                   </p>
                 ) : (
                   <textarea
                     rows={6}
+                    maxLength={marketplace ? 5000 : undefined}
                     value={form.notes ?? ''}
                     onChange={(e) => set('notes', e.target.value)}
                     placeholder="Add a note…"

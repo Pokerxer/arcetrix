@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import type { Permission } from '@/types/authorization';
 
 export function useEffectivePermissions(token?: string) {
-  const [state, setState] = useState<{ token: string; permissions: Permission[]; customPermissions: Permission[] } | null>(null);
+  const [state, setState] = useState<{ token: string; permissions: Permission[]; customPermissions: Permission[]; locationActions: string[] } | null>(null);
   useEffect(() => {
     if (!token) return;
     const controller = new AbortController();
@@ -13,8 +13,8 @@ export function useEffectivePermissions(token?: string) {
           headers: { Authorization: `Bearer ${token}` }, cache: 'no-store', signal: controller.signal,
         });
         if (!response.ok) throw new Error('Permission lookup failed');
-        const result = await response.json() as { data: { effectivePermissions: Permission[]; customPermissions: Permission[] } };
-        setState({ token, permissions: result.data.effectivePermissions, customPermissions: result.data.customPermissions });
+        const result = await response.json() as { data: { effectivePermissions: Permission[]; customPermissions: Permission[]; locationActions?: string[] } };
+        setState({ token, permissions: result.data.effectivePermissions, customPermissions: result.data.customPermissions, locationActions: result.data.locationActions ?? [] });
       } catch { if (!controller.signal.aborted) setState(null); }
     };
     void refresh();

@@ -277,11 +277,11 @@ export const bannersListColumns = [
 
   columnHelper.display({
     id: 'displayOrder',
-    header: 'Order',
-    size: 70,
+    header: 'Display order',
+    size: 105,
     cell: ({ row }) => (
       <Text className="text-center font-medium">
-        {row.original?.displayOrder ?? '-'}
+        {row.original?.displayOrder ?? 0}
       </Text>
     ),
   }),

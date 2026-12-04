@@ -3,7 +3,7 @@
 
 import { useFormContext } from 'react-hook-form';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback } from 'react';
 import { PiX, PiUpload, PiImage, PiSpinner, PiStar, PiStarFill, PiDownload } from 'react-icons/pi';
 import Image from 'next/image';
 import { useSession } from 'next-auth/react';
@@ -38,7 +38,6 @@ export default function SubProductImageOverrides() {
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   // Keep publicIds in ref so we can delete from Cloudinary without polluting the form schema
-  const publicIdMap = useRef<Record<string, string>>({}); // url -> publicId
 
   const updateImages = (next: ImageItem[]) => {
     // Strip local-only fields before writing to form
@@ -63,7 +62,6 @@ export default function SubProductImageOverrides() {
     try {
       const res = await uploadService.uploadProductGallery(files, session.user.token);
       const uploaded: ImageItem[] = res.data.map((img: any, i: number) => {
-        publicIdMap.current[img.url] = img.publicId;
         return {
           url: img.url,
           alt: '',
@@ -95,14 +93,9 @@ export default function SubProductImageOverrides() {
     if (files.length) uploadFiles(files);
   }, [images, session]);
 
-  const removeImage = async (index: number) => {
+  const removeImage = (index: number) => {
     const img = images[index];
     if (!img) return;
-    const publicId = publicIdMap.current[img.url];
-    if (publicId && session?.user?.token) {
-      try { await uploadService.deleteImage(publicId, session.user.token); } catch {}
-      delete publicIdMap.current[img.url];
-    }
     const next = images.filter((_, i) => i !== index);
     if (img.isPrimary && next.length > 0) next[0].isPrimary = true;
     updateImages(next);

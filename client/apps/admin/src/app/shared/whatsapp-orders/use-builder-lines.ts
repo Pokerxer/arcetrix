@@ -14,7 +14,7 @@ const PREVIEW_DEBOUNCE_MS = 350;
 const fmtNgn = (n: number) =>
   new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(n);
 
-/** Per-item result of POST /api/cart/validate (public; prices from subProductId+sizeId). */
+/** Per-item WhatsApp preview result, keyed by listing and size. */
 interface CartValidateItem {
   subProductId?: string;
   sizeId?: string | null;
@@ -28,13 +28,13 @@ const mapKey = (subProductId?: string, sizeId?: string | null) => `${subProductI
 /** Product lines that actually reference a catalogue item — the only lines the
  *  preview validates (sections, notes and the empty "Add a product" row skip). */
 const previewable = (lines: BuilderLine[]) =>
-  lines.filter((l) => l.lineType === 'product' && l.subProductId);
+  lines.filter((l) => l.lineType === 'product' && l.subProductId && l.sizeId);
 
 /** Preview signature — JSON of the product lines' [subProductId, sizeId, quantity]. */
 const signatureOf = (lines: BuilderLine[]) =>
   JSON.stringify(previewable(lines).map((l) => [l.subProductId, l.sizeId ?? null, l.quantity]));
 
-export function useBuilderLines(initial: BuilderLine[]) {
+export function useBuilderLines(initial: BuilderLine[], token: string) {
   const [lines, setLines] = useState<BuilderLine[]>(initial);
   const [previewing, setPreviewing] = useState(false);
   /** Keys of product lines whose shown price is not server-confirmed: unpriced
@@ -58,10 +58,12 @@ export function useBuilderLines(initial: BuilderLine[]) {
   );
 
   /** Fill the open product row before inserting new catalogue or scan lines. */
-  const addLines = useCallback((ls: Array<Omit<BuilderLine, 'key'>>) => {
+  const addLines = useCallback((ls: Array<Omit<BuilderLine, 'key'>>, replaceKey?: string) => {
     if (!ls.length) return;
     setLines((prev) => {
-      const index = prev.findIndex((line) => line.lineType === 'product' && !line.subProductId);
+      const index = prev.findIndex(line => line.lineType === 'product' && (
+        replaceKey ? line.key === replaceKey : !line.subProductId && !line.preserveQuotePrice
+      ));
       const additions = ls.map((line) => ({ ...line, key: crypto.randomUUID() }));
       if (index === -1) return [...prev, ...additions];
       const blank = prev[index];
@@ -69,6 +71,12 @@ export function useBuilderLines(initial: BuilderLine[]) {
         ...additions[0],
         key: blank.key,
         description: blank.description || additions[0].description,
+        ...(replaceKey && {
+          quantity: blank.quantity,
+          unitPrice: blank.unitPrice,
+          preserveQuotePrice: true,
+          availableStock: undefined,
+        }),
       };
       return [...prev.slice(0, index), ...additions, ...prev.slice(index + 1)];
     });
@@ -113,6 +121,9 @@ export function useBuilderLines(initial: BuilderLine[]) {
           return { ...l, availableStock: 0 };
         }
         return l;
+      }
+      if (l.preserveQuotePrice) {
+        return { ...l, availableStock: v.maxQuantity ?? l.availableStock, checkoutUnitPrice: v.currentPrice ?? undefined };
       }
       let nextL = l;
       if (
@@ -163,7 +174,7 @@ export function useBuilderLines(initial: BuilderLine[]) {
       quantity: l.quantity,
       price: l.unitPrice ?? null,
     }));
-    if (items.length === 0) {
+    if (items.length === 0 || !token) {
       setPreviewing(false);
       return;
     }
@@ -171,10 +182,10 @@ export function useBuilderLines(initial: BuilderLine[]) {
       const seq = ++seqRef.current;
       setPreviewing(true);
       try {
-        const res = await fetch(`${API_URL}/api/cart/validate`, {
+        const res = await fetch(`${API_URL}/api/whatsapp-orders/catalogue/validate`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ items, checkout: true }),
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ items }),
         });
         const body = (await res.json().catch(() => ({}))) as {
           success?: boolean;
@@ -193,7 +204,7 @@ export function useBuilderLines(initial: BuilderLine[]) {
     }, PREVIEW_DEBOUNCE_MS);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- signature drives re-runs; `lines` snapshot is captured per run
-  }, [signature, adopt]);
+  }, [signature, adopt, token]);
 
   return {
     lines,

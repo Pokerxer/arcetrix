@@ -8,6 +8,7 @@ import PlanConfirmation from './plan-confirmation';
 import CurrentPlanWidget from './current-plan-widget';
 import PricingCards from './pricing-cards';
 import AddOnsCard from './add-ons-card';
+import KorapayRenewalCard from './korapay-renewal-card';
 import SettingsPageHeader from '@/app/shared/settings/settings-page-header';
 
 /**
@@ -55,6 +56,8 @@ export default function BillingPage({
     handleCancel,
   } = useBillingActions(status, token);
   const canManageBilling = status.canManageBilling === true;
+  // Paystack plans are not set up; the server says which checkout to offer.
+  const korapay = status.billingProvider === 'korapay';
   const hasCurrentSubscription =
     status.hasSubscription === true &&
     ['active', 'trialing', 'past_due'].includes(status.subscriptionStatus);
@@ -196,6 +199,11 @@ export default function BillingPage({
             </Button>
           )}
         </div>
+        {korapay ? (
+          <div className="min-w-0">
+            <KorapayRenewalCard plans={plans} status={status} token={token} />
+          </div>
+        ) : (
         <div className="min-w-0 space-y-5">
           <div>
             <h2 className="text-lg font-semibold">Find your next plan</h2>
@@ -218,7 +226,10 @@ export default function BillingPage({
             }
           />
         </div>
+        )}
       </div>
+      {!korapay && (
+      <>
       <PlanConfirmation
         plan={plans.find((plan) => plan.key === selectedPlan)}
         hasSubscription={status.hasSubscription === true}
@@ -229,6 +240,8 @@ export default function BillingPage({
         onClose={() => setSelectedPlan(null)}
       />
       <AddOnsCard status={status} token={token} />
+      </>
+      )}
     </div>
   );
 }

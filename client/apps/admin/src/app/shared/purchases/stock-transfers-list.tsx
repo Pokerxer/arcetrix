@@ -113,10 +113,16 @@ function StatsCard({
   );
 }
 
+const emptyStats: TransferStats = {
+  draft: 0, pending_approval: 0, confirmed: 0, in_transit: 0,
+  partially_received: 0, completed: 0, cancelled: 0, rejected: 0,
+};
+
 export default function StockTransfersList() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { data: session } = useSession();
+  const isStaff = session?.user?.role === 'tenant_staff';
   const token = (session?.user as { token?: string })?.token ?? '';
 
   const initialTab = searchParams.get('status') || 'all';
@@ -126,16 +132,7 @@ export default function StockTransfersList() {
   const [search, setSearch] = useState(initialSearch);
   const [searchInput, setSearchInput] = useState(initialSearch);
   const [transfers, setTransfers] = useState<StockTransfer[]>([]);
-  const [stats, setStats] = useState<TransferStats>({
-    draft: 0,
-    pending_approval: 0,
-    confirmed: 0,
-    in_transit: 0,
-    partially_received: 0,
-    completed: 0,
-    cancelled: 0,
-    rejected: 0,
-  });
+  const [stats, setStats] = useState<TransferStats>(emptyStats);
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
@@ -154,26 +151,21 @@ export default function StockTransfersList() {
         search: search || undefined,
       });
       setTransfers(res.data ?? []);
-      setStats(
-        res.stats ?? {
-          draft: 0,
-          pending_approval: 0,
-          confirmed: 0,
-          in_transit: 0,
-          partially_received: 0,
-          completed: 0,
-          cancelled: 0,
-          rejected: 0,
-        }
-      );
+      setStats(res.stats ?? emptyStats);
       setTotal(res.pagination?.total ?? 0);
       setPages(res.pagination?.pages ?? 1);
     } catch (e) {
+      if (isStaff) {
+        setTransfers([]);
+        setStats(emptyStats);
+        setTotal(0);
+        setPages(1);
+      }
       toast.error(e instanceof Error ? e.message : 'Failed to load transfers');
     } finally {
       setLoading(false);
     }
-  }, [token, tab, page, search]);
+  }, [token, tab, page, search, isStaff]);
 
   useEffect(() => {
     load();
@@ -320,13 +312,13 @@ export default function StockTransfersList() {
           >
             <PiArrowClockwise className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
-          <Link
+          {!isStaff && <Link
             href={routes.eCommerce.createStockTransfer}
             className="flex items-center gap-1.5 rounded-lg bg-[#b20202] px-4 py-1.5 text-sm font-semibold text-white hover:bg-[#9a0101]"
           >
             <PiPlus className="h-4 w-4" />
             New Transfer
-          </Link>
+          </Link>}
         </div>
       </div>
 
@@ -395,15 +387,15 @@ export default function StockTransfersList() {
           <p className="mt-1 text-sm text-gray-500">
             {search
               ? `No transfers matching "${search}"`
-              : 'Create your first stock transfer between warehouses.'}
+              : isStaff ? 'No transfers are available for your assigned warehouses.' : 'Create your first stock transfer between warehouses.'}
           </p>
-          <Link
+          {!isStaff && <Link
             href={routes.eCommerce.createStockTransfer}
             className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#b20202] px-4 py-2 text-sm font-semibold text-white hover:bg-[#9a0101]"
           >
             <PiPlus className="h-4 w-4" />
             New Transfer
-          </Link>
+          </Link>}
         </div>
       ) : (
         <>
@@ -497,7 +489,7 @@ export default function StockTransfersList() {
                           >
                             <PiEye className="h-4 w-4" />
                           </Link>
-                          <button
+                          {!isStaff && <button
                             type="button"
                             disabled={duplicating === t._id}
                             onClick={() => handleDuplicate(t._id)}
@@ -505,8 +497,8 @@ export default function StockTransfersList() {
                             title="Duplicate"
                           >
                             <PiCopy className="h-4 w-4" />
-                          </button>
-                          {t.status === 'draft' && (
+                          </button>}
+                          {!isStaff && t.status === 'draft' && (
                             <button
                               type="button"
                               disabled={deleting === t._id}

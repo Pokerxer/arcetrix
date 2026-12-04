@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useDocumentIdentity } from './use-document-identity';
 import { documentPreferences } from '@/services/document-template.service';
 import type { TemplatePreferences } from '@/utils/print/templates/registry';
-export function useDocumentPreferences() {
+export function useDocumentPreferences(issuerScope?: 'platform') {
   const { token, tenant, hasTenant, scope, status, isPOS } = useDocumentIdentity();
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState<{
@@ -12,7 +12,7 @@ export function useDocumentPreferences() {
     error?: string;
   }>();
   useEffect(() => {
-    if (!token) return;
+    if (!token || issuerScope === 'platform') return;
     const controller = new AbortController();
     setState(undefined);
     if (!hasTenant) {
@@ -31,8 +31,10 @@ export function useDocumentPreferences() {
           });
       });
     return () => controller.abort();
-  }, [scope, token, tenant?.slug, hasTenant, revision, isPOS]);
-  const current = state?.scope === scope ? state : undefined;
+  }, [scope, token, tenant?.slug, hasTenant, revision, isPOS, issuerScope]);
+  const current = issuerScope === 'platform'
+    ? { value: { defaultTemplate: 'classic' as const, families: {} }, error: undefined }
+    : state?.scope === scope ? state : undefined;
   return {
     scope,
     token,

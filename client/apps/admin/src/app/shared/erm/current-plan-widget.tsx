@@ -117,26 +117,34 @@ export default function CurrentPlanWidget({ status }: { status: ErmStatus }) {
         />
         {/* Usage and allowances come from the same resolver as the write gates. */}
         <UsageMeter
-          label="Stock locations"
-          used={status.usage.warehouses.used}
-          limit={status.usage.warehouses.limit}
-          Icon={PiWarehouseDuotone}
-        />
-        <UsageMeter
-          label="POS terminals"
+          label="Shops"
           used={status.usage.shops.used}
           limit={status.usage.shops.limit}
           Icon={PiStorefrontDuotone}
         />
+        {status.usage.registers && (
+          <UsageMeter
+            label="POS registers"
+            used={status.usage.registers.used}
+            limit={status.usage.registers.limit}
+            Icon={PiStorefrontDuotone}
+          />
+        )}
+        <UsageMeter
+          label="Warehouses (no POS)"
+          used={status.usage.warehouses.used}
+          limit={status.usage.warehouses.limit}
+          Icon={PiWarehouseDuotone}
+        />
       </div>
 
       <p className="mt-3 text-xs text-gray-500">
-        Retail is the only default POS. Create additional terminals within your allowance,
-        and each POS can use its own selected stock location.
+        Each shop includes {status.usage.registers?.perShop ?? 2} POS registers. A location with a POS
+        register, or set up as a store, is a shop; other locations are warehouses.
       </p>
       <div className="mt-3 flex flex-wrap gap-3 text-xs underline">
         <Link href="/warehouses">Manage stock locations</Link>
-        <Link href="/settings#point_of_sale">Manage POS terminals</Link>
+        <Link href="/settings#point_of_sale">Manage POS registers</Link>
       </div>
       <div className="mt-4 rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600 dark:bg-gray-800 dark:text-gray-400">
         {status.revenueModel === 'selling_price_markup' ? 'Marketplace pricing follows your selling-price markup agreement; plan commission does not apply.' : <>

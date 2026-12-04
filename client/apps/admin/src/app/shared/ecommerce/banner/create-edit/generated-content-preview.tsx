@@ -53,7 +53,7 @@ export function GeneratedContentPreview({
             >
               <div
                 className={cn(
-                  'flex flex-col gap-0.5',
+                  'flex w-full flex-col gap-0.5',
                   POSITION_GRID_CLS[item.contentPosition] ||
                     POSITION_GRID_CLS.center
                 )}

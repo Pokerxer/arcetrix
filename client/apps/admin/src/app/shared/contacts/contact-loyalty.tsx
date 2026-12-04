@@ -44,6 +44,7 @@ const TYPE_OPTIONS: LoyaltyTxType[] = [
   'adjustment',
   'bonus',
   'expiry',
+  'referral',
 ];
 
 const TYPE_CLS: Record<string, string> = {
@@ -51,6 +52,7 @@ const TYPE_CLS: Record<string, string> = {
   bonus: 'bg-emerald-100 text-emerald-700',
   adjustment: 'bg-amber-100 text-amber-700',
   redeem: 'bg-red-100 text-red-600',
+  referral: 'bg-sky-100 text-sky-700',
   expiry: 'bg-gray-100 text-gray-500',
 };
 
@@ -462,7 +464,7 @@ export default function ContactLoyalty({ contactKey }: { contactKey: string }) {
             </div>
 
             {/* Admin actions — hidden for an ecommerce-only contact (no loyalty). */}
-            {!instoreOnly && (
+            {!instoreOnly && contact.source !== 'platform' && (
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -549,7 +551,7 @@ export default function ContactLoyalty({ contactKey }: { contactKey: string }) {
                   className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm capitalize text-gray-600 focus:border-[#b20202] focus:outline-none focus:ring-1 focus:ring-[#b20202]/20"
                 >
                   <option value="">All types</option>
-                  {TYPE_OPTIONS.map((t) => (
+                  {TYPE_OPTIONS.filter(t => t !== 'referral' || contact.source === 'platform').map((t) => (
                     <option key={t} value={t} className="capitalize">
                       {t}
                     </option>

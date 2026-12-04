@@ -83,6 +83,7 @@ export async function getProducts(
         sellingPrice: s.sellingPrice ?? 0,
         availableStock: s.availableStock ?? 0,
         sku: s.sku,
+        barcode: s.barcode,
       })),
       // Store the already-resolved gallery: the record is flattened onto a
       // synthetic `product` on the way back out, so an unresolved override

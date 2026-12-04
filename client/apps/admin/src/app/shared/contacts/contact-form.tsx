@@ -34,6 +34,12 @@ export const SOURCE_META: Record<
     color: '#0369a1',
     icon: <PiGlobeSimpleFill className="h-3.5 w-3.5" />,
   },
+  platform: {
+    label: 'Marketplace',
+    bg: 'bg-sky-50 text-sky-700',
+    color: '#0369a1',
+    icon: <PiGlobeSimpleFill className="h-3.5 w-3.5" />,
+  },
   both: {
     label: 'In both',
     bg: 'bg-[#b20202]/10 text-[#b20202]',
@@ -181,10 +187,12 @@ export default function ContactForm({
   setForm,
   /** The contact being edited, or null when creating (always in-store). */
   editing,
+  marketplace = false,
 }: {
   form: ContactInput;
   setForm: (f: ContactInput) => void;
   editing: Contact | null;
+  marketplace?: boolean;
 }) {
   // Ecommerce customers come from storefront signup; only status is editable.
   const ecommerceLocked = editing?.source === 'ecommerce';
@@ -226,7 +234,7 @@ export default function ContactForm({
             />
           </label>
           <label className="col-span-2 text-sm font-medium text-gray-700">
-            Email <span className="font-normal text-gray-400">(optional)</span>
+            Email {!marketplace && <span className="font-normal text-gray-400">(optional)</span>}
             <input
               type="email"
               disabled={ecommerceLocked}
@@ -237,7 +245,7 @@ export default function ContactForm({
             />
           </label>
           <label className="col-span-2 text-sm font-medium text-gray-700">
-            Phone <span className="font-normal text-gray-400">(optional)</span>
+            Phone {!marketplace && <span className="font-normal text-gray-400">(optional)</span>}
             <input
               type="tel"
               disabled={ecommerceLocked}
@@ -268,6 +276,7 @@ export default function ContactForm({
         </div>
       </section>
 
+      {!marketplace && <>
       {/* Loyalty & spend (in-store tracked) */}
       <section
         id="loyalty"
@@ -356,6 +365,7 @@ export default function ContactForm({
           />
         )}
       </section>
+      </>}
     </div>
   );
 }

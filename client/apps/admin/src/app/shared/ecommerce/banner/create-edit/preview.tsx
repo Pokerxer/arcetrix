@@ -8,10 +8,11 @@
  * sees here matches the platform render.
  */
 
-import { PiImageBold, PiX } from 'react-icons/pi';
+import { PiImageBold } from 'react-icons/pi';
 import cn from '@core/utils/class-names';
 import type { BannerFormData } from '@/types/banner.types';
 import { PLACEMENT_PREVIEW } from './placement';
+import { PopupPreview } from './popup-preview';
 import {
   POSITION_GRID_CLS,
   CTA_STYLE_STATIC_CLS,
@@ -121,6 +122,8 @@ function BannerPreviewInner({ formData }: { formData: BannerFormData }) {
     CTA_STYLE_STATIC_CLS[formData.ctaStyle] || CTA_STYLE_STATIC_CLS.primary;
   const overlay = (formData.overlayOpacity || 0) / 100;
   const textColor = formData.textColor || '#fff';
+
+  if (placement.layout === 'modal') return <PopupPreview formData={formData} />;
 
   if (!formData.image?.url) {
     return (
@@ -298,55 +301,6 @@ function BannerPreviewInner({ formData }: { formData: BannerFormData }) {
               </span>
             )}
           </PositionedContent>
-        </div>
-        <Caption label={placement.label} />
-      </div>
-    );
-  }
-
-  // Popup — modal frame
-  if (placement.layout === 'modal') {
-    return (
-      <div className="space-y-2">
-        <div className="relative rounded-xl border border-gray-200 bg-black/40 p-4">
-          <div
-            className="relative mx-auto aspect-[4/3] w-full max-w-sm overflow-hidden rounded-xl border-2 border-white/20 shadow-2xl"
-            style={{ backgroundColor: formData.backgroundColor }}
-          >
-            <PositionedContent
-              formData={formData}
-              overlay={overlay}
-              posCls={`${posCls} gap-1.5 p-5`}
-            >
-              {formData.subtitle && (
-                <p
-                  className="text-xs font-medium drop-shadow"
-                  style={{ color: formData.textColor }}
-                >
-                  {formData.subtitle}
-                </p>
-              )}
-              <p
-                className="text-lg font-black leading-tight drop-shadow-lg"
-                style={{ color: formData.textColor }}
-              >
-                {formData.title}
-              </p>
-              {formData.ctaText && (
-                <span
-                  className={cn(
-                    'mt-1 inline-flex w-fit rounded-lg px-3 py-1.5 text-xs font-bold',
-                    ctaCls
-                  )}
-                >
-                  {formData.ctaText}
-                </span>
-              )}
-            </PositionedContent>
-            <div className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-black/40 text-white">
-              <PiX className="h-3.5 w-3.5" />
-            </div>
-          </div>
         </div>
         <Caption label={placement.label} />
       </div>

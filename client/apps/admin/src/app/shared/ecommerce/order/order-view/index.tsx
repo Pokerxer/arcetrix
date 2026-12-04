@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   PiWarningCircleBold,
-  PiPrinterBold,
   PiStorefrontBold,
   PiMapPinBold,
   PiUserBold,
@@ -16,16 +15,18 @@ import {
   orderService,
   type Order,
 } from '@/services/order.service';
-import { parseDate, shortDate, longDate, humanize, formatCurrency } from './format';
+import { shortDate, longDate, humanize } from './format';
 import { resolveCustomer } from './customer-info';
+import { mergeOrderUpdate } from './order-update';
 import { useOrderSession } from './permissions';
 import StatusStepper from './status-stepper';
 import PaymentPanel from './payment-panel';
 import RefundHistory from './refund-history';
 import OrderItemsTable from './order-items-table';
 import GiftPanel from './gift-panel';
-import { WidgetCard, Field, Row, PaymentBadge, LoadingSkeleton } from './widgets';
+import { WidgetCard, Field, Row, LoadingSkeleton } from './widgets';
 import WhatsAppInvoicePanel from '@/app/shared/whatsapp-orders/invoice-panel';
+import OrderHeader from './order-header';
 
 /**
  * Full order detail: summary bar → items/payment/refunds (left) and
@@ -92,12 +93,12 @@ export default function OrderView({
     );
   }
 
+  const updateOrder = (next: Order) => setOrder(previous => mergeOrderUpdate(previous, next));
   const addr = order.shippingAddress;
   const billing = order.billingAddress;
   const customer = resolveCustomer(order);
   const ship = order.shippingInfo;
-  const isPOS = order.source === 'pos' || Boolean(order.receiptNumber);
-  const placedAt = parseDate(order.placedAt) ?? parseDate(order.createdAt);
+  const isWhatsAppOrder = order.originChannel === 'whatsapp';
 
   const eta =
     ship?.daysMin != null && ship?.daysMax != null
@@ -108,8 +109,9 @@ export default function OrderView({
 
   return (
     <div className="@container">
+      <OrderHeader order={order} />
       {order.isVoided && (
-        <div className="mb-5 flex items-start gap-3 rounded-xl border border-red-500/30 bg-red-500/5 px-4 py-3">
+        <div className="my-5 flex items-start gap-3 rounded-xl border border-red-500/30 bg-red-500/5 px-4 py-3">
           <PiProhibitBold className="mt-0.5 h-5 w-5 shrink-0 text-red-500" />
           <div>
             <p className="text-sm font-semibold text-red-600">
@@ -124,40 +126,9 @@ export default function OrderView({
         </div>
       )}
 
-      {/* Summary bar */}
-      <div className="flex flex-wrap items-center justify-center border-b border-t border-muted py-4 font-medium text-gray-700 @5xl:justify-start">
-        <span className="my-2 border-e border-muted px-5 py-0.5 first:ps-0 last:border-e-0">
-          {placedAt
-            ? `${longDate(placedAt.toISOString())} at ${placedAt.toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit' })}`
-            : 'Date unknown'}
-        </span>
-        <span className="my-2 border-e border-muted px-5 py-0.5 first:ps-0 last:border-e-0">
-          {order.items.length} {order.items.length === 1 ? 'Item' : 'Items'}
-        </span>
-        <span className="my-2 border-e border-muted px-5 py-0.5 first:ps-0 last:border-e-0">
-          Total {formatCurrency(order.totalAmount, order.currency)}
-        </span>
-        {isPOS && (
-          <span className="my-2 border-e border-muted px-5 py-0.5 first:ps-0 last:border-e-0">
-            <span className="inline-flex items-center gap-1.5 text-sm">
-              <PiStorefrontBold className="h-4 w-4 text-gray-400" />
-              POS{order.receiptNumber ? ` · ${order.receiptNumber}` : ''}
-            </span>
-          </span>
-        )}
-        <span className="my-2 ms-2">
-          <PaymentBadge status={order.paymentStatus} />
-        </span>
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className="my-2 ms-auto inline-flex items-center gap-1.5 rounded-lg border border-muted px-3 py-1.5 text-sm font-medium text-gray-700 transition-colors hover:border-primary hover:text-gray-900 print:hidden"
-        >
-          <PiPrinterBold className="h-4 w-4" /> Print
-        </button>
-      </div>
+      {isWhatsAppOrder && <WhatsAppInvoicePanel key={order._id} order={order} onUpdate={updateOrder} />}
 
-      <div className="items-start pt-10 @5xl:grid @5xl:grid-cols-12 @5xl:gap-7 @6xl:grid-cols-10 @7xl:gap-10">
+      <div className="items-start pt-6 @5xl:grid @5xl:grid-cols-12 @5xl:gap-7 @6xl:grid-cols-10 @7xl:gap-10">
         {/* Left column */}
         <div className="space-y-7 @5xl:col-span-8 @5xl:space-y-10 @6xl:col-span-7">
           <OrderItemsTable order={order} />
@@ -169,7 +140,7 @@ export default function OrderView({
             >
               Payment
             </Title>
-            <PaymentPanel order={order} onUpdate={setOrder} />
+            <PaymentPanel order={order} onUpdate={updateOrder} />
           </div>
 
           <RefundHistory order={order} />
@@ -178,20 +149,8 @@ export default function OrderView({
         {/* Right column */}
         <div className="space-y-7 pt-8 @container @5xl:col-span-4 @5xl:space-y-10 @5xl:pt-0 @6xl:col-span-3">
           <WidgetCard title="Order Status" childrenWrapperClass="p-5 @5xl:p-6">
-            <StatusStepper order={order} onUpdate={setOrder} />
+            <StatusStepper order={order} onUpdate={updateOrder} />
           </WidgetCard>
-
-          {/* Manual intake (WhatsApp) orders settle through a token-gated
-              hosted invoice instead of the payment panel — issue / re-send /
-              copy the customer link here. Rendered only for that channel. */}
-          {order.originChannel === 'whatsapp' && (
-            <WhatsAppInvoicePanel
-              orderId={order._id}
-              orderNumber={order.orderNumber}
-              paymentStatus={order.paymentStatus}
-              invoice={order.invoice}
-            />
-          )}
 
           <WidgetCard
             title="Customer Details"

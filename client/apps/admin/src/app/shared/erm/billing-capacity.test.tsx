@@ -34,3 +34,15 @@ test('over-capacity usage explains the problem and links to management', () => {
   expect(html).toContain('href="/warehouses"');
   expect(html).toContain('href="/settings#point_of_sale"');
 });
+test('Phase 6: billing speaks in shops (2 registers each) and plain warehouses', () => {
+  const shopStatus = { ...status, usage: { ...status.usage, shops: { used: 1, limit: 1 }, warehouses: { used: 0, limit: 0 },
+    registers: { used: 2, limit: 2, perShop: 2 } } } as ErmStatus;
+  const widget = renderToStaticMarkup(<CurrentPlanWidget status={shopStatus} />);
+  expect(widget).toContain('Shops');
+  expect(widget).toContain('POS registers');
+  expect(widget).toContain('Each shop includes 2 POS registers');
+  expect(widget).not.toContain('POS terminals');
+  const card = renderToStaticMarkup(<AddOnsCard status={shopStatus} token="test" />);
+  expect(card).toContain('Extra shop (+2 registers)');
+  expect(card).not.toContain('Extra POS terminal');
+});

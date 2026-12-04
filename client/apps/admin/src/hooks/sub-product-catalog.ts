@@ -48,12 +48,14 @@ export async function loadSubProductCatalog(
   token: string,
   fresh: boolean,
   isCurrent: () => boolean,
-  includeArchived = false
+  includeArchived = false,
+  stockAt?: string
 ): Promise<CatalogResponse | null> {
   const params = {
     limit: 5000,
     view: 'list',
     ...(includeArchived ? { includeArchived: 'true' } : {}),
+    ...(stockAt ? { stockAt } : {}),
     ...(fresh ? { refresh: 'true' } : {}),
   };
   const first = catalogResponseSchema.parse(

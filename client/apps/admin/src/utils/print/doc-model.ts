@@ -43,6 +43,8 @@ export interface DocPartyBox {
 export interface DocSection {
   title: string;
   body: string;
+  link?: { label: string; url: string };
+  compact?: boolean;
 }
 
 /** Labelled key/value strip, e.g. shipment carrier + tracking number. */
@@ -54,6 +56,7 @@ export interface DocKvGroup {
 /** Small secondary table under the main one, e.g. bill payment history. */
 export interface DocMiniTable {
   title: string;
+  compact?: boolean;
   columns: [string, DocAlign][];
   rows: DocCell[][];
 }
@@ -92,6 +95,8 @@ export interface DocumentModel {
     | 'sales-order'
     | 'pricelist';
   companyName: string;
+  /** Platform-issued documents keep their own letterhead in tenant sessions. */
+  issuerScope?: 'platform';
   /** Overrides the platform COMPANY contact block in band + footer when set. */
   head?: DocHead;
   /** Small chip under the company name, e.g. "Purchase Department". */

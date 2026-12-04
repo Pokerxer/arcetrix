@@ -7,6 +7,10 @@
 // signed-in admin re-proves without signing out.
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
 
+export function isMfaChallenge(message: string | undefined): boolean {
+  return Boolean(message && /mfa verification (required|\.)|re-verify|complete mfa/i.test(message));
+}
+
 export interface StepUpResult {
   success: boolean;
   mfaToken?: string;

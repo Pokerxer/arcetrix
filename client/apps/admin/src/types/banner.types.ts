@@ -346,7 +346,7 @@ export const BANNER_CTA_STYLE_OPTIONS: { value: string; label: string }[] = [
 ];
 
 export const BANNER_CONTENT_POSITION_OPTIONS: {
-  value: string;
+  value: Banner['contentPosition'];
   label: string;
 }[] = [
   { value: 'top-left', label: 'Top Left' },

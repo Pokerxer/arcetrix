@@ -5,7 +5,7 @@ import type { CatalogueFilters, Option } from './sales-catalog-data';
 export type SortKey = CatalogueFilters['sort'];
 export type FilterOption = Option;
 
-function Choices({
+export function CatalogueFilterChoices({
   title,
   options,
   selected,
@@ -137,19 +137,19 @@ export default function SalesCatalogueFilters({
           id="sales-catalogue-filters"
           className="mt-3 grid gap-4 rounded-xl border border-gray-100 bg-gray-50 p-3 sm:grid-cols-3"
         >
-          <Choices
+          <CatalogueFilterChoices
             title="Categories"
             options={facets.categories}
             selected={filters.categories}
             onChange={(categories) => onChange({ ...filters, categories })}
           />
-          <Choices
+          <CatalogueFilterChoices
             title="Brands"
             options={facets.brands}
             selected={filters.brands}
             onChange={(brands) => onChange({ ...filters, brands })}
           />
-          <Choices
+          <CatalogueFilterChoices
             title="Beverage types"
             options={facets.types}
             selected={filters.types}

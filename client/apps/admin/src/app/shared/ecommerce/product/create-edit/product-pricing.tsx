@@ -79,6 +79,7 @@ export default function ProductPricing({
     margin: number;
     tier: string;
     reasoning: string;
+    currency: string;
   }>(null);
 
   const hasName = productName.length >= 3;
@@ -98,11 +99,15 @@ export default function ProductPricing({
         watch('originCountry')
       );
       const d = res.data;
-      const retail = d.suggestedRetailPrice[currency as keyof typeof d.suggestedRetailPrice] ?? d.suggestedRetailPrice.NGN;
-      const cost = d.costPrice[currency as keyof typeof d.costPrice] ?? d.costPrice.NGN;
+      const retail = d.suggestedRetailPrice[currency as keyof typeof d.suggestedRetailPrice];
+      const cost = d.costPrice[currency as keyof typeof d.costPrice];
+      if (!Number.isFinite(retail) || retail <= 0 || !Number.isFinite(cost) || cost <= 0) {
+        throw new Error(`No usable estimate was returned in ${currency}.`);
+      }
       setPricingSuggestion({
         retail,
         cost,
+        currency,
         margin: d.profitMargin,
         tier: d.pricingTier,
         reasoning: d.reasoning,
@@ -116,7 +121,7 @@ export default function ProductPricing({
   };
 
   const applyPricingToVariant = (index: number) => {
-    if (!pricingSuggestion) return;
+    if (pricingSuggestion?.currency !== currency) return;
     setValue(`subProductData.sizes.${index}.basePrice`, pricingSuggestion.retail);
     setValue(`subProductData.sizes.${index}.costPrice`, pricingSuggestion.cost);
     toast.success(`Applied to variant #${index + 1}`);
@@ -373,7 +378,7 @@ export default function ProductPricing({
             </button>
           </div>
 
-          {pricingSuggestion && (
+          {pricingSuggestion?.currency === currency && (
             <motion.div
               initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}

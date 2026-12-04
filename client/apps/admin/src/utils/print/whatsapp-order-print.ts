@@ -6,11 +6,19 @@
 // affect the money, only how the document reads.
 import type { Order, OrderItem } from '@/services/order.service';
 import { orderService } from '@/services/order.service';
+import type { WhatsAppQuotation } from '@/services/whatsapp-order.service';
 import type { DocumentModel, DocCell } from './doc-model';
-import { fmtAmt, fmtDate, moneyWords } from './print-shared';
+import { COMPANY, fmtAmt, fmtDate, moneyWords } from './print-shared';
+import { invoicePaymentDetails } from './whatsapp-invoice-payment';
 import { requestDocumentExport } from './document-export';
 
 export type WhatsappDocVariant = 'quotation' | 'invoice';
+
+const platformContact = {
+  city: 'Abuja, Nigeria',
+  email: 'support@drinksharbour.com',
+  phone: '+234 700 374 6570',
+};
 
 /** One saved presentation line — mirrors Order.printLines on the server. */
 export interface OrderPrintLine {
@@ -21,7 +29,12 @@ export interface OrderPrintLine {
 }
 
 /** Order plus the optional presentation layout (manual WhatsApp orders). */
-export type PrintableOrder = Order & { printLines?: OrderPrintLine[] | null };
+type OrderDocumentData = Pick<Order,
+  '_id' | 'status' | 'paidAt' | 'paymentReference' | 'items' | 'orderNumber' | 'createdAt' | 'shippingAddress' | 'currency' |
+  'paymentStatus' | 'paymentDetails' | 'paymentMethod' | 'invoice' |
+  'subtotal' | 'discountTotal' | 'shippingFee' | 'totalAmount' | 'whatsappPaymentReceipts'
+> & { printLines?: OrderPrintLine[] | null };
+export type PrintableOrder = Order & Pick<OrderDocumentData, 'printLines'>;
 
 /** Line total: prefer the server-snapshotted subtotal, fall back to unit × qty. */
 function lineTotal(item: OrderItem): number {
@@ -34,7 +47,7 @@ function lineTotal(item: OrderItem): number {
  * into it until the next section starts.
  */
 function sectionSubtotals(
-  order: PrintableOrder
+  order: OrderDocumentData
 ): Map<number, number> {
   const map = new Map<number, number>();
   if (!order.printLines) return map;
@@ -53,7 +66,7 @@ function sectionSubtotals(
   return map;
 }
 
-/** One product row: name (+ per-line note), size, qty, unit price, seller, total. */
+/** One product row: name (+ per-line note), size, qty, unit price, total. */
 function productRow(
   item: OrderItem,
   description: string | undefined,
@@ -65,7 +78,6 @@ function productRow(
     { text: item.size?.displayName || '—' },
     { text: String(item.quantity) },
     { text: fmtAmt(item.priceAtPurchase, currency) },
-    { text: item.tenant?.name || '—' },
     { text: fmtAmt(lineTotal(item), currency), strong: true },
   ];
 }
@@ -76,14 +88,15 @@ function productRow(
  * without it the items list prints plainly.
  */
 export function buildWhatsappOrderDoc(
-  order: PrintableOrder,
+  order: OrderDocumentData,
   variant: WhatsappDocVariant
 ): DocumentModel {
   const isInvoice = variant === 'invoice';
+  const forBusiness = (order as { customerType?: string }).customerType === 'business';
   const customer = order.shippingAddress ?? {};
-  const paid = order.paymentStatus === 'paid';
   const currency = order.currency ?? 'NGN';
   const items = order.items ?? [];
+  const payment = isInvoice ? invoicePaymentDetails(order, currency) : undefined;
 
   // ── Rows ─────────────────────────────────────────────────────────────────
   const rows: DocumentModel['table']['rows'] = [];
@@ -94,13 +107,13 @@ export function buildWhatsappOrderDoc(
         const sub = subtotals.get(i);
         rows.push([
           { text: pl.name || 'Section', strong: true },
-          ...Array.from({ length: 4 }, () => ({ text: '' })),
+          ...Array.from({ length: 3 }, () => ({ text: '' })),
           { text: sub ? fmtAmt(sub, currency) : '' },
         ]);
       } else if (pl.lineType === 'note') {
         rows.push([
           { text: pl.description || pl.name || '', sub: 'Note' },
-          ...Array.from({ length: 5 }, () => ({ text: '' })),
+          ...Array.from({ length: 4 }, () => ({ text: '' })),
         ]);
       } else {
         const item = items[pl.productIndex ?? -1];
@@ -120,29 +133,26 @@ export function buildWhatsappOrderDoc(
     ...(order.shippingFee > 0
       ? [{ label: 'Delivery', value: fmtAmt(order.shippingFee, currency) }]
       : []),
-    { label: 'Total', value: fmtAmt(order.totalAmount, currency), variant: 'grand' },
+    { label: 'Total', value: fmtAmt(order.totalAmount, currency), variant: payment?.showBalance ? 'strong' : 'grand' },
+    ...(payment?.showBalance ? [
+      { label: 'Received', value: fmtAmt(payment.amountReceived, currency) },
+      { label: 'Balance due', value: fmtAmt(payment.balance, currency), variant: 'grand' as const },
+    ] : []),
   ];
 
-  // ── Sections ─────────────────────────────────────────────────────────────
-  const sections: DocumentModel['sections'] = [];
-  if (isInvoice) {
-    sections.push({
-      title: 'Payment Details',
-      body: paid
-        ? `Payment received — thank you.\nReference: ${order.paymentDetails?.reference ?? order.invoice?.paymentReference ?? '—'}\nMethod: ${order.paymentDetails?.channel || order.paymentMethod}`
-        : 'Pay securely online via the invoice link sent to you (Kora Pay — card or bank transfer), or reply to this message to arrange payment.',
-    });
-  }
-  sections.push({
-    title: 'Order Source',
-    body: 'Order taken via WhatsApp by the DrinksHarbour team.',
-  });
+  const amountInWords = moneyWords(payment?.showBalance && payment.balance > 0 ? payment.balance : order.totalAmount, currency);
+  const sections: DocumentModel['sections'] = isInvoice
+    ? [{ title: 'Amount in words', body: amountInWords, compact: true }]
+    : [{ title: 'Order Source', body: forBusiness
+      ? 'Procurement order taken by the DrinksHarbour Business team for a customer that is not yet registered.'
+      : 'Order taken via WhatsApp by the DrinksHarbour team.' }];
+  if (payment?.section) sections.push(payment.section);
 
   const parties: DocumentModel['parties'] = [
     {
-      heading: 'From',
-      name: 'DrinksHarbour',
-      lines: ['drinksharbour.com', 'support@drinksharbour.com'],
+      heading: 'Issued by',
+      name: COMPANY.name,
+      lines: [platformContact.city, 'drinksharbour.com', platformContact.email, platformContact.phone],
     },
     {
       heading: isInvoice ? 'Bill To (Customer)' : 'Prepared For',
@@ -158,16 +168,18 @@ export function buildWhatsappOrderDoc(
 
   return {
     kind: isInvoice ? 'invoice' : 'quotation',
-    companyName: 'DrinksHarbour',
-    department: 'Marketplace Orders',
+    companyName: COMPANY.name,
+    issuerScope: 'platform',
+    head: platformContact,
+    department: forBusiness ? 'Business Procurement' : 'Marketplace Orders',
     docTitle: isInvoice ? 'Invoice' : 'Quotation',
     number: order.orderNumber,
-    status: isInvoice ? (paid ? 'Paid' : 'Unpaid') : 'Order Placed',
+    status: payment?.status ?? 'Order Placed',
     parties,
     meta: [
       ['Order Date', fmtDate(order.createdAt)],
       ['Currency', currency],
-      ['Source', 'WhatsApp'],
+      ['Source', forBusiness ? 'Business intake' : 'WhatsApp'],
     ],
     table: {
       columns: [
@@ -175,13 +187,13 @@ export function buildWhatsappOrderDoc(
         { label: 'Size' },
         { label: 'Qty', align: 'center' },
         { label: 'Unit Price', align: 'right' },
-        { label: 'Sold By', align: 'left' },
         { label: 'Total', align: 'right' },
       ],
       rows,
     },
     totals,
-    words: moneyWords(order.totalAmount, currency),
+    words: isInvoice ? undefined : amountInWords,
+    miniTables: payment?.historyTable,
     sections,
     signatures: [
       { role: 'Authorised by (DrinksHarbour)' },
@@ -191,6 +203,60 @@ export function buildWhatsappOrderDoc(
   };
 }
 
+/** Pre-order quotation shares the order document layout and export controls. */
+export function buildSavedWhatsappQuotationDoc(quote: WhatsAppQuotation): DocumentModel {
+  const items: OrderItem[] = [];
+  const printLines: OrderPrintLine[] = quote.lines.map(line => {
+    const productIndex = line.lineType === 'product' ? items.length : null;
+    if (productIndex !== null) {
+      const priceAtPurchase = line.unitPrice ?? 0;
+      const quantity = line.quantity ?? 0;
+      items.push({
+        product: null, productName: line.productName, quantity, priceAtPurchase,
+        itemSubtotal: Math.round(priceAtPurchase * 100) * quantity / 100,
+        size: line.sizeName ? { _id: '', displayName: line.sizeName } : null,
+      });
+    }
+    return {
+      lineType: line.lineType, name: line.productName || line.description || '',
+      description: line.description || '', productIndex,
+    };
+  });
+
+  const number = quote._id ? `WAQ-${quote._id.toUpperCase()}` : 'Draft';
+  const doc = buildWhatsappOrderDoc({
+    _id: quote._id, status: 'pending', items, printLines, orderNumber: number, createdAt: quote.createdAt,
+    shippingAddress: quote.customer, subtotal: quote.subtotal, discountTotal: 0,
+    shippingFee: quote.shippingFee ?? 0, totalAmount: quote.total,
+    paymentStatus: 'pending', paymentMethod: 'bank_transfer', currency: 'NGN',
+  }, 'quotation');
+  return {
+    ...doc,
+    status: quote._id ? 'Quotation' : 'Draft quotation',
+    meta: [['Quotation Date', fmtDate(quote.createdAt)], ['Currency', 'NGN'], ['Source', 'WhatsApp']],
+    totals: [
+      { label: `Items Total (${items.length})`, value: fmtAmt(quote.subtotal, 'NGN') },
+      {
+        label: 'Delivery',
+        value: quote.shippingFee === null ? 'To be confirmed' : fmtAmt(quote.shippingFee, 'NGN'),
+      },
+      {
+        label: quote.shippingFee === null ? 'Total excluding delivery' : 'Total',
+        value: fmtAmt(quote.total, 'NGN'), variant: 'grand',
+      },
+    ],
+    sections: [{ title: 'Quotation', body: 'Prices, availability and delivery are confirmed when the order is placed.' }],
+  };
+}
+
+export function printWhatsappQuotation(quote: WhatsAppQuotation) {
+  requestDocumentExport(buildSavedWhatsappQuotationDoc(quote));
+}
+
+export function previewWhatsappOrderDocument(order: PrintableOrder, variant: WhatsappDocVariant) {
+  requestDocumentExport(buildWhatsappOrderDoc(order, variant));
+}
+
 /** Fetch the order and hand the document to the globally hosted export dialog. */
 export async function printOrderDocuments(
   orderId: string,
@@ -198,5 +264,5 @@ export async function printOrderDocuments(
   variant: WhatsappDocVariant
 ): Promise<void> {
   const order = await orderService.getOrder(token, orderId);
-  requestDocumentExport(buildWhatsappOrderDoc(order, variant));
+  previewWhatsappOrderDocument(order, variant);
 }

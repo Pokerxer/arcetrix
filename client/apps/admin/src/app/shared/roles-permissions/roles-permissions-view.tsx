@@ -31,6 +31,7 @@ import {
 import ModalButton from '@/app/shared/modal-button';
 import { useModal } from '@/app/shared/modal-views/use-modal';
 import CreateUser from '@/app/shared/roles-permissions/create-user';
+import WarehouseAccess from '@/app/shared/roles-permissions/warehouse-access';
 import RoleCardsGrid from '@/app/shared/roles-permissions/role-cards-grid';
 import CreateEditRoleModal from '@/app/shared/roles-permissions/create-edit-role-modal';
 import UsersTable, {
@@ -292,6 +293,8 @@ export default function RolesPermissionsView() {
   return (
     <div className="space-y-8">
       <RolesStatsStrip stats={stats} audience={audience} />
+
+      {(role === 'tenant_owner' || role === 'tenant_admin') && token && <WarehouseAccess key={user?.id} token={token} mfaToken={user?.mfaToken} />}
 
       <RoleCardsGrid
         roles={roles}

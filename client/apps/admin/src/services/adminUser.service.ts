@@ -5,6 +5,7 @@
 // suspend/activate. Tenant staff are NOT managed here — that is
 // employee.service.ts against /api/employees.
 import type { UserRole } from '@/types/authorization';
+import { isMfaChallenge } from './mfa.service';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
 
@@ -48,16 +49,6 @@ export interface CreateAdminUserResult {
   message?: string;
   /** The call was refused for want of a recent MFA challenge — re-provable. */
   mfaRequired?: boolean;
-}
-
-/**
- * `requireMfa` refuses with one of two messages depending on whether the client
- * sent no proof or stale proof. Both mean the same thing to the caller: prompt
- * for a code and retry.
- */
-function isMfaChallenge(message: string | undefined): boolean {
-  if (!message) return false;
-  return /mfa verification (required|\.)|re-verify|complete mfa/i.test(message);
 }
 
 interface CreateUserResponse {

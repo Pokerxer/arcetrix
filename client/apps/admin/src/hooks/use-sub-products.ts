@@ -31,6 +31,8 @@ export interface UseSubProductsOptions {
    *  When false, fetch one page from the server. */
   clientSideMode?: boolean;
   includeArchived?: boolean;
+  /** Report stock at this location only (keeps the whole catalogue). */
+  stockAt?: string;
 }
 
 export interface UseSubProductsResult {
@@ -73,6 +75,7 @@ export function useSubProducts(
     searchDebounceMs = 350,
     clientSideMode = false,
     includeArchived = false,
+    stockAt,
   } = options;
 
   const [items, setItems] = useState<any[]>([]);
@@ -140,13 +143,15 @@ export function useSubProducts(
           params.search = debouncedSearch.trim();
         if (!clientSideMode && status) params.status = status;
         if (showRefresh) params.refresh = 'true';
+        if (stockAt) params.stockAt = stockAt;
 
         const response = clientSideMode
           ? await loadSubProductCatalog(
               token,
               showRefresh,
               () => callId === fetchRef.current,
-              includeArchived
+              includeArchived,
+              stockAt
             )
           : await subproductService.getSubProducts(token, params);
 
@@ -208,6 +213,7 @@ export function useSubProducts(
       status,
       clientSideMode,
       includeArchived,
+      stockAt,
     ]
   );
 
@@ -235,6 +241,7 @@ export function useSubProducts(
     status,
     clientSideMode,
     includeArchived,
+    stockAt,
   ]);
 
   const setPage = useCallback((p: number) => setPageState(Math.max(1, p)), []);

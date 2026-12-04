@@ -26,13 +26,64 @@ let sharedFrame: HTMLIFrameElement | null = null;
 
 const RECEIPT_STYLES = `
   *{margin:0;padding:0;box-sizing:border-box}
+  html,body{background:#fff;color:#111}
+  /* A slip is 80mm wide. max-width lets a 58mm roll shrink it; the auto
+     margins keep it centred rather than stretched across an A4 sheet. */
   body{font-family:'Courier New',Courier,monospace;font-size:12px;
-       background:#fff;color:#111;max-width:384px;margin:0 auto;padding:8px 12px}
+       width:80mm;max-width:100%;margin:0 auto;padding:4px 6px}
   @page{margin:0}
-  @media print{body{width:100%;max-width:100%;padding:4px 6px;font-size:11px}}
+  @media print{body{width:80mm;max-width:100%;padding:4px 6px;font-size:11px}}
+  /* Inline styles beat the * reset, so guarantee no preview spacing leaks. */
+  .dh-receipt-paper{padding:0!important;margin:0!important;max-width:none!important}
   .dh-receipt-copy{page-break-after:always}
   .dh-receipt-copy:last-child{page-break-after:auto}
 `;
+
+/**
+ * Style properties that style the on-screen receipt card, not the slip. The
+ * printed node is that card's paper div, and its inline padding (24px 20px
+ * 20px) survives the print stylesheet's `*` reset — it pushed the first line
+ * 26px in / 28px down on an 80mm roll. Strip them from a clone so the live
+ * preview is untouched and the print stylesheet owns placement on the paper.
+ */
+const ON_SCREEN_ONLY_STYLES = [
+  'padding',
+  'padding-top',
+  'padding-right',
+  'padding-bottom',
+  'padding-left',
+  'margin',
+  'margin-top',
+  'margin-right',
+  'margin-bottom',
+  'margin-left',
+  'max-height',
+  'max-width',
+  'overflow',
+  'overflow-x',
+  'overflow-y',
+  'border-radius',
+  'box-shadow',
+];
+
+export function preparePrintElement(el: HTMLElement): HTMLElement {
+  const clone = el.cloneNode(true) as HTMLElement;
+  for (const prop of ON_SCREEN_ONLY_STYLES) clone.style.removeProperty(prop);
+  clone.classList.add('dh-receipt-paper');
+  return clone;
+}
+
+/** Full document written into the hidden print frame. */
+export function buildPrintDocument(
+  body: string,
+  opts: { title?: string } = {}
+): string {
+  return `<!DOCTYPE html><html><head>
+    <title>${opts.title ?? 'Receipt'}</title>
+    <meta charset="utf-8">
+    <style>${RECEIPT_STYLES}</style>
+  </head><body>${body}</body></html>`;
+}
 
 function getFrame(): HTMLIFrameElement | null {
   if (typeof document === 'undefined') return null;
@@ -104,14 +155,13 @@ export async function printReceiptElement(
   const doc = win?.document;
   if (!win || !doc) return false;
 
-  const body = buildPrintBody(el.outerHTML, opts.copies ?? 1);
+  const body = buildPrintBody(
+    preparePrintElement(el).outerHTML,
+    opts.copies ?? 1
+  );
 
   doc.open();
-  doc.write(`<!DOCTYPE html><html><head>
-    <title>${opts.title ?? 'Receipt'}</title>
-    <meta charset="utf-8">
-    <style>${RECEIPT_STYLES}</style>
-  </head><body>${body}</body></html>`);
+  doc.write(buildPrintDocument(body, { title: opts.title }));
   doc.close();
 
   await waitForImages(doc);

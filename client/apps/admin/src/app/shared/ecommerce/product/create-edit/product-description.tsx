@@ -5,6 +5,7 @@ import { useFormContext } from 'react-hook-form';
 import { Textarea, Input, Text, Badge, Tooltip, Button } from 'rizzui';
 import cn from '@core/utils/class-names';
 import { CreateProductInput } from '@/validators/create-product.schema';
+import { parseProductList, requireGeneratedValue } from './generated-value';
 import { flavorProfiles } from './form-utils';
 import FormGroup from '@/app/shared/form-group';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -159,8 +160,8 @@ export default function ProductDescription({ className }: ProductDescriptionProp
       const d = res.data;
       setValue('shortDescription', d.shortDescription || '');
       setValue('description', d.description || '');
-      setValue('flavorProfile', d.flavorProfile || []);
-      setValue('foodPairings', d.foodPairings || []);
+      if (d.flavorProfile?.length) setValue('flavorProfile', d.flavorProfile);
+      if (d.foodPairings?.length) setValue('foodPairings', d.foodPairings);
       toast.success('Descriptions generated!', { id: 'ai-all' });
     } catch (err: any) {
       toast.error(err.message || 'Failed to generate', { id: 'ai-all' });
@@ -186,7 +187,7 @@ export default function ProductDescription({ className }: ProductDescriptionProp
   const genShortDesc = () =>
     gen('shortDescription', async () => {
       const res = await geminiService.generateShortDescription(productName, token, productType, productBrand);
-      setValue('shortDescription', res.data.shortDescription || '');
+      setValue('shortDescription', requireGeneratedValue(res.data.shortDescription, res.note), { shouldDirty: true });
     });
 
   const genFullDesc = () =>
@@ -194,73 +195,73 @@ export default function ProductDescription({ className }: ProductDescriptionProp
       const res = await geminiService.generateFullDescription(
         productName, token, productType, productBrand, watch('originCountry')
       );
-      setValue('description', res.data.description || '');
+      setValue('description', requireGeneratedValue(res.data.description, res.note), { shouldDirty: true });
     });
 
   const genFlavorProfile = () =>
     gen('flavorProfile', async () => {
       const res = await geminiService.generateFlavorProfile(productName, token, productType);
-      setValue('flavorProfile', res.data.flavorProfile || []);
+      setValue('flavorProfile', requireGeneratedValue(res.data.flavorProfile, res.note), { shouldDirty: true });
     });
 
   const genNose = () =>
     gen('nose', async () => {
       const res = await geminiService.generateTastingNose(productName, token, productType, watch('flavorProfile'));
-      const val = res.data.nose;
-      setValue('tastingNotes.nose', Array.isArray(val) ? val.join(', ') : val || '');
+      const items = requireGeneratedValue(parseProductList(res.data.nose), res.note);
+      setValue('tastingNotes.nose', items, { shouldDirty: true });
     });
 
   const genPalate = () =>
     gen('palate', async () => {
       const res = await geminiService.generateTastingPalate(productName, token, productType, watch('flavorProfile'));
-      const val = res.data.palate;
-      setValue('tastingNotes.palate', Array.isArray(val) ? val.join(', ') : val || '');
+      const items = requireGeneratedValue(parseProductList(res.data.palate), res.note);
+      setValue('tastingNotes.palate', items, { shouldDirty: true });
     });
 
   const genFinish = () =>
     gen('finish', async () => {
       const res = await geminiService.generateTastingFinish(productName, token, productType);
-      const val = res.data.finish;
-      setValue('tastingNotes.finish', Array.isArray(val) ? val.join(', ') : val || '');
+      const items = requireGeneratedValue(parseProductList(res.data.finish), res.note);
+      setValue('tastingNotes.finish', items, { shouldDirty: true });
     });
 
   const genColor = () =>
     gen('color', async () => {
       const res = await geminiService.generateTastingColor(productName, token, productType, watch('age'));
-      setValue('tastingNotes.color', res.data.color || '');
+      setValue('tastingNotes.color', requireGeneratedValue(res.data.color, res.note), { shouldDirty: true });
     });
 
   const genFoodPairings = () =>
     gen('foodPairings', async () => {
       const res = await geminiService.generateFoodPairings(productName, token, productType, watch('flavorProfile'));
-      const val = res.data.foodPairings;
-      setValue('foodPairings', Array.isArray(val) ? val.join(', ') : val || '');
+      const items = requireGeneratedValue(parseProductList(res.data.foodPairings), res.note);
+      setValue('foodPairings', items, { shouldDirty: true });
     });
 
   const genTemperature = () =>
     gen('temperature', async () => {
       const res = await geminiService.generateServingTemperature(productName, token, productType);
-      setValue('servingSuggestions.temperature', res.data.temperature || '');
+      setValue('servingSuggestions.temperature', requireGeneratedValue(res.data.temperature, res.note), { shouldDirty: true });
     });
 
   const genGlassware = () =>
     gen('glassware', async () => {
       const res = await geminiService.generateGlassware(productName, token, productType);
-      setValue('servingSuggestions.glassware', res.data.glassware || '');
+      setValue('servingSuggestions.glassware', requireGeneratedValue(res.data.glassware, res.note), { shouldDirty: true });
     });
 
   const genGarnish = () =>
     gen('garnish', async () => {
       const res = await geminiService.generateGarnish(productName, token, productType);
-      const val = res.data.garnish;
-      setValue('servingSuggestions.garnish', Array.isArray(val) ? val.join(', ') : val || '');
+      const items = requireGeneratedValue(parseProductList(res.data.garnish), res.note);
+      setValue('servingSuggestions.garnish', items, { shouldDirty: true });
     });
 
   const genIngredients = () =>
     gen('ingredients', async () => {
       const res = await geminiService.generateIngredients(productName, token, productType);
-      const val = res.data.ingredients;
-      setValue('ingredients', Array.isArray(val) ? val.join(', ') : val || '');
+      const items = requireGeneratedValue(parseProductList(res.data.ingredients), res.note);
+      setValue('ingredients', items, { shouldDirty: true });
     });
 
   const shortDescLength = shortDescription.length;
@@ -425,7 +426,7 @@ export default function ProductDescription({ className }: ProductDescriptionProp
                 </label>
                 <Input
                   placeholder="e.g., Vanilla, Oak, Honey…"
-                  {...register('tastingNotes.nose')}
+                  {...register('tastingNotes.nose', { setValueAs: parseProductList })}
                   className="bg-white"
                 />
               </div>
@@ -439,7 +440,7 @@ export default function ProductDescription({ className }: ProductDescriptionProp
                 </label>
                 <Input
                   placeholder="e.g., Smooth, Caramel, Spicy…"
-                  {...register('tastingNotes.palate')}
+                  {...register('tastingNotes.palate', { setValueAs: parseProductList })}
                   className="bg-white"
                 />
               </div>
@@ -453,7 +454,7 @@ export default function ProductDescription({ className }: ProductDescriptionProp
                 </label>
                 <Input
                   placeholder="e.g., Long, Warm, Sweet…"
-                  {...register('tastingNotes.finish')}
+                  {...register('tastingNotes.finish', { setValueAs: parseProductList })}
                   className="bg-white"
                 />
               </div>
@@ -485,7 +486,7 @@ export default function ProductDescription({ className }: ProductDescriptionProp
             </label>
             <Input
               placeholder="e.g., Grilled Steak, Seafood, Chocolate Desserts, Cheese Board (comma-separated)"
-              {...register('foodPairings')}
+              {...register('foodPairings', { setValueAs: parseProductList })}
             />
             <Text className="mt-2 text-xs text-gray-500">
               Suggest complementary foods that pair well with this beverage
@@ -533,7 +534,7 @@ export default function ProductDescription({ className }: ProductDescriptionProp
             </label>
             <Input
               placeholder="e.g., Lemon twist, Orange peel, Mint leaves, Cinnamon stick (comma-separated)"
-              {...register('servingSuggestions.garnish')}
+              {...register('servingSuggestions.garnish', { setValueAs: parseProductList })}
             />
           </div>
         </motion.div>
@@ -550,7 +551,7 @@ export default function ProductDescription({ className }: ProductDescriptionProp
             </label>
             <Textarea
               placeholder="List of ingredients, allergens, and production details (comma-separated or one per line)"
-              {...register('ingredients')}
+              {...register('ingredients', { setValueAs: parseProductList })}
               className="min-h-[120px] resize-y"
             />
           </div>

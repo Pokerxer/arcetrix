@@ -18,7 +18,7 @@ export function withDocumentIssuer(
   model: DocumentModel,
   tenant?: TenantIssuer | null
 ): DocumentModel {
-  if (!tenant) return model;
+  if (!tenant || model.issuerScope === 'platform') return model;
   const platformFallback = ['drinks harbour', 'drinksharbour'].includes(
     model.companyName.toLowerCase()
   );

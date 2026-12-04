@@ -13,7 +13,12 @@ vi.mock('./db', () => ({ posDb: {
   transaction: async (_mode: string, _table: unknown, work: () => Promise<void>) => work(),
 } }));
 vi.mock('../api', () => ({ posApi: { getProducts: async () => ({
-  products: [{ _id: 'bottle', availableStock: 4, product: { name: 'Bottle' } }],
+  products: [{
+    _id: 'bottle',
+    availableStock: 4,
+    product: { name: 'Bottle' },
+    sizes: [{ _id: '75cl', displayName: '75cl', barcode: '00123', availableStock: 4 }],
+  }],
 }) } }));
 vi.mock('./image-cache', () => ({ catalogueImageKeys: () => [], POS_IMAGES_UPDATED: 'test' }));
 vi.mock('./image-store', () => ({ precacheImages: async () => ({ failed: 0, fetched: 0 }), pruneImages: async () => {} }));
@@ -31,4 +36,10 @@ test('refresh removes previously cached products that left the location', async 
   state.rows = [{ _id: 'old-bottle', availableStock: 10 }];
   await getProducts('tenant-a-session', 'shop-a');
   expect(state.rows.map(row => row._id)).toEqual(['bottle']);
+});
+
+test('an offline till can resolve the same size barcode as an online till', async () => {
+  await getProducts('tenant-a-session', 'shop-a');
+  const [product] = await getProductsWithLocalStock('tenant-a-session', 'shop-a');
+  expect(product.sizes).toEqual([expect.objectContaining({ _id: '75cl', barcode: '00123' })]);
 });

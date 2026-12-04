@@ -22,6 +22,7 @@ import { CollapsibleSection, TagsInput } from './form-fields';
 import type { SectionBaseProps } from './form-sections-content';
 
 type DeviceTargeting = { desktop: boolean; mobile: boolean; tablet: boolean };
+const storefrontAudiences = new Set(['all', 'guests', 'authenticated']);
 
 interface SettingsProps extends SectionBaseProps {
   deviceTargeting: DeviceTargeting;
@@ -45,16 +46,19 @@ export function SchedulingSection({ formData, set }: SettingsProps) {
           label="Enable Scheduling"
         />
         {formData.isScheduled && (
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Input
               label="Start Date"
               type="date"
+              required={formData.status === 'scheduled'}
               value={formData.startDate || ''}
               onChange={(e) => set('startDate', e.target.value)}
             />
             <Input
               label="End Date"
               type="date"
+              min={formData.startDate || undefined}
+              hint="Includes the end date in UTC."
               value={formData.endDate || ''}
               onChange={(e) => set('endDate', e.target.value)}
             />
@@ -70,6 +74,10 @@ export function StatusVisibilitySection({
   set,
   canManageGlobal = false,
 }: SettingsProps) {
+  const unsupportedAudience = !storefrontAudiences.has(formData.visibleTo);
+  const audienceOptions = BANNER_VISIBLE_TO_OPTIONS.filter(
+    option => storefrontAudiences.has(option.value) || option.value === formData.visibleTo
+  );
   return (
     <CollapsibleSection
       icon={<PiGlobeBold className="h-5 w-5 text-cyan-600" />}
@@ -90,17 +98,25 @@ export function StatusVisibilitySection({
           />
           <Select
             label="Visible To"
-            options={BANNER_VISIBLE_TO_OPTIONS}
+            options={audienceOptions}
             value={formData.visibleTo}
             getOptionValue={(o) => o.value}
-            displayValue={(v: any) => v}
+            displayValue={(v: any) => audienceOptions.find(option => option.value === (v?.value ?? v))?.label ?? ''}
             onChange={(v: any) => set('visibleTo', v?.value ?? v)}
           />
         </div>
+        {unsupportedAudience && (
+          <p role="status" className="text-xs text-amber-800">
+            The storefront does not show banners for this saved audience. Choose everyone, guests or signed-in customers to display it.
+          </p>
+        )}
+        {formData.status === 'scheduled' && (!formData.isScheduled || !formData.startDate) && (
+          <p role="status" className="text-xs text-amber-800">Scheduled banners need a start date in the Scheduling section.</p>
+        )}
         <div className="flex items-center justify-between rounded-lg border border-gray-200 p-4">
           <div>
             <p className="font-medium text-gray-900">Active</p>
-            <p className="text-sm text-gray-500">Banner will be displayed</p>
+            <p className="text-sm text-gray-500">Enable display when status and schedule allow.</p>
           </div>
           <Switch
             checked={formData.isActive}

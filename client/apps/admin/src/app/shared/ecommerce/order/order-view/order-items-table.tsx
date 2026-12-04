@@ -15,7 +15,7 @@ export function groupVendors(order: Order) {
   >();
   for (const item of order.items) {
     const id = item.tenant?._id ?? '__unknown__';
-    const name = item.tenant?.name ?? 'Unknown Vendor';
+    const name = item.tenant?.businessName || item.tenant?.name || 'Unknown Vendor';
     const prev = vendorMap.get(id) ?? { name, revenue: 0, payout: 0, items: 0 };
     vendorMap.set(id, {
       name,
@@ -79,7 +79,7 @@ export default function OrderItemsTable({ order }: { order: Order }) {
                     )}
                     <div>
                       <p className="font-medium text-gray-900">
-                        {item.product?.name ?? '—'}
+                        {item.product?.name || item.productName || item.subproduct?.name || 'Product unavailable'}
                       </p>
                       {item.subproduct?.name && (
                         <p className="text-xs text-gray-500">
@@ -92,9 +92,9 @@ export default function OrderItemsTable({ order }: { order: Order }) {
                         </p>
                       )}
                       <div className="mt-1 flex flex-wrap gap-1.5">
-                        {item.tenant?.name && (
+                        {(item.tenant?.businessName || item.tenant?.name) && (
                           <span className="inline-flex rounded bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-medium text-blue-600 dark:text-blue-400">
-                            {item.tenant.name}
+                            {item.tenant?.businessName || item.tenant?.name}
                           </span>
                         )}
                         {item.packRateApplied && (

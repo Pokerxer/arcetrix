@@ -65,11 +65,13 @@ export default function DeliveryCard({
   onChange,
   quote,
   savedAddresses,
+  editingQuotation = false,
 }: {
   value: DeliveryDraft;
   onChange: (value: DeliveryDraft) => void;
   quote: ReturnType<typeof useDeliveryQuote>;
   savedAddresses?: React.ReactNode;
+  editingQuotation?: boolean;
 }) {
   const [lgas, setLgas] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
@@ -291,17 +293,17 @@ export default function DeliveryCard({
               <input
                 type="number"
                 min={0}
-                step={1}
-                inputMode="numeric"
+                step={editingQuotation ? '0.01' : '1'}
+                inputMode={editingQuotation ? 'decimal' : 'numeric'}
                 value={value.feeOverride}
-                aria-invalid={!quote.hasFee}
+                aria-invalid={value.feeOverride !== '' && !quote.hasFee}
                 onChange={(event) =>
                   onChange({ ...value, feeOverride: event.target.value })
                 }
                 className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"
               />
               <span className="font-normal text-gray-500">
-                Enter 0 for free delivery.
+                {editingQuotation ? 'Leave blank to confirm later, or enter 0 for free delivery.' : 'Enter 0 for free delivery.'}
               </span>
             </label>
           )}

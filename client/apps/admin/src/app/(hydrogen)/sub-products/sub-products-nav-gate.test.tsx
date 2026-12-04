@@ -9,6 +9,8 @@ vi.mock('@/layouts/hydrogen/app-launcher', () => ({
 }));
 
 const mockSearchParams = vi.fn();
+const mockSession = vi.fn(() => ({ data: { user: { role: 'tenant_admin' } } }));
+vi.mock('next-auth/react', () => ({ useSession: () => mockSession() }));
 vi.mock('next/navigation', () => ({
   useSearchParams: () => mockSearchParams(),
   usePathname: () => '/sub-products',
@@ -39,4 +41,12 @@ it('renders no module chrome when ?from=pos (the page owns POSNavHeader)', () =>
 
   expect(screen.queryByText('Sub-Products', { selector: 'span' })).toBeNull();
   expect(container.textContent).toBe('');
+});
+
+it('keeps the listing link and hides listing creation for tenant staff', () => {
+  mockSearchParams.mockReturnValue(new URLSearchParams());
+  mockSession.mockReturnValueOnce({ data: { user: { role: 'tenant_staff' } } });
+  render(<SubProductsNavGate />);
+  expect(screen.getByRole('link', { name: 'My Sub-Products' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'Add Sub-Product' })).toBeNull();
 });

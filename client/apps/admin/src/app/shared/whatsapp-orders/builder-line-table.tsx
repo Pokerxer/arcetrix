@@ -9,7 +9,7 @@ const fmtNgn = (n: number) =>
   new Intl.NumberFormat('en-NG', {
     style: 'currency',
     currency: 'NGN',
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 0,
   }).format(n);
 
 export default function BuilderLineTable({
@@ -19,10 +19,12 @@ export default function BuilderLineTable({
   onAddSection,
   onAddNote,
   onOpenCatalog,
+  onMatchProduct,
   onOpenScan,
   onUpdate,
   onSetQuantity,
   onRemove,
+  editingQuotation = false,
 }: {
   lines: BuilderLine[];
   previewing: boolean;
@@ -30,10 +32,12 @@ export default function BuilderLineTable({
   onAddSection: () => void;
   onAddNote: () => void;
   onOpenCatalog: () => void;
+  onMatchProduct?: (key: string) => void;
   onOpenScan: () => void;
   onUpdate: (key: string, patch: Partial<BuilderLine>) => void;
   onSetQuantity: (key: string, q: number) => void;
   onRemove: (key: string) => void;
+  editingQuotation?: boolean;
 }) {
   // Section running subtotals: sum product lines beneath a section until the
   // next section (computeSectionSubtotals pattern from sales-line-table.tsx:198).
@@ -49,12 +53,12 @@ export default function BuilderLineTable({
   if (acc) sectionSubtotals.set(acc.key, acc.total);
 
   const emptyProductRow = lines.some(
-    (l) => l.lineType === 'product' && !l.subProductId
+    (l) => l.lineType === 'product' && !l.subProductId && !l.preserveQuotePrice
   );
   return (
     <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
       <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-5 py-3">
-        <h2 className="text-sm font-semibold text-gray-800">Order Lines</h2>
+        <h2 className="text-sm font-semibold text-gray-800">{editingQuotation ? 'Quotation lines' : 'Order Lines'}</h2>
         {previewing && (
           <span role="status" className="text-xs text-gray-500">
             Updating prices…
@@ -90,9 +94,11 @@ export default function BuilderLineTable({
                 line={l}
                 sectionSubtotal={sectionSubtotals.get(l.key)}
                 onOpenCatalog={onOpenCatalog}
+                onMatchProduct={onMatchProduct}
                 onUpdate={onUpdate}
                 onSetQuantity={onSetQuantity}
                 onRemove={onRemove}
+                editingQuotation={editingQuotation}
               />
             ))}
           </tbody>

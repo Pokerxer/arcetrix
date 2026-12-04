@@ -95,12 +95,13 @@ function launcherLinkAllowed(
   href: string | undefined,
   role: string | undefined,
   plan: string | undefined,
-  capabilities?: string[]
+  capabilities?: string[],
+  grantedPermissions: string[] = []
 ) {
   if (!href || href === '#') return true;
   const path = href.split('#')[0];
   if (!path) return true;
-  return roleCanAccessRoute(path, role) && checkPlanAccess({ path, role, plan, capabilities }).allowed;
+  return roleCanAccessRoute(path, role, grantedPermissions) && checkPlanAccess({ path, role, plan, capabilities }).allowed;
 }
 
 /**
@@ -112,7 +113,9 @@ function launcherLinkAllowed(
 export function buildTenantGroups(
   plan: string | undefined,
   role: string | undefined,
-  capabilities?: string[]
+  capabilities?: string[],
+  /** custom-role permissions + staff location actions (purchase:view, …) */
+  grantedPermissions: string[] = []
 ): Group[] {
   const groups: Group[] = [];
   const seen = new Set<string>();
@@ -127,11 +130,11 @@ export function buildTenantGroups(
       continue;
     }
     if ((!entry.href || entry.href === '#') && entry.requiredPlan && !planAllows(plan, entry.requiredPlan)) continue;
-    if (!launcherLinkAllowed(entry.href, role, plan, capabilities)) continue;
+    if (!launcherLinkAllowed(entry.href, role, plan, capabilities, grantedPermissions)) continue;
     if (entry.minRole && !roleAllows(role, entry.minRole)) continue;
     const visibleChildren = entry.dropdownItems
       ?.filter(d => !d.minRole || roleAllows(role, d.minRole))
-      .filter(d => launcherLinkAllowed(d.href, role, plan, capabilities));
+      .filter(d => launcherLinkAllowed(d.href, role, plan, capabilities, grantedPermissions));
     if (entry.dropdownItems && !visibleChildren?.length) continue;
     // See buildPlatformGroups: keep every child when the tile href is a
     // fallback to the first child, dedupe only against the parent's own href.
@@ -145,7 +148,7 @@ export function buildTenantGroups(
       icon: entry.icon ?? DefaultIcon,
       badge: entry.badge,
       children: visibleChildren
-        ?.filter((d) => launcherLinkAllowed(d.href, role, plan, capabilities))
+        ?.filter((d) => launcherLinkAllowed(d.href, role, plan, capabilities, grantedPermissions))
         .filter((d) => d.href && (!ownHref || d.href !== ownHref))
         .map((d) => ({
           name: d.name,

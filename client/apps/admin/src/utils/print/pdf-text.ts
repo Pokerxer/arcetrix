@@ -82,8 +82,10 @@ export function sanitize(m: DocumentModel): DocumentModel {
       body: safeText(m.notice.body),
     },
     sections: m.sections.map((s) => ({
+      ...s,
       title: safeText(s.title),
       body: safeText(s.body),
+      link: s.link && { ...s.link, label: safeText(s.link.label) },
     })),
     signatures: m.signatures.map((s) => ({
       role: safeText(s.role),

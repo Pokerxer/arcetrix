@@ -58,6 +58,8 @@ export interface PurchaseCreator {
 }
 
 export interface PurchaseOrder {
+  /** Set for tenant_staff: they hold purchase:receive at this PO's location. */
+  canReceiveAtLocation?: boolean;
   _id: string;
   poNumber: string;
   createdBy?: string | PurchaseCreator | null;
@@ -438,7 +440,19 @@ export const purchaseOrderService = {
    */
   async getAllPurchaseOrders(
     token: string,
-    { pageSize = 500, maxPages = 20, analytics = false }: { pageSize?: number; maxPages?: number; analytics?: boolean } = {}
+    {
+      pageSize = 500,
+      maxPages = 20,
+      analytics = false,
+      vendor,
+      signal,
+    }: {
+      pageSize?: number;
+      maxPages?: number;
+      analytics?: boolean;
+      vendor?: string;
+      signal?: AbortSignal;
+    } = {}
   ): Promise<{
     orders: PurchaseOrder[];
     totalCount: number;
@@ -449,9 +463,12 @@ export const purchaseOrderService = {
     let totalCount = 0;
 
     for (let page = 1; page <= Math.min(totalPages, maxPages); page++) {
+      const params = new URLSearchParams({ page: String(page), limit: String(pageSize) });
+      if (analytics) params.set('analytics', 'true');
+      if (vendor) params.set('vendor', vendor);
       const response = await fetch(
-        `${API_URL}/api/purchase-orders?page=${page}&limit=${pageSize}${analytics ? "&analytics=true" : ""}`,
-        { headers: { Authorization: `Bearer ${token}` } }
+        `${API_URL}/api/purchase-orders?${params}`,
+        { headers: { Authorization: `Bearer ${token}` }, signal }
       );
       if (!response.ok) {
         let message = 'Failed to fetch purchase orders';
@@ -470,10 +487,11 @@ export const purchaseOrderService = {
       };
       const rows = Array.isArray(body.data) ? body.data : [];
       orders.push(...rows);
-      totalPages =
+      const reportedPages =
         body.pagination?.totalPages && body.pagination.totalPages > 0
           ? body.pagination.totalPages
           : page;
+      totalPages = page === 1 ? reportedPages : Math.min(totalPages, reportedPages);
       totalCount = body.pagination?.totalCount ?? orders.length;
       // Server signalled no more pages.
       if (rows.length === 0 || page >= totalPages) break;

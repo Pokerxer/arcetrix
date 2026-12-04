@@ -13,6 +13,7 @@ const MANAGER_PATHS = [
 export function roleCanAccessRoute(path: string, role?: string | null, customPermissions: string[] = []): boolean {
   if (!ADMIN_ACCESS_ROLES.includes(role as UserRole)) return false;
   if (isUnder(path, '/delivery-settings')) return PLATFORM_ROLES.includes(role as UserRole);
+  if (isUnder(path, routes.businessOperations)) return PLATFORM_ROLES.includes(role as UserRole);
   if (path.startsWith('/notifications/')) return canOpenNotificationPage(path.replace(/\/$/,''),role,customPermissions);
   if (isUnder(path, '/settings/countries')) return role === 'super_admin';
   // Central catalogue approval queue (approve/reject pending products) mirrors
@@ -25,7 +26,21 @@ export function roleCanAccessRoute(path: string, role?: string | null, customPer
   // WhatsApp order intake — platform staff only (server endpoints are
   // super_admin-only; the module itself is usable by both platform roles).
   if (isUnder(path, routes.whatsappOrders.list)) return PLATFORM_ROLES.includes(role as UserRole);
+  if (/^\/contacts\/platform(?::|%3a)/i.test(path)) return PLATFORM_ROLES.includes(role as UserRole);
   if (PLATFORM_ROLES.includes(role as UserRole)) return true;
+  if (isUnder(path, routes.eCommerce.createSubProduct) && role === 'tenant_staff') return false;
+  if (role === 'tenant_staff' && /^\/(inventory\/transfers|purchases\/transfers(?:\/[a-f\d]{24})?)\/?$/i.test(path)) return true;
+  // Staff purchase access (owner decision 2026-12-03): none by default. A
+  // purchase:view / purchase:receive location grant (Roles & Permissions) opens the
+  // list + one PO; receiving screens need purchase:receive. `customPermissions`
+  // carries the caller's location actions (/api/users/me/permissions locationActions);
+  // the server still narrows every PO to the granted locations.
+  if (role === 'tenant_staff' && /^\/purchases(?:\/[a-f\d]{24})?\/?$/i.test(path)) {
+    return customPermissions.includes('purchase:view') || customPermissions.includes('purchase:receive');
+  }
+  if (role === 'tenant_staff' && /^\/purchases\/(?:receipt\/[a-f\d]{24}|receive)\/?$/i.test(path)) {
+    return customPermissions.includes('purchase:receive');
+  }
   if (['/executive', '/financial', '/tenants', '/products', '/occasion-requests'].some(p => isUnder(path, p))) return false;
   if (isUnder(path, '/inventory') && customPermissions.includes('inventory:read')) return true;
   if (isUnder(path, '/settings/api-keys')) return role === 'tenant_owner' || role === 'tenant_admin' || customPermissions.includes('settings:read');

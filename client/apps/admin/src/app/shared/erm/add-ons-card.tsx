@@ -99,7 +99,7 @@ export default function AddOnsCard({
                 {Icon && <Icon className="h-5 w-5 shrink-0 text-[#b20202]" />}
                 <div>
                   <p className="text-sm font-medium text-gray-900 dark:text-white">
-                    {addOn.type === 'extra_shop' ? 'Extra POS terminal' : 'Extra warehouse'}
+                    {addOn.type === 'extra_shop' ? 'Extra shop (+2 registers)' : 'Extra warehouse'}
                   </p>
                   <p className="text-xs text-gray-500">
                     {formatNaira(addOn.priceMonthly)}/mo · using {addOn.used} of{' '}

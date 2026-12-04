@@ -21,6 +21,7 @@ import type { BannerListItem } from './columns';
 import type { TableClassNameProps } from '@core/components/table/table-types';
 import cn from '@core/utils/class-names';
 import { bannerService } from '@/services/banner.service';
+import { BANNER_PLACEMENT_OPTIONS } from '@/types/banner.types';
 import { Text, Button } from 'rizzui';
 import {
   PiArrowsClockwiseBold,
@@ -114,6 +115,7 @@ export default function BannersTable({
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState('');
+  const [placementFilter, setPlacementFilter] = useState('');
   const [searchInput, setSearchInput] = useState('');
   // Debounced mirror of searchInput — only this triggers a refetch.
   const [searchQuery, setSearchQuery] = useState('');
@@ -121,6 +123,8 @@ export default function BannersTable({
   const [page, setPage] = useState(1);
   const [pageSizeState, setPageSizeState] = useState(pageSize);
   const [totalResults, setTotalResults] = useState(0);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const refresh = useCallback(() => setRefreshVersion(version => version + 1), []);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Debounce the raw search input.
@@ -135,99 +139,56 @@ export default function BannersTable({
     };
   }, [searchInput]);
 
-  const fetchBanners = useCallback(
-    async (
-      opts: {
-        page?: number;
-        limit?: number;
-        filter?: string;
-        search?: string;
-      } = {}
-    ) => {
-      if (sessionStatus !== 'authenticated' || !token) return;
+  useEffect(() => {
+    if (sessionStatus !== 'authenticated' || !token) return;
+    let current = true;
 
-      const targetPage = opts.page ?? page;
-      const targetLimit = opts.limit ?? pageSizeState;
-      const targetFilter = opts.filter ?? statusFilter;
-      const targetSearch = opts.search ?? searchQuery;
-
+    async function load() {
       setIsLoading(true);
       setError(null);
       try {
-        const params: Record<string, any> = {
-          page: targetPage,
-          limit: targetLimit,
+        const params = {
+          page,
+          limit: pageSizeState,
+          sortBy: 'displayOrder',
+          order: 'asc',
+          ...(statusFilter && { status: statusFilter }),
+          ...(placementFilter && { placement: placementFilter }),
+          ...(searchQuery && { search: searchQuery }),
         };
-        if (targetFilter) params.status = targetFilter;
-        if (targetSearch) params.search = targetSearch;
-
         const response = await bannerService.getBanners(token, params);
+        if (!current) return;
+        if (!response?.success) throw new Error(response?.message || 'Failed to load banners');
 
-        if (response && response.success) {
-          const responseData = response.data || {};
-          setBanners(
-            Array.isArray(responseData.banners) ? responseData.banners : []
-          );
-          setServerStats(responseData.stats || null);
-          setTotalResults(
-            responseData.pagination?.totalResults ??
-              responseData.pagination?.total ??
-              0
-          );
-          // Clamp the page if the dataset shrank under us.
-          const totalPages =
-            responseData.pagination?.totalPages ||
-            Math.ceil(
-              (responseData.pagination?.totalResults ??
-                responseData.pagination?.total ??
-                0) / targetLimit
-            ) ||
-            1;
-          if (targetPage > totalPages && totalPages > 0) {
-            setPage(totalPages);
-          }
-        } else {
-          setBanners([]);
-        }
-      } catch (err: any) {
-        console.error('Error fetching banners:', err);
-        setError(err.message || 'Failed to fetch banners');
+        const data = response.data || {};
+        const total = data.pagination?.totalResults ?? data.pagination?.total ?? 0;
+        const totalPages = data.pagination?.totalPages || Math.ceil(total / pageSizeState) || 1;
+        setBanners(Array.isArray(data.banners) ? data.banners : []);
+        setServerStats(data.stats || null);
+        setTotalResults(total);
+        if (page > totalPages) setPage(totalPages);
+      } catch (err) {
+        if (!current) return;
+        setError(err instanceof Error ? err.message : 'Failed to load banners');
         setBanners([]);
       } finally {
-        setIsLoading(false);
+        if (current) setIsLoading(false);
       }
-    },
-    [token, sessionStatus, page, pageSizeState, statusFilter, searchQuery]
-  );
-
-  useEffect(() => {
-    if (sessionStatus === 'authenticated') {
-      fetchBanners();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionStatus, statusFilter, searchQuery]);
+
+    void load();
+    return () => { current = false; };
+  }, [token, sessionStatus, page, pageSizeState, statusFilter, placementFilter, searchQuery, refreshVersion]);
 
   const handleStatusFilterChange = useCallback((filter: string) => {
     setStatusFilter(filter);
     setPage(1);
   }, []);
 
-  const handlePageChange = useCallback(
-    (nextPage: number) => {
-      setPage(nextPage);
-      fetchBanners({ page: nextPage });
-    },
-    [fetchBanners]
-  );
-
-  const handlePageSizeChange = useCallback(
-    (size: number) => {
-      setPageSizeState(size);
-      setPage(1);
-      fetchBanners({ page: 1, limit: size });
-    },
-    [fetchBanners]
-  );
+  const handlePageSizeChange = useCallback((size: number) => {
+    setPageSizeState(size);
+    setPage(1);
+  }, []);
 
   // Server-side aggregate stats; fall back to current-page counts.
   const stats = useMemo(() => {
@@ -255,12 +216,12 @@ export default function BannersTable({
       try {
         await bannerService.deleteBanner(id, token);
         toast.success('Banner deleted');
-        fetchBanners();
+        refresh();
       } catch (err: any) {
         toast.error(err.message || 'Failed to delete banner');
       }
     },
-    [token, fetchBanners]
+    [token, refresh]
   );
 
   const handleStatusChange = useCallback(
@@ -268,12 +229,12 @@ export default function BannersTable({
       try {
         await bannerService.updateBannerStatus(id, status, token);
         toast.success(`Banner ${status}`);
-        fetchBanners();
+        refresh();
       } catch (err: any) {
         toast.error(err.message || 'Failed to update status');
       }
     },
-    [token, fetchBanners]
+    [token, refresh]
   );
 
   const handleClone = useCallback(
@@ -281,12 +242,12 @@ export default function BannersTable({
       try {
         await bannerService.cloneBanner(id, token);
         toast.success('Banner cloned');
-        fetchBanners();
+        refresh();
       } catch (err: any) {
         toast.error(err.message || 'Failed to clone banner');
       }
     },
-    [token, fetchBanners]
+    [token, refresh]
   );
 
   const { table, setData } = useTanStackTable<BannerListItem>({
@@ -297,6 +258,7 @@ export default function BannersTable({
         pagination: { pageIndex: 0, pageSize: pageSizeState },
       },
       enableColumnResizing: false,
+      getRowId: row => row._id ?? row.slug ?? '',
       meta: {
         onDelete: handleDelete,
         onStatusChange: handleStatusChange,
@@ -313,6 +275,8 @@ export default function BannersTable({
     table.setPageSize(pageSizeState);
   }, [pageSizeState, table]);
 
+  useEffect(() => { table.resetRowSelection(); }, [table, page, pageSizeState, searchQuery, statusFilter, placementFilter]);
+
   const selectedCount = table.getSelectedRowModel().rows.length;
 
   const handleBulkStatusChange = useCallback(
@@ -326,17 +290,13 @@ export default function BannersTable({
         await bannerService.bulkUpdateStatus(selectedIds, status, token);
         toast.success(`${selectedIds.length} banner(s) set to ${status}`);
         table.resetRowSelection();
-        fetchBanners();
+        refresh();
       } catch (err: any) {
         toast.error(err.message || 'Bulk update failed');
       }
     },
-    [table, token, fetchBanners]
+    [table, token, refresh]
   );
-
-  const refresh = useCallback(() => {
-    fetchBanners();
-  }, [fetchBanners]);
 
   if (sessionStatus === 'loading') return <LoadingSkeleton />;
   if (sessionStatus !== 'authenticated') {
@@ -381,7 +341,8 @@ export default function BannersTable({
               />
             </svg>
             <input
-              type="text"
+              type="search"
+              aria-label="Search banners"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Search by title, subtitle or CTA…"
@@ -398,7 +359,14 @@ export default function BannersTable({
             )}
           </div>
 
-          <div className="flex items-center gap-3">
+          <select aria-label="Filter by storefront placement" value={placementFilter}
+            onChange={event => { setPlacementFilter(event.currentTarget.value); setPage(1); }}
+            className="h-10 min-w-40 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+            <option value="">All placements</option>
+            {BANNER_PLACEMENT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select>
+
+          <div className="flex flex-wrap items-center gap-3">
             <Text className="whitespace-nowrap text-sm text-gray-500">
               {totalResults.toLocaleString()} banner
               {totalResults !== 1 ? 's' : ''}
@@ -415,6 +383,9 @@ export default function BannersTable({
             </Link>
           </div>
         </div>
+        {placementFilter && (
+          <p className="mt-3 text-xs text-gray-600">Lower display order first. Priority breaks ties.</p>
+        )}
       </div>
 
       {/* Bulk action bar */}
@@ -472,11 +443,11 @@ export default function BannersTable({
             No banners found
           </Text>
           <Text className="mb-6 text-gray-500">
-            {searchQuery || statusFilter
+            {searchQuery || statusFilter || placementFilter
               ? 'Try adjusting your search or filters'
               : 'Get started by creating your first banner'}
           </Text>
-          {!searchQuery && !statusFilter && (
+          {!searchQuery && !statusFilter && !placementFilter && (
             <Link href={routes.eCommerce.createBanner}>
               <Button className="border-0 bg-[#b20202] text-white hover:bg-[#9f0101]">
                 <PiPlusBold className="mr-2 h-4 w-4" />
@@ -500,7 +471,7 @@ export default function BannersTable({
             page={page}
             pageSize={pageSizeState}
             total={totalResults}
-            onPageChange={handlePageChange}
+            onPageChange={setPage}
             onPageSizeChange={handlePageSizeChange}
           />
         </>

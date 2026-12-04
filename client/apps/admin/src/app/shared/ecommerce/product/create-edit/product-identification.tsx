@@ -14,7 +14,7 @@ import { useSession } from 'next-auth/react';
 import { useTenant } from '@/context/TenantContext';
 import { industriesMetaLabel, resolveTenantIndustries, industriesForProductType, INDUSTRY_SELECT_OPTIONS, taxonomyMatchesBusiness, brandMatchesBusiness } from '@/utils/industries';
 import { geminiService, type AiSource } from '@/services/gemini.service';
-import { isBeverageProductType } from '@/utils/product-types';
+import { applyProductDraft } from './apply-product-draft';
 import { categoryService } from '@/services/category.service';
 import { brandService } from '@/services/brand.service';
 import toast from 'react-hot-toast';
@@ -98,6 +98,7 @@ export default function ProductIdentification({ className }: ProductIdentificati
     register,
     watch,
     setValue,
+    getValues,
     formState: { errors },
   } = useFormContext<CreateProductInput>();
 
@@ -293,8 +294,8 @@ export default function ProductIdentification({ className }: ProductIdentificati
 
   const genType = () =>
     gen('type', async () => {
-      // Use full product details and extract just type + subType
-      const res = await geminiService.generateProductDetails(productName, token, productType, business);
+      // Let the classifier choose a type within the selected business.
+      const res = await geminiService.generateProductDetails(productName, token, undefined, business);
       if (res.data.type) changeType(res.data.type);
       if (res.data.subType) setValue('subType', res.data.subType);
       return { sources: res.sources };
@@ -359,80 +360,48 @@ export default function ProductIdentification({ className }: ProductIdentificati
     setIsGeneratingAll(true);
     toast.loading('Generating product details with AI…', { id: 'ai-all' });
     try {
-      const res  = await geminiService.generateProductDetails(productName, token, productType, business);
+      const res = await geminiService.generateProductDetails(
+        productName, token, productType, business, getValues('brand')
+      );
+      if (res.fallback || !res.data) throw new Error(res.note || 'No usable product draft returned');
       const data = res.data;
-      const isBeverage = isBeverageProductType(data.type);
 
       setSources(res.sources ?? []);
       setUnverified(Array.isArray(res.unverified) ? res.unverified : []);
       setShowSources(false);
 
-      setValue('specifications', data.specifications || {});
-      changeType(data.type || '');
-      setValue('subType', data.subType || '');
+      if (data.type && data.type !== productType) changeType(data.type);
+      if (data.slug && !getValues('slug')) setValue('slug', data.slug, { shouldDirty: true });
+      applyProductDraft(data, { getValues, setValue });
 
-      let matchedCatId: string | null = null;
-      if (data.category) {
-        matchedCatId = findCategoryByName(data.category, allCategories.filter(row => {
-          const generatedBusiness = industriesForProductType(data.type);
-          return generatedBusiness ? taxonomyMatchesBusiness(row, generatedBusiness) : !row.industry && !industriesForProductType(row.type);
-        }));
-        if (matchedCatId) {
+      const generatedBusiness = industriesForProductType(data.type || productType) || 'general';
+      const allowedCategories = allCategories.filter(row => generatedBusiness === 'general'
+        ? !row.industry && !industriesForProductType(row.type)
+        : taxonomyMatchesBusiness(row, generatedBusiness));
+      const matchedCatId = data.category && (
+        allowedCategories.find(row => row._id === data.category)?._id ||
+        findCategoryByName(data.category, allowedCategories)
+      );
+      if (matchedCatId) {
+        if (getValues('category') !== matchedCatId) {
           setValue('category', matchedCatId, { shouldDirty: true });
-          setValue('subCategory', '');
-          setSubCategories([]);
+          setValue('subCategory', '', { shouldDirty: true });
+        }
+        if (data.subCategory) {
+          const subs = await categoryService.getSubCategories(token, matchedCatId, 'picker').catch(() => []);
+          const subList = Array.isArray(subs) ? subs : [];
+          setSubCategories(subList);
+          const subId = subList.find(row => row._id === data.subCategory)?._id ||
+            findSubCategoryByName(data.subCategory, subList);
+          if (subId) setValue('subCategory', subId, { shouldDirty: true });
         }
       }
-      if (data.subCategory && matchedCatId) {
-        const subs = await categoryService.getSubCategories(token, matchedCatId, 'picker').catch(() => []);
-        const subList = Array.isArray(subs) ? subs : [];
-        setSubCategories(subList);
-        const subId = findSubCategoryByName(data.subCategory, subList);
-        if (subId) setValue('subCategory', subId, { shouldDirty: true });
-      }
 
-      setValue('isAlcoholic', isBeverage ? (data.isAlcoholic ?? false) : false);
-      if (isBeverage) {
-        setValue('abv', data.abv);
-        setValue('volumeMl', data.volumeMl);
-      }
-      setValue('originCountry', data.originCountry || '');
-      setValue('region', data.region || '');
-      const generatedBusiness = industriesForProductType(data.type) || 'general';
       const matchedBrand = allBrands.find(brand => (generatedBusiness === 'general'
         ? !brand.industry && !brandMatchesBusiness(brand, 'beverage')
         : brandMatchesBusiness(brand, generatedBusiness)) &&
         (brand._id === data.brand || brand.name.toLowerCase() === data.brand?.trim().toLowerCase()));
       if (matchedBrand) setValue('brand', matchedBrand._id, { shouldDirty: true });
-      setValue('producer', data.producer || '');
-      setValue('vintage', data.vintage);
-      setValue('age', data.age);
-      setValue('ageStatement', data.ageStatement || '');
-      setValue('productionMethod', data.productionMethod || '');
-      setValue('shortDescription', data.shortDescription || '');
-      setValue('description', data.description || '');
-      if (isBeverage) {
-        setValue('tastingNotes.nose', data.tastingNotes?.nose || []);
-        setValue('tastingNotes.aroma', data.tastingNotes?.aroma || []);
-        setValue('tastingNotes.palate', data.tastingNotes?.palate || []);
-        setValue('tastingNotes.taste', data.tastingNotes?.taste || []);
-        setValue('tastingNotes.finish', data.tastingNotes?.finish || []);
-        setValue('tastingNotes.mouthfeel', data.tastingNotes?.mouthfeel || []);
-        setValue('tastingNotes.appearance', data.tastingNotes?.appearance || '');
-        setValue('tastingNotes.color', data.tastingNotes?.color || '');
-        setValue('flavorProfile', data.flavorProfile || []);
-        setValue('foodPairings', data.foodPairings || []);
-        setValue('servingSuggestions.temperature', data.servingSuggestions?.temperature || '');
-        setValue('servingSuggestions.glassware', data.servingSuggestions?.glassware || '');
-        setValue('servingSuggestions.garnish', data.servingSuggestions?.garnish || []);
-        setValue('servingSuggestions.mixers', data.servingSuggestions?.mixers || []);
-      }
-      setValue('isDietary', data.isDietary || {});
-      setValue('allergens', data.allergens || []);
-      setValue('ingredients', data.ingredients || []);
-      setValue('metaTitle', data.metaTitle || '');
-      setValue('metaDescription', data.metaDescription || '');
-      setValue('metaKeywords', data.keywords || []);
 
       const blanks = Array.isArray(res.unverified) ? res.unverified.length : 0;
       if (res.researched === false) {
@@ -442,7 +411,7 @@ export default function ProductIdentification({ className }: ProductIdentificati
         );
       } else if (blanks > 0) {
         toast.success(
-          `Auto-filled from ${res.sources?.length ?? 0} source${res.sources?.length === 1 ? '' : 's'} — ${blanks} field${blanks === 1 ? '' : 's'} left blank as unverified.`,
+          `Auto-filled from ${res.sources?.length ?? 0} source${res.sources?.length === 1 ? '' : 's'} — ${blanks} field${blanks === 1 ? '' : 's'} could not be verified.`,
           { id: 'ai-all', duration: 6000 }
         );
       } else {

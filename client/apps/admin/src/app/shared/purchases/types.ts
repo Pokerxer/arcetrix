@@ -76,6 +76,7 @@ export interface POItem {
 }
 
 export interface PurchaseOrder {
+  canReceiveAtLocation?: boolean;
   _id: string;
   poNumber: string;
   createdBy?: string | PurchaseCreator | null;

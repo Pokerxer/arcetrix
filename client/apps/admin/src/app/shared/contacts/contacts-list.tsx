@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
@@ -92,12 +92,14 @@ function ContactDrawer({
   saving,
   onClose,
   onSave,
+  marketplace,
 }: {
   form: ContactInput;
   setForm: (f: ContactInput) => void;
   saving: boolean;
   onClose: () => void;
   onSave: () => void;
+  marketplace: boolean;
 }) {
   useEffect(() => {
     function onKey(ev: KeyboardEvent) {
@@ -136,10 +138,11 @@ function ContactDrawer({
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-6">
           <p className="mb-4 rounded-lg border border-amber-100 bg-amber-50 px-3 py-2 text-xs text-amber-700">
-            New contacts are saved as in-store customers. Online-store customers
-            are created when shoppers sign up.
+            {marketplace
+              ? 'Use the customer’s email and phone to save or find their DrinksHarbour account.'
+              : 'New contacts are saved as in-store customers. Online-store customers are created when shoppers sign up.'}
           </p>
-          <ContactForm form={form} setForm={setForm} editing={null} />
+          <ContactForm form={form} setForm={setForm} editing={null} marketplace={marketplace} />
         </div>
 
         {/* Footer */}
@@ -167,11 +170,15 @@ function ContactDrawer({
 
 // ── Main page ──────────────────────────────────────────────────────────────────
 
-export default function ContactsList() {
+export default function ContactsList({ tenantView = false }: { tenantView?: boolean }) {
   const router = useRouter();
   const { data: session } = useSession();
   const token = (session?.user as { token?: string })?.token ?? '';
 
+  const platformStaff = ['super_admin', 'admin'].includes(session?.user?.role ?? '');
+  const marketplace = platformStaff && !tenantView;
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(0);
   const [items, setItems] = useState<Contact[]>([]);
   const [stats, setStats] = useState<ContactStats | null>(null);
   const [loading, setLoading] = useState(true);
@@ -183,23 +190,37 @@ export default function ContactsList() {
   const [form, setForm] = useState<ContactInput>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
 
+  const listRequest = useRef<AbortController | null>(null);
+  const marketSearch = marketplace ? search : '';
+  const marketStatus = marketplace ? statusFilter : '';
   const load = useCallback(async () => {
     if (!token) return;
+    listRequest.current?.abort();
+    const controller = new AbortController();
+    listRequest.current = controller;
     setLoading(true);
     try {
-      const res = await contactService.getContacts(token);
+      const res = await contactService.getContacts(token, marketplace
+        ? { scope: 'platform', search: marketSearch, status: marketStatus || undefined, page }
+        : undefined, controller.signal);
+      if (controller.signal.aborted) return;
+      setPages(res.data.pagination?.pages ?? 0);
       setItems(res.data?.contacts ?? []);
       setStats(res.data?.stats ?? null);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Failed to load contacts');
+      if (!controller.signal.aborted) toast.error(e instanceof Error ? e.message : 'Failed to load contacts');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
-  }, [token]);
+  }, [token, marketplace, marketSearch, marketStatus, page]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    const timer = setTimeout(load, marketplace ? 250 : 0);
+    return () => {
+      clearTimeout(timer);
+      listRequest.current?.abort();
+    };
+  }, [load, marketplace]);
 
   const openCreate = () => {
     setForm(EMPTY_FORM);
@@ -213,6 +234,10 @@ export default function ContactsList() {
       toast.error('First name is required');
       return;
     }
+    if (marketplace && ![form.lastName, form.email, form.phone].every(value => value?.trim())) {
+      toast.error('Last name, email and phone are required');
+      return;
+    }
     if (
       form.email &&
       form.email.trim() &&
@@ -223,10 +248,11 @@ export default function ContactsList() {
     }
     setSaving(true);
     try {
-      await contactService.createContact(form, token);
-      toast.success('Contact created');
+      const { data } = await contactService.createContact(form, token, marketplace ? 'platform' : 'tenant');
+      toast.success(marketplace ? 'Contact saved' : 'Contact created');
       setShowForm(false);
-      await load();
+      if (marketplace) openDetail(data.contact);
+      else await load();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Save failed');
     } finally {
@@ -251,6 +277,7 @@ export default function ContactsList() {
 
   // ── client-side search + filter ──
   const filtered = useMemo(() => {
+    if (marketplace) return items;
     const q = search.trim().toLowerCase();
     return items.filter((c) => {
       if (sourceFilter && c.source !== sourceFilter) return false;
@@ -262,9 +289,10 @@ export default function ContactsList() {
         (c.phone || '').toLowerCase().includes(q)
       );
     });
-  }, [items, search, sourceFilter, statusFilter]);
+  }, [items, marketplace, search, sourceFilter, statusFilter]);
 
   const total = stats?.total ?? items.length;
+  const showEmptyDirectory = total === 0 && !(marketplace && (marketSearch || marketStatus));
 
   const selectCls =
     'rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-600 focus:border-[#b20202] focus:outline-none focus:ring-1 focus:ring-[#b20202]/20';
@@ -303,12 +331,23 @@ export default function ContactsList() {
                 Contacts
               </h1>
               <p className="mt-0.5 text-sm text-red-200">
-                Every customer — in-store &amp; online — in one directory
+                {marketplace ? 'Manage DrinksHarbour customer accounts' : 'In-store and online customers for this tenant'}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            {platformStaff && session?.user?.tenantId && (
+              <label className="text-sm text-white">
+                <span className="sr-only">Contact workspace</span>
+                <select value={marketplace ? 'platform' : 'tenant'}
+                  onChange={event => router.push(event.target.value === 'tenant' ? routes.contacts.tenantList : routes.contacts.list)}
+                  className="rounded-lg border border-white/40 bg-white px-3 py-2 text-sm text-gray-800">
+                  <option value="platform">DrinksHarbour</option>
+                  <option value="tenant">Tenant contacts</option>
+                </select>
+              </label>
+            )}
             {loading && (
               <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
             )}
@@ -338,15 +377,15 @@ export default function ContactsList() {
       {/* ── Content ── */}
       <div className="flex-1 px-6 pb-10 pt-6 md:px-10 lg:px-14">
         {/* Stats */}
-        <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div className={`mb-6 grid grid-cols-2 gap-4 ${marketplace ? 'max-w-3xl' : 'lg:grid-cols-4'}`}>
           <StatCard
             label="Total Contacts"
             value={String(total)}
-            sub={`${stats?.both ?? 0} in both stores`}
+            sub={marketplace ? undefined : `${stats?.both ?? 0} in both stores`}
             icon={<PiUsersThree className="h-5 w-5" />}
             accent
           />
-          <StatCard
+          {!marketplace && <><StatCard
             label="In-store"
             value={String(stats?.instore ?? 0)}
             sub="POS customers"
@@ -357,9 +396,9 @@ export default function ContactsList() {
             value={String(stats?.ecommerce ?? 0)}
             sub="Storefront shoppers"
             icon={<PiGlobeSimple className="h-5 w-5" />}
-          />
+          /></>}
           <StatCard
-            label="Total Spent"
+            label={marketplace ? "Paid spend on this page" : "Total Spent"}
             value={naira(stats?.totalSpent ?? 0)}
             sub={`${(stats?.loyaltyPoints ?? 0).toLocaleString('en-NG')} loyalty pts`}
             icon={<PiCoins className="h-5 w-5" />}
@@ -376,12 +415,12 @@ export default function ContactsList() {
               <PiMagnifyingGlass className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
               <input
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => { setPage(1); setSearch(e.target.value); }}
                 placeholder="Search name, email, phone…"
                 className="w-56 rounded-lg border border-gray-200 py-1.5 pl-9 pr-3 text-sm text-gray-900 placeholder-gray-400 focus:border-[#b20202] focus:outline-none focus:ring-1 focus:ring-[#b20202]/20"
               />
             </div>
-            <select
+            {!marketplace && <select
               value={sourceFilter}
               onChange={(e) =>
                 setSourceFilter(e.target.value as '' | ContactSource)
@@ -392,11 +431,11 @@ export default function ContactsList() {
               <option value="instore">In-store</option>
               <option value="ecommerce">Online</option>
               <option value="both">In both</option>
-            </select>
+            </select>}
             <select
               value={statusFilter}
               onChange={(e) =>
-                setStatusFilter(e.target.value as '' | ContactStatus)
+                { setPage(1); setStatusFilter(e.target.value as '' | ContactStatus); }
               }
               className={selectCls}
             >
@@ -442,14 +481,14 @@ export default function ContactsList() {
                           <PiWarningCircle className="h-8 w-8 text-gray-400" />
                         </div>
                         <h3 className="text-base font-semibold text-gray-700">
-                          {total === 0 ? 'No contacts yet' : 'No matches'}
+                          {showEmptyDirectory ? 'No contacts yet' : 'No matches'}
                         </h3>
                         <p className="mt-1 text-sm text-gray-400">
-                          {total === 0
-                            ? 'Add your first in-store contact to get started.'
+                          {showEmptyDirectory
+                            ? marketplace ? 'Add your first DrinksHarbour customer.' : 'Add your first in-store contact to get started.'
                             : 'Try a different search or filter.'}
                         </p>
-                        {total === 0 && (
+                        {showEmptyDirectory && (
                           <button
                             type="button"
                             onClick={openCreate}
@@ -542,7 +581,7 @@ export default function ContactsList() {
                           >
                             <PiPencilSimple className="h-4 w-4" />
                           </button>
-                          <button
+                          {!marketplace && <button
                             type="button"
                             onClick={(ev) => {
                               ev.stopPropagation();
@@ -552,7 +591,7 @@ export default function ContactsList() {
                             className="rounded-lg p-1.5 text-gray-400 transition-colors hover:bg-red-50 hover:text-red-600"
                           >
                             <PiTrash className="h-4 w-4" />
-                          </button>
+                          </button>}
                         </div>
                       </td>
                     </motion.tr>
@@ -564,6 +603,13 @@ export default function ContactsList() {
         </div>
       </div>
 
+      {marketplace && (page > 1 || pages > 1) && (
+        <nav aria-label="Contacts pages" className="mb-6 flex items-center justify-center gap-3 text-sm">
+          <button className={selectCls} disabled={loading || page === 1} onClick={() => setPage(page - 1)}>Previous</button>
+          <span>Page {page} of {pages}</span>
+          <button className={selectCls} disabled={loading || page >= pages} onClick={() => setPage(page + 1)}>Next</button>
+        </nav>
+      )}
       <AnimatePresence>
         {showForm && (
           <ContactDrawer
@@ -572,6 +618,7 @@ export default function ContactsList() {
             saving={saving}
             onClose={() => setShowForm(false)}
             onSave={save}
+            marketplace={marketplace}
           />
         )}
       </AnimatePresence>

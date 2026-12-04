@@ -95,12 +95,13 @@ export default function PaymentPanel({
     order.paymentStatus
   );
   const isCOD = ['cash_on_delivery', 'cash'].includes(order.paymentMethod);
+  const isCelebut = order.source === 'celebut';
   const isBank = order.paymentMethod === 'bank_transfer';
   const isAutomatic = order.paymentMethod === 'card'; // confirmed by gateway webhook
 
   const canMarkPaid = isPending || isFailed;
   const canMarkRefund = isPaid && !isRefunded;
-  const canMarkFailed = isPending;
+  const canMarkFailed = isPending && !isCelebut;
 
   function closeModal() {
     setModal(null);
@@ -336,6 +337,18 @@ export default function PaymentPanel({
                 ? 'Enter the bank reference number to confirm this transfer was received.'
                 : 'Manually mark this order as paid.'}
           </p>
+          {isCelebut && (
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              aria-label="Verified settlement amount in naira"
+              placeholder="Verified settlement amount (₦)"
+              value={refundAmt}
+              onChange={(e) => setRefundAmt(e.target.value)}
+              className="mb-3 w-full rounded-lg border border-muted bg-gray-0 px-3 py-2 text-sm"
+            />
+          )}
           {!isCOD && (
             <input
               type="text"
@@ -364,6 +377,7 @@ export default function PaymentPanel({
               onClick={() =>
                 doAction('mark_paid', {
                   reference: refField || undefined,
+                  ...(isCelebut && refundAmt ? { amount: Number(refundAmt) } : {}),
                   notes: notesField || undefined,
                 })
               }

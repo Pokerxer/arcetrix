@@ -1828,34 +1828,6 @@ function SizeVariantRow({
           />
         </div>
 
-        {/* Stock */}
-        <div>
-          <label className="mb-1.5 block text-sm font-medium text-gray-700">
-            Stock
-          </label>
-          <Controller
-            name={`subProductData.sizes.${index}.stock`}
-            control={control}
-            render={({ field }) => (
-              <input
-                {...field}
-                type="number"
-                min="0"
-                placeholder="0"
-                value={field.value ?? 0}
-                onChange={(e) =>
-                  field.onChange(parseInt(e.target.value, 10) || 0)
-                }
-                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-              />
-            )}
-          />
-          <p className="mt-1 text-[11px] text-gray-400">
-            Sellable count. Warehouse on-hand is managed in the Inventory →
-            Locations tab.
-          </p>
-        </div>
-
         {/* SKU */}
         <div>
           <label className="mb-1.5 block text-sm font-medium text-gray-700">

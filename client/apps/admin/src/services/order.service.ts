@@ -22,6 +22,7 @@ async function unwrap<T>(res: Response, fallbackMessage: string): Promise<T> {
 }
 
 export interface OrderItem {
+  _id?: string;
   product: {
     _id: string;
     name: string;
@@ -31,7 +32,7 @@ export interface OrderItem {
   subproduct?: { _id: string; name: string; sku?: string } | null;
   /** Size documents have `size` ("75cl") and `displayName` — there is no `name` field. */
   size?: { _id: string; size?: string; displayName?: string } | null;
-  tenant?: { _id: string; name: string } | null;
+  tenant?: { _id: string; name: string; businessName?: string } | null;
   quantity: number;
   priceAtPurchase: number;
   itemSubtotal: number;
@@ -118,6 +119,7 @@ export interface Order {
   paymentMethod: string;
   paymentStatus: string;
   paymentDetails?: {
+    method?: string;
     reference?: string;
     transactionId?: string;
     paidAt?: string;
@@ -134,10 +136,13 @@ export interface Order {
       customerId?: string | null;
     };
   };
+  whatsappPaymentReceipts?: { reference: string; transactionId?: string; amount: number; paidAt?: string; method?: string; channel?: string }[];
   paymentReference?: string;
   paidAt?: string;
   /** Manual intake (WhatsApp orders transcribed by platform staff). */
   originChannel?: 'whatsapp' | null;
+  /** Manual intake flavour: 'business' = procurement order for an unregistered business. */
+  customerType?: 'retail' | 'business';
   placedBy?: { _id: string; firstName?: string; lastName?: string } | null;
   invoice?: {
     token?: string;
@@ -166,7 +171,7 @@ export interface Order {
   updatedAt: string;
 
   // Origin / POS
-  source?: 'web' | 'pos' | 'app' | 'manual';
+  source?: 'web' | 'pos' | 'app' | 'manual' | 'celebut';
   receiptNumber?: string;
   posStaff?: {
     _id: string;
