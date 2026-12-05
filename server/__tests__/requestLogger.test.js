@@ -12,12 +12,19 @@ test('production requests continue without verbose console logging', t => {
   requestLogger({ method: 'GET', originalUrl: '/api/products', headers: {} }, {}, () => { next = true; });
   assert.equal(next, true); assert.equal(logs.length, 0);
 });
-test('development retains request diagnostics', t => {
+test('development logs one line per request, using the route template not the raw URL', t => {
   const previous = process.env.NODE_ENV;
   t.after(() => { if (previous === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = previous; });
   process.env.NODE_ENV = 'development';
   const logs = [];
   t.mock.method(console, 'log', (...args) => logs.push(args));
-  requestLogger({ method: 'GET', originalUrl: '/api/products', headers: {} }, {}, () => {});
-  assert.equal(logs.length, 2);
+  const listeners = {};
+  const res = { statusCode: 200, once: (event, fn) => { listeners[event] = fn; } };
+  const req = { method: 'GET', originalUrl: '/api/orders/guest/secret-token', route: { path: '/guest/:token' }, headers: {} };
+  let next = false;
+  requestLogger(req, res, () => { next = true; });
+  assert.equal(next, true);
+  assert.equal(logs.length, 0, 'nothing is logged until the response finishes');
+  listeners.finish();
+  assert.deepEqual(logs, [['GET /guest/:token 200']]);
 });

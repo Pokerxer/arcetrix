@@ -75,7 +75,12 @@ function LoginForm() {
 
     const fieldErrors = validateForm(email, password);
     setErrors(fieldErrors);
-    if (Object.keys(fieldErrors).length > 0) return;
+    if (Object.keys(fieldErrors).length > 0) {
+      // Focus the first invalid field so the customer never guesses what to fix.
+      if (fieldErrors.email) document.getElementById('email')?.focus();
+      else if (fieldErrors.password) document.getElementById('password')?.focus();
+      return;
+    }
 
     setIsLoading(true);
     const result = await login(email, password, rememberMe);
@@ -129,7 +134,7 @@ function LoginForm() {
 
             {/* Server error */}
             {serverError && (
-              <div className="mb-5 flex items-start gap-3 p-4 rounded-xl bg-red-50 border border-red-200">
+              <div role="alert" className="mb-5 flex items-start gap-3 p-4 rounded-xl bg-red-50 border border-red-200">
                 <Icon.PiWarningCircleFill size={18} className="text-red-500 flex-shrink-0 mt-0.5" />
                 <div className="flex-1 text-sm text-red-700">
                   {serverError}
@@ -154,13 +159,23 @@ function LoginForm() {
                 <input
                   id="email"
                   type="email"
+                  inputMode="email"
                   autoComplete="email"
                   value={email}
                   onChange={(e) => { setEmail(e.target.value); setErrors((p) => ({ ...p, email: undefined })); }}
+                  onBlur={() => {
+                    // Inline email check on blur, only once something was typed —
+                    // empty required fields are flagged at submit, not on tab-through.
+                    if (!email.trim()) return;
+                    const emailError = validateEmail(email);
+                    if (emailError) setErrors((p) => ({ ...p, email: emailError }));
+                  }}
+                  aria-invalid={errors.email ? true : undefined}
+                  aria-describedby={errors.email ? 'email-error' : undefined}
                   placeholder="you@example.com"
                   className={errors.email ? inputErr : inputOk}
                 />
-                {errors.email && <p className="mt-1 text-xs text-red-500">{errors.email}</p>}
+                {errors.email && <p id="email-error" role="alert" className="mt-1 text-xs text-red-500">{errors.email}</p>}
               </div>
 
               {/* Password */}
@@ -180,6 +195,8 @@ function LoginForm() {
                     autoComplete="current-password"
                     value={password}
                     onChange={(e) => { setPassword(e.target.value); setErrors((p) => ({ ...p, password: undefined })); }}
+                    aria-invalid={errors.password ? true : undefined}
+                    aria-describedby={errors.password ? 'password-error' : undefined}
                     placeholder="Enter your password"
                     className={`${errors.password ? inputErr : inputOk} pr-11`}
                   />
@@ -193,7 +210,7 @@ function LoginForm() {
                     {showPassword ? <Icon.PiEyeSlash size={19} /> : <Icon.PiEye size={19} />}
                   </button>
                 </div>
-                {errors.password && <p className="mt-1 text-xs text-red-500">{errors.password}</p>}
+                {errors.password && <p id="password-error" role="alert" className="mt-1 text-xs text-red-500">{errors.password}</p>}
               </div>
 
               {/* Remember me */}

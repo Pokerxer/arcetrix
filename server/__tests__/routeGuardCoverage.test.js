@@ -33,7 +33,9 @@ const MUTATING = new Set(['post', 'put', 'patch', 'delete']);
 // It answers "did this request claim to be a kiosk", which is the question
 // kioskOrAdmin asks before choosing a chain — used on its own in front of a
 // route it would authenticate precisely nobody.
-const NOT_A_GUARD = new Set(['optionalProtect', 'hasKioskToken', 'bridgeTokenHash']);
+// resolvePublicBannerTenant only resolves WHICH tenant owns a public banner; it
+// authenticates nobody, so it must not make a route count as guarded.
+const NOT_A_GUARD = new Set(['optionalProtect', 'hasKioskToken', 'bridgeTokenHash', 'resolvePublicBannerTenant']);
 
 /** Every exported middleware that actually refuses an unauthenticated caller. */
 function collectGuards() {
@@ -66,6 +68,13 @@ function collectGuards() {
 // Every entry is a mutating endpoint that is unauthenticated ON PURPOSE.
 // Adding a line here is a security decision — say why.
 const PUBLIC_ALLOWLIST = new Set([
+  // Celebut partner API. Not anonymous: celebutCatalogue.routes.js's own
+  // router.use checks a per-integration bearer key (sha256 + timingSafeEqual) —
+  // CELEBUT_ORDERS_KEY_SHA256 for /orders, CELEBUT_ALERT_WORKER_SECRET for
+  // /retry-alerts — and fails closed (503/401) when the key is unset. The
+  // scanner only recognises exported middleware, so it can't see that inline guard.
+  'POST celebutCatalogue.routes.js /orders',
+  'POST celebutCatalogue.routes.js /retry-alerts',
   // Public read-only product-price session bootstrap; no admin or attendance access.
   'POST priceChecker.routes.js /session',
   // Anonymous analytics beacons. No read path, no PII, write-only counters.
@@ -101,6 +110,13 @@ const PUBLIC_ALLOWLIST = new Set([
   'POST coupon.routes.js /validate',
   'POST coupon.routes.js /auto-apply',
   'POST order.routes.js /', // guest checkout — uses optionalProtect, not protect
+
+  // Guest order tracking (CX audit item 12): a guest who checked out must be
+  // able to track their order without an account. Requires BOTH the order
+  // number and the email/phone used at checkout, constant-404 on any miss
+  // (no enumeration), public-safe projection only, and its own rate limiter
+  // (8/15min, in-process — no Redis).
+  'POST order.routes.js /track',
 
   // Public chatbot on the storefront.
   'POST chatbot.routes.js /greeting',
@@ -149,6 +165,23 @@ const PUBLIC_ALLOWLIST = new Set([
   // Phone-to-desktop image handoff, authenticated by the one-time :code in the
   // URL that the desktop session generated.
   'POST scan.routes.js /upload-mobile/:code',
+
+  // Public pre-checkout delivery estimate: a guest must be able to price
+  // delivery before deciding to buy. Read-only pricing over published,
+  // public-safe SubProduct projections — never loads costPrice, tenant ids or
+  // vendor PII (test-asserted in interstateDeliveryPricing.test.js), writes
+  // nothing, and is rate-limited (60/15min, in-process) at the route.
+  'POST shipping.routes.js /estimate',
+
+  // Guest order tracking (CX audit item 12): a guest who checked out without an
+  // account must be able to track their order. Read-only status projection; the
+  // lookup requires BOTH the order number AND the email/phone used at checkout,
+  // every failure returns one constant message (no enumeration), bare document
+  // ids are refused, the projection is a strict public-safe allowlist (no
+  // cost/vendor internals, tenant ids or customer PII), the AuditLog record
+  // never stores the contact, and the route is rate-limited (8/15min per IP,
+  // in-process). Test-asserted in guestOrderTracking.test.js.
+  'POST order.routes.js /track',
 ]);
 
 /** Walks one router and appends every unguarded mutating endpoint to `out`. */

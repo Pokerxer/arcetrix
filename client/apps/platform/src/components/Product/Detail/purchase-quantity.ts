@@ -2,6 +2,10 @@ export interface PurchaseSize {
   stock?: number; availableStock?: number; availability?: string; inStock?: boolean;
   minOrderQuantity?: number; maxOrderQuantity?: number;
 }
+/** Largest per-order cap still quoted in the retail purchase block (audit item 6).
+ *  Larger caps are wholesale stock — they surface in the collapsed "Buying in
+ *  bulk?" section below the primary purchase action instead. */
+export const RETAIL_MAX_ORDER = 24;
 export function purchaseLimits(size: PurchaseSize | null | undefined) {
   const stock = size?.availableStock ?? size?.stock ?? 0;
   const min = Number.isFinite(size?.minOrderQuantity) ? Math.max(1, Math.ceil(size!.minOrderQuantity!)) : 1;

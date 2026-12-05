@@ -162,7 +162,7 @@ async function fetchVendors(): Promise<VendorEntry[]> {
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Set lastModified only when the date of a significant content update is known.
-  const deliveryPolicyUpdated = "2026-11-11";
+  const deliveryPolicyUpdated = "2026-12-05";
   const staticPages: MetadataRoute.Sitemap = [
     { url: BASE_URL,                                  changeFrequency: "daily",   priority: 1.0 },
     { url: `${BASE_URL}/shop`,                        changeFrequency: "hourly",  priority: 0.9 },
@@ -178,7 +178,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${BASE_URL}/careers`,                     changeFrequency: "weekly",  priority: 0.4 },
     { url: `${BASE_URL}/returns`,                     changeFrequency: "monthly", priority: 0.4 },
     { url: `${BASE_URL}/shipping-info`, changeFrequency: "monthly", priority: 0.4, lastModified: deliveryPolicyUpdated },
-    { url: `${BASE_URL}/delivery/abuja`, changeFrequency: "monthly", priority: 0.7, lastModified: deliveryPolicyUpdated },
+    { url: `${BASE_URL}/delivery/abuja`, changeFrequency: "monthly", priority: 0.7, lastModified: "2026-11-11" },
     { url: `${BASE_URL}/delivery/lagos`, changeFrequency: "monthly", priority: 0.7, lastModified: deliveryPolicyUpdated },
     { url: `${BASE_URL}/authenticity-guarantee`,      changeFrequency: "monthly", priority: 0.6 },
     { url: `${BASE_URL}/business`, changeFrequency: "monthly", priority: 0.7 },

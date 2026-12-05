@@ -156,7 +156,7 @@ async function restoreBatches(allocations, session = null) {
  * source lot's cost over (no extra destination lookup).
  */
 async function transferBatchesFefo(
-  { tenantId, subProduct, size, fromWarehouse, toWarehouse, quantity, order = 'fefo', destUnitCost }, session = null
+  { tenantId, subProduct, size, fromWarehouse, toWarehouse, quantity, order = 'fefo', destUnitCost, captureSourceCost = false }, session = null
 ) {
   let query = WarehouseBatch.find({
     tenant: tenantId, warehouse: fromWarehouse, subProduct, size, quantity: { $gt: 0 }, quarantined: { $ne: true },
@@ -209,6 +209,12 @@ async function transferBatchesFefo(
     });
     if (session) up.session(session);
     await up;
+  }
+  if (captureSourceCost) {
+    return allocations.map(allocation => ({
+      ...allocation,
+      unitCost: byId.get(String(allocation.batch))?.unitCost,
+    }));
   }
   return allocations;
 }

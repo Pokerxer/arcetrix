@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Advertises free delivery on a customer's first purchase.
+ * Shows the conditions for the first-order delivery discount.
  *
  * Two presentations of one verdict: a slim dismissible strip for the header, and
  * a card for the cart page. Both read the shared probe; the offer stays hidden
@@ -13,7 +13,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import * as Icon from 'react-icons/pi';
 import { useFirstOrderPerk } from '@/context/FirstOrderPerkContext';
-import { describeFirstOrderPerk } from 'commerce-core';
+import { describeFirstOrderPerkOffer } from '@/lib/promoCopy';
 
 const DISMISS_KEY = 'dh_first_order_perk_dismissed';
 
@@ -47,9 +47,9 @@ const FirstOrderPerkBanner: React.FC<Props> = ({
     }
   }, [variant]);
 
-  const promo = describeFirstOrderPerk(perk, { subtotal, returnTo });
+  const promo = describeFirstOrderPerkOffer(perk, { subtotal, returnTo });
 
-  if (!mounted || loading || !promo.show || dismissed) {
+  if (!mounted || loading || !promo || dismissed) {
     return null;
   }
 
@@ -58,25 +58,20 @@ const FirstOrderPerkBanner: React.FC<Props> = ({
     try { localStorage.setItem(DISMISS_KEY, '1'); } catch { /* private mode — forget it */ }
   };
 
-  const success = promo.tone === 'success';
-
   // ── Header strip ──────────────────────────────────────────────────────────
   if (variant === 'bar') {
     return (
-      <div
-        className={`w-full h-10 ${success ? 'bg-green-600' : 'bg-black'} text-white`}
-        role="status"
-      >
-        <div className="container mx-auto px-4 h-full flex items-center justify-center gap-2 sm:gap-3 text-center">
+      <div className="w-full bg-black text-white" role="status">
+        <div className="container mx-auto flex min-h-10 items-center justify-center gap-2 px-4 text-center sm:gap-3">
           <Icon.PiTruckBold size={16} className="flex-shrink-0" aria-hidden="true" />
-          <p className="text-xs sm:text-sm leading-snug min-w-0 truncate">
-            <span className="font-bold">{promo.headline}</span>
-            <span className="hidden sm:inline"> — {promo.detail}</span>
+          <p className="min-w-0 py-1.5 text-xs leading-snug sm:text-sm">
+            <span className="font-bold">{promo.headline}</span>{' '}
+            <span className="block sm:inline">{promo.detail}</span>
           </p>
           {promo.cta && (
             <Link
               href={promo.cta.href}
-              className="text-xs sm:text-sm font-bold underline underline-offset-2 whitespace-nowrap hover:opacity-80"
+              className="inline-flex min-h-10 shrink-0 items-center whitespace-nowrap text-xs font-bold underline underline-offset-2 hover:opacity-80 focus-visible:ring-2 focus-visible:ring-white sm:text-sm"
             >
               {promo.cta.label}
             </Link>
@@ -85,7 +80,7 @@ const FirstOrderPerkBanner: React.FC<Props> = ({
             type="button"
             onClick={dismiss}
             aria-label="Dismiss offer"
-            className="ml-1 sm:ml-2 flex-shrink-0 opacity-70 hover:opacity-100 transition-opacity"
+            className="flex min-h-10 min-w-8 shrink-0 items-center justify-center opacity-70 transition-opacity hover:opacity-100 focus-visible:ring-2 focus-visible:ring-white"
           >
             <Icon.PiXBold size={14} aria-hidden="true" />
           </button>
@@ -98,22 +93,18 @@ const FirstOrderPerkBanner: React.FC<Props> = ({
   return (
     <div
       role="status"
-      className={`flex items-start gap-3 rounded-xl border p-3 sm:p-4 ${
-        success
-          ? 'border-green-200 bg-green-50'
-          : 'border-blue-200 bg-blue-50'
-      }`}
+      className="flex items-start gap-3 rounded-xl border border-blue-200 bg-blue-50 p-3 sm:p-4"
     >
       <Icon.PiTruckBold
         size={20}
-        className={`mt-0.5 flex-shrink-0 ${success ? 'text-green-600' : 'text-blue-600'}`}
+        className="mt-0.5 flex-shrink-0 text-blue-600"
         aria-hidden="true"
       />
       <div className="min-w-0 flex-1">
-        <p className={`text-sm font-bold ${success ? 'text-green-800' : 'text-blue-900'}`}>
+        <p className="text-sm font-bold text-blue-900">
           {promo.headline}
         </p>
-        <p className={`mt-0.5 text-xs sm:text-sm ${success ? 'text-green-700' : 'text-blue-700'}`}>
+        <p className="mt-0.5 text-xs text-blue-700 sm:text-sm">
           {promo.detail}
         </p>
       </div>

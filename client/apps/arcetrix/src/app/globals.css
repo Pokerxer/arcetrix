@@ -1,0 +1,154 @@
+@import "tailwindcss";
+/* Element defaults live in @layer base: unlayered CSS beats every Tailwind layer, so plain `a{}` rules would override utilities like text-[#9a0101] (CorePage). */
+@layer base{a{color:inherit;text-decoration:none}a,button{transition:color var(--dur) var(--ease),background-color var(--dur) var(--ease),border-color var(--dur) var(--ease)}}
+/* Arcetrix palette (context/theme.md): Core red — band gradient #c20202 → #9a0101 → #5e0101 (same as the Core "All Apps" screen), accent #b20202 (lighter #ffe4e6, hover #9a0101), light #ffffff/#484848, band text #ffffff/#fee2e2. */
+:root{--paper:#ffffff;--ink:#5e0101;--band-bg:radial-gradient(120% 120% at 15% 0%,#c20202 0%,#9a0101 42%,#5e0101 100%);--line:#e3e3e3;--accent:#b20202;--accent-lighter:#ffe4e6;--secondary:#5e0101;--fg:#484848;--muted:#484848;--button:var(--ink);--button-text:#fff;--button-hover:#9a0101;color:var(--fg);background:var(--paper);color-scheme:light}
+/* Theme: the header and hero sit on a full-bleed Core-red band; the rest of the page is paper. See context/theme.md. */
+.band{--fg:#ffffff;--muted:#fee2e2;--line:rgba(255,255,255,.16);--accent:#ffffff;--button:#ffffff;--button-text:#9a0101;--button-hover:#ffe4e6;position:relative;isolation:isolate;color:var(--fg);color-scheme:dark}
+.band::before{content:"";position:absolute;inset:0 calc(50% - 50vw);z-index:-1;background:var(--band-bg);pointer-events:none}
+.band .header-action{border-color:rgba(255,255,255,.35)}.band .header-action:hover{border-color:#fff}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;font-family:"Helvetica Neue",Arial,sans-serif}.shell{max-width:1740px;margin:auto;padding:0 clamp(22px,5vw,88px)}a:focus-visible{outline:2px solid var(--accent);outline-offset:5px}.skip{position:absolute;left:1rem;top:-8rem;background:white;padding:12px;z-index:5}.skip:focus{top:1rem}.site-header,footer{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);height:86px}.brand{display:inline-flex;align-items:center;gap:7px;font-size:32px;font-weight:650;letter-spacing:-2.4px;line-height:1}.brand svg{color:var(--accent)}nav,.actions{display:flex;align-items:center;gap:32px}nav a,.header-action,.actions a,.footer-links a{font-size:14px;font-weight:550}.header-action,.primary,.simple{display:inline-flex;gap:16px;align-items:center;justify-content:center}.header-action{border:1px solid #929292;padding:9px 14px}.arrow{font-size:19px;line-height:1}.hero{display:grid;grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr);align-items:center;gap:3%;padding:clamp(36px,4.7vw,72px) 0}.label{font:500 10px/1.4 ui-monospace,"Courier New",monospace;text-transform:uppercase;letter-spacing:.13em}.label{display:flex;align-items:center;gap:10px}.label i{width:8px;height:8px;background:var(--accent);display:inline-block}.hero h1{font-size:clamp(60px,7.2vw,128px);font-weight:500;letter-spacing:-.087em;line-height:.89;margin:30px 0}.hero em,.section em{font-family:Georgia,"Times New Roman",serif;font-weight:400;letter-spacing:-.075em}.hero h1 em{color:var(--accent)}.intro,.section p:not(.label){font-size:clamp(16px,1.28vw,21px);line-height:1.55;color:var(--muted);max-width:39ch}.actions{margin-top:33px;gap:24px}.primary{background:var(--button);color:var(--button-text);padding:15px 20px}.simple{gap:10px}.primary:hover{background:var(--button-hover)}nav a:hover,.simple:hover,footer a:hover{color:var(--accent)}.section{border-top:1px solid var(--line);display:grid;grid-template-columns:32% 1fr;align-items:start;padding:clamp(44px,5.5vw,88px) 0;scroll-margin-top:72px}.section .label{margin-top:10px}.section h2{font-size:clamp(42px,5.5vw,88px);line-height:1.02;letter-spacing:-.065em;font-weight:500}.section p:not(.label){max-width:54ch;margin:20px 0 0}.section>div>.primary{margin-top:28px}footer{border-top:1px solid var(--line);border-bottom:0}
+@media(max-width:760px){.site-header{height:75px}.brand{font-size:27px}nav{gap:14px}nav a{font-size:13px}.header-action{display:none}.hero{grid-template-columns:1fr;padding:44px 0 30px;gap:34px}.hero h1{font-size:clamp(62px,14.8vw,115px);margin:24px 0}.actions{margin-top:23px}.section{grid-template-columns:1fr;gap:24px}.section .label{margin:0}.intro{max-width:40ch}}
+@media(max-width:370px){.shell{padding:0 15px}nav{gap:9px}.brand{font-size:24px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+/* Offering sections — see context/company.md */
+.tag{font:500 10px/1.4 ui-monospace,"Courier New",monospace;text-transform:uppercase;letter-spacing:.13em;color:var(--accent)}
+.offerings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:40px;border-top:1px solid var(--line)}
+.offerings a{display:flex;flex-direction:column;gap:12px;padding:26px 24px 26px 0;border-right:1px solid var(--line)}
+.offerings a+a{padding-left:24px}.offerings a:last-child{border-right:0}
+.offerings h3,.grid-list h3,.row-list h3,.steps h3{font-weight:500;letter-spacing:-.045em;margin:0}
+.offerings h3{font-size:clamp(24px,2.2vw,36px)}
+.offerings a:hover h3{color:var(--accent)}
+.offerings .arrow{margin-top:auto;padding-top:8px;color:var(--accent)}
+.section .offerings p:not(.label),.section article p:not(.label),.section .steps p:not(.label){margin:6px 0 0;font-size:16px;max-width:none}
+.grid-list h3,.row-list h3,.steps h3{font-size:clamp(20px,1.7vw,27px)}
+.grid-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:40px;margin-top:36px}
+.row-list{margin-top:36px}
+.grid-list article,.row-list article{padding:20px 0;border-top:1px solid var(--line)}
+.row-list article{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:24px;align-items:baseline}
+.section .row-list article p:not(.label){margin:0}
+.section p.note{border-left:2px solid var(--accent);padding-left:16px;margin-top:28px}
+.steps{list-style:none;padding:0;margin:36px 0 0;counter-reset:step}
+.steps li{counter-increment:step;display:grid;grid-template-columns:52px minmax(0,1fr);column-gap:12px;padding:20px 0;border-top:1px solid var(--line)}
+.steps li::before{content:counter(step,decimal-leading-zero);font:500 12px/2.2 ui-monospace,"Courier New",monospace;color:var(--accent);grid-row:span 2}
+.ownership{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:36px 0 0}
+.ownership div{background:var(--ink);color:var(--paper);padding:22px}
+.ownership dt{font-weight:600;font-size:18px;letter-spacing:-.02em}
+.ownership dd{margin:8px 0 0;color:#fecaca;font-size:15px;line-height:1.5}
+@media(max-width:900px){.offerings,.ownership{grid-template-columns:1fr}.offerings a,.offerings a+a{padding:22px 0;border-right:0;border-bottom:1px solid var(--line)}.offerings a:last-child{border-bottom:0}}
+@media(max-width:760px){.nav-extra{display:none}.grid-list{grid-template-columns:1fr}.row-list article{grid-template-columns:1fr;gap:4px}}
+.footer-links{display:flex;align-items:center;gap:28px}
+.section.contact>div>.primary{margin-top:28px;overflow-wrap:anywhere}
+@media(max-width:520px){.footer-links{gap:14px}.footer-links a:first-child{display:none}}
+/* Glass — frosted surfaces over the hero and paper. Rules: context/theme.md#glass */
+:root{--glass-light:rgba(255,255,255,.42);--glass-light-edge:rgba(255,255,255,.75);--glass-dark:rgba(94,1,1,.62);--glass-dark-edge:rgba(255,255,255,.2);--glass-blur:saturate(1.6) blur(16px)}
+body{overflow-x:clip}
+.glass-bar{position:sticky;top:0;z-index:20;box-shadow:none;clip-path:none;background:transparent}
+.glass-bar::before{content:"";position:absolute;inset:0 calc(50% - 50vw);z-index:-1;background:rgba(178,2,2,.9);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border-bottom:1px solid var(--glass-dark-edge)}
+.glass-bar .site-header{border-bottom:0}
+.offerings-wrap{position:relative;isolation:isolate}
+.offerings-wrap::before{content:"";position:absolute;z-index:-1;inset:10% 15% -10% 5%;background:radial-gradient(40% 50% at 25% 55%,rgba(194,2,2,.2),transparent 70%),radial-gradient(35% 45% at 80% 40%,rgba(94,1,1,.14),transparent 70%);filter:blur(24px);pointer-events:none}
+.section .offerings{gap:14px;border-top:0}
+.section .offerings a,.section .offerings a+a{padding:24px;border:1px solid var(--glass-light-edge);border-radius:6px;background:var(--glass-light);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 12px 32px -18px rgba(94,1,1,.35);transition:transform .25s,box-shadow .25s}
+.section .offerings a:hover{transform:translateY(-2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 18px 40px -18px rgba(94,1,1,.45)}
+.ownership div{border-radius:6px;background:var(--glass-dark);background-color:rgba(94,1,1,.92);border:1px solid var(--glass-dark-edge);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 14px 34px -20px rgba(94,1,1,.6)}
+@media(max-width:900px){.section .offerings a,.section .offerings a+a{border:1px solid var(--glass-light-edge)}}
+@media(prefers-reduced-transparency:reduce){.glass-bar::before{background:#b20202;backdrop-filter:none}.section .offerings a,.section .offerings a+a{background:#fff;backdrop-filter:none}}
+@media(prefers-reduced-motion:reduce){.section .offerings a{transition:none}.section .offerings a:hover{transform:none}}
+/* UI/UX pass (ui-ux-pro-max audit, 2026-12-04) — rules in context/theme.md#design-rules */
+:root{--accent-text:#b20202;--button:#b20202;--button-hover:#9a0101;--dur:180ms;--ease:cubic-bezier(.16,1,.3,1);--header-h:86px}
+.band{--accent-text:#fee2e2;--button:#ffffff;--button-text:#9a0101;--button-hover:#ffe4e6}
+.tag,.steps li::before{color:var(--accent-text)}
+.label,.tag{font-size:12px}
+.section{scroll-margin-top:calc(var(--header-h) + 12px)}
+
+button{cursor:pointer}
+nav a,.footer-links a,.simple{display:inline-flex;align-items:center;min-height:44px}
+.header-action,.primary{min-height:48px}
+nav a:hover,.simple:hover,footer a:hover{color:var(--accent-text)}
+.band nav a:hover,.band .simple:hover{color:var(--accent-text)}
+:focus-visible{outline:2px solid var(--accent-text);outline-offset:4px}
+.primary:focus-visible{outline-color:var(--fg)}
+@media(max-width:760px){
+  :root{--header-h:90px}
+  .site-header{flex-wrap:wrap;height:auto;padding:12px 0 0;row-gap:2px}
+  nav{width:100%;justify-content:space-between;gap:4px}
+  nav a{font-size:14px}
+}
+@media(prefers-reduced-motion:reduce){a,button{transition:none}}
+/* Active section in the nav (SectionNav.tsx): accent text plus an underline, so it isn't colour alone. */
+nav a{position:relative}
+nav a[aria-current]{color:var(--accent-text)}
+nav a[aria-current]::after{content:"";position:absolute;left:0;right:0;bottom:8px;height:2px;background:currentColor}
+/* Offering pages (OfferingPage.tsx) — structure: context/site-structure.md */
+.page-hero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:clamp(32px,5vw,96px);align-items:end;padding:clamp(48px,6vw,104px) 0 clamp(28px,3vw,48px)}
+.page-hero h1{font-size:clamp(52px,6.2vw,112px);font-weight:500;letter-spacing:-.075em;line-height:.92;margin:28px 0}
+.page-hero h1 em{font-family:Georgia,"Times New Roman",serif;font-weight:400;letter-spacing:-.06em;color:var(--accent)}
+.facts{margin:0;padding:8px 28px;border:1px solid var(--glass-dark-edge);border-radius:8px;background:rgba(255,255,255,.08);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);box-shadow:inset 0 1px 0 rgba(255,255,255,.16)}
+.facts div{padding:20px 0}.facts div+div{border-top:1px solid var(--line)}
+.facts dt{font:500 12px/1.4 ui-monospace,"Courier New",monospace;letter-spacing:.13em;text-transform:uppercase;color:var(--accent-text)}
+.facts dd{margin:8px 0 0;font-size:17px;line-height:1.5;color:var(--fg)}
+.switcher{display:flex;flex-wrap:wrap;gap:8px;padding:0 0 clamp(32px,4vw,56px)}
+.switcher a{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:999px;font-size:14px;font-weight:550}
+.switcher a span{font:500 12px ui-monospace,"Courier New",monospace;color:var(--muted)}
+.switcher a:hover{border-color:var(--fg)}
+.switcher a[aria-current]{background:var(--fg);border-color:var(--fg);color:var(--ink)}
+.switcher a[aria-current] span{color:#b20202}
+.feature-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:36px}
+.feature-grid article{display:flex;flex-direction:column;gap:10px;padding:24px;border:1px solid var(--glass-light-edge);border-radius:6px;background:var(--glass-light);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 12px 32px -18px rgba(94,1,1,.35)}
+.feature-grid h3{font-size:clamp(20px,1.6vw,24px);font-weight:500;letter-spacing:-.04em;margin:0}
+.section .feature-grid p:not(.label){margin:0;font-size:16px;max-width:none}
+@media(max-width:1100px){.feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){.page-hero{grid-template-columns:1fr;align-items:start}}
+@media(max-width:640px){.feature-grid{grid-template-columns:1fr}.page-hero h1{font-size:clamp(46px,13vw,80px)}.facts{padding:4px 20px}}
+@media(prefers-reduced-transparency:reduce){.facts{background:#7a0101;backdrop-filter:none}.feature-grid article{background:#fff;backdrop-filter:none}}
+.brand{min-height:44px}
+/* Homepage "What we offer" cards (.offer) — content in src/content/offerings.ts (tag, highlights). Core is the featured red card. */
+.section ul.offerings{list-style:none;padding:0;margin:32px 0 0;align-items:stretch}
+.offer{display:flex;min-width:0}
+.section .offerings .offer>a{flex:1;gap:0;padding:28px 26px}
+.offer-meta{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.offer-num{font:500 12px/1 ui-monospace,"Courier New",monospace;letter-spacing:.13em;color:var(--muted)}
+.offer h3{margin-top:28px}
+.section .offerings .offer-summary{margin:12px 0 0;font-size:16px;line-height:1.55;color:var(--muted)}
+.offer-points{list-style:none;padding:0;margin:22px 0 0;display:grid;gap:10px;border-top:1px solid var(--line);padding-top:20px}
+.offer-points li{position:relative;padding-left:20px;font-size:15px;line-height:1.45;color:var(--fg)}
+.offer-points li::before{content:"";position:absolute;left:0;top:.55em;width:8px;height:8px;background:var(--accent)}
+.offer-cta{display:inline-flex;align-items:center;gap:10px;margin-top:auto;padding-top:28px;min-height:44px;font-size:15px;font-weight:600;color:var(--accent-text)}
+.offer-cta .arrow{margin:0;padding:0;color:inherit;transition:transform var(--dur) var(--ease)}
+.offer>a:hover .offer-cta .arrow,.offer>a:focus-visible .offer-cta .arrow{transform:translateX(4px)}
+.offer>a:hover h3{color:var(--accent)}
+/* Featured: Arcetrix Core sits at the centre, so its card carries the brand red. White on #b20202 = 7.2:1; #fee2e2 = 5.8:1. */
+.section .offerings .offer-featured>a{background:#b20202;border-color:#b20202;color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 18px 40px -20px rgba(94,1,1,.6)}
+.section .offerings .offer-featured>a:hover{background:#9a0101}
+.offer-featured .tag,.offer-featured .offer-num,.section .offerings .offer-featured .offer-summary{color:#fee2e2}
+.offer-featured .offer-points{border-top-color:rgba(255,255,255,.22)}
+.offer-featured .offer-points li{color:#fff}
+.offer-featured .offer-points li::before{background:#fff}
+.offer-featured .offer-cta{color:#fff}
+.offer-featured>a:hover h3{color:#fff}
+.offer-featured>a:focus-visible{outline-color:#9a0101}
+.section p.offer-link-note{margin-top:28px;max-width:62ch}
+@media(max-width:900px){.section .offerings .offer>a{padding:24px 22px}.offer h3{margin-top:20px}}
+@media(prefers-reduced-transparency:reduce){.section .offerings .offer-featured>a{background:#b20202}}
+@media(prefers-reduced-motion:reduce){.offer-cta .arrow{transition:none}.offer>a:hover .offer-cta .arrow{transform:none}}
+/* Core page (/core, src/components/CorePage.tsx) — ported from the storefront /erm design. */
+.core-page #modules,.core-page [id^="module-"]{scroll-margin-top:calc(var(--header-h) + 12px)}
+.core-h1{font-size:clamp(44px,6vw,96px);font-weight:500;letter-spacing:-.065em;line-height:.95;margin:0;color:#fff}
+.core-h1 em{font-family:Georgia,"Times New Roman",serif;font-weight:400;letter-spacing:-.05em;color:#fee2e2}
+.core-h3{font-size:clamp(28px,2.6vw,40px);font-weight:500;letter-spacing:-.05em;line-height:1.05;color:#111}
+.core-h2-sm{font-size:clamp(26px,2.4vw,36px);font-weight:500;letter-spacing:-.045em;line-height:1.1;color:#111}
+.core-cta .core-h2-sm{color:#fff}
+.core-cta{background:var(--band-bg)}
+.bleed{position:relative;isolation:isolate}
+.bleed::before{content:"";position:absolute;inset:0 calc(50% - 50vw);z-index:-1;background:#f9fafb;border-block:1px solid #f1f1f1}
+.core-faq summary::-webkit-details-marker{display:none}
+.core-faq summary:focus-visible{outline-offset:-2px}
+[data-reveal]{opacity:0;transition:opacity .6s ease-out,transform .6s ease-out}
+[data-reveal="up"]{transform:translateY(32px)}[data-reveal="left"]{transform:translateX(-32px)}[data-reveal="right"]{transform:translateX(32px)}
+[data-reveal].is-visible{opacity:1;transform:none}
+@media(prefers-reduced-motion:reduce){[data-reveal]{opacity:1;transform:none;transition:none}}
+@media(max-width:1023px){[data-reveal="left"],[data-reveal="right"]{transform:translateY(24px)}}
+
+/* /core contact dialog (src/components/core/ContactDialog.tsx). Layered so it never beats utilities. */
+@layer components{.core-dialog::backdrop{background:rgb(20 6 6/.55);backdrop-filter:blur(4px)}.core-dialog[open]{animation:core-dialog-in .2s var(--ease,ease-out)}@keyframes core-dialog-in{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}@media (prefers-reduced-motion:reduce){.core-dialog[open]{animation:none}}}

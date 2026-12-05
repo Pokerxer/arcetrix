@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import * as Icon from 'react-icons/pi';
 import { API_URL } from '@/lib/api';
+import { formatNaira } from 'commerce-core';
 import { purchaseEvent } from '@/lib/gtag';
 import { hasConsent } from '@/lib/consent';
 import { buildPaidPurchaseEvent } from '@/lib/purchaseTracking';
@@ -63,6 +64,10 @@ interface Order {
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 const STATUS_STEPS = ['pending', 'processing', 'shipped', 'delivered'];
+
+// Shared NGN money style (commerce-core). Display only — the stored order
+// amounts and any rounding in the order pipeline are untouched.
+const naira = (amount: number | null | undefined) => formatNaira(amount ?? 0);
 
 const STATUS_LABELS: Record<string, string> = {
   pending: 'Order Placed',
@@ -336,6 +341,24 @@ function OrderConfirmationContent() {
           <CopyButton text={order.orderNumber} />
         </div>
 
+        {/* Guest handoff (CX audit item 12): the order number is the one thing a
+            guest must keep — link to the guest tracking surface with ONLY the
+            reference prefilled; the checkout contact is never put in the URL. */}
+        {isGuestOrder && (
+          <div className="mt-4">
+            <Link
+              href={`/order-tracking?ref=${encodeURIComponent(order.orderNumber)}`}
+              className="inline-flex items-center gap-2 bg-white border border-gray-200 rounded-xl px-5 py-2.5 shadow-sm font-semibold text-sm text-gray-900 hover:border-red-300 hover:text-red-700 transition-colors"
+            >
+              <Icon.PiTruck size={16} className="text-red-700" />
+              Track this order
+            </Link>
+            <p className="mt-2 text-xs text-gray-400">
+              Keep this order number — you&apos;ll need it (and your checkout email or phone) to track without an account.
+            </p>
+          </div>
+        )}
+
         {order.placedAt && (
           <p className="mt-3 text-xs text-gray-400">{formatDate(order.placedAt)}</p>
         )}
@@ -399,9 +422,9 @@ function OrderConfirmationContent() {
                     </div>
                   </div>
                   <div className="text-right flex-shrink-0">
-                    <p className="font-bold text-sm text-gray-900">₦{lineTotal.toLocaleString()}</p>
+                    <p className="font-bold text-sm text-gray-900">{naira(lineTotal)}</p>
                     {item.quantity > 1 && (
-                      <p className="text-[10px] text-gray-400">₦{item.priceAtPurchase.toLocaleString()} each</p>
+                      <p className="text-[10px] text-gray-400">{naira(item.priceAtPurchase)} each</p>
                     )}
                   </div>
                 </div>
@@ -422,7 +445,7 @@ function OrderConfirmationContent() {
             <div className="space-y-2.5 text-sm">
               <div className="flex justify-between text-gray-600">
                 <span>Subtotal</span>
-                <span className="font-medium">₦{(order.subtotal ?? 0).toLocaleString()}</span>
+                <span className="font-medium">{naira(order.subtotal)}</span>
               </div>
               {order.discountTotal > 0 && (
                 <div className="flex justify-between text-green-600">
@@ -430,18 +453,18 @@ function OrderConfirmationContent() {
                     <Icon.PiTag size={13} />
                     {order.coupon?.code ? `Coupon (${order.coupon.code})` : 'Discount'}
                   </span>
-                  <span className="font-medium">−₦{(order.discountTotal ?? 0).toLocaleString()}</span>
+                  <span className="font-medium">−{naira(order.discountTotal)}</span>
                 </div>
               )}
               <div className="flex justify-between text-gray-600">
                 <span>Delivery</span>
                 <span className={`font-medium ${order.shippingFee === 0 ? 'text-green-600' : ''}`}>
-                  {order.shippingFee === 0 ? 'Free' : `₦${(order.shippingFee ?? 0).toLocaleString()}`}
+                  {order.shippingFee === 0 ? 'Free' : naira(order.shippingFee)}
                 </span>
               </div>
               <div className="border-t border-dashed border-gray-200 pt-2.5 flex justify-between items-center">
                 <span className="font-bold text-gray-900">Total</span>
-                <span className="text-lg font-black text-gray-900">₦{(order.totalAmount ?? 0).toLocaleString()}</span>
+                <span className="text-lg font-black text-gray-900">{naira(order.totalAmount)}</span>
               </div>
             </div>
 
@@ -516,7 +539,7 @@ function OrderConfirmationContent() {
             <div>
               <p className="text-sm font-semibold text-amber-800 mb-0.5">Cash on Delivery</p>
               <p className="text-xs text-amber-700">
-                Please have <strong>₦{(order.totalAmount ?? 0).toLocaleString()}</strong> ready when your delivery arrives.
+                Please have <strong>{naira(order.totalAmount)}</strong> ready when your delivery arrives.
                 Our delivery team will contact you beforehand.
               </p>
             </div>
@@ -532,6 +555,15 @@ function OrderConfirmationContent() {
             <Icon.PiShoppingBag size={18} />
             Continue Shopping
           </Link>
+          {isGuestOrder && (
+            <Link
+              href={`/order-tracking?ref=${encodeURIComponent(order.orderNumber)}`}
+              className="flex-1 inline-flex items-center justify-center gap-2 py-3 px-6 border-2 border-gray-200 text-gray-700 font-semibold rounded-xl hover:border-gray-300 hover:bg-gray-50 transition-colors text-sm"
+            >
+              <Icon.PiTruck size={18} />
+              Track this order
+            </Link>
+          )}
           {!isGuestOrder && <Link
             href="/my-account/orders"
             className="flex-1 inline-flex items-center justify-center gap-2 py-3 px-6 border-2 border-gray-200 text-gray-700 font-semibold rounded-xl hover:border-gray-300 hover:bg-gray-50 transition-colors text-sm"

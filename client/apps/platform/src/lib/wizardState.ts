@@ -1,3 +1,4 @@
+import { sanitizeGiftGroups, type GiftGroup, type GiftMode } from './giftingPlan';
 import { sanitizeMix, type MixShares } from './occasionMix';
 import { OCCASION_LABELS, prepareOccasionBrief, type OccasionId } from './occasionBrief';
 import { isFineCategory, sanitizeFineCategories, typesOfFine, WIZARD_TYPE_IDS, type FineCategoryId, type WizardTypeId } from './occasionCategories';import { validateBottleList, type BottleListItem } from './weddingBottleList';
@@ -76,6 +77,10 @@ export type WizardState = {
   notes: string;
   budgetRange: string;
   budgetAmount?: string;
+  /** Gifting only: recipient groups (lib/giftingPlan.ts); `guests` mirrors their total. */
+  giftGroups?: GiftGroup[];
+  /** Gifting only: one recipient or groups (see giftModeOf). */
+  giftMode?: GiftMode;
   bufferPct?: number;
   energyDrinkersPct?: number;
   sparklingService?: 'toast' | 'bar';
@@ -132,9 +137,13 @@ export function validateStep(state: WizardState, today: string): WizardErrors {
       if (brief.errors.city) errors.city = brief.errors.city;
       if (brief.errors.date) errors.date = brief.errors.date;
     }
-    if (intIn(state.guests, 1, 999) === null) errors.guests = 'Enter a whole number of guests, at least 1.';
+    if (intIn(state.guests, 1, 999) === null) errors.guests = state.occasion === 'gifting' ? 'Choose one person, or enter how many people you are buying for.' : 'Enter a whole number of guests, at least 1.';
   } else if (state.step === 'guests') {
-    if (state.occasion === 'gifting') return errors; // recipients only; hours and children do not apply
+    // Gifting: recipient groups only; hours and children do not apply.
+    if (state.occasion === 'gifting') {
+      if (intIn(state.guests, 1, 999) === null) errors.guests = 'Add at least one recipient to a group.';
+      return errors;
+    }
     if (intIn(state.hours, 1, 12) === null) errors.hours = 'Enter an event length between 1 and 12 hours.';
     const children = intIn(state.children, 0, 999);
     if (children === null) errors.children = 'Enter a whole number of children, or 0.';
@@ -194,11 +203,17 @@ export function hasWizardProgress(state: WizardState): boolean {
 }
 
 const STORAGE_KEY = 'drinksharbour-occasion-wizard';
+/**
+ * Session slot for a plan. /occasions uses the bare key; each occasion page
+ * (and /events) passes its own scope so a plan started on one page never
+ * overwrites another.
+ */
+export const wizardStorageKey = (scope?: string) => (scope ? `${STORAGE_KEY}:${scope}` : STORAGE_KEY);
 /** Re-validated read; anything unreadable is treated as no saved plan. */
-export function readWizardState(): WizardState | null {
+export function readWizardState(scope?: string): WizardState | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = window.sessionStorage.getItem(STORAGE_KEY);
+    const raw = window.sessionStorage.getItem(wizardStorageKey(scope));
     if (!raw) return null;
     const value = JSON.parse(raw) as Partial<WizardState>;
     if (!value || typeof value !== 'object') return null;
@@ -274,6 +289,8 @@ export function readWizardState(): WizardState | null {
       bufferPct: typeof value.bufferPct === 'number' && Number.isFinite(value.bufferPct) ? Math.max(0, Math.min(30, value.bufferPct)) : 10,
       categoryWeights: value.categoryWeights && typeof value.categoryWeights === 'object' ? Object.fromEntries(Object.entries(value.categoryWeights).filter(([,v]) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100).slice(0,20)) : {},
       budgetRange: typeof value.budgetRange === 'string' ? value.budgetRange.slice(0, 60) : '',
+      giftGroups: sanitizeGiftGroups(value.giftGroups),
+      giftMode: value.giftMode === 'one' || value.giftMode === 'group' ? value.giftMode : undefined,
       step: WIZARD_STEP_IDS.includes(value.step as WizardStepId) ? (value.step as WizardStepId) : 'event',
     };
     return hasWizardProgress(restored) ? restored : null;
@@ -281,14 +298,14 @@ export function readWizardState(): WizardState | null {
 }
 
 /** Persists the whole plan for this session, including where the customer stopped. */
-export function writeWizardState(state: WizardState): void {
+export function writeWizardState(state: WizardState, scope?: string): void {
   if (typeof window === 'undefined') return;
   try {
-    window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    window.sessionStorage.setItem(wizardStorageKey(scope), JSON.stringify(state));
   } catch { /* blocked storage only loses the draft */ }
 }
 
-export function clearWizardState(): void {
+export function clearWizardState(scope?: string): void {
   if (typeof window === 'undefined') return;
-  try { window.sessionStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
+  try { window.sessionStorage.removeItem(wizardStorageKey(scope)); } catch { /* ignore */ }
 }

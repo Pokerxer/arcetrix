@@ -3,6 +3,7 @@ import { PiUserBold } from 'react-icons/pi';
 import { occasionLabel } from '@/lib/occasionBrief';
 import { WIZARD_PACE_LABELS, type WizardPace } from '@/lib/wizardState';
 import type { StepProps } from '../wizardSteps';
+import GiftGroupsEditor from './GiftGroupsEditor';
 
 const paceCopy: Record<WizardPace, string> = {
   relaxed: 'Mostly toasting and one or two drinks each',
@@ -83,11 +84,10 @@ export default function GuestsStep({ state, errors, onPatch }: StepProps) {
         <p className="text-sm font-bold text-gray-950">{gifting ? 'Recipients' : 'Total guests'}</p>
         {total > 0 && <span className="rounded-full border border-gray-200 bg-white px-3 py-1 text-xs font-semibold text-gray-700">{total.toLocaleString('en-NG')} {gifting ? (total === 1 ? 'recipient' : 'recipients') : (total === 1 ? 'person' : 'people')}</span>}
       </div>
-      {gifting ? <div className="mt-3 max-w-xs">
-        <span className={sliderLabel}>Recipients *</span>
-        <Stepper id="wizard-guests" value={state.guests} onValue={value => onPatch({ guests: value })} suffix="people"
-          errorId="wizard-guests-error" error={errors.guests} increaseLabel="recipients" />
-      </div> : <>
+      {gifting ? <>
+        <p className="mt-1 text-xs leading-5 text-gray-600">{state.giftMode === 'one' || (!state.giftMode && state.guests === '1') ? 'Choose the gift format and, if you like, a budget. The format sets how many bottles the gift needs.' : 'Group recipients who get the same kind of gift — for example clients with a hamper and staff with one bottle. Each group’s format sets how many bottles the plan needs.'}</p>
+        <GiftGroupsEditor state={state} error={errors.guests} onPatch={onPatch} />
+      </> : <>
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
           <div>
             <span className={sliderLabel}>Adults (18+) · {total > 0 ? `${adultsPct}%` : '—'}</span>

@@ -62,7 +62,12 @@ export default function BuilderProductRow({ line: l, sectionSubtotal, onOpenCata
             Select from catalogue…
           </button>
         )}
-        <p className="text-xs text-gray-400">{[l.tenantName, l.sizeName].filter(Boolean).join(' · ')}{l.availableStock === 0 ? ' · out of stock' : ''}</p>
+        <p className="text-xs text-gray-400">{[l.tenantName, l.sizeName].filter(Boolean).join(' · ')}</p>
+        {l.availableStock === 0 && (
+          <p role="note" className="mt-0.5 inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-700">
+            <Icon.PiWarningBold size={12} /> Out of stock — remove or restock before creating the order
+          </p>
+        )}
         <textarea value={l.description || ''} onChange={(e) => onUpdate(l.key, { description: e.target.value })}
           rows={1} placeholder="Add a line note (printed on the documents)…" data-label="Line note"
           className="mt-1 w-full resize-none rounded-md bg-gray-50 px-2 py-1 text-xs text-gray-600 outline-none focus:bg-white focus:ring-1 focus:ring-brand/40" />

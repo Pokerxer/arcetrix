@@ -92,6 +92,7 @@ export interface StockTransfer {
   warehouseAccess?: { dispatch: boolean; receive: boolean };
   status: TransferStatus;
   currency?: string;
+  internalSale?: boolean;
   items: TransferItem[];
   notes?: string;
   scheduledDate?: string;
@@ -180,6 +181,7 @@ export const stockTransferService = {
       deliveryCharge?: number;
       status?: 'draft' | 'confirmed';
       currency?: string;
+      internalSale?: boolean;
       warehouseRecommendation?: {key: string; coverDays: number};
     },
     token: string
@@ -230,6 +232,7 @@ export const stockTransferService = {
       scheduledDate: string;
       deliveryCharge: number;
       currency: string;
+      internalSale: boolean;
     }>,
     token: string
   ) {

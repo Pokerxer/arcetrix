@@ -140,6 +140,17 @@ export default function FinishChoice({ state, rows, onReceipt, headingRef }: Pro
     </div>}
     {choice === 'cart' && added !== null && remainingItems.length > 0 && form(remainingItems)}
 
+    {/* Nothing in the shop can take this list today: the Add button is
+        permanently disabled, so the agent form is offered right here instead
+        of dead-ending on "send these after adding the rest". */}
+    {choice === 'cart' && added === null && !checking && cart.lines.length === 0 && cart.blocked.length > 0 && <>
+      <div className="rounded-2xl bg-[#fff8ec] px-4 py-3 sm:px-5">
+        <p className="text-sm font-bold text-gray-950">Send this list to our team instead.</p>
+        <p className="mt-1 text-xs leading-5 text-gray-700">Nothing on it is buyable in the shop right now. A person on our team sources the bottles — including the ones the shop is out of or the brands not chosen yet — and replies with the total price before you pay anything.</p>
+      </div>
+      {form(state.items)}
+    </>}
+
     {choice === 'agent' && <>
       <div className="rounded-2xl bg-[#fff8ec] px-4 py-3 sm:px-5">
         <p className="text-sm font-bold text-gray-950">How it works</p>

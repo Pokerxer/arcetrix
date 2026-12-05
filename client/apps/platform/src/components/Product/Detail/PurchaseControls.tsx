@@ -1,19 +1,25 @@
 'use client';
 import type {ReactNode} from 'react';
 import {PiMinus,PiPlus,PiShoppingCart} from 'react-icons/pi';
+import {RETAIL_MAX_ORDER} from './purchase-quantity';
 import type {purchaseLimits} from './purchase-quantity';
-export default function PurchaseControls({quantity,limits,blocked,adding,size,seller,currency,total,onChange,onAdd,children}: {
+export default function PurchaseControls({quantity,limits,blocked,adding,size,seller,currency,total,stockLabel,onChange,onAdd,children}: {
   quantity:number; limits:ReturnType<typeof purchaseLimits>; blocked?:boolean; adding:boolean;
-  size?:string; seller?:string; currency:string; total:number;
+  size?:string; seller?:string; currency:string; total:number; stockLabel?:string;
   onChange:(change:number)=>void; onAdd:()=>void; children?:ReactNode;
 }) {
   const disabled=blocked || adding || !limits.canBuy || quantity < limits.min || quantity > limits.max;
+  // Wholesale caps (stock far beyond retail volumes) are not retail info — they
+  // surface in the collapsed "Buying in bulk?" section instead (audit item 6).
+  const orderRange = limits.canBuy && limits.max <= RETAIL_MAX_ORDER
+    ? `Order ${limits.min}–${limits.max} items` : '';
+  const status = blocked ? 'Refresh seller availability before ordering.' : !limits.canBuy
+    ? limits.max > 0 ? 'Available stock cannot meet the minimum order. Choose another size or seller.' : 'This option is unavailable. Choose another size or seller.'
+    : [stockLabel || 'In stock', orderRange, `Total ${currency}${total.toLocaleString('en-NG',{maximumFractionDigits:0})}`].filter(Boolean).join(' · ');
   return <section aria-label="Purchase this drink" className="sticky bottom-0 z-20 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm md:static pb-[max(1rem,env(safe-area-inset-bottom))]">
     <div className="mb-3 min-w-0">
       <p className="truncate text-sm font-semibold text-zinc-900">{size ? `${size}${seller ? ` · ${seller}` : ''}` : 'Choose a seller and size'}</p>
-      <p role="status" className="mt-1 text-xs text-zinc-500">{blocked ? 'Refresh seller availability before ordering.' : limits.canBuy
-        ? `Order ${limits.min}–${limits.max} items · Total ${currency}${total.toLocaleString('en-NG',{maximumFractionDigits:0})}`
-        : limits.max > 0 ? 'Available stock cannot meet the minimum order. Choose another size or seller.' : 'This option is unavailable. Choose another size or seller.'}</p>
+      <p role="status" className="mt-1 text-xs text-zinc-500">{status}</p>
     </div>
     <div className="flex flex-col gap-3 sm:flex-row">
       <div className="flex items-center justify-between rounded-xl border border-zinc-200 sm:shrink-0">
@@ -28,6 +34,6 @@ export default function PurchaseControls({quantity,limits,blocked,adding,size,se
         <PiShoppingCart size={20} aria-hidden/>{adding ? 'Adding…' : disabled ? 'Currently unavailable' : `Add to cart · ${currency}${total.toLocaleString('en-NG',{maximumFractionDigits:0})}`}
       </button>
     </div>
-    <div className="mt-3">{children}</div>
+    {children && <div className="mt-3">{children}</div>}
   </section>;
 }

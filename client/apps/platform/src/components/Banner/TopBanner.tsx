@@ -3,6 +3,7 @@
 import React from 'react';
 import Marquee from 'react-fast-marquee';
 import AnnouncementBanner from './AnnouncementBanner';
+import { DELIVERY_COPY } from '@/lib/deliveryCopy';
 
 interface TopBannerProps {
   textColor?: string;
@@ -19,7 +20,7 @@ const TopBanner: React.FC<TopBannerProps> = ({
     'Get 10% off on selected items',
     'New customers save 10% with the code GET10',
     '10% off swim suits',
-    'Free shipping on all orders over $50',
+    'Free delivery: ' + DELIVERY_COPY.compact,
     '10% off on all summer essentials!',
     'Get summer-ready: 10% off swim suits',
     '10% off on all product'

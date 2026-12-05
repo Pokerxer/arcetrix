@@ -6,11 +6,11 @@ const checks = [
   ['Credentials', process.execPath, ['scripts/quality/secret-scan.mjs']],
   ['Quality tooling', 'npm', ['run', 'test:quality']],
   ['API tests', 'npm', ['--prefix', 'server', 'test']],
-  ['Dashboard types', 'pnpm', ['--dir', 'client', '--filter', 'admin', 'type:check']],
-  ['Storefront types', 'pnpm', ['--dir', 'client', '--filter', 'platform', 'type:check']],
-  ['Dashboard lint', 'pnpm', ['--dir', 'client', '--filter', 'admin', 'lint']],
-  ['Storefront lint', 'pnpm', ['--dir', 'client', '--filter', 'platform', 'lint']],
-  ['Dashboard tests', 'pnpm', ['--dir', 'client', '--filter', 'admin', 'test']],
+  ['Dashboard types', 'pnpm', ['--dir', 'client', '--filter', 'arcetrix-core', 'type:check']],
+  ['Storefront types', 'pnpm', ['--dir', 'client', '--filter', 'drinksharbour', 'type:check']],
+  ['Dashboard lint', 'pnpm', ['--dir', 'client', '--filter', 'arcetrix-core', 'lint']],
+  ['Storefront lint', 'pnpm', ['--dir', 'client', '--filter', 'drinksharbour', 'lint']],
+  ['Dashboard tests', 'pnpm', ['--dir', 'client', '--filter', 'arcetrix-core', 'test']],
 ];
 const failed = [];
 for (const [name, command, args] of checks) {

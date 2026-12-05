@@ -82,6 +82,37 @@ async function requireNewPaymentAttempt(funding, actor, requestKey) {
     ...(owned && claim.initialization ? { details: { provider, reference: claim.reference } } : {}),
   });
 }
+// The checkout key lives in the shopper's browser and survives an abandoned
+// payment, so a later attempt after the cart/shipping/coupon changed arrives
+// with the same key and a new total. Never reuse the old charge for the new
+// amount; tell the client to start a fresh key (it already does on
+// CHECKOUT_PAYMENT_RESTART) unless the old charge may have been paid.
+// Gateway pending/not-found = never completed: the old claim stays open so a
+// late completion of that checkout still settles as its own order.
+async function releaseRepricedAttempt(claim, actor) {
+  const restart = () => Object.assign(new ConflictError('Your order total changed. Starting a new payment.'), { code: 'CHECKOUT_PAYMENT_RESTART' });
+  const owned = ownsClaim(actor, claim) && claim.account === 'platform' && !claim.quotation && !claim.order && !claim.receipt;
+  let status = 'unknown';
+  if (owned && ['ready', 'uncertain'].includes(claim.state) && ['korapay', 'opay'].includes(claim.provider)) {
+    try {
+      if (claim.provider === 'korapay') {
+        const result = await require('./payment.service').verifyKorapayCharge(claim.reference, { timeout: 8000 });
+        status = result.success ? 'paid' : isUnpaidKorapayCharge(result, claim.reference) ? 'failed' : 'open';
+      } else {
+        const result = await require('./opayCashier').verifyCharge(claim);
+        status = result.success ? 'paid' : ['FAIL', 'CLOSE'].includes(result.gatewayStatus) ? 'failed' : 'open';
+      }
+    } catch (error) {
+      if (error.code === 'KORAPAY_CHARGE_NOT_FOUND') status = 'open';
+    }
+  }
+  if (status === 'failed') { await closeUnpaidAttempt(claim); throw restart(); }
+  if (status === 'open') throw restart();
+  throw Object.assign(new ConflictError('A previous payment for a different total needs checking before you pay again.'), {
+    code: 'CHECKOUT_PAYMENT_IN_PROGRESS',
+    ...(owned && claim.initialization ? { details: { provider: claim.provider, reference: claim.reference } } : {}),
+  });
+}
 const minor = n => Math.round(Number(n) * 100);
 function fingerprint(data) {
   return crypto.createHash('sha256').update(JSON.stringify({ user: String(data.user || ''), items: data.items.map(i => ({
@@ -107,7 +138,7 @@ async function initialize(provider, actor, amount, currency, email, metadata = {
   let retryRejected = false;
   if (prior) {
     if (prior.state === 'closed') throw Object.assign(new ConflictError('Start a new payment attempt.'), { code: 'CHECKOUT_PAYMENT_RESTART' });
-    if (minor(prior.amount) !== minor(amount) || prior.currency !== currency) throw new ConflictError('Payment key already used for another amount');
+    if (minor(prior.amount) !== minor(amount) || prior.currency !== currency) await releaseRepricedAttempt(prior, actor);
     if (prior.quotation !== quotation) throw new ConflictError('Payment key belongs to another checkout');
     if (prior.initialization) {
       if (extraMetadata?.orderId && (extraMetadata.orderChannelSnapshot || prior.channelSnapshot)) {

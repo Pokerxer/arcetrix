@@ -103,6 +103,20 @@
     }
 }
 
+/* ── Mini-cart drawer (mobile bottom sheet) ────────────────────────────────
+   The sheet must never escape the viewport. `dvh` is the correct unit, but
+   browsers without it (pre-15.4 iOS Safari) discard the declaration and fall
+   back to height:auto — a content-tall sheet anchored to bottom:0 then grows
+   off the TOP of the screen. Declare the universally supported vh first and
+   upgrade to dvh where it exists. */
+.cart-drawer-sheet {
+    height: 92vh;
+    height: 92dvh;
+    max-height: 92vh;
+    max-height: 92dvh;
+    overscroll-behavior: contain;
+}
+
 .checkout-block {
     .deli_type {
         .item {

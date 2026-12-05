@@ -173,3 +173,18 @@ test('fractional fees round to whole naira', () => {
   assert.strictEqual(partial.waivedAmount, 5_000);
   assert.strictEqual(partial.payableFee, 2_501);
 });
+
+// 2026-12-05: the owner removed the first-purchase free delivery. The switch in
+// FIRST_ORDER_PERK must win over every other reason, guests included, so no
+// surface keeps advertising "sign in for free delivery".
+test('first-order perk is switched off and reports disabled to everyone', async () => {
+  const { FIRST_ORDER_PERK: offer, evaluateFirstOrderPerk: evaluate } = require('../services/firstOrderPerk.helpers');
+  const service = require('../services/firstOrderPerk.service');
+  assert.equal(offer.active, false);
+  assert.equal(await service.isPerkEnabled(), false);
+  const guest = await service.resolveFirstOrderPerk({ user: null, subtotal: 80_000, state: 'FCT', baseFee: 3_000 });
+  assert.equal(guest.reason, 'disabled');
+  assert.equal(guest.eligible, false);
+  assert.equal(guest.payableFee, 3_000);
+  assert.equal(evaluate({ signedIn: false, enabled: false, subtotal: 80_000, state: 'FCT', baseFee: 3_000 }).reason, 'disabled');
+});

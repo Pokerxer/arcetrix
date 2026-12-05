@@ -24,6 +24,7 @@ async function receiveStockTransferLines(
 
   const money = computeTransferMoney(transfer.items, transfer.deliveryCharge);
   const touched = new Set();
+  const costLines = [];
   const inSession = query => session ? query.session(session) : query;
   const writeOptions = session ? { session, ordered: true } : undefined;
 
@@ -47,11 +48,16 @@ async function receiveStockTransferLines(
     if (!src || src.currentQuantity < qty) {
       throw new ValidationError(`Insufficient stock for "${item.subProductName}"`);
     }
-    await batchService.transferBatchesFefo({
+    const allocations = await batchService.transferBatchesFefo({
       tenantId, subProduct: item.subProductId, size: item.sizeId || src.size,
       fromWarehouse: transfer.sourceWarehouse, toWarehouse: transfer.destinationWarehouse,
       quantity: qty, destUnitCost: eff,
+      ...(transfer.internalSale !== false ? { captureSourceCost: true } : {}),
     }, session);
+    if (transfer.internalSale !== false) costLines.push({
+      itemIndex: i,
+      layers: (allocations || []).map(({ quantity, unitCost }) => ({ quantity, unitCost })),
+    });
     src.currentQuantity -= qty;
     // Dispatched lines were held at the source (stockTransferHold.js); the
     // units now leave for real, so the matching part of the hold goes too.
@@ -129,6 +135,7 @@ async function receiveStockTransferLines(
   }
 
   for (const subId of touched) await recalcSubProductStock(subId, session, tenantId);
+  return costLines;
 }
 
 module.exports = { receiveStockTransferLines };

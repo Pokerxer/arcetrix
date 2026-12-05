@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import * as Icon from 'react-icons/pi';
+import { DELIVERY_COPY } from '@/lib/deliveryCopy';
 
 export default function VIPSignup() {
   const [email, setEmail] = useState('');
@@ -26,7 +27,7 @@ export default function VIPSignup() {
     { icon: Icon.PiPercentBold, title: 'Exclusive Discounts', desc: 'Up to 30% off on select products' },
     { icon: Icon.PiGiftBold, title: 'Early Access', desc: 'Be the first to know about new arrivals' },
     { icon: Icon.PiStarBold, title: 'VIP Events', desc: 'Invites to exclusive tasting events' },
-    { icon: Icon.PiTruckBold, title: 'Free Delivery', desc: 'Free shipping on all orders' },
+    { icon: Icon.PiTruckBold, title: 'Free Delivery', desc: DELIVERY_COPY.compact },
   ];
 
   return (

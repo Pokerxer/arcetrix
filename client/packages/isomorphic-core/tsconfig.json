@@ -3,9 +3,12 @@
   "exclude": ["dist", "build", "node_modules"],
   "compilerOptions": {
     "baseUrl": ".",
+    "declaration": false,
+    "declarationMap": false,
     "paths": {
-      "@core/*": ["./src/*"]
+      "@core/*": ["./src/*"],
+      "@/*": ["../../apps/admin/src/*"]
     }
   },
-  "include": [".", "./types/**/*.ts"]
+  "include": [".", "./types/**/*.ts", "../../apps/admin/types/**/*.d.ts"]
 }

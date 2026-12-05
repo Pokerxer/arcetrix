@@ -6,6 +6,7 @@ import { API_URL } from '@/lib/api';
 import { fetchWithAuth } from '@/lib/fetchWithAuth';
 import { useAccount } from './AccountShell';
 import type { Order } from './_types';
+import { formatNaira } from 'commerce-core';
 import StatCard from './_components/StatCard';
 import OrderCard from './_components/OrderCard';
 import OrderCardSkeleton from './_components/OrderCardSkeleton';
@@ -13,12 +14,15 @@ import ProfileInfo from './_components/ProfileInfo';
 import ProfileForm from './_components/ProfileForm';
 import ShopInterestSettings from './_components/ShopInterestSettings';
 
-const fmt = (n: number) => new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(n);
+// Shared NGN formatter (commerce-core) — same money style as the cart,
+// wishlist and order-history pages.
+const fmt = formatNaira;
 
 export default function AccountOverviewPage() {
   const { user, setUser, token } = useAccount();
   const [orders, setOrders] = useState<Order[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(true);
+  const [ordersError, setOrdersError] = useState(false);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -28,13 +32,20 @@ export default function AccountOverviewPage() {
     if (user) setForm({ firstName: user.firstName || '', lastName: user.lastName || '', phone: user.phone || '' });
   }, [user]);
 
-  useEffect(() => {
+  const loadOrders = () => {
     if (!token) return;
+    setOrdersError(false);
     fetchWithAuth(`${API_URL}/api/orders/my-orders`)
-      .then(r => r.ok ? r.json() : null)
+      .then(r => r.ok ? r.json() : Promise.reject(new Error(String(r.status))))
       .then(data => { if (data) setOrders(data.data?.orders || data.orders || []); })
-      .catch(() => {})
+      .catch(() => setOrdersError(true))
       .finally(() => setOrdersLoading(false));
+  };
+
+  useEffect(() => {
+    setOrdersLoading(true);
+    loadOrders();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
   const handleSave = async (e: React.FormEvent) => {
@@ -107,7 +118,7 @@ export default function AccountOverviewPage() {
           <div className="p-6 space-y-4">
             {[...Array(3)].map((_, i) => <OrderCardSkeleton key={i} />)}
           </div>
-        ) : recentOrders.length === 0 ? (
+        ) : recentOrders.length === 0 && !ordersError ? (
           <div className="p-10 text-center">
             <Icon.PiPackageBold size={40} className="mx-auto text-stone-200 mb-3" />
             <p className="font-semibold text-stone-700 mb-1">No orders yet</p>
@@ -115,6 +126,23 @@ export default function AccountOverviewPage() {
             <Link href="/shop" className="inline-flex items-center gap-2 bg-gradient-to-br from-red-700 to-red-900 text-white px-6 py-2.5 rounded-xl font-bold text-sm">
               <Icon.PiShoppingCart size={15} /> Start Shopping
             </Link>
+          </div>
+        ) : ordersError ? (
+          <div className="p-10 text-center">
+            <Icon.PiWarningCircleBold size={40} className="mx-auto text-red-200 mb-3" />
+            <p className="font-semibold text-stone-700 mb-1">Your orders didn&apos;t load</p>
+            <p className="text-sm text-stone-400 mb-5">We couldn&apos;t reach your order history. Check your connection and try again.</p>
+            <div className="flex items-center justify-center gap-3 flex-wrap">
+              <button
+                onClick={loadOrders}
+                className="inline-flex items-center gap-2 bg-gradient-to-br from-red-700 to-red-900 text-white px-5 py-2.5 rounded-xl font-bold text-sm hover:from-red-800 hover:to-red-950 transition-all"
+              >
+                <Icon.PiArrowClockwiseBold size={14} /> Try Again
+              </button>
+              <Link href="/shop" className="inline-flex items-center gap-2 border border-stone-200 text-stone-600 px-5 py-2.5 rounded-xl font-semibold text-sm hover:border-red-200 hover:text-red-700 transition-all">
+                Start Shopping
+              </Link>
+            </div>
           </div>
         ) : (
           <div className="p-6 space-y-4">

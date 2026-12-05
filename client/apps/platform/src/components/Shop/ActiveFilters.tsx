@@ -15,6 +15,8 @@ interface ActiveFiltersProps {
   onClearSearch?: () => void;
   /** Catalog price bounds — a priceRange equal to these is "no price filter". */
   defaultPriceRange?: { min: number; max: number };
+  /** Facet value → human label (deduped taxonomy). */
+  facetLabels?: Record<string, string>;
 }
 
 interface FilterChip {
@@ -51,6 +53,7 @@ const CONFIGS: Partial<Record<keyof FilterState, {
   volumeRange:     { label: 'Volume',     icon: <Icon.PiDrop size={12} /> },
   showOnlySale:    { label: 'On Sale',    icon: <Icon.PiTagSimple size={12} />,    color: 'sale' },
   sortOption:      { label: 'Sort',       icon: <Icon.PiArrowsDownUp size={12} />, color: 'sort' },
+  inStockOnly:     { label: 'Availability', icon: <Icon.PiCube size={12} /> },
 };
 
 const DEFAULT_PRICE = { min: 0, max: 100000 };
@@ -117,9 +120,18 @@ const ActiveFilters: React.FC<ActiveFiltersProps> = ({
   searchQuery,
   onClearSearch,
   defaultPriceRange,
+  facetLabels,
 }) => {
   const priceDefaults = defaultPriceRange ?? DEFAULT_PRICE;
   const [expanded, setExpanded] = useState(false);
+
+  // Facet chips prefer the taxonomy's human label; a value the taxonomy
+  // doesn't know (typed by hand in a URL) still gets a readable fallback.
+  const facetValueLabel = useCallback(
+    (key: keyof FilterState, value: string) =>
+      facetLabels?.[value] ?? (CONFIGS[key]?.formatValue ? String(CONFIGS[key]!.formatValue!(value)) : titleCase(value)),
+    [facetLabels],
+  );
 
   const chips = useMemo(() => {
     const result: FilterChip[] = [];
@@ -168,6 +180,11 @@ const ActiveFilters: React.FC<ActiveFiltersProps> = ({
       addChip('minRating', String(filters.minRating), `${filters.minRating}+ Stars`, 'rating');
     }
 
+    // ── In stock state ─────────────────────────────────────────────────────
+    if (filters.inStockOnly === false) {
+      addChip('inStockOnly', 'false', 'Includes out of stock');
+    }
+
     // ── Array filters ──────────────────────────────────────────────────────
     const arrayKeys: (keyof FilterState)[] = [
       'categoryType', 'subCategoryType', 'brand', 'originCountry', 'flavorCategory',
@@ -179,7 +196,7 @@ const ActiveFilters: React.FC<ActiveFiltersProps> = ({
       values.forEach(v => {
         if (!v) return;
         const str = String(v);
-        const fmt = CONFIGS[key]?.formatValue ? CONFIGS[key]!.formatValue!(str) : titleCase(str);
+        const fmt = facetValueLabel(key, str);
         addChip(key, str, fmt);
       });
     });
@@ -203,7 +220,7 @@ const ActiveFilters: React.FC<ActiveFiltersProps> = ({
     }
 
     return result;
-  }, [filters, searchQuery, priceDefaults]);
+  }, [filters, searchQuery, priceDefaults, facetValueLabel]);
 
   const removeChip = useCallback((chip: FilterChip) => {
     switch (chip.key) {
@@ -215,6 +232,9 @@ const ActiveFilters: React.FC<ActiveFiltersProps> = ({
         break;
       case 'showOnlySale':
         updateFilter('showOnlySale', false);
+        break;
+      case 'inStockOnly':
+        updateFilter('inStockOnly', true);
         break;
       case 'minRating':
         updateFilter('minRating', null);

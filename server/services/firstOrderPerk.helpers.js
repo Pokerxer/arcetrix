@@ -16,6 +16,11 @@
  * to drift when marketing changes the terms.
  */
 const FIRST_ORDER_PERK = {
+  // Switched OFF by the owner on 2026-12-05: the first-purchase ₦50k/₦5k free
+  // delivery is removed. The standing thresholds in data/shipping-zones.js
+  // (₦2M FCT, ₦10M elsewhere) are unaffected. Set back to true to restore it;
+  // the FIRSTDELIVERY coupon kill switch only matters while this is true.
+  active:      false,
   couponCode:  'FIRSTDELIVERY',
   minSubtotal: 50_000,
   maxWaiver:    5_000,
@@ -88,8 +93,10 @@ function evaluateFirstOrderPerk(input = {}) {
 
   // Checked in priority order so the UI shows one clear next step. "Sign in"
   // outranks "spend more" — signing in costs the customer nothing.
-  if (!signedIn)              return deny('not_signed_in');
+  // A switched-off offer outranks everything: never tell a guest to sign in
+  // for a perk that no longer exists.
   if (!enabled)               return deny('disabled');
+  if (!signedIn)              return deny('not_signed_in');
   if (hasPriorOrder)          return deny('already_purchased');
   if (!isPerkState(state))    return deny('outside_zone');
   if (toAmount(subtotal) < FIRST_ORDER_PERK.minSubtotal) return deny('below_minimum');

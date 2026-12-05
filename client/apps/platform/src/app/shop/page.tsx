@@ -1140,7 +1140,7 @@ function flavorName(flavor: string): string {
 }
 
 function isNoIndexFilter(params: Record<string, string>): boolean {
-  const noIndexKeys    = ['minPrice', 'maxPrice', 'minABV', 'maxABV', 'minRating', 'sort', 'volume', 'size', 'saleType'];
+  const noIndexKeys    = ['minPrice', 'maxPrice', 'minABV', 'maxABV', 'minRating', 'sort', 'volume', 'size', 'saleType', 'inStock'];
   const meaningfulKeys = ['category', 'subcategory', 'brand', 'origin', 'flavor', 'sale', 'search'];
   return noIndexKeys.some(k => params[k]) && !meaningfulKeys.some(k => params[k]);
 }

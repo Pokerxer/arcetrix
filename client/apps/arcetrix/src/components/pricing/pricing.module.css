@@ -1,0 +1,289 @@
+/* Pricing page frame: tokens, hero, section chrome and shared controls.
+   Card-level styles live in ./plan-cards.module.css. Brand colours come from
+   globals.css tokens (--accent, --accent-text, --line, --dur, --ease, --header-h). */
+.page {
+  --price-text: #251915;
+  --price-muted: #60514c;
+  --price-rule: #e8dad5;
+  --price-tint: #fcf6f3;
+}
+
+.hero,
+.section,
+.market {
+  max-width: 1260px;
+  margin-inline: auto;
+}
+
+/* ---------- Hero (inside the header band) ---------- */
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(300px, 0.9fr);
+  align-items: end;
+  gap: clamp(32px, 8vw, 120px);
+  padding-block: clamp(56px, 8vw, 126px);
+}
+
+.hero h1 {
+  max-width: 13ch;
+  margin: 0 0 22px;
+  font-size: clamp(49px, 6.8vw, 104px);
+  font-weight: 520;
+  letter-spacing: -0.08em;
+  line-height: 0.95;
+  text-wrap: balance;
+}
+
+.hero p {
+  max-width: 44ch;
+  color: var(--muted);
+  font-size: clamp(17px, 1.4vw, 21px);
+  line-height: 1.55;
+}
+
+/* "Which one are you?" targets: two rows, equal weight. */
+
+.heroLinks {
+  display: grid;
+  border-top: 1px solid rgb(255 255 255 / 42%);
+}
+
+.heroLinks a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 15px 8px 15px 0;
+  border-bottom: 1px solid rgb(255 255 255 / 42%);
+  transition: background-color var(--dur) var(--ease);
+}
+
+.heroLinks a:hover {
+  background: rgb(255 255 255 / 8%);
+}
+
+.heroTarget {
+  display: grid;
+  gap: 3px;
+}
+
+.heroKicker {
+  font: 500 12px/1.4 ui-monospace, "Courier New", monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  color: var(--muted);
+}
+
+.heroTarget strong {
+  display: block;
+  font-size: 19px;
+}
+
+.heroTarget small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.heroArrow {
+  flex: none;
+  color: var(--accent-text);
+  font-size: 19px;
+  line-height: 1;
+  transition: transform var(--dur) var(--ease);
+}
+
+.heroLinks a:hover .heroArrow {
+  transform: translateY(3px);
+}
+
+/* ---------- Sections ---------- */
+
+.section {
+  position: relative;
+  isolation: isolate;
+  padding-block: clamp(52px, 7vw, 96px);
+  scroll-margin-top: calc(var(--header-h, 90px) + 16px);
+  color: var(--price-text);
+}
+
+.section + .section {
+  border-top: 1px solid var(--price-rule);
+}
+
+/* Websites section sits on a full-bleed tint so #core and #websites read as
+   two distinct lands (same full-bleed technique as .band). */
+.section.sectionTint {
+  border-top: 0;
+}
+
+.section.sectionTint::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-block: 0;
+  left: calc(50% - 50vw);
+  right: calc(50% - 50vw);
+  border-top: 1px solid var(--price-rule);
+  background: var(--price-tint);
+}
+
+.sectionKicker {
+  margin: 0 0 12px;
+  font: 500 12px/1.4 ui-monospace, "Courier New", monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  color: var(--accent-text);
+}
+
+.sectionIntro,
+.market {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 18px 32px;
+}
+
+.sectionIntro {
+  margin-bottom: 28px;
+}
+
+.section h2,
+.market h2 {
+  margin: 0;
+  font-size: clamp(34px, 4.6vw, 63px);
+  font-weight: 520;
+  letter-spacing: -0.065em;
+  line-height: 1.04;
+}
+
+.sectionLead {
+  max-width: 63ch;
+  margin-top: 10px;
+  color: var(--price-muted);
+  line-height: 1.55;
+}
+
+/* ---------- Trial note (prominent, calm) ---------- */
+
+.trialNote {
+  margin: 0 0 26px;
+  padding: 14px 18px;
+  border: 1px solid var(--price-rule);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  background: var(--price-tint);
+  color: var(--price-text);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.trialNote strong {
+  font-weight: 650;
+}
+
+/* ---------- Shared controls ---------- */
+
+.textLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--accent);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  transition: color var(--dur) var(--ease);
+}
+
+.textLink:hover {
+  color: var(--secondary);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: start;
+  min-height: 48px;
+  padding: 10px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 650;
+  text-align: center;
+  transition: background-color var(--dur) var(--ease);
+}
+
+.button:hover {
+  background: #fbe6e0;
+}
+
+.checkoutButton {
+  background: var(--accent);
+  color: #fff;
+}
+
+.checkoutButton:hover {
+  background: #850101;
+}
+
+/* ---------- DrinksHarbour market note ---------- */
+
+.market {
+  align-items: center;
+  margin-bottom: 46px;
+  padding-block: 28px;
+  border-top: 1px solid var(--price-rule);
+  color: var(--price-text);
+}
+
+.market h2 {
+  font-size: clamp(28px, 3.2vw, 44px);
+}
+
+.market p {
+  max-width: 63ch;
+  margin-top: 10px;
+  color: var(--price-muted);
+  line-height: 1.55;
+}
+
+.market .button {
+  align-self: center;
+}
+
+/* ---------- Responsive (frame) ---------- */
+
+@media (max-width: 690px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .sectionIntro,
+  .market {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .market .button {
+    align-self: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .heroLinks a,
+  .heroLinks a:hover .heroArrow,
+  .textLink,
+  .button {
+    transition: none;
+  }
+
+  .heroLinks a:hover .heroArrow {
+    transform: none;
+  }
+}

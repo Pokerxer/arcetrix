@@ -121,9 +121,9 @@ function settlePayment(salesOrder, lines, byId) {
 }
 
 /** Default unit-cost lookup: SubProduct.costPrice (0 if missing/not found). */
-async function defaultGetUnitCost(subproductId) {
+async function defaultGetUnitCost(subproductId, _sizeId, tenantId) {
   const SubProduct = require('../models/SubProduct');
-  const sp = await SubProduct.findById(subproductId).select('costPrice').lean();
+  const sp = await SubProduct.findOne({ _id: subproductId, tenant: tenantId }).select('costPrice').lean();
   return sp?.costPrice || 0;
 }
 
@@ -179,10 +179,9 @@ async function fulfillOrder({ salesOrder, tenantId, warehouseId, fulfillLines, u
     }
 
     item.postedQty = item.fulfilledQty;
-    postedLines.push(pl);
-
     const qty = pl.qty;
-    const unitCost = await getUnitCost(item.subproduct, item.size);
+    const unitCost = await getUnitCost(item.subproduct, item.size, tenantId);
+    postedLines.push({ ...pl, profitUnitCost: unitCost || undefined });
     const payload = buildSalesRow({
       tenantId, item, qty, paymentMethod, unitCost, revenue,
       channelDetail: `Sales order ${salesOrder.soNumber}`,
@@ -198,7 +197,7 @@ async function fulfillOrder({ salesOrder, tenantId, warehouseId, fulfillLines, u
   if (postedLines.length > 0) {
     salesOrder.fulfillments.push({
       warehouseId,
-      items: postedLines.map((pl) => ({ lineId: String(pl._id), qty: pl.qty })),
+      items: postedLines.map((pl) => ({ lineId: String(pl._id), qty: pl.qty, profitUnitCost: pl.profitUnitCost })),
       status: 'posted', at: new Date(), by: userId,
     });
   }
@@ -256,7 +255,7 @@ async function returnOrder({ salesOrder, tenantId, warehouseId, returnLines, use
             warehouse: warehouseId, quantity: qty,
             balanceAfter: row && Number.isFinite(row.currentQuantity) ? row.currentQuantity : undefined,
             reference: salesOrder.soNumber, referenceType: 'return', performedBy: userId,
-            relatedSalesOrder: salesOrder._id,
+            relatedSalesOrder: salesOrder._id, relatedSalesOrderLine: item._id,
           });
         } catch (_) { /* history non-fatal */ }
       }

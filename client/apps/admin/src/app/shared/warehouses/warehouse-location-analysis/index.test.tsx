@@ -21,6 +21,9 @@ vi.mock('./history-panel', () => ({
     </div>
   ),
 }));
+vi.mock('./profit-analysis', () => ({
+  default: ({ warehouseId }: { warehouseId: string }) => <div>Profit scope {warehouseId}</div>,
+}));
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -43,6 +46,8 @@ it('opens each history inside the verified warehouse and links back to its stock
     fireEvent.click(screen.getByRole('tab', { name: label }));
     expect(screen.getByText(`History scope one ${kind}`)).toBeTruthy();
   }
+  fireEvent.click(screen.getByRole('tab', { name: 'Profit analysis' }));
+  expect(screen.getByText('Profit scope one')).toBeTruthy();
   expect(warehouseService.getWarehouseById).toHaveBeenCalledWith('one', 't');
 });
 it('does not mount stock or history when the warehouse is unavailable', async () => {

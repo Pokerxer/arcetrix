@@ -1,7 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { rememberInvitation, scheduleInvitation } from './chatInvitation';
+
+// Cart/checkout own the bottom of the viewport (persistent checkout bar and
+// cart drawer at z-[60]); hide the launcher there instead of covering the CTA.
+const HIDDEN_ROUTES = /^\/(?:cart(?:\/|$)|checkout(?:\/|$)|invoice(?:\/|$)|my-account\/pay(?:\/|$))/;
 
 function getSessionStorage() {
   try { return window.sessionStorage; } catch { return null; }
@@ -14,9 +19,11 @@ interface ChatLauncherProps {
 }
 
 export default function ChatLauncher({ isOpen, unread, onToggle }: ChatLauncherProps) {
+  const pathname = usePathname();
   const [showInvitation, setShowInvitation] = useState(false);
   const interacted = useRef(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const hiddenOnRoute = HIDDEN_ROUTES.test(pathname || '');
 
   useEffect(() => {
     if (isOpen) {
@@ -44,7 +51,7 @@ export default function ChatLauncher({ isOpen, unread, onToggle }: ChatLauncherP
   };
 
   return (
-    <div className={`fixed right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] lg:bottom-5 lg:right-5 flex-col items-end gap-3 ${isOpen ? 'hidden lg:flex z-[9999]' : 'flex z-[45]'}`}>
+    <div className={`fixed right-3 sm:right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] lg:bottom-5 lg:right-5 flex-col items-end gap-3 ${isOpen ? 'hidden lg:flex z-[9999]' : 'flex z-[45]'} ${hiddenOnRoute && !isOpen ? 'hidden' : ''}`}>
       {showInvitation && !isOpen && (
         <aside aria-label="AI shopping assistant invitation" className="relative w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-red-100 bg-white p-4 pr-10 text-slate-900 shadow-xl">
           <button type="button" onClick={dismissInvitation} aria-label="Dismiss AI invitation"

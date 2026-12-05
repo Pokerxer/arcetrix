@@ -581,6 +581,7 @@ exports.returnSalesOrder = asyncHandler(async (req, res) => {
       reference: m.reference,
       referenceType: 'return',
       relatedSalesOrder: m.relatedSalesOrder,
+      relatedSalesOrderLine: m.relatedSalesOrderLine,
       performedBy: m.performedBy,
       source: 'return',
       status: 'confirmed',

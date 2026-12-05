@@ -1,5 +1,5 @@
 {
-  "name": "admin",
+  "name": "arcetrix-core",
   "version": "7.6.2",
   "description": "DrinksHarbour tenant and platform administration",
   "private": true,

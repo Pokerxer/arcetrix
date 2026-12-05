@@ -20,6 +20,20 @@ function ResetPasswordContent() {
   const [isLoading, setIsLoading] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [isValidToken, setIsValidToken] = useState<boolean | null>(null);
+  // Inline field-level errors — the banner above is reserved for server
+  // responses and success messages.
+  const [passwordError, setPasswordError] = useState('');
+  const [confirmError, setConfirmError] = useState('');
+
+  // Mirrors the server's password rules (8+ chars, upper/lower/digit/special).
+  const validatePassword = (value: string): string | undefined => {
+    if (!value) return undefined;
+    if (value.length < 8) return 'Password must be at least 8 characters.';
+    if (!/[A-Z]/.test(value) || !/[a-z]/.test(value) || !/\d/.test(value) || !/[@$!%*?&]/.test(value)) {
+      return 'Password must contain uppercase, lowercase, a number, and a special character (@$!%*?&).';
+    }
+    return undefined;
+  };
 
   useEffect(() => {
     if (!token) {
@@ -38,21 +52,17 @@ function ResetPasswordContent() {
       return;
     }
 
-    // Validate password to match server requirements
-    if (!password) {
-      setMessage({ type: 'error', text: 'Please enter a new password.' });
-      return;
-    }
-    if (password.length < 8) {
-      setMessage({ type: 'error', text: 'Password must be at least 8 characters.' });
-      return;
-    }
-    if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/\d/.test(password) || !/[@$!%*?&]/.test(password)) {
-      setMessage({ type: 'error', text: 'Password must contain uppercase, lowercase, a number, and a special character (@$!%*?&).' });
-      return;
-    }
-    if (password !== confirmPassword) {
-      setMessage({ type: 'error', text: 'Passwords do not match.' });
+    // Inline validation with a specific message per field.
+    const passwordMessage = validatePassword(password) ?? (password ? undefined : 'Please enter a new password.');
+    const confirmMessage =
+      password && confirmPassword !== password ? 'Passwords do not match.' : undefined;
+
+    setPasswordError(passwordMessage ?? '');
+    setConfirmError(confirmMessage ?? '');
+
+    if (passwordMessage || confirmMessage) {
+      const focusId = passwordMessage ? 'password' : 'confirmPassword';
+      document.getElementById(focusId)?.focus();
       return;
     }
 
@@ -105,7 +115,7 @@ function ResetPasswordContent() {
         </div>
 
         {message && (
-          <div className={`mb-5 flex items-start gap-3 p-4 rounded-xl border ${
+          <div role={message.type === 'error' ? 'alert' : 'status'} className={`mb-5 flex items-start gap-3 p-4 rounded-xl border ${
             message.type === 'success'
               ? 'bg-green-50 border-green-200 text-green-700'
               : 'bg-red-50 border-red-200 text-red-700'
@@ -131,20 +141,35 @@ function ResetPasswordContent() {
                     type={showPassword ? 'text' : 'password'}
                     required
                     value={password}
-                    onChange={(e) => { setPassword(e.target.value); setMessage(null); }}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      setMessage(null);
+                      // Clear the inline error the moment the value becomes valid.
+                      if (passwordError && !validatePassword(e.target.value)) setPasswordError('');
+                    }}
+                    onBlur={() => {
+                      // Inline check on blur, only once something was typed.
+                      if (!password) return;
+                      const error = validatePassword(password);
+                      if (error) setPasswordError(error);
+                    }}
                     className="w-full px-4 py-3 pr-11 border-2 border-gray-200 rounded-xl outline-none focus:border-[#b20202] transition-all placeholder:text-gray-400 text-sm"
                     placeholder="Enter new password"
                     autoComplete="new-password"
+                    aria-invalid={passwordError ? true : undefined}
+                    aria-describedby={passwordError ? 'password-error' : undefined}
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
                     tabIndex={-1}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
                     {showPassword ? <Icon.PiEyeSlash size={19} /> : <Icon.PiEye size={19} />}
                   </button>
                 </div>
+                {passwordError && <p id="password-error" role="alert" className="mt-1 text-xs text-red-500">{passwordError}</p>}
               </div>
 
               <div>
@@ -157,20 +182,34 @@ function ResetPasswordContent() {
                     type={showConfirmPassword ? 'text' : 'password'}
                     required
                     value={confirmPassword}
-                    onChange={(e) => { setConfirmPassword(e.target.value); setMessage(null); }}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value);
+                      setMessage(null);
+                      // Clear the inline error the moment the values match.
+                      if (confirmError && e.target.value && e.target.value === password) setConfirmError('');
+                    }}
+                    onBlur={() => {
+                      // Inline check on blur, only once something was typed.
+                      if (!confirmPassword) return;
+                      if (password && confirmPassword !== password) setConfirmError('Passwords do not match.');
+                    }}
                     className="w-full px-4 py-3 pr-11 border-2 border-gray-200 rounded-xl outline-none focus:border-[#b20202] transition-all placeholder:text-gray-400 text-sm"
                     placeholder="Confirm new password"
                     autoComplete="new-password"
+                    aria-invalid={confirmError ? true : undefined}
+                    aria-describedby={confirmError ? 'confirmPassword-error' : undefined}
                   />
                   <button
                     type="button"
                     onClick={() => setShowConfirmPassword((v) => !v)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
                     tabIndex={-1}
+                    aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
                   >
                     {showConfirmPassword ? <Icon.PiEyeSlash size={19} /> : <Icon.PiEye size={19} />}
                   </button>
                 </div>
+                {confirmError && <p id="confirmPassword-error" role="alert" className="mt-1 text-xs text-red-500">{confirmError}</p>}
                 {confirmPassword && password && confirmPassword === password && (
                   <p className="mt-1 text-xs text-green-600 flex items-center gap-1">
                     <Icon.PiCheckCircleFill size={12} /> Passwords match

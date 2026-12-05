@@ -153,6 +153,7 @@ export default function OrderBuilder({ quotation, business = false }: { quotatio
       (editing || line.subProductId) && line.productName?.trim() && Number.isSafeInteger(line.quantity) &&
       line.quantity > 0 && Number.isFinite(line.unitPrice) && (line.unitPrice ?? 0) > 0
     ) && (!editing || !delivery.feeOverride || deliveryQuote.hasFee));
+  const outOfStockLines = productLines.filter(line => line.subProductId && line.availableStock === 0).length;
   const requiresCatalogueMatch = editing && productLines.some(line => line.productName && (!line.subProductId || !line.sizeId));
   const quotePriceMismatch = editing && productLines.some(line => line.preserveQuotePrice
     && line.checkoutUnitPrice != null && line.checkoutUnitPrice !== line.unitPrice);
@@ -278,6 +279,13 @@ export default function OrderBuilder({ quotation, business = false }: { quotatio
             onOpenCatalog={() => setCatalogOpen(true)} onOpenScan={() => setScanOpen(true)}
             onMatchProduct={key => { setCatalogMatch(key); setCatalogOpen(true); }}
             onUpdate={update} onSetQuantity={setQuantity} onRemove={remove} />
+          {outOfStockLines > 0 && (
+            <p role="alert" className="flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              <Icon.PiWarningBold className="mt-0.5 shrink-0" size={14} />
+              {outOfStockLines === 1 ? '1 line is' : `${outOfStockLines} lines are`} out of stock. You can still save or send a quotation,
+              but the order can&apos;t be created until {outOfStockLines === 1 ? 'it is' : 'they are'} restocked or removed.
+            </p>
+          )}
           {(requiresCatalogueMatch || quotePriceMismatch) && (
             <p className="px-1 text-xs text-gray-600">
               {requiresCatalogueMatch ? 'Match saved product lines to the catalogue before creating an order.'

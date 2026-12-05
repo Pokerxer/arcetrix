@@ -12,6 +12,7 @@ const SubProduct = require('../models/SubProduct');
 const Product = require('../models/Product');
 const Size = require('../models/Size');
 const { whatsappListingMatch, publicListingMatch, isWhatsappProduct, isWhatsappTenant } = require('../constants/whatsappCatalogue');
+const guestOrderTracking = require('../services/guestOrderTracking');
 const asyncHandler = require('../utils/asyncHandler');
 const { generateOrderNumber, resolveOrderRecipient } = require('../utils/orderUtils');
 const { resolveRevenueRates, resolveLineRates, resolveEffectiveUnitPrice, calculateSizePricing, applySubProductSale } = require('../utils/pricing');
@@ -21,6 +22,10 @@ const { getTenantId, normalizeTenantId } = require('../utils/tenantContext');
 const { normaliseClickId } = require('../services/attribution.helpers');
 const { calculateShipping, DISTANCE_MIN_FEE } = require('../data/shipping-zones');
 const { resolveFirstOrderPerk, recordPerkUsage } = require('../services/firstOrderPerk.service');
+// Marketplace flow scoping + delivery-option normalisation for the parcel
+// (weight-model) pricing path — see services/delivery/parcelFlow.js.
+const { isParcelCheckoutRequest } = require('../services/delivery/parcelFlow');
+const { normaliseDeliveryOption, sanitisePickupPoint } = require('../services/delivery/checkoutParcel.service');
 const { normalizePaymentMethod, buildOrderPaymentFields } = require('../utils/paymentMethods');
 const { getGiftPackagingSku, normalizeGiftSubdoc } = require('../config/giftPackaging');
 const { resolveGatewayPaymentMethod } = require('../services/payment.service');
@@ -307,7 +312,7 @@ exports.createOrder = asyncHandler(async (req, res) => {
   }
 
    // Calculate order totals from items
-  const calculatedSubtotal = orderItems.reduce((sum, item) => sum + item.itemSubtotal, 0);
+  const calculatedSubtotal = orderItems.reduce((sum, item) => sum + Math.round(item.itemSubtotal * 100), 0) / 100;
   let calculatedPlatformCommission = orderItems.reduce((sum, item) => sum + (item.platformCommission || 0), 0);
 
   // ── Coupon: server-authoritative ────────────────────────────────────────
@@ -363,14 +368,34 @@ exports.createOrder = asyncHandler(async (req, res) => {
     Number(shippingInfo?.baseFee ?? shippingFee) || 0,
   ));
 
-  // Floor guard: nothing else validated the client's delivery fee, so a crafted
+  const parcelFlow = !isManual && isParcelCheckoutRequest(shippingInfo, req);
+
+  // The chosen delivery option (shippingInfo.option) only applies on the
+  // parcel path. A legacy/tenant-scoped quote never carries an option — the
+  // marketplace checkout page only sets it from a parcel quote — so an
+  // explicit option elsewhere is a crafted request, not a stale client.
+  if (shippingInfo?.option && !parcelFlow) {
+    throw new ValidationError('Choose doorstep delivery to continue this checkout.');
+  }
+  const deliveryOption = normaliseDeliveryOption(parcelFlow ? shippingInfo?.option : undefined);
+  const pickupPoint = deliveryOption === 'pickup' ? sanitisePickupPoint(shippingInfo?.pickupPoint) : '';
+
+  const parcelRate = parcelFlow
+    ? await require('../services/delivery/checkoutParcel.service').verifyParcelCheckoutRate({
+        items, state: deliveryState, lga: deliveryLga, subtotal: calculatedSubtotal, quotedBaseFee,
+        option: deliveryOption, pickupPoint,
+      })
+    : null;
+
+  // Floor guard for legacy quotes and local distance delivery.
+  // Previously nothing else validated the client's delivery fee, so a crafted
   // request could post shippingFee: 0 on any order. The zone table prices every
   // Nigerian state without needing coordinates, and no genuine quote lands below
   // the distance-pricing minimum, so the lower of the two is a floor that cannot
   // reject an honest quote. Orders over the free-delivery threshold floor at 0.
   const zoneQuote = calculateShipping(deliveryState, deliveryLga, calculatedSubtotal);
   const feeFloor  = zoneQuote.isFree ? 0 : Math.min(zoneQuote.fee, DISTANCE_MIN_FEE);
-  if (manualFee === undefined && quotedBaseFee < feeFloor) {
+  if (!parcelRate && manualFee === undefined && quotedBaseFee < feeFloor) {
     return res.status(400).json({
       success: false,
       message: 'Delivery fee could not be verified. Please refresh your delivery address and try again.',
@@ -385,7 +410,7 @@ exports.createOrder = asyncHandler(async (req, res) => {
   }) : null;
 
   // Did the browser already charge the customer a discounted delivery fee?
-  const clientClaimedWaiver = quotedBaseFee - clientShippingFee > 0;
+  const clientClaimedWaiver = !parcelRate && quotedBaseFee - clientShippingFee > 0;
 
   let resolvedShippingFee;
   let deliveryWaiver;
@@ -449,11 +474,18 @@ exports.createOrder = asyncHandler(async (req, res) => {
       postalCode: shipping.zipCode,
       coordinates: shipping.coordinates || undefined,
     },
-    shippingInfo: shippingInfo || manualFee !== undefined
+    shippingInfo: parcelRate ? {
+      daysMin: parcelRate.deliveryDaysMin, daysMax: parcelRate.deliveryDaysMax,
+      zone: parcelRate.zone, zoneLabel: parcelRate.label, source: parcelRate.source,
+      // The delivery option the customer chose, recorded with the order.
+      optionType: parcelRate.optionType,
+      ...(parcelRate.optionType === 'pickup' && pickupPoint ? { pickupPoint } : {}),
+      isFree: resolvedShippingFee === 0,
+    } : shippingInfo || manualFee !== undefined
       ? { ...shippingInfo, manualFeeOverride: manualFee,
           ...(isManual ? { isFree: resolvedShippingFee === 0 } : {}) }
       : null,
-    shippingMethod: 'standard',
+    shippingMethod: parcelRate?.optionType === 'pickup' ? 'pickup' : 'standard',
     fulfillmentStatus: new Map(),
     ageVerifiedAtOrderTime: ageVerified || false,
     utmSource: utmSource || '',
@@ -1207,6 +1239,29 @@ exports.updatePaymentStatus = asyncHandler(async (req, res) => {
     message: 'Payment updated successfully',
     data: { order: orderAccess.project(order, req.user) },
   });
+});
+
+/**
+ * @desc    Guest order-status lookup — order number + checkout contact
+ * @route   POST /api/orders/track
+ * @access  Public (by design — see routes/order.routes.js and
+ *          __tests__/routeGuardCoverage.test.js PUBLIC_ALLOWLIST)
+ *
+ * The lookup, projection and audit rules live in services/guestOrderTracking.js.
+ * Unknown reference, mismatched contact and missing contact on file all return
+ * the same constant 404 message: neither field can be probed alone.
+ */
+exports.trackGuestOrder = asyncHandler(async (req, res) => {
+  const order = await guestOrderTracking.trackGuestOrder({
+    orderReference: req.body?.orderReference,
+    contact: req.body?.contact,
+    ip: req.ip,
+    userAgent: req.get?.('user-agent'),
+  });
+  if (!order) {
+    return res.status(404).json({ success: false, message: guestOrderTracking.FAILURE_MESSAGE });
+  }
+  res.status(200).json({ success: true, data: { order } });
 });
 
 module.exports = exports;

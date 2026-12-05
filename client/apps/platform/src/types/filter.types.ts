@@ -1,3 +1,5 @@
+import type { FacetTaxonomy } from '@/components/Shop/filters/filterTaxonomy';
+
 export interface FilterState {
   size: string | null;
   color: string | null;
@@ -12,6 +14,8 @@ export interface FilterState {
   minRating: number | null;
   abvRange: { min: number; max: number } | null;
   volumeRange: string | null;
+  /** In-stock-only state (audit 8): false = also include out-of-stock products. */
+  inStockOnly: boolean;
 }
 
 export interface FilterOptions {
@@ -25,6 +29,13 @@ export interface FilterOptions {
   priceRange: { min: number; max: number };
   abvRanges: { min: number; max: number; label: string }[];
   volumes: string[];
+  /**
+   * Normalized category/subcategory/brand taxonomy (labels, parent groups,
+   * dedupe maps) built from the catalog facet endpoint. Optional: views that
+   * hold the whole catalogue locally (deals) and outages fall back to the
+   * flat string arrays with on-the-fly labels.
+   */
+  facetTaxonomy?: FacetTaxonomy;
 }
 
 export interface SortOption {

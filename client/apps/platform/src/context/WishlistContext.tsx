@@ -32,6 +32,8 @@ interface WishlistContextProps {
   wishlistCount: number;
   serverItems: any[];      // full server-populated items (for wishlist page)
   serverLoading: boolean;
+  /** True when the last server fetch failed — lets pages show retry instead of a fake empty state. */
+  serverError: boolean;
   refreshServer: () => Promise<void>;
 }
 
@@ -77,6 +79,7 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [isLoaded, setIsLoaded] = useState(false);
   const [serverItems, setServerItems] = useState<any[]>([]);
   const [serverLoading, setServerLoading] = useState(false);
+  const [serverError, setServerError] = useState(false);
 
   // Load from localStorage on mount
   useEffect(() => {
@@ -101,6 +104,7 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const res = await authFetch(`${API_URL}/api/products/wishlist`);
       const data = await res.json();
       if (data.success) {
+        setServerError(false);
         const items: any[] = data.data?.items || [];
         setServerItems(items);
         // Sync local state IDs so isInWishlist works
@@ -117,7 +121,12 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         } as unknown as WishlistItem));
         dispatch({ type: "SET_SERVER_WISHLIST", payload: local });
       }
-    } catch {}
+    } catch {
+      // Surface the failure — callers decide between an error card with retry
+      // and the true empty state. A swallowed failure used to render
+      // "Your wishlist is empty" for shoppers whose saved items never loaded.
+      setServerError(true);
+    }
     finally { setServerLoading(false); }
   }, []);
 
@@ -184,7 +193,7 @@ export const WishlistProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       wishlistState, addToWishlist, removeFromWishlist, clearWishlist,
       toggleWishlist, isInWishlist,
       wishlistCount: wishlistState.wishlistArray.length,
-      serverItems, serverLoading, refreshServer,
+      serverItems, serverLoading, serverError, refreshServer,
     }}>
       {children}
     </WishlistContext.Provider>

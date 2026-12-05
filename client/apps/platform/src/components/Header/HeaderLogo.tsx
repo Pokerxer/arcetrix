@@ -26,14 +26,14 @@ export const HeaderLogo: React.FC<HeaderLogoProps> = ({
   const tenantLogoAlt = tenant?.logo?.alt || displayName;
 
   return (
-    <Link href="/" className="flex items-center">
+    <Link href="/" className="flex shrink-0 items-center" aria-label={isMainSite ? "DrinksHarbour home" : `${displayName} home`}>
       {tenantLogoUrl ? (
         <Image
           src={tenantLogoUrl}
           alt={tenantLogoAlt}
           width={160}
           height={48}
-          className="h-10 md:h-12 w-auto max-w-40 object-contain"
+          className="h-8 md:h-10 lg:h-12 w-auto max-w-28 lg:max-w-40 object-contain"
           priority
         />
       ) : (
@@ -42,8 +42,10 @@ export const HeaderLogo: React.FC<HeaderLogoProps> = ({
           alt="DrinksHarbour"
           width={2172}
           height={724}
-          className="h-auto w-36 xl:w-40 shrink-0 object-contain"
-          sizes="(min-width: 1280px) 160px, 144px"
+          // Visible at every width — the audit flagged the brand missing from
+          // the mobile header, where it used to be hidden behind the hamburger.
+          className="h-auto w-24 sm:w-28 lg:w-36 xl:w-40 shrink-0 object-contain"
+          sizes="(min-width: 1280px) 160px, (min-width: 1024px) 144px, (min-width: 640px) 112px, 96px"
           priority
         />
       )}

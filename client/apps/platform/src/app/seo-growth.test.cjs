@@ -427,9 +427,9 @@ test('occasion routes reject unknown occasions and give each supported intent a 
     descriptions.add(meta.description);
     const html = renderToStaticMarkup(await route.default({ params: Promise.resolve({ occasion }) }));
     assert.equal((html.match(/<h1[ >]/g) || []).length, 1);
-    assert.match(html, /href="https:\/\/wa.me\//);
-    assert.match(html, /href="\/shipping-info"/);
-    assert.match(html, /href="\/shop\?category=/);
+    // One calculator (the /occasions wizard) and a crawlable path back up.
+    assert.equal((html.match(/id="occasion-planner"/g) || []).length, 1, occasion);
+    assert.match(html, /href="\/occasions"/);
     const schemas = [...html.matchAll(/<script[^>]*>(.*?)<\/script>/g)].map(match => JSON.parse(match[1]));
     assert(schemas.some(schema => schema['@type'] === 'BreadcrumbList'));
   }
@@ -546,9 +546,9 @@ test('nationwide policy and city routes render current timing and are discoverab
     const origin = new URL(robots.sitemap).origin;
     assert.equal(robots.sitemap, origin + '/sitemap.xml');
     for (const [route, file, timing] of [
-      ['/shipping-info', 'layout.tsx', /within 48 hours/],
+      ['/shipping-info', 'layout.tsx', /estimated arrival date at checkout/],
       ['/delivery/abuja', 'page.tsx', /before noon/],
-      ['/delivery/lagos', 'page.tsx', /within 48 hours/],
+      ['/delivery/lagos', 'page.tsx', /estimated arrival date at checkout/],
     ]) {
       const page = load('app' + route + '/' + file);
       assert.equal(page.metadata.alternates.canonical, origin + route);
@@ -559,7 +559,7 @@ test('nationwide policy and city routes render current timing and are discoverab
     }
     const shipping = load('app/shipping-info/page.tsx');
     const shippingHtml = renderToStaticMarkup(React.createElement(shipping.default));
-    assert.match(shippingHtml, /Same-day options for eligible Abuja\/FCT orders.*within 48 hours/);
+    assert.match(shippingHtml, /Same-day options for eligible Abuja\/FCT orders.*estimated arrival date at checkout/);
     assert.doesNotMatch(shippingHtml, /[0-9]+(?:–[0-9]+)? business days/);
     assert.match(shippingHtml, /href="\/delivery\/abuja"/);
     assert.match(shippingHtml, /href="\/delivery\/lagos"/);
@@ -567,7 +567,7 @@ test('nationwide policy and city routes render current timing and are discoverab
     const markup = renderToStaticMarkup(React.createElement(faq.default));
     const schema = JSON.parse(markup.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1]);
     const delivery = schema.mainEntity.find(entry => entry.name === 'How long does delivery take?');
-    assert.match(delivery.acceptedAnswer.text, /Same-day options for eligible Abuja\/FCT orders.*1–2 days \(within 48 hours\)/);
+    assert.match(delivery.acceptedAnswer.text, /Same-day options for eligible Abuja\/FCT orders.*estimated arrival date at checkout/);
     const faqPage = load('app/faqs/page.tsx');
     const faqHtml = renderToStaticMarkup(React.createElement(faqPage.default));
     assert(faqHtml.includes(delivery.acceptedAnswer.text));
@@ -628,7 +628,7 @@ test('review invitation appears only after delivery and links each purchased bot
   assert.equal(renderToStaticMarkup(React.createElement(Request, { status: 'delivered', items: [{ product: null }] })), '');
 });
 
-test('Abuja gifting presents crawlable shopping paths and one canonical storefront', async () => {
+test('Abuja gifting keeps its canonical, metadata and crawlable guide links', async () => {
   const route = load('app/occasions/[occasion]/page.tsx');
   const props = { params: Promise.resolve({ occasion: 'gifting' }) };
   const meta = await route.generateMetadata(props);
@@ -637,41 +637,14 @@ test('Abuja gifting presents crawlable shopping paths and one canonical storefro
   assert.match(String(meta.alternates.canonical), /\/occasions\/gifting$/);
   const html = renderToStaticMarkup(await route.default(props));
   assert.match(html, /Send a drinks gift in Abuja/);
-  for (const category of ['champagne', 'whisky', 'non-alcoholic']) {
-    assert(html.includes(`href="/shop?category=${category}"`), category);
-  }
-  assert.match(html, /href="#shop-gifts"/);
-  assert.match(html, /href="#occasion-chat"/);
-  assert.match(html, /href="\/delivery\/abuja"/);
+  assert.match(html, /href="#occasion-planner"/);
+  assert.match(html, /href="\/occasions\/gifting\//);
   const schemas = [...html.matchAll(/<script[^>]*>(.*?)<\/script>/g)].map(match => JSON.parse(match[1]));
   assert(schemas.some(schema => schema['@type'] === 'CollectionPage'));
   assert(!schemas.some(schema => schema['@type'] === 'Product'));
 });
 
-test('gift storefront only suggests buyable catalog offers and keeps a verified alcohol-free option', async () => {
-  const original = global.fetch;
-  global.fetch = async url => {
-    const category = new URL(url).searchParams.get('category');
-    const offer = {
-      _id: 'offer-1', tenant: { _id: 'seller-1', name: 'Sample seller' },
-      sizes: [{ _id: 'size-1', size: '75cl', stock: 3, pricing: { websitePrice: 25000 } }],
-    };
-    const product = { _id: category, slug: category, name: category, availableAt: [offer] };
-    const products = category === 'non-alcoholic'
-      ? [{ ...product, abv: 5, slug: 'unsuitable' }, { ...product, abv: 0 }]
-      : [{ ...product, slug: 'packaging', isGiftPackaging: true }, product];
-    return { ok: true, json: async () => ({ data: { products } }) };
-  };
-  try {
-    const offers = await load('components/Occasions/gifting/giftCatalogue.ts').loadGiftOffers();
-    assert.deepEqual(offers.map(offer => offer.product.slug), ['champagne', 'whisky', 'non-alcoholic']);
-    assert(offers.every(offer => offer.price === 25000 && offer.size._id === 'size-1'));
-  } finally {
-    global.fetch = original;
-  }
-});
-
-test('wedding storefront shows shopping and wedding briefs on the established canonical', async () => {
+test('wedding page keeps its canonical, metadata and the planner on the established URL', async () => {
   const route = load('app/occasions/[occasion]/page.tsx');
   const props = { params: Promise.resolve({ occasion: 'weddings' }) };
   const meta = await route.generateMetadata(props);
@@ -679,18 +652,16 @@ test('wedding storefront shows shopping and wedding briefs on the established ca
   assert.match(String(meta.alternates.canonical), /\/occasions\/weddings$/);
   assert.match(meta.openGraph.images[0].url, /wedding-drinks-abuja/);
   const html = renderToStaticMarkup(await route.default(props));
-  assert.match(html, /href="#shop-wedding-drinks"/);
   assert.match(html, /href="#occasion-planner"/);
-  for (const category of ['champagne', 'wine', 'beer', 'non-alcoholic']) {
-    assert(html.includes(`href="/shop?category=${category}"`), category);
-  }
+  assert.match(html, /id="occasion-planner"/);
+  assert.match(html, /href="\/occasions\/weddings\//);
   const schemas = [...html.matchAll(/<script[^>]*>(.*?)<\/script>/g)].map(match => JSON.parse(match[1]));
   assert(schemas.some(schema => schema['@type'] === 'CollectionPage'));
   assert(schemas.some(schema => schema['@type'] === 'BreadcrumbList'));
   assert(!schemas.some(schema => schema['@type'] === 'Product'));
 });
 
-test('Abuja party storefront keeps the party canonical and direct shopping and brief links', async () => {
+test('Abuja party page keeps the party canonical, the planner and its guide links', async () => {
   const route = load('app/occasions/[occasion]/page.tsx');
   const props = { params: Promise.resolve({ occasion: 'house-parties' }) };
   const meta = await route.generateMetadata(props);
@@ -698,14 +669,10 @@ test('Abuja party storefront keeps the party canonical and direct shopping and b
   assert.match(String(meta.alternates.canonical), /\/occasions\/house-parties$/);
   assert.match(meta.openGraph.images[0].url, /party-drinks-abuja/);
   const html = renderToStaticMarkup(await route.default(props));
-  assert.match(html, /href="#shop-party-drinks"/);
   assert.match(html, /href="#occasion-planner"/);
   assert.match(html, /id="occasion-planner"/);
   assert.match(html, /\/occasions\/house-parties\/birthday/);
   assert.match(html, /\/occasions\/house-parties\/cocktails/);
-  for (const category of ['beer', 'gin', 'wine', 'non-alcoholic']) {
-    assert(html.includes(`href="/shop?category=${category}"`), category);
-  }
   const schemas = [...html.matchAll(/<script[^>]*>(.*?)<\/script>/g)].map(match => JSON.parse(match[1]));
   assert(schemas.some(schema => schema['@type'] === 'CollectionPage'));
   assert(schemas.some(schema => schema['@type'] === 'BreadcrumbList'));
@@ -1049,22 +1016,15 @@ test('category landing pages render distinct buying guides on the canonical list
   }
 });
 
-test('every occasion parent gives a buying handoff and corporate serves shopping even without stock', async t => {
-  t.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => ({ data: { products: [] } }) }));
+test('every occasion parent links to the planner and lists its guides in CollectionPage', async () => {
   const route = load('app/occasions/[occasion]/page.tsx');
   for (const occasion of ['weddings', 'corporate', 'house-parties', 'gifting']) {
     const html = renderToStaticMarkup(await route.default({ params: Promise.resolve({ occasion }) }));
-    assert.match(html, /aria-label="How to arrange your drinks order"/, occasion);
     assert.match(html, /href="#occasion-planner"/, occasion);
-    if (occasion === 'corporate') {
-      assert.match(html, /id="shop-corporate-drinks"/);
-      assert.match(html, /Shop corporate drinks/);
-      assert.match(html, /Send your corporate brief/);
-    }
     const schemas = [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map(match => JSON.parse(match[1]));
     const collection = schemas.find(schema => schema['@type'] === 'CollectionPage');
     assert.equal(collection.mainEntity['@type'], 'ItemList');
-    assert(collection.mainEntity.itemListElement.length > 0);
+    assert(collection.mainEntity.itemListElement.length > 0, occasion);
   }
 });
 

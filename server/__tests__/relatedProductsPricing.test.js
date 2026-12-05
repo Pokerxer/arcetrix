@@ -154,6 +154,9 @@ test('the carousel asks for every size field its own pricing math reads', async 
 test('a size with no override still gets the product-level markup and clamp', async (t) => {
   const { pricing } = await cardPricingFor(t, baseSize());
 
+  // The clamp is observable in the retail price; the platform cost basis that
+  // produces it must NOT be on the public payload (see
+  // relatedPublicPayload.test.js).
   assert.equal(pricing.websitePrice, PRICE_WITHOUT_OVERRIDE);
-  assert.equal(pricing.platformCostPrice, 55653.77);
+  assert.equal('platformCostPrice' in pricing, false);
 });

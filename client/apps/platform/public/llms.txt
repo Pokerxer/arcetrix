@@ -9,7 +9,7 @@ Use current product and store pages for selling prices, bottle sizes, stock and 
 
 Product details may include alcohol by volume (ABV), volume, origin and tasting notes. ABV is a percentage; bottle volume is a separate measurement. The published delivery policy requires recipients of alcoholic orders to be aged 18 or over and show valid identification.
 
-DrinksHarbour delivers to all 36 states and the Federal Capital Territory. Same-day delivery is available for eligible Abuja/FCT addresses on orders placed before noon, subject to stock. The published delivery window elsewhere in Nigeria is 1–2 days (within 48 hours). Use the contact page for order-specific questions, damaged deliveries and bulk enquiries. This overview contains no customer account or order information.
+DrinksHarbour delivers to all 36 states and the Federal Capital Territory. Same-day delivery is available for eligible Abuja/FCT addresses on orders placed before noon, subject to stock. Checkout shows the delivery fee and estimated arrival date for the selected address. Use the contact page for order-specific questions, damaged deliveries and bulk enquiries. This overview contains no customer account or order information.
 
 ## Browse drinks
 
@@ -30,7 +30,7 @@ DrinksHarbour delivers to all 36 states and the Federal Capital Territory. Same-
 
 - [Nationwide delivery policy](https://www.drinksharbour.com/shipping-info): Delivery windows, zones, fees and age-verification policy; confirm the fee for an address at checkout.
 - [Abuja and FCT delivery](https://www.drinksharbour.com/delivery/abuja): Same-day service for eligible orders, including the noon cutoff and coverage details.
-- [Lagos delivery](https://www.drinksharbour.com/delivery/lagos): Delivery in 1–2 days (within 48 hours). Checkout shows the fee for your address.
+- [Lagos delivery](https://www.drinksharbour.com/delivery/lagos): Checkout shows the delivery fee and estimated arrival date for your address.
 
 ## Customer information
 

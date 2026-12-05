@@ -1,4 +1,11 @@
-import { DELIVERY_COPY } from '@/lib/deliveryCopy';
+'use client';
+
+import { useFirstOrderPerk } from '@/context/FirstOrderPerkContext';
+import {
+  describeFirstOrderPerkOffer,
+  resolveStandingThresholds,
+  standingFreeDeliveryCompact,
+} from '@/lib/promoCopy';
 import Link from 'next/link';
 import {
   PiTruck,
@@ -8,42 +15,53 @@ import {
   PiArrowUpRight,
 } from 'react-icons/pi';
 
-const benefits = [
-  {
-    title: 'Free delivery',
-    description: DELIVERY_COPY.fct,
-    detail: DELIVERY_COPY.elsewhere,
-    icon: PiTruck,
-    colors: 'border-green-100 bg-green-50',
-    iconColors: 'bg-green-100 text-green-700',
-    href: '/shipping-info',
-  },
-  {
-    title: 'Secure payment',
-    description: 'Pay online securely',
-    icon: PiShieldCheck,
-    colors: 'border-blue-100 bg-blue-50',
-    iconColors: 'bg-blue-100 text-blue-700',
-  },
-  {
-    title: 'Order updates',
-    description: 'Track your order progress',
-    icon: PiPackage,
-    colors: 'border-orange-100 bg-orange-50',
-    iconColors: 'bg-orange-100 text-orange-700',
-    href: '/order-tracking',
-  },
-  {
-    title: 'Authentic drinks',
-    description: 'From approved sellers',
-    href: '/authenticity-guarantee',
-    icon: PiCertificate,
-    colors: 'border-purple-100 bg-purple-50',
-    iconColors: 'bg-purple-100 text-purple-700',
-  },
-];
-
+/**
+ * PDP benefits grid (audit item 3). The free-delivery card states the standing
+ * program's minimums (server-backed when the perk probe has loaded) and, when
+ * this shopper can still claim the first-order perk, its conditions too —
+ * ₦50,000 minimum and the sign-in requirement come from the server verdict.
+ */
 export default function ShoppingBenefits() {
+  const { perk } = useFirstOrderPerk();
+  const thresholds = resolveStandingThresholds(perk);
+  const promo = describeFirstOrderPerkOffer(perk ?? null);
+  const perkDetail = promo ? `${promo.headline}. ${promo.detail}` : null;
+
+  const benefits = [
+    {
+      title: 'Free delivery',
+      description: standingFreeDeliveryCompact(thresholds),
+      detail: perkDetail,
+      icon: PiTruck,
+      colors: 'border-green-100 bg-green-50',
+      iconColors: 'bg-green-100 text-green-700',
+      href: '/shipping-info',
+    },
+    {
+      title: 'Secure payment',
+      description: 'Pay online securely',
+      icon: PiShieldCheck,
+      colors: 'border-blue-100 bg-blue-50',
+      iconColors: 'bg-blue-100 text-blue-700',
+    },
+    {
+      title: 'Order updates',
+      description: 'Track your order progress',
+      icon: PiPackage,
+      colors: 'border-orange-100 bg-orange-50',
+      iconColors: 'bg-orange-100 text-orange-700',
+      href: '/order-tracking',
+    },
+    {
+      title: 'Authentic drinks',
+      description: 'From approved sellers',
+      href: '/authenticity-guarantee',
+      icon: PiCertificate,
+      colors: 'border-purple-100 bg-purple-50',
+      iconColors: 'bg-purple-100 text-purple-700',
+    },
+  ];
+
   return (
     <section
       aria-label="Shopping benefits"

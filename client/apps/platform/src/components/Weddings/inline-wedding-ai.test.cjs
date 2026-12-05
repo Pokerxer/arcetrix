@@ -28,42 +28,6 @@ function load(relative, mocks = {}) {
   return read(path.join(sourceRoot, relative));
 }
 
-test('clearing an inline AI request aborts it and ignores a late reply',async()=>{
- const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost/occasions/weddings'});
- const prior={window:global.window,document:global.document,fetch:global.fetch,IS_REACT_ACT_ENVIRONMENT:global.IS_REACT_ACT_ENVIRONMENT};
- Object.assign(global,{window:dom.window,document:dom.window.document,IS_REACT_ACT_ENVIRONMENT:true});
- let pending;global.fetch=(url,options)=>new Promise(resolve=>{pending={resolve,signal:options.signal};});
- const Help=load('components/Weddings/WeddingChatHelp.tsx').default;
- const {createRoot}=require('react-dom/client');const root=createRoot(document.getElementById('root'));
- const button=text=>[...document.querySelectorAll('button')].find(el=>el.textContent===text);
- try{
-  await React.act(async()=>root.render(React.createElement(Help,{items:[],interests:''})));
-  await React.act(async()=>button('Review my list').click());assert(pending);
-  assert.match(document.body.textContent,/AI is reviewing/);
-  await React.act(async()=>button('Clear AI conversation').click());assert.equal(pending.signal.aborted,true);
-  await React.act(async()=>pending.resolve({ok:true,status:200,json:async()=>({success:true,data:{response:'STALE REPLY'}})}));
-  assert(!document.body.textContent.includes('STALE REPLY'));
-  assert.equal(button('Review my list').disabled,false);
- }finally{await React.act(async()=>root.unmount());dom.window.close();Object.assign(global,prior);}
-});
-test('inline AI exposes network recovery and renders untrusted markdown without raw HTML or script links',async()=>{
- const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost/occasions/weddings'});
- const prior={window:global.window,document:global.document,fetch:global.fetch,IS_REACT_ACT_ENVIRONMENT:global.IS_REACT_ACT_ENVIRONMENT};
- Object.assign(global,{window:dom.window,document:dom.window.document,IS_REACT_ACT_ENVIRONMENT:true});
- let calls=0;global.fetch=async()=>{if(++calls===1)throw new Error('offline');return {ok:true,status:200,json:async()=>({success:true,data:{response:'**Venue checklist**\n\n<img src=x onerror=alert(1)>\n\n[Bad link](javascript:alert(1))'}})};};
- const Help=load('components/Weddings/WeddingChatHelp.tsx').default;
- const {createRoot}=require('react-dom/client');const root=createRoot(document.getElementById('root'));
- const button=text=>[...document.querySelectorAll('button')].find(el=>el.textContent===text);
- try{
-  await React.act(async()=>root.render(React.createElement(Help,{items:[],interests:''})));
-  await React.act(async()=>button('Review my list').click());assert.match(document.body.textContent,/Could not reach/);
-  await React.act(async()=>button('Try AI again').click());assert.equal(calls,2);
-  const transcript=document.querySelector('[aria-label="Wedding AI conversation"]');assert(transcript.querySelector('strong'));
-  assert.equal(transcript.querySelector('img'),null);
-  assert([...transcript.querySelectorAll('a')].every(link=>!String(link.getAttribute('href')).startsWith('javascript:')));
- }finally{await React.act(async()=>root.unmount());dom.window.close();Object.assign(global,prior);}
-});
-
 test('occasion chat sends file-only messages, remembers extracted context and preserves a failed draft for retry',async()=>{
  const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost/occasions'});
  const prior={window:global.window,document:global.document,fetch:global.fetch,IS_REACT_ACT_ENVIRONMENT:global.IS_REACT_ACT_ENVIRONMENT};

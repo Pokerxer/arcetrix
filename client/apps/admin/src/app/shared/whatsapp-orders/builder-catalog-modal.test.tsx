@@ -75,3 +75,38 @@ it('uses Woodford checkout stock and price in both the catalogue and tenant pick
     await screen.findByRole('dialog', { name: 'Product catalogue' })
   ).toBeTruthy();
 });
+
+it('lets staff add an out-of-stock size with a warning', async () => {
+  const product = { _id: 'product', name: 'Woodford Reserve' };
+  const offers = [
+    {
+      productId: product._id,
+      subProductId: 'listing',
+      tenantId: 'tenant',
+      tenantName: 'Wyn City',
+      sizes: [
+        { sizeId: 'size', displayName: '70cl', availableStock: 0, marketplacePrice: 28500 },
+      ],
+    },
+  ];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      const data = url.includes('/catalogue/offers')
+        ? { offers }
+        : { subProducts: [{ _id: 'listing', product, sizes: [{ stock: 0 }] }], pagination: { total: 1 } };
+      return new Response(JSON.stringify({ success: true, data }));
+    })
+  );
+  const onAdd = vi.fn();
+  render(<BuilderCatalogModal open token="test" lines={[]} onClose={vi.fn()} onAdd={onAdd} />);
+  const card = await screen.findByRole('article', { name: product.name });
+  expect(within(card).getByText('Out of stock')).toBeTruthy();
+  fireEvent.click(within(card).getByRole('button', { name: 'Add to order' }));
+  const picker = await screen.findByRole('dialog', { name: 'Offered by 1 tenant' });
+  expect(within(picker).getByRole('note').textContent).toMatch(/can't be created until it's restocked/);
+  fireEvent.click(within(picker).getByRole('button', { name: 'Add anyway' }));
+  expect(onAdd).toHaveBeenCalledWith([
+    expect.objectContaining({ sizeId: 'size', quantity: 1, unitPrice: 28500, availableStock: 0 }),
+  ]);
+});

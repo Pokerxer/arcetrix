@@ -8,6 +8,7 @@ const Tenant = require('../models/Tenant');
 const User = require('../models/User');
 const Warehouse = require('../models/Warehouse');
 const WarehouseStock = require('../models/WarehouseStock');
+const WarehouseBatch = require('../models/WarehouseBatch');
 const WarehouseMovement = require('../models/WarehouseMovement');
 const InventoryMovement = require('../models/InventoryMovement');
 const StockTransfer = require('../models/StockTransfer');
@@ -21,7 +22,7 @@ test('transfer receipt rolls back the first line if a later line fails and makes
   const userId = id();
   const sourceWarehouse = id();
   const destinationWarehouse = id();
-  const first = { subProductId: id(), sizeId: id(), quantity: 4, subProductName: 'First', costPrice: 10 };
+  const first = { subProductId: id(), sizeId: id(), quantity: 4, subProductName: 'First', costPrice: 10, taxRate: 7.5 };
   const second = { subProductId: id(), sizeId: id(), quantity: 2, subProductName: 'Second', costPrice: 10 };
   await Warehouse.create([
     { _id: sourceWarehouse, tenant: tenantId, name: 'Source', code: 'SOURCE' },
@@ -31,8 +32,12 @@ test('transfer receipt rolls back the first line if a later line fails and makes
     tenant: tenantId, warehouse: sourceWarehouse,
     subProduct: first.subProductId, size: first.sizeId, currentQuantity: 4,
   });
+  await WarehouseBatch.create({
+    tenant: tenantId, warehouse: sourceWarehouse, subProduct: first.subProductId,
+    size: first.sizeId, batchNumber: 'LOT-1', quantity: 4, unitCost: 8,
+  });
   const transfer = await StockTransfer.create({
-    tenant: tenantId, sourceWarehouse, destinationWarehouse,
+    tenant: tenantId, sourceWarehouse, destinationWarehouse, internalSale: true,
     transferNumber: 'TRF-1', status: 'in_transit', createdBy: userId, items: [first, second],
   });
   const context = {
@@ -51,6 +56,20 @@ test('transfer receipt rolls back the first line if a later line fails and makes
   const [firstResult, secondResult] = await Promise.all([postTransferReceipt(receipt), postTransferReceipt(receipt)]);
   assert.equal([firstResult, secondResult].filter(result => result.posted).length, 1);
   assert.equal((await StockTransfer.findById(transfer._id)).receipts.length, 1);
+  assert.equal((await StockTransfer.findById(transfer._id)).profitReceipts, undefined);
+  const posted = await StockTransfer.findById(transfer._id).select('+profitReceipts');
+  assert.equal(posted.receipts[0].lines[0].taxMinor, 300);
+  assert.equal(posted.profitReceipts.length, 1);
+  assert.equal(posted.profitReceipts[0].lines[0].layers[0].unitCost, 8);
+  const { getWarehouseProfitAnalysis } = require('../services/warehouseProfitAnalysis');
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(posted.receipts[0].receivedAt);
+  const filters = { start: day, end: day, channel: 'transfer' };
+  const report = await getWarehouseProfitAnalysis(String(tenantId), String(sourceWarehouse), filters);
+  assert.equal(report.transfers.profit, 800);
+  assert.equal(report.transfers.tax, 300);
+  assert.equal(report.total.quantity, 4);
+  const inbound = await getWarehouseProfitAnalysis(String(tenantId), String(destinationWarehouse), filters);
+  assert.equal(inbound.count, 0);
   assert.equal(await InventoryMovement.countDocuments({ tenant: tenantId }), 2);
   assert.equal((await WarehouseStock.findById(sourceStock._id)).currentQuantity, 0);
   assert.equal((await WarehouseStock.findOne({ tenant: tenantId, warehouse: destinationWarehouse })).currentQuantity, 4);

@@ -139,3 +139,34 @@ test('Korapay return offers a fresh checkout only when the owned reference expir
   assert.equal(res.value.retryCheckout, true);
   assert.equal(close.mock.callCount(), 1);
 });
+
+test('a changed checkout total restarts the attempt unless the old charge was paid', async t => {
+  const Claim = require('../models/MarketplacePaymentClaim');
+  const trust = require('../services/marketplacePaymentTrust');
+  const actor = { _id: '507f1f77bcf86cd799439011' };
+  const requestKey = randomUUID();
+  const reference = trust.checkoutReference('korapay', actor, requestKey);
+  const claim = { _id: `korapay:platform:${reference}`, provider: 'korapay', account: 'platform', amount: 2000,
+    currency: 'NGN', user: actor._id, reference, state: 'ready', updatedAt: new Date(), initialization: { reference } };
+  t.mock.method(require('../models/CheckoutDebit'), 'findById', () => ({ lean: async () => ({ method: 'korapay', reference }) }));
+  t.mock.method(Claim, 'findById', () => ({ lean: async () => claim }));
+  const close = t.mock.method(Claim, 'updateOne', async () => ({ modifiedCount: 1 }));
+  const verify = t.mock.method(require('../services/payment.service'), 'verifyKorapayCharge',
+    async () => ({ success: false, gatewayStatus: 'processing', reference }));
+  const pay = () => trust.initialize('korapay', actor, 2500, 'NGN', 'buyer@example.test', {}, requestKey);
+
+  // Abandoned (never completed) old charge: new key, old charge left claimable.
+  await assert.rejects(pay(), { code: 'CHECKOUT_PAYMENT_RESTART' });
+  assert.equal(close.mock.callCount(), 0);
+  // Failed old charge: closed, then restart.
+  verify.mock.mockImplementation(async () => ({ success: false, gatewayStatus: 'failed', reference }));
+  await assert.rejects(pay(), { code: 'CHECKOUT_PAYMENT_RESTART' });
+  assert.equal(close.mock.callCount(), 1);
+  // Paid old charge: must finish that payment, not start another.
+  verify.mock.mockImplementation(async () => ({ success: true, data: { reference } }));
+  await assert.rejects(pay(), err => err.code === 'CHECKOUT_PAYMENT_IN_PROGRESS' && err.details?.reference === reference);
+  // Gateway unreachable: cannot rule out a payment, stay blocked.
+  verify.mock.mockImplementation(async () => { throw new Error('timeout'); });
+  await assert.rejects(pay(), err => err.code === 'CHECKOUT_PAYMENT_IN_PROGRESS');
+  assert.equal(close.mock.callCount(), 1);
+});

@@ -7,6 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const Product = require('../models/Product');
+const SubProduct = require('../models/SubProduct');
 const AdCampaign = require('../models/AdCampaign');
 const productService = require('../services/product.service');
 const merchandising = require('../services/merchandising.service');
@@ -469,4 +470,66 @@ test('sponsored slot is dropped without an impression when the product already s
   assert.ok(data.boughtTogether.every((p) => p.source !== 'sponsored'));
   assert.ok(data.upSells.every((p) => p.source !== 'sponsored'));
   assert.equal(impressions.mock.callCount(), 0); // organic placement, no billing
+});
+
+
+// ─── Advertised-size + purchasable-offer stamping (audits 2026-12-04/05) ─────
+// Recommendation cards must name the bottle their advertised price belongs to
+// AND carry ONE purchasable offer (SubProduct + Size + retail price) so bundle
+// surfaces can price add-ons exactly and add THAT bottle to the cart. Cards
+// with no purchasable variant get no stamp — clients exclude them entirely.
+
+test('stampAdvertisedSizes stamps advertisedSize and a public purchasableOffer per card', async (t) => {
+  const subs = [
+    {
+      _id: 'sub-1',
+      product: 'a',
+      tenant: { _id: 'tenant-1', name: 'Harbour Wines' },
+      sizes: [
+        { _id: 'size-20', size: '20cl', displayName: '20cl', sellingPrice: 8200, currency: 'NGN', availableStock: 3 },
+        { _id: 'size-70', size: '70cl', displayName: '70cl', sellingPrice: 26000, currency: 'NGN', availableStock: 5 },
+      ],
+    },
+    // Unpriced size still resolves the offer identity — price stamps null.
+    {
+      _id: 'sub-3',
+      product: 'c',
+      tenant: { _id: 'tenant-3', name: 'Unpriced Sellers' },
+      sizes: [
+        { _id: 'size-70c', size: '70cl', displayName: '70cl', sellingPrice: null, currency: 'NGN', availableStock: 2 },
+      ],
+    },
+    // No purchasable sizes → no stamp at all; clients exclude the card.
+    { _id: 'sub-2', product: 'b', tenant: { _id: 'tenant-2', name: 'Sold Out Sellers' }, sizes: [] },
+  ];
+  const chain = {
+    populate: () => chain,
+    select: () => chain,
+    lean: () => Promise.resolve(subs),
+  };
+  t.mock.method(SubProduct, 'find', () => chain);
+
+  const items = [card('a'), card('b'), card('c')];
+  await merchandising.stampAdvertisedSizes(items, {});
+
+  const [a, b, c] = items;
+  assert.equal(a.advertisedSize.sizeId, 'size-20');
+  assert.equal(a.advertisedSize.isFrom, true);
+  assert.equal(a.purchasableOffer.subProductId, 'sub-1');
+  assert.equal(a.purchasableOffer.tenantId, 'tenant-1');
+  assert.equal(a.purchasableOffer.vendorName, 'Harbour Wines');
+  assert.equal(a.purchasableOffer.sizeId, 'size-20');
+  assert.equal(a.purchasableOffer.price, 8200);
+  assert.equal(a.purchasableOffer.currency, 'NGN');
+  // Public payload: ids, labels, retail price, currency — never cost data.
+  assert.ok(!('_price' in a.purchasableOffer));
+  assert.ok(!('_size' in a.purchasableOffer));
+  assert.ok(!('costPrice' in a.purchasableOffer));
+  // Unpriced purchasable offer: identity stamped, price explicitly null —
+  // clients render 'Price unavailable', never a dash.
+  assert.equal(c.purchasableOffer.subProductId, 'sub-3');
+  assert.equal(c.purchasableOffer.price, null);
+  // No purchasable sizes → nothing stamped.
+  assert.equal(b.purchasableOffer, undefined);
+  assert.equal(b.advertisedSize, undefined);
 });

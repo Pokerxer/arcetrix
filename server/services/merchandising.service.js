@@ -377,6 +377,95 @@ const sponsoredForSurface = async (productId, surface, { tenantId } = {}) => {
   }
 };
 
+// ─── Advertised-size stamping (audit 2026-12-04) ────────────────────────────
+// A recommendation card shows ONE price for a product that may sell several
+// bottle sizes. The card must name the bottle that price belongs to ("From
+// ₦8,200 · 20cl") and link to it preselected (?size=<sizeId>). This stamps
+// `advertisedSize: { sizeId, sizeLabel, isFrom }` on each card. The PRICE stays
+// wherever the card already gets it (priceRange / averageSellingPrice / tenant
+// retail) — ordering here uses the size's own retail price, which under the
+// per-tenant multiplicative pipeline matches the platform price order within a
+// seller. Public payload: ids and labels only, never cost data.
+const purchasableSize = (size) =>
+  size && size.availability !== 'out_of_stock' &&
+  ((size.availableStock ?? size.stock) ?? 0) > 0;
+
+const advertisedSizeForSizes = (sizes) => {
+  const pool = (sizes || []).filter(purchasableSize);
+  if (!pool.length) return null;
+  const cheapest = pool.reduce(
+    (low, s) => ((s.sellingPrice ?? 0) < (low.sellingPrice ?? 0) ? s : low),
+    pool[0]
+  );
+  const distinctPrices = new Set(pool.map((s) => s.sellingPrice ?? 0));
+  return {
+    sizeId: cheapest._id ? String(cheapest._id) : null,
+    sizeLabel: cheapest.displayName || cheapest.size || null,
+    isFrom: distinctPrices.size > 1,
+    // Internal only — lets the per-product reduce pick the cheapest offer
+    // when several SubProducts sell the product.
+    _price: cheapest.sellingPrice ?? 0,
+    _size: cheapest,
+  };
+};
+
+const stampAdvertisedSizes = async (items, { tenantId } = {}) => {
+  const ids = [...new Set(items.map((p) => String(p?._id ?? '')).filter(Boolean))];
+  if (!ids.length) return;
+  const subs = await SubProduct.find({
+    product: { $in: ids },
+    isPublished: true,
+    visibleInOnlineStore: { $ne: false },
+    status: { $in: ['active', 'low_stock'] },
+    ...(tenantId ? { tenant: tenantId } : {}),
+  })
+    .populate({
+      path: 'sizes',
+      match: { status: 'active', availability: { $ne: 'out_of_stock' } },
+      select: 'size displayName volumeMl isDefault availableStock stock availability sellingPrice currency',
+    })
+    .populate({ path: 'tenant', select: 'name' })
+    .select('product tenant sizes')
+    .lean();
+
+  const byProduct = new Map();
+  for (const sub of subs) {
+    const adv = advertisedSizeForSizes(sub.sizes);
+    if (!adv) continue;
+    const candidate = {
+      ...adv,
+      subProductId: String(sub._id),
+      tenantId: sub.tenant?._id ? String(sub.tenant._id) : '',
+      vendorName: sub.tenant?.name || '',
+    };
+    const key = String(sub.product);
+    const prev = byProduct.get(key);
+    if (!prev || candidate._price < prev._price) byProduct.set(key, candidate);
+  }
+
+  for (const item of items) {
+    const adv = byProduct.get(String(item._id));
+    if (!adv) continue;
+    // Strip the internal sort price — the public card carries no cost data.
+    item.advertisedSize = { sizeId: adv.sizeId, sizeLabel: adv.sizeLabel, isFrom: adv.isFrom };
+    // Audit 2026-12-05 (bundle): complement cards must carry ONE purchasable
+    // offer so surfaces can show the exact retail price and add THAT bottle to
+    // the cart. Ids, seller name and retail price only — never cost data.
+    // Selling-price lives on the size; null here means "unpriced offer", which
+    // clients must render as unavailable, not as a dash.
+    item.purchasableOffer = {
+      subProductId: adv.subProductId,
+      tenantId: adv.tenantId,
+      vendorName: adv.vendorName,
+      sizeId: adv.sizeId,
+      sizeLabel: adv.sizeLabel,
+      isFrom: adv.isFrom,
+      price: adv._price > 0 ? adv._price : null,
+      currency: adv._size?.currency || null,
+    };
+  }
+};
+
 const getRecommendations = async (productId, { context = 'pdp', tenantId, limit } = {}) => {
   if (!isMongoId(productId)) throw new ValidationError('Invalid product ID');
 
@@ -479,6 +568,20 @@ const getRecommendations = async (productId, { context = 'pdp', tenantId, limit 
   if (sponsoredIncluded) {
     module.exports.recordImpressionSafe(sponsoredCard.adCampaignId);
   }
+  // Audit 2026-12-04: recommendation cards advertise a price without naming the
+  // bottle, so a multi-size product showed "₦8,200" while its page opened on a
+  // different variant entirely. Stamp which bottle the advertised price belongs
+  // to (one batched read, below); the price itself stays on the card's existing
+  // fields — this only names the bottle and flags "From".
+  try {
+    await module.exports.stampAdvertisedSizes(
+      [...value.boughtTogether, ...value.crossSells, ...value.upSells],
+      { tenantId }
+    );
+  } catch {
+    // Size names are presentation data — a failure here must not drop the
+    // recommendation payload (§degradation).
+  }
   recommendationsCache.set(cacheKey, { at: Date.now(), value });
   return value;
 };
@@ -494,6 +597,7 @@ module.exports = {
   getUpSells,
   upSellPriceBand,
   upSellBrandPremium,
+  stampAdvertisedSizes,
   getRecommendations,
   clearRecommendationsCache,
   manualPairingCards,

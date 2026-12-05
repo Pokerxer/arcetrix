@@ -89,7 +89,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [admin, platform, mobile]
+        app: [arcetrix-core, drinksharbour, mobile]
     env:
       NEXTAUTH_SECRET: ci-only-do-not-use-for-deployment
       NEXTAUTH_URL: http://localhost:3000
@@ -109,7 +109,7 @@ jobs:
           cache-dependency-path: client/pnpm-lock.yaml
       - run: pnpm --dir client install --frozen-lockfile --ignore-scripts
       - name: Client native, authentication and Metro compatibility
-        if: matrix.app == 'admin'
+        if: matrix.app == 'arcetrix-core'
         run: node scripts/quality/verify-client-runtime.mjs
       - name: Type safety
         run: pnpm --dir client --filter ${{ matrix.app }} type:check
@@ -117,7 +117,7 @@ jobs:
         if: matrix.app != 'mobile'
         run: pnpm --dir client --filter ${{ matrix.app }} lint
       - name: Automated tests
-        if: matrix.app != 'platform'
+        if: matrix.app != 'drinksharbour'
         run: pnpm --dir client --filter ${{ matrix.app }} test
       - name: Production build
         if: matrix.app != 'mobile'

@@ -194,7 +194,13 @@ test('an existing page param is replaced, not duplicated', () => {
 
 test('shop excludes sold-out products even with a text filter', () => {
   assert.equal(buildShopSearchParams(sp('')).get('inStock'), 'true');
-  assert.equal(buildShopSearchParams(sp('search=wine&inStock=false')).get('inStock'), 'true');
+  assert.equal(buildShopSearchParams(sp('search=wine')).get('inStock'), 'true');
+});
+
+test('the availability state is the only way to include sold-out products', () => {
+  // The sidebar's "include out of stock" toggle pins ?inStock=false.
+  assert.equal(buildShopSearchParams(sp('inStock=false')).get('inStock'), 'false');
+  assert.equal(buildShopSearchParams(sp('inStock=false&search=wine')).get('inStock'), 'false');
 });
 
 test('opted-in business browse requests unavailable catalogue products', () => {

@@ -6,6 +6,7 @@ import { routes } from '@/config/routes';
 import { warehouseService, type Warehouse } from '@/services/warehouse.service';
 import WarehouseAnalysis from '../warehouse-analysis';
 import HistoryPanel from './history-panel';
+import ProfitAnalysis from './profit-analysis';
 import { fraunces } from '../../purchases/purchases-fonts';
 import {
   PiChartBarBold,
@@ -15,13 +16,15 @@ import {
   PiWarehouseBold,
   PiArrowLeftBold,
   PiMapPinBold,
+  PiTrendUpBold,
 } from 'react-icons/pi';
 
-type Tab = 'stock' | 'purchases' | 'transfers' | 'movements';
+type Tab = 'stock' | 'purchases' | 'transfers' | 'profit' | 'movements';
 const tabs: { id: Tab; label: string }[] = [
   { id: 'stock', label: 'Stock analysis' },
   { id: 'purchases', label: 'Purchases' },
   { id: 'transfers', label: 'Transfers' },
+  { id: 'profit', label: 'Profit analysis' },
   { id: 'movements', label: 'Stock history' },
 ];
 export default function LocationAnalysis({ warehouseId }: { warehouseId: string }) {
@@ -40,6 +43,7 @@ export default function LocationAnalysis({ warehouseId }: { warehouseId: string 
     PiChartBarBold,
     PiShoppingCartBold,
     PiArrowsLeftRightBold,
+    PiTrendUpBold,
     PiClockCounterClockwiseBold,
   ];
   const [retry, setRetry] = useState(0);
@@ -114,13 +118,13 @@ export default function LocationAnalysis({ warehouseId }: { warehouseId: string 
           </div>
         </div>
         <p className="max-w-xs text-sm leading-relaxed text-gray-500">
-          Explore stock levels, purchases and every stock movement at this location.
+          Review stock, purchases, transfers and profit for this warehouse.
         </p>
       </header>
       <div
         role="tablist"
         aria-label="Warehouse analysis"
-        className="grid grid-cols-2 gap-2 rounded-xl border border-[#ece4d6] bg-[#f6f3ed] p-1.5 lg:grid-cols-4"
+        className="grid grid-cols-2 gap-2 rounded-xl border border-[#ece4d6] bg-[#f6f3ed] p-1.5 lg:grid-cols-5"
       >
         {tabs.map((item, index) => {
           const Icon = icons[index];
@@ -171,6 +175,8 @@ export default function LocationAnalysis({ warehouseId }: { warehouseId: string 
         >
           {id === 'stock' ? (
             <WarehouseAnalysis key={warehouseId} warehouseId={warehouseId} />
+          ) : id === 'profit' ? (
+            <ProfitAnalysis key={warehouseId} warehouseId={warehouseId} warehouseName={warehouse.name} token={token} />
           ) : (
             <HistoryPanel warehouseId={warehouseId} token={token} tab={id} />
           )}

@@ -1,6 +1,6 @@
 'use client';
 
-import { ABUJA_DELIVERY_ELIGIBILITY, ELSEWHERE_DELIVERY_WINDOW, FCT_DELIVERY_AREAS, FCT_DELIVERY_FEE_RANGE, NATIONWIDE_DELIVERY_PROMISE, SOUTHWEST_DELIVERY_FEE_RANGE } from '@/lib/deliveryCopy';
+import { ABUJA_DELIVERY_ELIGIBILITY, FCT_DELIVERY_AREAS, FCT_DELIVERY_FEE_RANGE, NATIONWIDE_DELIVERY_PROMISE } from '@/lib/deliveryCopy';
 import React, { useState } from 'react';
 import Link from 'next/link';
 import * as Icon from 'react-icons/pi';
@@ -24,10 +24,10 @@ const DELIVERY_OPTIONS = [
     title: 'Interstate Delivery',
     badge: 'Free from ₦10M',
     badgeColor: 'bg-green-100 text-green-700',
-    areas: `All 36 states · ${ELSEWHERE_DELIVERY_WINDOW}`,
-    fee: 'From ₦15,000 · Free on orders ≥ ₦10,000,000',
+    areas: 'All 36 states',
+    fee: 'Priced by parcel weight and destination',
     highlight: false,
-    details: 'We deliver nationwide through courier partners. Fees depend on your delivery zone, the number of bottles, and whether your order includes full cartons — which require reinforced crating and incur a higher handling charge. The exact fee is shown at checkout. Outside Abuja/FCT, free delivery is automatically applied on orders of ₦10,000,000 and above.',
+    details: 'We deliver nationwide through courier partners. The fee depends on parcel weight, where the seller ships from and your destination. See the fee and estimated arrival date at checkout. Outside Abuja/FCT, free delivery applies on orders of ₦10,000,000 and above.',
   },
 ];
 
@@ -43,42 +43,36 @@ const ZONES = [
   {
     zone: 'Zone 2 — Abuja Environs',
     cities: ['Lafia', 'Minna', 'Lokoja', 'Suleja', 'S. Kaduna'],
-    fee: '₦10,000 – ₦20,000',
     color: 'border-orange-200 bg-orange-50',
     dot: 'bg-orange-500',
   },
   {
     zone: 'Zone 3 — North Central',
     cities: ['Kaduna', 'Jos', 'Makurdi', 'Ilorin', 'Zaria'],
-    fee: '₦15,000 – ₦28,000',
     color: 'border-blue-200 bg-blue-50',
     dot: 'bg-blue-500',
   },
   {
     zone: 'Zone 4 — Southwest',
     cities: ['Lagos', 'Ibadan', 'Abeokuta', 'Akure', 'Osogbo'],
-    fee: SOUTHWEST_DELIVERY_FEE_RANGE,
     color: 'border-violet-200 bg-violet-50',
     dot: 'bg-violet-500',
   },
   {
     zone: 'Zone 5 — Southeast & South-South',
     cities: ['Enugu', 'Port Harcourt', 'Benin City', 'Owerri', 'Onitsha', 'Warri', 'Calabar', 'Uyo'],
-    fee: '₦20,000 – ₦40,000',
     color: 'border-amber-200 bg-amber-50',
     dot: 'bg-amber-500',
   },
   {
     zone: 'Zone 6 — Far North',
     cities: ['Kano', 'Katsina', 'Sokoto', 'Maiduguri', 'Bauchi', 'Gombe', 'Kebbi'],
-    fee: '₦18,000 – ₦35,000',
     color: 'border-emerald-200 bg-emerald-50',
     dot: 'bg-emerald-500',
   },
   {
     zone: 'Zone 7 — Remote & Riverine',
     cities: ['Other LGAs', 'Riverine communities', 'Remote areas'],
-    fee: '₦30,000 – ₦60,000',
     color: 'border-gray-200 bg-gray-50',
     dot: 'bg-gray-400',
   },
@@ -240,7 +234,7 @@ export default function ShippingInfoPage() {
             </div>
             <div className="text-xs text-amber-800 leading-relaxed space-y-1">
               <p className="font-bold text-amber-900">Fragile goods & carton surcharge</p>
-              <p>All alcohol is classified as fragile cargo. Delivery fees shown are for <strong>single-bottle orders</strong>. Carton orders (6, 12, or 24 bottles) attract additional handling and crating fees due to the increased weight and packaging required for safe transit. The final fee is always shown at checkout before payment.</p>
+              <p>Alcohol is shipped as fragile cargo. Bottle size, packaging and carton quantities affect parcel weight. Checkout shows the delivery fee before payment.</p>
             </div>
           </div>
           <p className="text-xs text-gray-500 mb-4 flex items-center gap-1.5">
@@ -261,7 +255,7 @@ export default function ShippingInfoPage() {
                     </span>
                   ))}
                 </div>
-                <p className="mt-1 text-xs font-semibold text-gray-700">{fee}</p>
+                {fee && <p className="mt-1 text-xs font-semibold text-gray-700">{fee}</p>}
               </div>
             ))}
           </div>

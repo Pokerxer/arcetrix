@@ -28,6 +28,7 @@ async function fulfillReservedOrder(args) {
     const warehouse=await resolveWarehouse(tenantId,warehouseId||order.warehouseId,session);
     const tenant=await Tenant.findOne({_id:tenantId}).select('revenueModel commissionPercentage markupPercentage warehouseSettings').session(session).lean();
     const postedLineIds=[];
+    const fulfillmentLines=[];
     for(const requested of items){
       const item=productLines(order.items).find(row=>id(row)===String(requested.lineId));
       if(!item)throw new ValidationError('Product line not found in this order.');
@@ -45,8 +46,9 @@ async function fulfillReservedOrder(args) {
       const [sale]=await Sales.create([{...payload,currency:order.currency}],{session});
       order.relatedSales.push(sale._id);item.fulfilledQty=(item.fulfilledQty||0)+requested.qty;item.postedQty=item.fulfilledQty;
       postedLineIds.push(id(item));
+      fulfillmentLines.push({lineId:id(item),qty:requested.qty,profitUnitCost:sp.costPrice||undefined});
     }
-    order.fulfillments.push({warehouseId:warehouse,items:items.map(i=>({lineId:String(i.lineId),qty:i.qty})),ref:args.requestId,status:'posted',by:actorId,at:new Date()});
+    order.fulfillments.push({warehouseId:warehouse,items:fulfillmentLines,ref:args.requestId,status:'posted',by:actorId,at:new Date()});
     order.orderStatus=fulfillStatus(productLines(order.items))||order.orderStatus;
     require('../salesSalesperson').completeFulfillment(order,args.actor);
     order.warehouseId=warehouse;order.$locals.skipSalesInvoiceSync=true;await order.save({session});

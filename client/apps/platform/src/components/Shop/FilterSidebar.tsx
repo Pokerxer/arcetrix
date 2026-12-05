@@ -1,11 +1,16 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import * as Icon from 'react-icons/pi';
-import Slider from 'rc-slider';
-import 'rc-slider/assets/index.css';
 import { FilterState, FilterOptions, ProductCountFunctions } from '@/types/filter.types';
-import { motion, AnimatePresence } from 'framer-motion';
 import FilterSection from './filters/FilterSection';
 import SearchableFilterList from './filters/SearchableFilterList';
+import CategoryFilterTree from './filters/CategoryFilterTree';
+import PriceFilterSection from './filters/PriceFilterSection';
+import AvailabilitySection from './filters/AvailabilitySection';
+import MoreFiltersSection from './filters/MoreFiltersSection';
+import VolumeSection from './filters/VolumeSection';
+import FilterDrawer from './filters/FilterDrawer';
+import { SidebarHeader, SidebarFooter } from './filters/SidebarChrome';
+import { countFacetFilters } from './filters/filterCounts';
 
 interface FilterSidebarProps extends ProductCountFunctions {
   open: boolean;
@@ -19,23 +24,20 @@ interface FilterSidebarProps extends ProductCountFunctions {
   onApplyFilters?: (filters: FilterState) => void;
 }
 
-// Quick price presets — the open-ended one must reach the real catalog max,
-// otherwise "₦50k+" silently excludes everything above a hardcoded ceiling.
-function buildPricePresets(catalogMin: number, catalogMax: number) {
-  const fixed = [
-    { label: 'Under ₦5k', min: 0, max: 5000 },
-    { label: '₦5k - ₦10k', min: 5000, max: 10000 },
-    { label: '₦10k - ₦20k', min: 10000, max: 20000 },
-    { label: '₦20k - ₦50k', min: 20000, max: 50000 },
-    { label: '₦50k - ₦200k', min: 50000, max: 200000 },
-    { label: '₦200k+', min: 200000, max: catalogMax },
-  ];
-  // Drop presets entirely outside the catalog range; clamp the rest.
-  return fixed
-    .filter((p) => p.min < catalogMax && p.max > catalogMin)
-    .map((p) => ({ ...p, min: Math.max(p.min, catalogMin), max: Math.min(p.max, catalogMax) }));
-}
+type ToggleHandler = (value: string) => void;
 
+const arrayOrSingle = (value: string | string[] | null): string[] =>
+  value == null ? [] : Array.isArray(value) ? value : [value];
+
+const labelOf = (labels: Record<string, string>, value: string) =>
+  labels[value] ?? value.replace(/[-_]/g, ' ');
+
+/**
+ * Filter drawer (audit item 8): primary groups — Availability, Category
+ * (parent-grouped, progressively disclosed), Bottle size, Price, Brands (A–Z)
+ * — first; everything else collapsed under "More filters". All state is
+ * pending-until-Apply; the URL is written by the Shop's apply/update handlers.
+ */
 const FilterSidebar: React.FC<FilterSidebarProps> = ({
   open,
   onClose,
@@ -56,174 +58,47 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
     filters.priceRange?.min ?? filterOptions.priceRange?.min ?? 0,
     filters.priceRange?.max ?? filterOptions.priceRange?.max ?? 100000
   ]);
-  const sidebarRef = useRef<HTMLDivElement>(null);
-  
+  const taxonomy = filterOptions.facetTaxonomy;
+  const facetLabels = taxonomy?.labels ?? {};
+  const priceBounds = {
+    min: filterOptions.priceRange?.min ?? 0,
+    max: filterOptions.priceRange?.max ?? 100000,
+  };
 
-  // Sync pendingFilters with filters when sidebar opens
+  // Sync pendingFilters with filters when the drawer opens
   useEffect(() => {
     if (open) {
       setPendingFilters(filters);
-      setPriceRange([
-        filters.priceRange?.min ?? filterOptions.priceRange?.min ?? 0,
-        filters.priceRange?.max ?? filterOptions.priceRange?.max ?? 100000
-      ]);
+      setPriceRange([filters.priceRange?.min ?? priceBounds.min, filters.priceRange?.max ?? priceBounds.max]);
     }
-  }, [open, filters, filterOptions.priceRange]);
+  }, [open, filters, priceBounds.min, priceBounds.max]);
 
   // Update price range when filters change externally
   useEffect(() => {
-    setPriceRange([
-      filters.priceRange?.min ?? filterOptions.priceRange?.min ?? 0,
-      filters.priceRange?.max ?? filterOptions.priceRange?.max ?? 100000
-    ]);
-  }, [filters.priceRange?.min, filters.priceRange?.max, filterOptions.priceRange?.min, filterOptions.priceRange?.max]);
+    setPriceRange([filters.priceRange?.min ?? priceBounds.min, filters.priceRange?.max ?? priceBounds.max]);
+  }, [filters.priceRange?.min, filters.priceRange?.max, priceBounds.min, priceBounds.max]);
 
-  // Handle escape key
-  useEffect(() => {
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && open) {
-        onClose();
-      }
-    };
-    document.addEventListener('keydown', handleEscape);
-    return () => document.removeEventListener('keydown', handleEscape);
-  }, [open, onClose]);
-
-  // Prevent body scroll when open
-  useEffect(() => {
-    if (open) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
-    return () => { document.body.style.overflow = ''; };
-  }, [open]);
-
-  // Click outside to close
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (sidebarRef.current && !sidebarRef.current.contains(event.target as Node) && open) {
-        onClose();
-      }
-    };
-    
-    if (open) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [open, onClose]);
-
-  const handleBrandChange = (brand: string) => {
-    const currentBrands = pendingFilters.brand;
-    let newBrands: string[] | null;
-    
-    if (Array.isArray(currentBrands)) {
-      if (currentBrands.includes(brand)) {
-        newBrands = currentBrands.filter(b => b !== brand);
+  // ── Toggle helpers (array facets) ─────────────────────────────────────────
+  const toggleArrayValue = (key: 'brand' | 'originCountry' | 'categoryType' | 'subCategoryType' | 'flavorCategory', value: string) => {
+    setPendingFilters((prev) => {
+      const current = prev[key];
+      let next: string[] | null;
+      if (Array.isArray(current)) {
+        next = current.includes(value) ? current.filter((v) => v !== value) : [...current, value];
+      } else if (current === value) {
+        next = null;
       } else {
-        newBrands = [...currentBrands, brand];
+        next = current ? [current as string, value] : [value];
       }
-    } else {
-      if (currentBrands === brand) {
-        newBrands = null;
-      } else {
-        newBrands = [brand];
-      }
-    }
-    
-    setPendingFilters(prev => ({ ...prev, brand: newBrands }));
+      return { ...prev, [key]: next };
+    });
   };
 
-  const handleOriginCountryClick = (country: string) => {
-    const currentCountries = pendingFilters.originCountry;
-    let newCountries: string[] | null;
-    
-    if (Array.isArray(currentCountries)) {
-      if (currentCountries.includes(country)) {
-        newCountries = currentCountries.filter(c => c !== country);
-      } else {
-        newCountries = [...currentCountries, country];
-      }
-    } else {
-      if (currentCountries === country) {
-        newCountries = null;
-      } else {
-        newCountries = [country];
-      }
-    }
-    
-    setPendingFilters(prev => ({ ...prev, originCountry: newCountries }));
-  };
-
-  const handleCategoryTypeClick = (categoryType: string) => {
-    const current = pendingFilters.categoryType;
-    let newValue: string[] | null;
-    
-    if (Array.isArray(current)) {
-      if (current.includes(categoryType)) {
-        newValue = current.filter(c => c !== categoryType);
-      } else {
-        newValue = [...current, categoryType];
-      }
-    } else {
-      if (current === categoryType) {
-        newValue = null;
-      } else {
-        newValue = [categoryType];
-      }
-    }
-    
-    setPendingFilters(prev => ({ ...prev, categoryType: newValue }));
-  };
-
-  const handleSubCategoryTypeClick = (subCategoryType: string) => {
-    const current = pendingFilters.subCategoryType;
-    let newValue: string[] | null;
-    
-    if (Array.isArray(current)) {
-      if (current.includes(subCategoryType)) {
-        newValue = current.filter(c => c !== subCategoryType);
-      } else {
-        newValue = [...current, subCategoryType];
-      }
-    } else {
-      if (current === subCategoryType) {
-        newValue = null;
-      } else {
-        newValue = [subCategoryType];
-      }
-    }
-    
-    setPendingFilters(prev => ({ ...prev, subCategoryType: newValue }));
-  };
-
-  const handleFlavorCategoryClick = (flavorCategory: string) => {
-    const current = pendingFilters.flavorCategory;
-    let newValue: string[] | null;
-    
-    if (Array.isArray(current)) {
-      if (current.includes(flavorCategory)) {
-        newValue = current.filter(c => c !== flavorCategory);
-      } else {
-        newValue = [...current, flavorCategory];
-      }
-    } else {
-      if (current === flavorCategory) {
-        newValue = null;
-      } else {
-        newValue = [flavorCategory];
-      }
-    }
-    
-    setPendingFilters(prev => ({ ...prev, flavorCategory: newValue }));
-  };
-
-  const handlePriceChange = (values: number | number[]) => {
-    if (Array.isArray(values)) {
-      setPriceRange(values);
-    }
-  };
+  const handleBrandChange: ToggleHandler = (brand) => toggleArrayValue('brand', brand);
+  const handleCategoryTypeClick: ToggleHandler = (v) => toggleArrayValue('categoryType', v);
+  const handleSubCategoryTypeClick: ToggleHandler = (v) => toggleArrayValue('subCategoryType', v);
+  const handleOriginCountryClick: ToggleHandler = (v) => toggleArrayValue('originCountry', v);
+  const handleFlavorCategoryClick: ToggleHandler = (v) => toggleArrayValue('flavorCategory', v);
 
   const handlePriceAfterChange = (values: number | number[]) => {
     if (Array.isArray(values)) {
@@ -231,31 +106,27 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
     }
   };
 
-  const pricePresets = useMemo(
-    () => buildPricePresets(filterOptions.priceRange?.min ?? 0, filterOptions.priceRange?.max ?? 100000),
-    [filterOptions.priceRange?.min, filterOptions.priceRange?.max]
-  );
+  const handlePriceInputChange = (min: number, max: number) => {
+    setPriceRange([min, max]);
+    setPendingFilters(prev => ({ ...prev, priceRange: { min, max } }));
+  };
 
   const handlePricePresetClick = (preset: { label: string; min: number; max: number }) => {
     setPriceRange([preset.min, preset.max]);
     setPendingFilters(prev => ({ ...prev, priceRange: { min: preset.min, max: preset.max } }));
   };
 
-  const handleRatingClick = (rating: number) => {
-    setPendingFilters(prev => ({ ...prev, minRating: prev.minRating === rating ? null : rating }));
-  };
-
   const handleClearPrice = () => {
-    const defaultRange = {
-      min: filterOptions.priceRange?.min ?? 0,
-      max: filterOptions.priceRange?.max ?? 100000
-    };
-    setPriceRange([defaultRange.min, defaultRange.max]);
-    setPendingFilters(prev => ({ ...prev, priceRange: defaultRange }));
+    setPriceRange([priceBounds.min, priceBounds.max]);
+    setPendingFilters(prev => ({ ...prev, priceRange: { min: priceBounds.min, max: priceBounds.max } }));
   };
 
   const handleClearAll = useCallback(() => {
-    const defaultFilters: FilterState = {
+    if (onClearAllFilters) {
+      onClearAllFilters();
+      return;
+    }
+    setPendingFilters({
       size: null,
       color: null,
       brand: null,
@@ -269,23 +140,19 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
       abvRange: null,
       volumeRange: null,
       sortOption: '',
-    };
-    setPendingFilters(defaultFilters);
-    setPriceRange([filterOptions.priceRange?.min ?? 0, filterOptions.priceRange?.max ?? 100000]);
-  }, [filterOptions.priceRange]);
+      inStockOnly: true,
+    });
+    setPriceRange([priceBounds.min, priceBounds.max]);
+  }, [onClearAllFilters, filterOptions.priceRange, priceBounds.min, priceBounds.max]);
 
   const handleApplyFilters = useCallback(() => {
     if (onApplyFilters) {
       onApplyFilters(pendingFilters);
-    } else {
+    } else if (updateFilter) {
       // Fallback: build URL manually since updateFilter updates one at a time
-      
-      // First, immediately update the local state
-      if (updateFilter) {
-        Object.entries(pendingFilters).forEach(([key, value]) => {
-          updateFilter(key as keyof FilterState, value);
-        });
-      }
+      Object.entries(pendingFilters).forEach(([key, value]) => {
+        updateFilter(key as keyof FilterState, value);
+      });
     }
     // Delay closing to ensure navigation completes
     setTimeout(() => {
@@ -293,668 +160,191 @@ const FilterSidebar: React.FC<FilterSidebarProps> = ({
     }, 100);
   }, [pendingFilters, onApplyFilters, updateFilter, onClose]);
 
-  // Check if filters have actually changed from initial state
   const hasPendingChanges = useMemo(() => {
     return JSON.stringify(pendingFilters) !== JSON.stringify(filters);
   }, [pendingFilters, filters]);
 
-  // Helper to check if a specific filter has pending changes
-  const isFilterPending = useCallback((filterKey: keyof FilterState) => {
-    return JSON.stringify(pendingFilters[filterKey]) !== JSON.stringify(filters[filterKey]);
-  }, [pendingFilters, filters]);
+  const pendingFiltersCount = useMemo(
+    () => countFacetFilters(pendingFilters, filterOptions.priceRange),
+    [pendingFilters, filterOptions.priceRange],
+  );
+  const activeFiltersCount = useMemo(
+    () => countFacetFilters(filters, filterOptions.priceRange),
+    [filters, filterOptions.priceRange],
+  );
 
-  // Helper function to format filter display names
-  const formatFilterDisplayName = useCallback((filterKey: string, value: string): string => {
-    switch (filterKey) {
-      case 'categoryType':
-        return value.replace(/-/g, ' ');
-      case 'subCategoryType':
-        return value.replace(/-/g, ' ');
-      case 'flavorCategory':
-        return value.replace(/-/g, ' ');
-      case 'volumeRange':
-        return value;
-      case 'abvRange':
-        if (value === 'non-alcoholic') return 'Non-Alcoholic';
-        return value;
-      default:
-        return value;
-    }
-  }, []);
-  
-  const pendingFiltersCount = useMemo(() => {
-    let count = 0;
-    if (pendingFilters.size) count++;
-    if (pendingFilters.brand && (Array.isArray(pendingFilters.brand) ? pendingFilters.brand.length > 0 : true)) count++;
-    if (pendingFilters.originCountry && (Array.isArray(pendingFilters.originCountry) ? pendingFilters.originCountry.length > 0 : true)) count++;
-    if (pendingFilters.categoryType && (Array.isArray(pendingFilters.categoryType) ? pendingFilters.categoryType.length > 0 : true)) count++;
-    if (pendingFilters.subCategoryType && (Array.isArray(pendingFilters.subCategoryType) ? pendingFilters.subCategoryType.length > 0 : true)) count++;
-    if (pendingFilters.flavorCategory && (Array.isArray(pendingFilters.flavorCategory) ? pendingFilters.flavorCategory.length > 0 : true)) count++;
-    if (pendingFilters.minRating) count++;
-    if ((pendingFilters.priceRange?.min ?? 0) !== (filterOptions.priceRange?.min ?? 0) ||
-        (pendingFilters.priceRange?.max ?? 100000) !== (filterOptions.priceRange?.max ?? 100000)) count++;
-    if (pendingFilters.showOnlySale) count++;
-    if (pendingFilters.abvRange) count++;
-    if (pendingFilters.volumeRange) count++;
-    return count;
-  }, [pendingFilters, filterOptions.priceRange]);
+  const isPriceFiltered = priceRange[0] !== priceBounds.min ||
+                         priceRange[1] !== priceBounds.max;
 
-  const activeFiltersCount = useMemo(() => {
-    let count = 0;
-    if (filters.size) count++;
-    if (filters.brand && (Array.isArray(filters.brand) ? filters.brand.length > 0 : true)) count++;
-    if (filters.originCountry && (Array.isArray(filters.originCountry) ? filters.originCountry.length > 0 : true)) count++;
-    if (filters.categoryType && (Array.isArray(filters.categoryType) ? filters.categoryType.length > 0 : true)) count++;
-    if (filters.subCategoryType && (Array.isArray(filters.subCategoryType) ? filters.subCategoryType.length > 0 : true)) count++;
-    if (filters.flavorCategory && (Array.isArray(filters.flavorCategory) ? filters.flavorCategory.length > 0 : true)) count++;
-    if (filters.minRating) count++;
-    if ((filters.priceRange?.min ?? 0) !== (filterOptions.priceRange?.min ?? 0) ||
-        (filters.priceRange?.max ?? 100000) !== (filterOptions.priceRange?.max ?? 100000)) count++;
-    if (filters.showOnlySale) count++;
-    if (filters.abvRange) count++;
-    if (filters.volumeRange) count++;
-    return count;
-  }, [filters, filterOptions.priceRange]);
+  // "More filters" badge: everything that lives inside the collapsed panel.
+  const moreFiltersActive =
+    arrayOrSingle(filters.originCountry).length +
+    arrayOrSingle(filters.flavorCategory).length +
+    (filters.minRating ? 1 : 0) +
+    (filters.abvRange ? 1 : 0) +
+    (filters.showOnlySale ? 1 : 0);
 
-  const isPriceFiltered = priceRange[0] !== (filterOptions.priceRange?.min ?? 0) || 
-                         priceRange[1] !== (filterOptions.priceRange?.max ?? 100000);
+  const hasCategories = taxonomy
+    ? taxonomy.groups.length > 0
+    : filterOptions.categoryType.length > 0;
 
   return (
-    <AnimatePresence>
-      {open && (
-        <>
-          {/* Backdrop */}
-          <motion.div
-            key="filter-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="fixed inset-0 bg-black/50 backdrop-blur-sm"
-            style={{ zIndex: 60 }}
-            onClick={onClose}
-            aria-hidden="true"
-          />
+    <FilterDrawer
+      open={open}
+      onClose={onClose}
+      header={
+        <SidebarHeader
+          activeFiltersCount={activeFiltersCount}
+          pendingFiltersCount={pendingFiltersCount}
+          hasPendingChanges={hasPendingChanges}
+          onClearAll={handleClearAll}
+          onClose={onClose}
+        />
+      }
+      footer={
+        <SidebarFooter
+          pendingFiltersCount={pendingFiltersCount}
+          hasPendingChanges={hasPendingChanges}
+          onClearAll={handleClearAll}
+          onApply={handleApplyFilters}
+        />
+      }
+    >
+      {/* Primary groups first, advanced collapsed */}
+      {/* Availability: in-stock + delivery destination */}
+      <FilterSection
+                  title="Availability"
+                  icon={<Icon.PiCube size={20} />}
+                  badge={pendingFilters.inStockOnly === false || pendingFilters.sortOption ? 1 : undefined}
+                  isLoading={isLoading}
+                >
+                  <AvailabilitySection
+                    inStockOnly={pendingFilters.inStockOnly}
+                    onToggleInStock={() => setPendingFilters(prev => ({ ...prev, inStockOnly: !prev.inStockOnly }))}
+                    sortOption={pendingFilters.sortOption}
+                    onToggleNearest={() => setPendingFilters(prev => ({
+                      ...prev,
+                      sortOption: prev.sortOption === 'nearest' ? '' : 'nearest',
+                    }))}
+                  />
+                </FilterSection>
 
-          {/* Sidebar */}
-          <motion.aside
-            key="filter-panel"
-            ref={sidebarRef}
-            initial={{ x: '-100%' }}
-            animate={{ x: 0 }}
-            exit={{ x: '-100%' }}
-            transition={{ type: 'tween', duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-            className="fixed top-0 left-0 h-[100dvh] w-full max-w-md overflow-hidden bg-white shadow-2xl"
-            style={{ zIndex: 61 }}
-            role="dialog"
-            aria-label="Product filters"
-            aria-modal="true"
-          >
-            <div className="flex h-full min-h-0 flex-col">
-              {/* Header */}
-              <div className="flex shrink-0 items-center justify-between px-6 py-4 border-b border-gray-200 sticky top-0 bg-white z-10">
-                <div className="flex items-center gap-3">
-                  <Icon.PiFadersHorizontal size={24} className="text-[#b20202]" />
-                  <div>
-                    <h2 className="text-xl font-bold">Filters</h2>
-                    <p className="text-xs text-gray-500 mt-0.5">
-                      {activeFiltersCount} active, {pendingFiltersCount} pending
-                    </p>
-                  </div>
-                  {pendingFiltersCount > 0 && (
-                      <span
-                        className="px-2.5 py-0.5 bg-[#b20202] text-white text-sm font-medium rounded-full"
-                      >
-                        {pendingFiltersCount}
-                      </span>
-                    )}
-                  {hasPendingChanges && (
-                    <span className="px-2 py-0.5 bg-amber-500 text-white text-xs font-medium rounded-full">
-                      Pending
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
-                  {pendingFiltersCount > 0 && (
-                    <button
-                      onClick={handleClearAll}
-                      className="px-3 py-1.5 text-sm font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
-                    >
-                      Clear All
-                    </button>
-                  )}
-                  <button
-                    onClick={onClose}
-                    className="p-2 hover:bg-gray-100 rounded-full transition-colors"
-                    aria-label="Close filters"
-                  >
-                    <Icon.PiX size={20} />
-                  </button>
-                </div>
-              </div>
-
-              {/* Filter Content */}
-              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-                {/* Category */}
-                {filterOptions.categoryType.length > 0 && (
-                  <FilterSection 
-                    title="Category" 
+                {/* Category: hierarchical (taxonomy) or flat legacy list */}
+                {hasCategories && (
+                  <FilterSection
+                    title="Category"
                     icon={<Icon.PiGridFour size={20} />}
-                    badge={Array.isArray(pendingFilters.categoryType) ? pendingFilters.categoryType.length : (pendingFilters.categoryType ? 1 : 0) || undefined}
+                    badge={arrayOrSingle(pendingFilters.categoryType).length + arrayOrSingle(pendingFilters.subCategoryType).length || undefined}
                     isLoading={isLoading}
                   >
-                    <SearchableFilterList title="Categories" options={filterOptions.categoryType}
-                      selected={pendingFilters.categoryType} applied={filters.categoryType}
-                      onToggle={handleCategoryTypeClick} getCount={getCountByCategoryType}
-                      formatLabel={value => formatFilterDisplayName('categoryType', value)} />
+                    {taxonomy ? (
+                      <CategoryFilterTree
+                        groups={taxonomy.groups}
+                        labels={facetLabels}
+                        selected={pendingFilters.categoryType}
+                        applied={filters.categoryType}
+                        selectedSubs={pendingFilters.subCategoryType}
+                        appliedSubs={filters.subCategoryType}
+                        getCountByCategory={getCountByCategoryType}
+                        getCountBySubCategory={getCountBySubCategoryType}
+                        onToggleCategory={handleCategoryTypeClick}
+                        onToggleSubCategory={handleSubCategoryTypeClick}
+                      />
+                    ) : (
+                      <>
+                        <SearchableFilterList title="Categories" options={filterOptions.categoryType}
+                          selected={pendingFilters.categoryType} applied={filters.categoryType}
+                          onToggle={handleCategoryTypeClick} getCount={getCountByCategoryType}
+                          formatLabel={value => labelOf(facetLabels, value)} />
+                        {filterOptions.subCategoryType.length > 0 && (
+                          <div className="mt-4">
+                            <SearchableFilterList title="Subcategories" options={filterOptions.subCategoryType}
+                              selected={pendingFilters.subCategoryType} applied={filters.subCategoryType}
+                              onToggle={handleSubCategoryTypeClick} getCount={getCountBySubCategoryType}
+                              formatLabel={value => labelOf(facetLabels, value)} />
+                          </div>
+                        )}
+                      </>
+                    )}
                   </FilterSection>
                 )}
 
-                {/* Subcategory */}
-                {filterOptions.subCategoryType.length > 0 && (
-                  <FilterSection 
-                    title="Subcategory" 
-                    icon={<Icon.PiFolders size={20} />}
-                    badge={Array.isArray(pendingFilters.subCategoryType) ? pendingFilters.subCategoryType.length : (pendingFilters.subCategoryType ? 1 : 0) || undefined}
-                    isLoading={isLoading}
-                  >
-                    <SearchableFilterList title="Subcategories" options={filterOptions.subCategoryType}
-                      selected={pendingFilters.subCategoryType} applied={filters.subCategoryType}
-                      onToggle={handleSubCategoryTypeClick} getCount={getCountBySubCategoryType}
-                      formatLabel={value => formatFilterDisplayName('subCategoryType', value)} />
-                  </FilterSection>
-                )}
-
-                {/* Brands with Search */}
-                {filterOptions.brand.length > 0 && (
-                  <FilterSection 
-                    title="Brands" 
-                    icon={<Icon.PiBuildingApartment size={20} />}
-                    badge={Array.isArray(pendingFilters.brand) ? pendingFilters.brand.length : (pendingFilters.brand ? 1 : 0) || undefined}
-                    isLoading={isLoading}
-                  >
-                    <SearchableFilterList title="Brands" options={filterOptions.brand}
-                      selected={pendingFilters.brand} applied={filters.brand}
-                      onToggle={handleBrandChange} getCount={getCountByBrand} />
-                  </FilterSection>
-                )}
-
-                {/* Origin Country */}
-                {filterOptions.originCountry.length > 0 && (
-                  <FilterSection 
-                    title="Origin Country" 
-                    icon={<Icon.PiGlobe size={20} />}
-                    badge={Array.isArray(pendingFilters.originCountry) ? pendingFilters.originCountry.length : (pendingFilters.originCountry ? 1 : 0) || undefined}
-                    isLoading={isLoading}
-                  >
-                    <div className="space-y-1">
-                      {filterOptions.originCountry.map((item) => {
-                         const count = getCountByOriginCountry(item);
-                         const isAppliedSelected = Array.isArray(filters.originCountry) 
-                           ? filters.originCountry.includes(item)
-                           : filters.originCountry === item;
-                         const isPendingSelected = Array.isArray(pendingFilters.originCountry) 
-                           ? pendingFilters.originCountry.includes(item)
-                           : pendingFilters.originCountry === item;
-                         const isPendingChange = isPendingSelected !== isAppliedSelected;
-                         
-                         return (
-                           <button
-                             key={item}
-                             className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all relative ${
-                               isPendingSelected
-                                 ? 'bg-[#b20202] text-white shadow-sm shadow-[#b20202]/30'
-                                 : 'hover:bg-[#fdf3f3] text-gray-700'
-                             }`}
-                             onClick={() => handleOriginCountryClick(item)}
-                           >
-                             <span className={`w-5 h-5 rounded border flex items-center justify-center ${
-                               isPendingSelected 
-                                 ? 'bg-white border-white' 
-                                 : 'border-gray-400'
-                             }`}>
-                               {isPendingSelected && (
-                                 <Icon.PiCheck size={14} className={isPendingSelected ? 'text-[#b20202]' : 'text-transparent'} />
-                               )}
-                             </span>
-                             <span className="flex-1 text-left capitalize text-sm">{item}</span>
-                             {isPendingChange && (
-                               <span className="absolute -top-1 -right-1 w-3 h-3 bg-amber-500 rounded-full"></span>
-                             )}
-                             <span className={`text-xs ${isPendingSelected ? 'text-gray-300' : 'text-gray-400'}`}>
-                               {count}
-                             </span>
-                           </button>
-                        );
-                      })}
-                    </div>
-                  </FilterSection>
-                )}
-
-                {/* Size / Volume */}
+                {/* Bottle size / Volume */}
                 {(filterOptions.size.length > 0 || filterOptions.volumes.length > 0) && (
-                  <FilterSection 
-                    title="Volume" 
+                  <FilterSection
+                    title="Bottle size"
                     icon={<Icon.PiDrop size={20} />}
                     badge={pendingFilters.size || pendingFilters.volumeRange ? 1 : undefined}
                     isLoading={isLoading}
                   >
-                    <div className="flex flex-wrap gap-2">
-                      {filterOptions.volumes.length > 0 ? filterOptions.volumes.map((item) => {
-                        const isAppliedSelected = filters.volumeRange === item;
-                        const isPendingSelected = pendingFilters.volumeRange === item;
-                        const isPendingChange = isPendingSelected !== isAppliedSelected;
-                        
-                        return (
-                          <button
-                            key={item}
-                            className={`px-4 py-2 rounded-lg border-2 text-sm font-medium transition-all relative ${
-                              isPendingSelected
-                                ? 'border-[#b20202] bg-[#b20202] text-white shadow-sm'
-                                : 'border-gray-200 hover:border-gray-400 text-gray-700 hover:bg-gray-50'
-                            }`}
-                            onClick={() => {
-                              setPendingFilters(prev => ({ ...prev, volumeRange: prev.volumeRange === item ? null : item, size: prev.volumeRange === item ? null : prev.size }));
-                            }}
-                            aria-label={`Volume ${item}`}
-                          >
-                            {item}
-                            {isPendingChange && (
-                              <span className="absolute -top-1 -right-1 w-3 h-3 bg-amber-500 rounded-full"></span>
-                            )}
-                          </button>
-                        );
-                      }) : filterOptions.size.map((item) => {
-                        const isAppliedSelected = filters.size === item;
-                        const isPendingSelected = pendingFilters.size === item;
-                        const isPendingChange = isPendingSelected !== isAppliedSelected;
-                        
-                        return (
-                          <button
-                            key={item}
-                            className={`px-4 py-2 rounded-lg border-2 text-sm font-medium transition-all relative ${
-                              isPendingSelected
-                                ? 'border-[#b20202] bg-[#b20202] text-white shadow-sm'
-                                : 'border-gray-200 hover:border-gray-400 text-gray-700 hover:bg-gray-50'
-                            }`}
-                            onClick={() => {
-                              setPendingFilters(prev => ({ ...prev, size: prev.size === item ? null : item, volumeRange: prev.size === item ? null : prev.volumeRange }));
-                            }}
-                            aria-label={`Size ${item}`}
-                          >
-                            {item}
-                            {isPendingChange && (
-                              <span className="absolute -top-1 -right-1 w-3 h-3 bg-amber-500 rounded-full"></span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <VolumeSection
+                      volumes={filterOptions.volumes}
+                      sizes={filterOptions.size}
+                      pending={pendingFilters}
+                      applied={filters}
+                      onChange={(update) => setPendingFilters(prev => ({ ...prev, ...update }))}
+                    />
                   </FilterSection>
                 )}
 
-                {/* ABV Filter */}
-                {filterOptions.abvRanges && filterOptions.abvRanges.length > 0 && (
-                  <FilterSection 
-                    title="Alcohol (ABV)" 
-                    icon={<Icon.PiWine size={20} />}
-                    badge={pendingFilters.abvRange ? 1 : undefined}
-                    isLoading={isLoading}
-                  >
-                    <div className="space-y-2">
-                      {filterOptions.abvRanges.map((range) => {
-                         const isAppliedSelected = filters.abvRange?.min === range.min && filters.abvRange?.max === range.max;
-                         const isPendingSelected = pendingFilters.abvRange?.min === range.min && pendingFilters.abvRange?.max === range.max;
-                         const isPendingChange = isPendingSelected !== isAppliedSelected;
-                         
-                         return (
-                           <button
-                             key={range.label}
-                             onClick={() => {
-                               setPendingFilters(prev => ({ 
-                                 ...prev, 
-                                 abvRange: isPendingSelected ? null : { min: range.min, max: range.max }
-                               }));
-                             }}
-                             className={`w-full flex items-center justify-between px-4 py-3 rounded-lg border-2 transition-all relative ${
-                               isPendingSelected
-                                 ? 'border-[#b20202] bg-[#fdf3f3] text-[#b20202]'
-                                 : 'border-gray-200 hover:border-gray-400 text-gray-700 hover:bg-gray-50'
-                             }`}
-                           >
-                             <div className="flex items-center gap-3">
-                               <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
-                                 isPendingSelected ? 'bg-[#b20202] text-white' : 'bg-gray-100 text-gray-600'
-                               }`}>
-                                 <Icon.PiWine size={16} />
-                               </div>
-                               <span className="text-sm font-medium">{range.label}</span>
-                             </div>
-                             {isPendingSelected && (
-                               <Icon.PiCheck size={18} className="text-[#b20202]" />
-                             )}
-                             {isPendingChange && (
-                               <span className="absolute -top-1 -right-1 w-3 h-3 bg-amber-500 rounded-full"></span>
-                             )}
-                           </button>
-                        );
-                      })}
-                      
-                      <button
-                        onClick={() => {
-                          setPendingFilters(prev => ({ 
-                            ...prev, 
-                            abvRange: prev.abvRange?.max === 0 ? null : { min: 0, max: 0 }
-                          }));
-                        }}
-                        className={`w-full flex items-center justify-between px-4 py-3 rounded-lg border-2 transition-all relative ${
-                          pendingFilters.abvRange?.max === 0
-                            ? 'border-emerald-500 bg-emerald-50 text-emerald-900'
-                            : 'border-gray-200 hover:border-gray-400 text-gray-700 hover:bg-gray-50'
-                        }`}
-                      >
-                        <div className="flex items-center gap-3">
-                          <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
-                            pendingFilters.abvRange?.max === 0 ? 'bg-emerald-500 text-white' : 'bg-gray-100 text-gray-600'
-                          }`}>
-                            <Icon.PiDrop size={16} />
-                          </div>
-                          <div>
-                            <span className="text-sm font-medium block">Non-Alcoholic</span>
-                            <span className="text-xs text-gray-500">0% ABV</span>
-                          </div>
-                        </div>
-                        {pendingFilters.abvRange?.max === 0 && (
-                          <Icon.PiCheck size={18} className="text-emerald-500" />
-                        )}
-                        {isFilterPending('abvRange') && (
-                          <span className="absolute -top-1 -right-1 w-3 h-3 bg-amber-500 rounded-full"></span>
-                        )}
-                      </button>
-                    </div>
-                  </FilterSection>
-                )}
-
-                {/* Price Range */}
-                <FilterSection 
-                  title="Price Range" 
+                {/* Price */}
+                <FilterSection
+                  title="Price"
                   icon={<Icon.PiCurrencyDollar size={20} />}
                   badge={isPriceFiltered ? 1 : undefined}
                   isLoading={isLoading}
                 >
-                  <div className="space-y-4">
-                    {/* Quick Presets */}
-                    <div className="flex flex-wrap gap-2">
-                      {pricePresets.map((preset) => {
-                        const isActive = priceRange[0] === preset.min && priceRange[1] === preset.max;
-                        
-                        return (
-                          <button
-                            key={preset.label}
-
-onClick={() => handlePricePresetClick(preset)}
-                            className={`px-3 py-1.5 text-xs font-medium rounded-full border transition-all ${
-                              isActive
-                                ? 'bg-[#b20202] text-white border-[#b20202]'
-                                : 'bg-white text-gray-600 border-gray-200 hover:border-gray-400'
-                            }`}
-                          >
-                            {preset.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Slider */}
-                    <div className="px-1">
-                      <Slider
-                        range
-                        min={filterOptions.priceRange?.min ?? 0}
-                        max={filterOptions.priceRange?.max ?? 100000}
-                        value={priceRange}
-                        onChange={handlePriceChange}
-                        onChangeComplete={handlePriceAfterChange}
-                        className="my-4"
-                        trackStyle={[{ backgroundColor: '#b20202', height: 6 }]} // gray-900
-                        railStyle={{ backgroundColor: '#E5E7EB', height: 6 }} // gray-200
-                        handleStyle={[
-                          { 
-                            backgroundColor: '#b20202', 
-                            borderColor: '#b20202', 
-                            opacity: 1,
-                            width: 20,
-                            height: 20,
-                            marginTop: -7
-                          },
-                          { 
-                            backgroundColor: '#b20202', 
-                            borderColor: '#b20202', 
-                            opacity: 1,
-                            width: 20,
-                            height: 20,
-                            marginTop: -7
-                          },
-                        ]}
-                      />
-                    </div>
-
-                    {/* Price Inputs */}
-                    <div className="flex items-center justify-between gap-4">
-                      <div className="flex-1">
-                        <label className="text-xs text-gray-500 mb-1 block">Min</label>
-                        <div className="relative">
-                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm">₦</span>
-                        <input
-                          type="number"
-                          value={priceRange[0]}
-                          onChange={(e) => {
-                            const val = parseInt(e.target.value) || (filterOptions.priceRange?.min ?? 0);
-                            const newRange = [Math.min(val, priceRange[1] - 1), priceRange[1]];
-                            setPriceRange(newRange);
-                            setPendingFilters(prev => ({ ...prev, priceRange: { min: newRange[0], max: newRange[1] } }));
-                          }}
-                          className="w-full pl-8 pr-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#b20202] transition-all"
-                        />
-                        </div>
-                      </div>
-                      <span className="text-gray-400 mt-5">-</span>
-                      <div className="flex-1">
-                        <label className="text-xs text-gray-500 mb-1 block">Max</label>
-                        <div className="relative">
-                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm">₦</span>
-                        <input
-                          type="number"
-                          value={priceRange[1]}
-                          onChange={(e) => {
-                            const val = parseInt(e.target.value) || (filterOptions.priceRange?.max ?? 100000);
-                            const newRange = [priceRange[0], Math.max(val, priceRange[0] + 1)];
-                            setPriceRange(newRange);
-                            setPendingFilters(prev => ({ ...prev, priceRange: { min: newRange[0], max: newRange[1] } }));
-                          }}
-                          className="w-full pl-8 pr-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#b20202] transition-all"
-                        />
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Clear Price */}
-                    {isPriceFiltered && (
-                      <button
-                        onClick={handleClearPrice}
-                        className="w-full py-2 text-sm text-gray-500 hover:text-gray-900 transition-colors flex items-center justify-center gap-2"
-                      >
-                        <Icon.PiArrowCounterClockwise size={16} />
-                        Reset price filter
-                      </button>
-                    )}
-                  </div>
+                  <PriceFilterSection
+                    priceRange={[priceRange[0], priceRange[1]]}
+                    onSlide={(values) => { if (Array.isArray(values)) setPriceRange(values); }}
+                    onSlideComplete={handlePriceAfterChange}
+                    onPreset={handlePricePresetClick}
+                    onInputChange={handlePriceInputChange}
+                    onClear={handleClearPrice}
+                    bounds={priceBounds}
+                    isFiltered={isPriceFiltered}
+                  />
                 </FilterSection>
 
-                {/* Flavors */}
-                {filterOptions.flavorCategory.length > 0 && (
-                  <FilterSection 
-                    title="Flavors" 
-                    icon={<Icon.PiAirplaneTilt size={20} />}
-                    badge={pendingFilters.flavorCategory ? 1 : undefined}
-                    defaultOpen={false}
+                {/* Brands — A–Z letter sections when the taxonomy is available */}
+                {filterOptions.brand.length > 0 && (
+                  <FilterSection
+                    title="Brands"
+                    icon={<Icon.PiBuildingApartment size={20} />}
+                    badge={arrayOrSingle(pendingFilters.brand).length || undefined}
                     isLoading={isLoading}
                   >
-                    <div className="space-y-1">
-                      {filterOptions.flavorCategory.map((item) => {
-                         const count = getCountByFlavorCategory(item);
-                         const isAppliedSelected = Array.isArray(filters.flavorCategory) 
-                           ? filters.flavorCategory.includes(item)
-                           : filters.flavorCategory === item;
-                         const isPendingSelected = Array.isArray(pendingFilters.flavorCategory) 
-                           ? pendingFilters.flavorCategory.includes(item)
-                           : pendingFilters.flavorCategory === item;
-                         const isPendingChange = isPendingSelected !== isAppliedSelected;
-                         
-                         return (
-                           <button
-                             key={item}
-                             className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all relative ${
-                               isPendingSelected
-                                 ? 'bg-[#b20202] text-white shadow-sm shadow-[#b20202]/30'
-                                 : 'hover:bg-[#fdf3f3] text-gray-700'
-                             }`}
-                             onClick={() => handleFlavorCategoryClick(item)}
-                           >
-                             <span className={`w-5 h-5 rounded border flex items-center justify-center ${
-                               isPendingSelected 
-                                 ? 'bg-white border-white' 
-                                 : 'border-gray-400'
-                             }`}>
-                               {isPendingSelected && (
-                                 <Icon.PiCheck size={14} className={isPendingSelected ? 'text-[#b20202]' : 'text-transparent'} />
-                               )}
-                             </span>
-                             <span className="flex-1 text-left capitalize text-sm">{formatFilterDisplayName('flavorCategory', item)}</span>
-                             {isPendingChange && (
-                               <span className="absolute -top-1 -right-1 w-3 h-3 bg-amber-500 rounded-full"></span>
-                             )}
-                             <span className={`text-xs ${isPendingSelected ? 'text-gray-300' : 'text-gray-400'}`}>
-                               {count}
-                             </span>
-                           </button>
-                        );
-                      })}
-                    </div>
+                    <SearchableFilterList title="Brands" options={filterOptions.brand}
+                      selected={pendingFilters.brand} applied={filters.brand}
+                      onToggle={handleBrandChange} getCount={getCountByBrand}
+                      formatLabel={value => labelOf(facetLabels, value)}
+                      letterSections={Boolean(taxonomy)} />
                   </FilterSection>
                 )}
 
-                  {/* Rating */}
-                  <FilterSection 
-                    title="Rating" 
-                    icon={<Icon.PiStar size={20} />}
-                    badge={pendingFilters.minRating ? 1 : undefined}
-                    defaultOpen={false}
-                    isLoading={isLoading}
-                  >
-                    <div className="space-y-1">
-                      {[5, 4, 3, 2, 1].map((rating) => {
-                        const isAppliedSelected = filters.minRating === rating;
-                        const isPendingSelected = pendingFilters.minRating === rating;
-                        const isPendingChange = isPendingSelected !== isAppliedSelected;
-                        
-                        return (
-                          <button
-                            key={rating}
-                            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg transition-all relative ${
-                              isPendingSelected
-                                ? 'bg-[#b20202] text-white shadow-sm shadow-[#b20202]/30'
-                                : 'hover:bg-[#fdf3f3] text-gray-700'
-                            }`}
-                            onClick={() => setPendingFilters(prev => ({ ...prev, minRating: prev.minRating === rating ? null : rating }))}
-                          >
-                            <div className="flex items-center gap-1">
-                              {[...Array(5)].map((_, i) => (
-                                <Icon.PiStarFill
-                                  key={i}
-                                  size={16}
-                                  className={i < rating ? 'text-yellow-400' : 'text-gray-300'}
-                                />
-                              ))}
-                              <span className="text-sm ml-1">& up</span>
-                            </div>
-                            {isPendingChange && (
-                              <span className="absolute -top-1 -right-1 w-3 h-3 bg-amber-500 rounded-full"></span>
-                            )}
-                          </button>
-                      );
-                    })}
-                  </div>
+                {/* Everything else, collapsed by default */}
+                <FilterSection
+                  title="More filters"
+                  icon={<Icon.PiFaders size={20} />}
+                  defaultOpen={false}
+                  badge={moreFiltersActive || undefined}
+                  isLoading={isLoading}
+                >
+                  <MoreFiltersSection
+                    filterOptions={filterOptions}
+                    pending={pendingFilters}
+                    applied={filters}
+                    getCountByOriginCountry={getCountByOriginCountry}
+                    getCountByFlavorCategory={getCountByFlavorCategory}
+                    onOriginToggle={handleOriginCountryClick}
+                    onFlavorToggle={handleFlavorCategoryClick}
+                    onAbvSelect={(range) => setPendingFilters(prev => ({ ...prev, abvRange: range }))}
+                    onRatingSelect={(rating) => setPendingFilters(prev => ({ ...prev, minRating: prev.minRating === rating ? null : rating }))}
+                    onSaleToggle={(checked) => setPendingFilters(prev => ({ ...prev, showOnlySale: checked }))}
+                    labels={facetLabels}
+                  />
                 </FilterSection>
-
-                {/* On Sale Toggle */}
-                <div className="p-4 border-b border-gray-200">
-                  <label
-                    className="flex items-center gap-3 cursor-pointer group p-2 -m-2 rounded-lg hover:bg-gray-50 transition-colors"
-                  >
-                    <div className="relative">
-                      <input
-                        type="checkbox"
-                        checked={pendingFilters.showOnlySale}
-                        onChange={(e) => setPendingFilters(prev => ({ ...prev, showOnlySale: e.target.checked }))}
-                        className="sr-only peer"
-                      />
-                      <div
-                        className={`w-11 h-6 rounded-full peer cursor-pointer transition-colors ${pendingFilters.showOnlySale ? 'bg-[#b20202]' : 'bg-gray-200'}`}
-                      >
-                        <div
-                          className={`absolute top-[2px] ${pendingFilters.showOnlySale ? 'left-[22px]' : 'left-[2px]'} bg-white rounded-full h-5 w-5 shadow-md transition-transform`}
-                        />
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Icon.PiTagSimple size={20} className="text-[#b20202]" />
-                      <span className="text-sm font-medium text-gray-700 group-hover:text-gray-900 transition-colors">
-                        On Sale Only
-                      </span>
-                    </div>
-                  </label>
-                </div>
-              </div>
-
-              {/* Footer - Apply / Clear */}
-              <div className="shrink-0 p-4 border-t border-gray-200 bg-gray-50">
-                <div className="flex gap-3">
-                  <button
-                    onClick={handleClearAll}
-                    disabled={pendingFiltersCount === 0}
-                    className={`flex-1 py-3 px-4 font-medium rounded-lg transition-colors flex items-center justify-center gap-2 ${
-                      pendingFiltersCount > 0
-                        ? 'border border-gray-300 text-gray-700 hover:bg-gray-100'
-                        : 'border border-gray-200 text-gray-400 cursor-not-allowed'
-                    }`}
-                  >
-                    <Icon.PiArrowCounterClockwise size={18} />
-                    Clear
-                  </button>
-                  <button
-                    onClick={handleApplyFilters}
-                    disabled={!hasPendingChanges}
-                    className={`flex-1 py-3 px-4 font-medium rounded-lg transition-colors flex items-center justify-center gap-2 ${
-                      hasPendingChanges
-                        ? 'bg-[#b20202] hover:bg-[#8a0101] text-white'
-                        : 'bg-gray-300 text-gray-500 cursor-not-allowed'
-                    }`}
-                  >
-                    <Icon.PiCheck size={18} />
-                    Apply Filters
-                    {pendingFiltersCount > 0 && (
-                      <span className="px-2 py-0.5 bg-white/20 rounded-full text-sm">
-                        {pendingFiltersCount}
-                      </span>
-                    )}
-                  </button>
-                </div>
-               </div>
-             </div>
-           </motion.aside>
-        </>
-      )}
-    </AnimatePresence>
+    </FilterDrawer>
   );
 };
 

@@ -1,6 +1,6 @@
 # /promotions — storefront promotions
 
-Built 2026-12-04; SEO fields and live-only filter added the same day. Uncommitted at time of writing.
+Built 2026-12-04; SEO fields and live-only filter added the same day. Pushed to main as fb1d8fbf.
 
 | Route | File | What it shows |
 |---|---|---|

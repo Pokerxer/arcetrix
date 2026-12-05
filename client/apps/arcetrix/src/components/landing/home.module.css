@@ -1,0 +1,250 @@
+/* Homepage-only styles. Shared page rhythm (.section, .sectionHeading, .example,
+   .closing, .kicker, .textLink, .actions) lives in landing.module.css — that file is
+   additive-only because /drinksharbour and /solutions render with it too. */
+
+/* Offerings — three cards, featured Core card */
+.offerGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(12px, 1.5vw, 25px);
+}
+
+.offerCard {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 12px;
+  padding: clamp(19px, 2.35vw, 39px);
+  color: #3d2529;
+  background: #fff6f5;
+  border: 1px solid #efddde;
+  border-radius: 10px;
+}
+
+.offerCard[data-offering="core"] {
+  color: #fff;
+  background: #a60101;
+  border-color: #a60101;
+  --accent-text: #fff;
+}
+
+.offerCard > svg { color: var(--accent-text); margin-bottom: 8px; }
+.offerCard h3 {
+  font-size: clamp(1.5rem, 2.6vw, 2.8rem);
+  line-height: 1.07;
+  letter-spacing: -.045em;
+  font-weight: 600;
+}
+
+.offerSummary { min-height: 3.2em; line-height: 1.6; }
+
+.offerCard ul {
+  list-style: disc;
+  padding: 15px 0 2px 17px;
+  margin-top: 7px;
+  border-top: 1px solid rgb(126 54 54 / .17);
+  font-size: .9375rem;
+  line-height: 1.62;
+}
+
+.offerCard[data-offering="core"] ul { border-color: rgb(255 255 255 / .27); }
+.offerCard li + li { margin-top: 4px; }
+.offerCard li::marker { color: var(--accent-text); }
+
+.cardAction { margin-top: auto; padding-top: 7px; }
+
+/* Proof — real masked Core screenshots in a bento (featured + aside, then three) */
+.proofGrid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(12px, 1.5vw, 25px);
+}
+
+.proofCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: clamp(13px, 1.5vw, 21px);
+  background: #fff6f5;
+  border: 1px solid #efddde;
+  border-radius: 10px;
+}
+
+.proofFeatured { grid-column: span 4; }
+.proofCard:not(.proofFeatured) { grid-column: span 2; }
+
+.proofBar {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  min-height: 2rem;
+  padding: .25rem .85rem;
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 700;
+  background: #fff;
+  border: 1px solid #efddde;
+  border-bottom-width: 0;
+  border-radius: 6px 6px 0 0;
+}
+.proofBar span { width: .37rem; height: .37rem; border-radius: 50%; background: #d4a5a5; }
+.proofBar span:last-of-type { margin-right: .4rem; }
+
+.proofCard img {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #fff;
+  border: 1px solid #efddde;
+  border-radius: 0 0 6px 6px;
+}
+
+.proofBody { display: flex; flex-direction: column; gap: 6px; padding: 4px 4px 0; }
+.proofBody > p:last-of-type { line-height: 1.55; margin: 0; }
+.proofBody .textLink { margin-top: 4px; }
+
+.proofAside {
+  grid-column: span 2;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: clamp(16px, 2vw, 28px);
+  border: 1px dashed #dfc4c5;
+  border-radius: 10px;
+}
+
+.proofAside h3 {
+  font-size: clamp(1.2rem, 1.7vw, 1.55rem);
+  line-height: 1.15;
+  letter-spacing: -.035em;
+  font-weight: 600;
+  color: #392023;
+}
+
+.proofAside p { line-height: 1.6; }
+
+.proofLinks {
+  margin-top: auto;
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+/* How it works — three channels feeding one Core queue */
+.flowDiagram { margin-top: clamp(25px, 3.1vw, 46px); }
+
+.flowChannels {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(12px, 1.5vw, 25px);
+}
+
+.flowChannels li {
+  padding: clamp(15px, 1.8vw, 24px);
+  background: #fff;
+  border: 1px solid #e9d9da;
+  border-radius: 10px;
+}
+
+.flowChannels h3 {
+  font-size: 1.08rem;
+  font-weight: 650;
+  color: #392023;
+  margin-bottom: 6px;
+}
+
+.flowChannels p { line-height: 1.55; }
+
+.flowJoin {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  height: 36px;
+}
+
+.flowJoin span {
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.flowCore {
+  padding: clamp(18px, 2.2vw, 30px);
+  background: var(--ink);
+  border-radius: 10px;
+  color: #fff;
+  --accent-text: #fee2e2;
+}
+
+.flowCore .kicker { color: var(--accent-text); }
+.flowCore h3 {
+  font-size: clamp(1.25rem, 1.9vw, 1.75rem);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -.035em;
+  margin-block: 4px 10px;
+}
+.flowCore p:last-child { max-width: 70ch; color: #fee2e2; line-height: 1.6; }
+
+/* Find your workflow — scannable solution cards */
+.solutionGrid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(12px, 1.5vw, 25px);
+}
+
+.solutionCard {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  min-height: 96px;
+  padding: 16px clamp(16px, 1.8vw, 24px);
+  background: #fff;
+  border: 1px solid #e9d9da;
+  border-radius: 10px;
+  color: #412329;
+}
+
+.solutionCard:hover { border-color: var(--accent); color: var(--accent-text); }
+.solutionCard .arrow { margin-left: auto; color: var(--accent-text); }
+
+.solutionIcon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  aspect-ratio: 1;
+  border-radius: 9px;
+  background: var(--accent-lighter);
+  color: var(--accent);
+}
+
+.solutionCopy { min-width: 0; }
+.solutionCopy strong { display: block; font-size: 1.1rem; font-weight: 650; }
+.solutionCopy small { display: block; margin-top: 3px; color: #605253; font-size: .9375rem; }
+
+@media (max-width: 900px) {
+  .offerGrid { grid-template-columns: 1fr; }
+  .offerSummary { min-height: 0; }
+  .proofGrid { grid-template-columns: 1fr; }
+  .proofFeatured,
+  .proofCard:not(.proofFeatured),
+  .proofAside { grid-column: auto; }
+  .flowJoin { display: none; }
+}
+
+@media (max-width: 570px) {
+  .flowChannels { grid-template-columns: 1fr; }
+  .solutionGrid { grid-template-columns: 1fr; }
+}

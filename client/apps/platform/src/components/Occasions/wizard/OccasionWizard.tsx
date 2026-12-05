@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import Link from 'next/link';
-import { nigeriaDate, occasionLabel, occasionProfileFor } from '@/lib/occasionBrief';
+import { nigeriaDate, occasionLabel, type OccasionId } from '@/lib/occasionBrief';
+import { occasionGuestProfile, wizardDeepLinkPatch } from '@/lib/occasionSubpagePlan';
 import { clearWizardState, hasWizardProgress, initialWizardState, readWizardState, validateStep, wizardReducer, writeWizardState } from '@/lib/wizardState';
 import { liveWizardState, livePlanLines, liveTypeLines, planningInputKey } from '@/lib/wizardLivePlan';
 import { trackWizardComplete, trackWizardStep } from '@/lib/commercialEnquiry';
@@ -38,7 +39,13 @@ function CurrentStep({ state, errors, onPatch, catalogue, onDraftList }: StepPro
   }
 }
 
-export default function OccasionWizard() {
+/**
+ * The ONE occasion calculator: /occasions, every occasion page and /events
+ * render this component. `occasion` presets a fresh plan to that occasion;
+ * `scope` gives the page its own session slot (see `wizardStorageKey`);
+ * `title` replaces the generic planner heading (unique H2 per page).
+ */
+export default function OccasionWizard({ occasion, scope, title }: { occasion?: OccasionId; scope?: string; title?: string } = {}) {
   const [storedState, dispatch] = useReducer(wizardReducer, initialWizardState);
   const state = liveWizardState(storedState);
   const [today, setToday] = useState('');
@@ -49,23 +56,32 @@ export default function OccasionWizard() {
   const startedRef = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
+  const skipGuestProfileRef = useRef(false);
   // Mount-only: restore the session plan and honour the ?occasion= deep link.
   useEffect(() => {
     setToday(nigeriaDate());
-    const saved = readWizardState();
+    const saved = readWizardState(scope);
+    if (!saved && occasion) dispatch({ type: 'patch', value: { occasion } });
     if (saved) {
       prevOccasionRef.current = saved.occasion;
+      if (Number(saved.guests) > 0) skipGuestProfileRef.current = true;
       dispatch({ type: 'hydrate', value: saved.buildMode === 'own' && saved.items.length && saved.items.every(item => item.fromSuggestions || item.id.startsWith('funded-')) ? { ...saved, buildMode: 'suggestions' } : saved });
       setRestored(true);
     }
-    const param = new URLSearchParams(window.location.search).get('occasion');
-    if (param) dispatch({ type: 'patch', value: { occasion: param as typeof state.occasion } });
+    // ?occasion= (and, from the occasion subpages, guests/hours/pace/types/
+    // budget): the same inputs the subpage planned with, so the numbers match.
+    const link = wizardDeepLinkPatch(window.location.search);
+    if (link) {
+      // A link with guests carries the occasion preset already.
+      if (link.guests) { prevOccasionRef.current = link.occasion ?? ''; skipGuestProfileRef.current = true; }
+      dispatch({ type: 'patch', value: link });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    if (today) writeWizardState(state);
-  }, [state, today]);
+    if (today) writeWizardState(state, scope);
+  }, [state, today, scope]);
 
   // Choosing an occasion shares the total guests across the profile: the
   // adults/children split, gender mix and drink preference default from the
@@ -75,12 +91,33 @@ export default function OccasionWizard() {
     if (state.occasion === prevOccasionRef.current) return;
     prevOccasionRef.current = state.occasion;
     if (!state.occasion) return;
-    const profile = occasionProfileFor(state.occasion);
     const guests = Number(state.guests) || 0;
-    const children = guests > 0 ? Math.min(guests, Math.round((guests * (100 - profile.adultsPct)) / 100)) : Number(state.children) || 0;
+    const profile = occasionGuestProfile(state.occasion, guests);
+    const children = guests > 0 ? profile.children : Number(state.children) || 0;
     dispatch({ type: 'patch', value: { children: String(children), menPct: profile.menPct, alcoholPct: profile.alcoholPct } });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.occasion]);
+
+  // The occasion is usually chosen (or preset by an occasion page) before the
+  // guest count, when there is nothing to split yet. So while the children
+  // still equal the occasion's share of the previous guest count (i.e. the
+  // customer has not set them), they follow the guest count: weddings 60 →
+  // 6 children, also when "60" is typed digit by digit. Restored plans and
+  // deep links keep their own numbers (skipGuestProfileRef).
+  const guestsSeenRef = useRef(0);
+  useEffect(() => {
+    const guests = Number(state.guests) || 0;
+    const previous = guestsSeenRef.current;
+    guestsSeenRef.current = guests;
+    if (skipGuestProfileRef.current) { if (guests > 0) skipGuestProfileRef.current = false; return; }
+    if (!state.occasion || guests === previous) return;
+    const current = Number(state.children) || 0;
+    const untouched = current === (previous > 0 ? occasionGuestProfile(state.occasion, previous).children : 0);
+    if (!untouched) return;
+    const children = guests > 0 ? occasionGuestProfile(state.occasion, guests).children : 0;
+    if (children !== current) dispatch({ type: 'patch', value: { children: String(children) } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.guests]);
 
   const errors = useMemo(() => (today ? validateStep(state, today) : {}), [state, today]);
 
@@ -150,7 +187,7 @@ export default function OccasionWizard() {
 
   function onWizardReceipt(saved: OccasionReceipt) {
     trackWizardComplete(state.occasion);
-    clearWizardState();
+    clearWizardState(scope);
     setRestored(false);
     setReceipt(saved);
   }
@@ -161,11 +198,11 @@ export default function OccasionWizard() {
         <p className="rounded-lg bg-[#7c1d1d] px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-white">Step {stepIndex + 1} / {WIZARD_STEPS.length}</p>
         <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-[#7c1d1d]">Plan it step by step</p>
       </div>
-      <h2 id="wizard-heading" ref={headingRef} tabIndex={-1} className="mt-3 scroll-mt-32 text-xl font-bold sm:text-2xl tracking-tight text-gray-950 focus:outline-none">Plan your drinks in seven short steps.</h2>
+      <h2 id="wizard-heading" ref={headingRef} tabIndex={-1} className="mt-3 scroll-mt-32 text-xl font-bold sm:text-2xl tracking-tight text-gray-950 focus:outline-none">{title ?? 'Plan your drinks in seven short steps.'}</h2>
       <p className={`mt-2 text-sm leading-6 text-gray-600 ${stepIndex > 0 ? 'hidden sm:block' : ''}`}>Tell us about the event, we suggest the quantities, and our team confirms the bottles, prices, stock and delivery. You can customise everything later.</p>
-      {restored && hasWizardProgress(state) && <p className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-[#fff8ec] px-4 py-2.5 text-xs text-gray-700">
+      {restored && hasWizardProgress(occasion && state.occasion === occasion ? { ...state, occasion: '' } : state) && <p className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-[#fff8ec] px-4 py-2.5 text-xs text-gray-700">
         <span className="text-xs leading-5">We restored the plan you started in this session — step {stepIndex + 1} of {WIZARD_STEPS.length} ({current.short.toLowerCase()}).</span>
-        <button type="button" onClick={() => { clearWizardState(); dispatch({ type: 'reset' }); setRestored(false); }} className="min-h-[32px] font-semibold text-[#7c1d1d] underline">Start over</button>
+        <button type="button" onClick={() => { clearWizardState(scope); dispatch({ type: 'reset' }); prevOccasionRef.current = ''; if (occasion) dispatch({ type: 'patch', value: { occasion } }); setRestored(false); }} className="min-h-[32px] font-semibold text-[#7c1d1d] underline">Start over</button>
       </p>}
     </header>
     <nav ref={railRef} aria-label="Planner steps" className="flex snap-x gap-2 overflow-x-auto border-b border-gray-100 px-4 py-3 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible sm:px-6 sm:py-4 [&::-webkit-scrollbar]:hidden">
@@ -182,7 +219,7 @@ export default function OccasionWizard() {
         {state.step === 'review'
           ? <ReviewStep state={state} errors={errors} onPatch={onPatch} catalogue={catalogue} onReceipt={onWizardReceipt} headingRef={headingRef} onGoTo={step => dispatch({ type: 'goTo', step })} />
           : <>
-            <h3 className="text-lg font-bold text-gray-950">{current.title}</h3>
+            <h3 className="text-lg font-bold text-gray-950">{state.occasion === 'gifting' && current.id === 'guests' ? (state.guests === '1' ? 'Your gift' : 'Your recipients') : current.title}</h3>
             <div className="mt-4"><CurrentStep state={state} errors={errors} onPatch={onPatch} catalogue={catalogue} onDraftList={setDraftList} /></div>
             {itemsError && <p role="alert" className="mt-3 text-xs text-red-700">{itemsError}</p>}
             <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-gray-100 pt-5 max-sm:[&>button:nth-child(2)]:flex-1">

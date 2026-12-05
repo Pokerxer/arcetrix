@@ -12,6 +12,14 @@ import { useMerchandising } from './useMerchandising';
 
 vi.mock('./useMerchandising', () => ({
   cardPrice: (p: { price?: number }) => p.price ?? null,
+  // Matches useMerchandising's CardAdvertisedPrice shape — the strip reads
+  // sizeLabel/sizeId/isFrom off it even when the payload has no stamp.
+  cardAdvertisedPrice: (p: { price?: number }) => ({
+    price: p.price ?? null,
+    sizeLabel: null,
+    sizeId: null,
+    isFrom: false,
+  }),
   fireSponsoredClick: vi.fn(),
   useMerchandising: vi.fn(),
 }));

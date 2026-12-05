@@ -45,3 +45,18 @@ test('the draft quotation renders to a downloadable PDF', async () => {
   expect(String.fromCharCode(...bytes.slice(0, 5))).toBe('%PDF-');
   expect(doc.fileName).toBe('draft-quotation-r1.pdf');
 });
+
+test('adds an entered delivery fee to the draft quotation total', () => {
+  const priced = line('a', { sourcing: {
+    __v: 1, status: 'available', proposedUnitPrice: 13000, taxPercent: 7.5, quotes: [{ manualCost: true, allocatedQuantity: 2 }],
+  } });
+  const doc = sourcingQuotationDocument(request, [priced], new Date('2026-11-30T12:00:00Z'), 5000);
+  expect(doc.totals.map(total => [total.label, total.value])).toEqual([
+    ['Subtotal', 'NGN 26,000.00'], ['Tax', 'NGN 1,950.00'], ['Delivery', 'NGN 5,000.00'],
+    ['Total before packaging', 'NGN 32,950.00'],
+  ]);
+  expect(doc.sections.at(-1)!.body).not.toMatch(/Delivery and packaging fees are confirmed/);
+
+  const noFee = sourcingQuotationDocument(request, [priced], new Date('2026-11-30T12:00:00Z'), 0);
+  expect(noFee.totals.map(total => total.label)).toEqual(['Subtotal', 'Tax', 'Total before delivery and packaging']);
+});

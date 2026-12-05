@@ -1,13 +1,24 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { WHATSAPP_URL } from './whatsappLink';
 import { trackWhatsAppClick } from '@/lib/whatsappClickTracking';
 
+// Checkout and cart own their bottom surfaces (the mobile checkout bar and the
+// cart drawer sit at z-[60]); a floating support button on top of them just
+// covers the CTA. The homepage and shop keep the button.
+const HIDDEN_ROUTES = /^\/(?:cart(?:\/|$)|checkout(?:\/|$)|invoice(?:\/|$)|my-account\/pay(?:\/|$))/;
+
 export default function WhatsAppButton() {
+  const pathname = usePathname();
   const [showTooltip, setShowTooltip] = useState(false);
   const [pulse, setPulse]             = useState(true);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => setMounted(true), []);
+  const hidden = mounted && HIDDEN_ROUTES.test(pathname || '');
 
   // Stop pulse after first interaction
   const handleClick = () => {
@@ -22,10 +33,13 @@ export default function WhatsAppButton() {
     return () => clearTimeout(t);
   }, []);
 
+  if (hidden) return null;
+
   return (
     <div
       // Above card tooltips (50), below share/cart dialogs (60+) and the chatbot.
-      className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-4 lg:bottom-5 lg:left-5 z-[55] flex flex-col items-start gap-2"
+      // Safe-area inset keeps it clear of the home-indicator gesture zone.
+      className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-3 sm:left-4 lg:bottom-5 lg:left-5 z-[55] flex flex-col items-start gap-2"
       onMouseEnter={() => setShowTooltip(true)}
       onMouseLeave={() => setShowTooltip(false)}
     >
@@ -46,11 +60,12 @@ export default function WhatsAppButton() {
         )}
       </AnimatePresence>
 
-      {/* Button */}
+      {/* Button — 48px on mobile: still a comfortable tap target, but it
+          covers far less of the content it floats over. */}
       <button
         onClick={handleClick}
         aria-label="Chat on WhatsApp"
-        className="relative w-14 h-14 rounded-full shadow-2xl flex items-center justify-center transition-transform duration-200 hover:scale-110 active:scale-95 focus:outline-none"
+        className="relative w-12 h-12 lg:w-14 lg:h-14 rounded-full shadow-2xl flex items-center justify-center transition-transform duration-200 hover:scale-110 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#25D366]"
         style={{ background: '#25D366' }}
       >
         {/* Pulse ring */}

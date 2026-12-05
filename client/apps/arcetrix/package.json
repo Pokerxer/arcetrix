@@ -1,0 +1,51 @@
+{
+  "name": "arcetrix",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "npm@11.20.0",
+  "engines": {
+    "node": ">=22 <25"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test:checkout": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/checkout.test.mjs tests/website-pricing.test.mjs",
+    "test:checkout-integration": "node --test tests/checkout-integration.mjs"
+  },
+  "dependencies": {
+    "@gsap/react": "^2.0.0",
+    "@react-three/drei": "^10.0.0",
+    "@react-three/fiber": "^9.0.0",
+    "@react-three/postprocessing": "^3.0.0",
+    "@reduxjs/toolkit": "^2.0.0",
+    "clsx": "^2.0.0",
+    "gsap": "^3.0.0",
+    "lenis": "^1.0.0",
+    "lucide-react": "^1.87.0",
+    "meshoptimizer": "^1.0.0",
+    "mongodb": "7.7.0",
+    "motion": "^12.0.0",
+    "next": "^16.0.0",
+    "postprocessing": "^6.0.0",
+    "react": "~19.2.0",
+    "react-dom": "~19.2.0",
+    "react-icons": "^5.7.0",
+    "react-redux": "^9.0.0",
+    "tailwind-merge": "^3.0.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.0.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/three": "^0.187.0",
+    "eslint": "^9.0.0",
+    "eslint-config-next": "^16.0.0",
+    "postcss": "^8.0.0",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^5.9.0"
+  }
+}

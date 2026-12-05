@@ -5,6 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import * as Icon from 'react-icons/pi';
+import { advertisedPriceOf, formatNaira } from 'commerce-core';
 
 const LAYOUT_OPTIONS = [
   { value: 2, label: '2 columns' },
@@ -59,6 +60,7 @@ interface RecentlyViewedProps {
 const RecentlyViewed: React.FC<RecentlyViewedProps> = ({ productId, maxItems = 10, currentProduct, layoutCol = 4 }) => {
   const [products, setProducts] = useState<RecentProduct[]>([]);
   const [loading, setLoading] = useState(true);
+  const [fetchFailed, setFetchFailed] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isInitialized, setIsInitialized] = useState(false);
   const [layoutColumns, setLayoutColumns] = useState<number>(layoutCol);
@@ -71,11 +73,6 @@ const RecentlyViewed: React.FC<RecentlyViewedProps> = ({ productId, maxItems = 1
   }, [layoutCol]);
 
   const STORAGE_KEY = 'drinksharbour_recently_viewed';
-
-  const formatPrice = (price: number, currencySymbol: string = '₦') => {
-    if (price == null || isNaN(price)) return `${currencySymbol}0`;
-    return `${currencySymbol}${price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  };
 
   // Current selling price — lowest websitePrice across all vendor sizes.
   const getProductPrice = (product: any): number => {
@@ -97,13 +94,6 @@ const RecentlyViewed: React.FC<RecentlyViewedProps> = ({ productId, maxItems = 1
     if (product.originPrice && product.originPrice > getProductPrice(product)) return product.originPrice;
     return 0;
   };
-
-  const getCurrencySymbol = useCallback(() => {
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem('currency_symbol') || '₦';
-    }
-    return '₦';
-  }, []);
 
   const getEmoji = (type: string) => {
     const emojis: Record<string, string> = {
@@ -149,6 +139,7 @@ const RecentlyViewed: React.FC<RecentlyViewedProps> = ({ productId, maxItems = 1
   }, []);
 
   const fetchRecentlyViewed = useCallback(async () => {
+    setFetchFailed(false);
     try {
       const response = await fetch(`/api/user/recently-viewed?limit=${maxItems}`);
       if (response.ok) {
@@ -156,9 +147,12 @@ const RecentlyViewed: React.FC<RecentlyViewedProps> = ({ productId, maxItems = 1
         if (data.success && data.data?.products) {
           setProducts(data.data.products);
         }
+      } else {
+        setFetchFailed(true);
       }
     } catch (error) {
       console.error('Error fetching recently viewed:', error);
+      setFetchFailed(true);
       // Fallback to localStorage
       try {
         const local = localStorage.getItem('recentlyViewed');
@@ -296,22 +290,22 @@ const RecentlyViewed: React.FC<RecentlyViewedProps> = ({ productId, maxItems = 1
       <section className="w-full bg-white border-t border-gray-100">
         <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-12">
           <div className="flex items-center gap-3 mb-6">
-            <div className="w-10 h-10 rounded-xl bg-gray-200 animate-pulse" />
+            <div className="w-10 h-10 rounded-xl bg-gray-200 motion-safe:animate-pulse" />
             <div>
-              <div className="h-5 w-36 bg-gray-200 rounded animate-pulse mb-1" />
-              <div className="h-3 w-24 bg-gray-200 rounded animate-pulse" />
+              <div className="h-5 w-36 bg-gray-200 rounded motion-safe:animate-pulse mb-1" />
+              <div className="h-3 w-24 bg-gray-200 rounded motion-safe:animate-pulse" />
             </div>
           </div>
           {/* Mobile skeleton */}
           <div className="md:hidden flex gap-2 overflow-x-auto pb-2">
             {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="w-[34%] flex-shrink-0 bg-gray-100 rounded-lg animate-pulse aspect-[4/5]" />
+              <div key={i} className="w-[34%] flex-shrink-0 bg-gray-100 rounded-lg motion-safe:animate-pulse aspect-[4/5]" />
             ))}
           </div>
           {/* Desktop skeleton */}
           <div className="hidden md:grid grid-cols-4 gap-3">
             {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="bg-gray-100 rounded-lg animate-pulse aspect-[4/5]" />
+              <div key={i} className="bg-gray-100 rounded-lg motion-safe:animate-pulse aspect-[4/5]" />
             ))}
           </div>
         </div>
@@ -319,7 +313,53 @@ const RecentlyViewed: React.FC<RecentlyViewedProps> = ({ productId, maxItems = 1
     );
   }
 
-  if (filteredProducts.length === 0) return null;
+  if (filteredProducts.length === 0) {
+    // A failed history fetch gets a retry affordance; a genuinely empty
+    // history gets the next shopping action — never a silent empty rail.
+    return (
+      <section className="w-full bg-white border-t border-gray-100 py-10 lg:py-12" aria-label="Recently viewed">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-md text-center">
+            <div className="w-14 h-14 rounded-2xl bg-gray-100 flex items-center justify-center mx-auto mb-4">
+              {fetchFailed ? (
+                <Icon.PiWifiSlash size={26} className="text-gray-400" />
+              ) : (
+                <Icon.PiClockCounterClockwise size={26} className="text-gray-400" />
+              )}
+            </div>
+            <h3 className="text-lg md:text-xl font-bold text-gray-900 mb-1.5">
+              {fetchFailed ? 'Your viewing history didn\u2019t load' : 'Nothing viewed yet'}
+            </h3>
+            <p className="text-sm text-gray-500 mb-5">
+              {fetchFailed
+                ? 'We couldn\u2019t reach your recently viewed drinks. Check your connection and try again.'
+                : 'Open any bottle and it will be waiting here when you come back.'}
+            </p>
+            <div className="flex items-center justify-center gap-3 flex-wrap">
+              {fetchFailed && (
+                <button
+                  onClick={() => { setLoading(true); void fetchRecentlyViewed(); }}
+                  className="inline-flex items-center gap-2 bg-gray-900 text-white px-5 py-2.5 rounded-xl font-medium text-sm hover:bg-gray-800 transition-colors"
+                >
+                  <Icon.PiArrowClockwise size={15} /> Try Again
+                </button>
+              )}
+              <Link
+                href="/shop"
+                className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl font-medium text-sm transition-colors ${
+                  fetchFailed
+                    ? 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    : 'bg-gray-900 text-white hover:bg-gray-800'
+                }`}
+              >
+                Browse the shop
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="w-full bg-white border-t border-gray-100 py-8 lg:py-12">
@@ -375,15 +415,13 @@ const RecentlyViewed: React.FC<RecentlyViewedProps> = ({ productId, maxItems = 1
           }}
         >
           {filteredProducts.slice(0, maxItems).map((product, index) => (
-            <RecentlyViewedCard 
-              key={`${product._id}-${index}`} 
-              product={product} 
+            <RecentlyViewedCard
+              key={`${product._id}-${index}`}
+              product={product}
               index={index}
-              getCurrencySymbol={getCurrencySymbol}
               getProductPrice={getProductPrice}
               getProductOriginalPrice={getProductOriginalPrice}
               getDiscount={getDiscount}
-              formatPrice={formatPrice}
               getEmoji={getEmoji}
             />
           ))}
@@ -392,18 +430,16 @@ const RecentlyViewed: React.FC<RecentlyViewedProps> = ({ productId, maxItems = 1
         {/* Mobile: Horizontal scroll with snap */}
         <div className="md:hidden flex gap-2 overflow-x-auto pb-2 snap-x snap-mandatory scrollbar-hide -mx-4 px-4">
           {filteredProducts.slice(0, maxItems).map((product, index) => (
-            <div 
-              key={`${product._id}-${index}`} 
+            <div
+              key={`${product._id}-${index}`}
               className="w-[34%] flex-shrink-0 snap-start"
             >
-              <RecentlyViewedCard 
-                product={product} 
+              <RecentlyViewedCard
+                product={product}
                 index={index}
-                getCurrencySymbol={getCurrencySymbol}
                 getProductPrice={getProductPrice}
                 getProductOriginalPrice={getProductOriginalPrice}
                 getDiscount={getDiscount}
-                formatPrice={formatPrice}
                 getEmoji={getEmoji}
               />
             </div>
@@ -418,31 +454,32 @@ const RecentlyViewed: React.FC<RecentlyViewedProps> = ({ productId, maxItems = 1
 interface RecentlyViewedCardProps {
   product: RecentProduct;
   index: number;
-  getCurrencySymbol: () => string;
   getProductPrice: (product: any) => number;
   getProductOriginalPrice: (product: any) => number;
   getDiscount: (product: RecentProduct) => number;
-  formatPrice: (price: number, currencySymbol?: string) => string;
   getEmoji: (type: string) => string;
 }
 
 const RecentlyViewedCard: React.FC<RecentlyViewedCardProps> = ({
   product,
   index,
-  getCurrencySymbol,
   getProductPrice,
   getProductOriginalPrice,
   getDiscount,
-  formatPrice,
   getEmoji,
 }) => {
   const discount = getDiscount(product);
   const vendorOnSale = (product.availableAt || []).some((v: any) => v.isOnSale === true);
   const isOnSale = discount > 0 || vendorOnSale;
   const productSlug = product.slug || product._id || product.id;
-  const currencySymbol = getCurrencySymbol();
   const currentPrice = getProductPrice(product);
   const originalPrice = getProductOriginalPrice(product);
+  // The advertised price names its bottle (audit 2026-12-04): "From" prefix and
+  // size qualifier straight off the server payload's vendor sizes.
+  const advertised = useMemo(() => advertisedPriceOf(product), [product]);
+  const productHref = advertised.isFrom && advertised.sizeId
+    ? `/product/${productSlug}?size=${encodeURIComponent(advertised.sizeId)}`
+    : `/product/${productSlug}`;
 
   const isOutOfStock = useMemo(() => {
     if (!product.availableAt || product.availableAt.length === 0) return true;
@@ -458,7 +495,7 @@ const RecentlyViewedCard: React.FC<RecentlyViewedCardProps> = ({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: index * 0.04 }}
     >
-      <Link href={`/product/${productSlug}`}>
+      <Link href={productHref}>
         <motion.div
           whileHover={{ y: -2 }}
           className="group bg-white rounded-lg overflow-hidden border border-gray-100 hover:border-gray-300 hover:shadow-md transition-all duration-300 h-full"
@@ -524,12 +561,15 @@ const RecentlyViewedCard: React.FC<RecentlyViewedCardProps> = ({
             </h4>
             <div className="flex items-baseline gap-1 flex-wrap">
               <span className={`font-bold text-xs ${isOnSale ? 'text-red-600' : 'text-gray-900'}`}>
-                {formatPrice(currentPrice, currencySymbol)}
+                {advertised.isFrom ? 'From ' : ''}{formatNaira(currentPrice)}
               </span>
               {isOnSale && originalPrice > 0 && (
                 <span className="text-[9px] text-gray-400 line-through">
-                  {formatPrice(originalPrice, currencySymbol)}
+                  {formatNaira(originalPrice)}
                 </span>
+              )}
+              {advertised.sizeLabel && (
+                <span className="text-[9px] text-gray-400 font-medium">· {advertised.sizeLabel}</span>
               )}
             </div>
           </div>

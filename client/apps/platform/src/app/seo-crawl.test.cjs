@@ -265,6 +265,7 @@ test('sitemap includes sellable brands beyond the first API page', async (t) => 
   });
   const sitemap = load('./sitemap.ts', {
     './blog/api': { getPosts: async () => [] },
+    './promotions/promotions-data': { getPromotions: async () => [] },
     '@/lib/commercialPages': { occasionPages: [] },
     '@/lib/occasions': { getOccasionSubpages: () => [] },
     '@/lib/publicCatalogue': load('../lib/publicCatalogue.ts'),

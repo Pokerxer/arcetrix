@@ -2,7 +2,6 @@
 import { categoryPlan, type CategoryQuantity } from '@/lib/occasionQuantityPlan';
 import { planningInputKey } from '@/lib/wizardLivePlan';
 import { defaultCategoriesFor, topCategoryIds, wizardConfigFor } from '@/lib/wizardQuantities';
-import Link from 'next/link';
 import { useEffect } from 'react';
 import { FINE_CATEGORIES, typeOfFine, WIZARD_TYPES, WIZARD_TYPE_IDS, type FineCategoryId } from '@/lib/occasionCategories';
 import { WIZARD_PACE_LABELS, type WizardState } from '@/lib/wizardState';
@@ -149,7 +148,7 @@ export default function CategoriesStep({ state, errors, onPatch, catalogue }: St
       <button type="button" onClick={() => onPatch({ categories: defaultCategoriesFor(state.occasion).filter(id => !empty.has(id)), types: WIZARD_TYPE_IDS })}
         className="min-h-10 shrink-0 rounded-full border border-[#7c1d1d] px-4 py-2 text-xs font-bold text-[#7c1d1d] hover:bg-[#7c1d1d]/5">Let our team decide</button>
     </div>
-    {state.occasion === 'gifting' && <p className="mt-4 rounded-xl bg-[#fff8ec] px-4 py-3 text-xs leading-6 text-gray-700">Gifting is planned per recipient rather than per guest. These choices become your drink preferences; for recipient-by-recipient quantities use the <Link href="/occasions/gifting" className="font-semibold text-[#7c1d1d] underline">gifting toolkit</Link>.</p>}
+    {state.occasion === 'gifting' && <p className="mt-4 rounded-xl bg-[#fff8ec] px-4 py-3 text-xs leading-6 text-gray-700">Gifts are counted per recipient, not per guest: each group’s gift format decides how many bottles come from these drinks, and alcohol-free groups take only the alcohol-free choices. You will see the numbers on the next step.</p>}
     {state.occasion === 'bulk' && <p className="mt-4 rounded-xl bg-[#fff8ec] px-4 py-3 text-xs leading-6 text-gray-700">Case buyers usually already know their bottles — you can skip straight to entering them on the next step.</p>}
   </div>;
 }

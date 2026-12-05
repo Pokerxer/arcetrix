@@ -292,11 +292,11 @@ const productImageCell = (imgUrl, altText) => {
 /** Delivery estimate text from shippingInfo */
 const deliveryEstimate = (si) => {
   if (!si) return 'Within 7 business days';
-  if (si.isFree) return 'Priority delivery';
   if (si.daysMin && si.daysMax) {
     if (si.daysMin === si.daysMax) return `${si.daysMin} business day${si.daysMin > 1 ? 's' : ''}`;
     return `${si.daysMin}–${si.daysMax} business days`;
   }
+  if (si.isFree) return 'Priority delivery';
   return 'Within 7 business days';
 };
 

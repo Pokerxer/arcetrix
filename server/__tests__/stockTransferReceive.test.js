@@ -48,7 +48,7 @@ function makeDeps() {
   return {
     deps: {
       batchService: {
-        async transferBatchesFefo(a) { calls.moved.push(a); return []; },
+        async transferBatchesFefo(a) { calls.moved.push(a); return [{ quantity: a.quantity, unitCost: 800 }]; },
       },
       WarehouseStock: FakeWarehouseStock,
       WarehouseMovement: {
@@ -78,15 +78,16 @@ test('moves batches at each line’s effective unit cost and records movements',
   const { deps, calls } = makeDeps();
   const transfer = baseTransfer();
   // line0: eff 1000 + 10/share = 1010; line1: 550×1.1=605
-  await receiveStockTransferLines(
+  const costLines = await receiveStockTransferLines(
     { transfer, tenantId: 't1', userId: 'u1', lines: [{ itemIndex: 0, quantity: 6 }] },
     deps
   );
   assert.deepEqual(calls.moved[0], {
     tenantId: 't1', subProduct: 'sp1', size: 'sz1',
     fromWarehouse: 'srcW', toWarehouse: 'dstW', quantity: 6,
-    destUnitCost: 1010,
+    destUnitCost: 1010, captureSourceCost: true,
   });
+  assert.deepEqual(costLines, [{ itemIndex: 0, layers: [{ quantity: 6, unitCost: 800 }] }]);
   assert.equal(calls.movements.length, 2);
   assert.equal(calls.movements[0].type, 'transfer_out');
   assert.equal(calls.movements[1].type, 'transfer_in');

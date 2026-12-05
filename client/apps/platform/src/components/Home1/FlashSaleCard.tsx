@@ -3,6 +3,8 @@ import { memo, useState } from "react";
 import Link from "next/link";
 import Image from "@/components/UI/OptimizedImage";
 import { StockStatus } from "@/components/StockStatus";
+import { advertisedPriceOf } from "commerce-core";
+import AdvertisedPrice from "@/components/beverage/AdvertisedPrice";
 import { PiLightningFill, PiImageBroken, PiShoppingCartSimple, PiFireSimple } from "react-icons/pi";
 import type { SaleProduct } from "./flash-sale-types";
 import { getBestSale } from "./flash-sale-helpers";
@@ -15,6 +17,13 @@ const FlashSaleCard = memo(function FlashSaleCard({
 }) {
   const [imageError, setImageError] = useState(false);
   const sale = getBestSale(product);
+  // Advertised price (audit 2026-12-04): one price beside the bottle it belongs
+  // to — "From ₦8,200 · 20cl" — with a ?size= deep link so the product page
+  // opens on exactly the bottle the card advertised.
+  const advertised = advertisedPriceOf(product);
+  const productHref = advertised.isFrom && advertised.sizeId
+    ? `/product/${product.slug}?size=${encodeURIComponent(advertised.sizeId)}`
+    : `/product/${product.slug}`;
 
   const imageUrl = product.primaryImage?.url || product.images?.[0]?.url || "";
   const isFlashSale = sale.saleType === "flash_sale";
@@ -25,7 +34,7 @@ const FlashSaleCard = memo(function FlashSaleCard({
 
   return (
     <div className="relative bg-white rounded-2xl overflow-hidden shadow-md border border-gray-100 motion-safe:hover:shadow-lg motion-safe:hover:-translate-y-0.5 transition-all duration-200 group">
-      <Link href={`/product/${product.slug}`} className="block">
+      <Link href={productHref} className="block">
         {/* Image */}
         <div className="relative aspect-square bg-gradient-to-br from-gray-50 to-gray-100">
           {!imageError && imageUrl ? (
@@ -90,17 +99,16 @@ const FlashSaleCard = memo(function FlashSaleCard({
             />
           </div>
 
-          {/* Price row */}
+          {/* Price row — shared advertised-price primitive: lowest purchasable
+              price beside its bottle; renders nothing when there is no price. */}
           <div className="mt-2 flex items-center justify-between gap-1">
             <div className="flex flex-col min-w-0">
-              <span className="text-sm font-black text-red-500 leading-tight">
-                ₦{sale.currentPrice.toLocaleString()}
-              </span>
-              {sale.hasDiscount && sale.originalPrice > sale.currentPrice && (
-                <span className="text-[10px] text-gray-400 line-through leading-tight">
-                  ₦{sale.originalPrice.toLocaleString()}
-                </span>
-              )}
+              <AdvertisedPrice
+                offer={advertised}
+                className="text-sm font-black text-red-500 leading-tight"
+                originalClassName="text-[10px] text-gray-400 line-through leading-tight"
+                qualifierClassName="text-[10px] text-gray-400 leading-tight"
+              />
             </div>
 
             <button

@@ -502,3 +502,67 @@ test('restored generated bottle lists resume as one live automatic guest plan',a
   assert(!document.body.textContent.includes('Category reference estimate'));
  }finally{await React.act(async()=>root.unmount());dom.window.close();Object.assign(global,prior);}
 });
+
+// Occasion CX pass (Dec 2026): the cart branch of the review finish must never
+// dead-end — if the shop cannot take a single line, the agent form is offered
+// right there instead of "send these after adding the rest".
+const finishMocks={'next/navigation':{useRouter:()=>({push:()=>{}})},'@/context/CartContext':{useCart:()=>({cartState:{cartArray:[]},addToCart:()=>({success:true}),updateQuantity:()=>{}})}};
+
+test('review finish: a list nothing can take still offers the agent form',async()=>{
+ const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost/occasions'});
+ const prior={window:global.window,document:global.document,IS_REACT_ACT_ENVIRONMENT:global.IS_REACT_ACT_ENVIRONMENT};
+ Object.assign(global,{window:dom.window,document:dom.window.document,IS_REACT_ACT_ENVIRONMENT:true});
+ const {createRoot}=require('react-dom/client');const root=createRoot(document.getElementById('root'));
+ const state={...load('lib/wizardState.ts').initialWizardState,occasion:'weddings',guests:'60',children:'0',city:'Abuja',items:[{id:'b1',name:'Ghost Bottle',quantity:'2',size:'75cl',unit:'bottles'}]};
+ // A picked row whose id carries no seller:size listing is blocked outright.
+ const rows=[{id:'b1',name:'Ghost Bottle',size:'75cl',quantity:2,unit:'bottles',status:'picked',href:'/product/ghost'}];
+ try{
+  await React.act(async()=>root.render(React.createElement(load('components/Occasions/wizard/steps/FinishChoice.tsx',finishMocks).default,{state,rows,onReceipt:()=>{},headingRef:{current:null}})));
+  await React.act(async()=>[...document.querySelectorAll('button[role="radio"]')].find(b=>b.textContent.includes('Add to cart and pay now')).click());
+  assert(document.body.textContent.includes('Nothing on this list is in stock yet'),'the disabled add button explains itself');
+  assert(document.body.textContent.includes('Send this list to our team instead'),'the agent route is offered, not dead-ended');
+  assert(document.body.textContent.includes('Send request to our team'),'the request form is mounted with the whole list');
+  assert(document.body.textContent.includes('Ghost Bottle'),'the blocked row travels to the team');
+ }finally{await React.act(async()=>root.unmount());dom.window.close();Object.assign(global,prior);}
+});
+
+test('review finish: one failed stock check settles as a blocked row, never an endless check',async()=>{
+ const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost/occasions'});
+ const prior={window:global.window,document:global.document,fetch:global.fetch,IS_REACT_ACT_ENVIRONMENT:global.IS_REACT_ACT_ENVIRONMENT};
+ Object.assign(global,{window:dom.window,document:dom.window.document,IS_REACT_ACT_ENVIRONMENT:true});
+ // The product-page lookup itself throws (the old pool had no catch: the plan
+ // stayed on "Checking…" forever with an unhandled rejection).
+ const throwing={...finishMocks,'./usePastedListMatches':{catalogueSearchUrl:(origin,key,opts)=>`${origin}/x`,fetchProductPage:async()=>{throw Error('product page unavailable');}}};
+ const {createRoot}=require('react-dom/client');const root=createRoot(document.getElementById('root'));
+ const state={...load('lib/wizardState.ts').initialWizardState,occasion:'weddings',guests:'60',children:'0',city:'Abuja',items:[{id:'b1',name:'Shop Bottle',quantity:'2',size:'75cl',unit:'bottles'}]};
+ const rows=[{id:'b1',name:'Shop Bottle',size:'75cl',quantity:2,unit:'bottles',status:'listed',href:'/product/shop-bottle'}];
+ try{
+  await React.act(async()=>root.render(React.createElement(load('components/Occasions/wizard/steps/FinishChoice.tsx',throwing).default,{state,rows,onReceipt:()=>{},headingRef:{current:null}})));
+  await React.act(async()=>[...document.querySelectorAll('button[role="radio"]')].find(b=>b.textContent.includes('Add to cart and pay now')).click());
+  await React.act(async()=>{await new Promise(r=>setTimeout(r,30));});
+  assert(document.body.textContent.includes('Could not check this product'),'the row settles as blocked for our team');
+  assert(!document.body.textContent.includes('Checking each product'),'the spinner does not hang');
+ }finally{await React.act(async()=>root.unmount());dom.window.close();Object.assign(global,prior);}
+});
+
+test('sign-in returns to the page the planner is on (an /events plan survives the sign-in round trip)',async()=>{
+ const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost/events'});
+ const prior={window:global.window,document:global.document,IS_REACT_ACT_ENVIRONMENT:global.IS_REACT_ACT_ENVIRONMENT};
+ Object.assign(global,{window:dom.window,document:dom.window.document,IS_REACT_ACT_ENVIRONMENT:true});
+ const {createRoot}=require('react-dom/client');const root=createRoot(document.getElementById('root'));
+ try{
+  await React.act(async()=>root.render(React.createElement(load('components/Occasions/OccasionRequestForm.tsx',{'@/context/AuthContext':{useAuth:()=>({isAuthenticated:false,isLoading:false,user:undefined})}}).default,{occasion:'',preferences:[],items:[]})));
+  const link=[...document.querySelectorAll('a')].find(a=>a.getAttribute('href')?.includes('/login?redirect='));
+  assert(link,'the sign-in link is present');
+  assert(link.getAttribute('href').includes(encodeURIComponent('/events')),'the return path is the current page, not /occasions');
+ }finally{await React.act(async()=>root.unmount());dom.window.close();Object.assign(global,prior);}
+});
+
+test('the mobile breakdown sheet is a non-modal dialog that names its close button',()=>{
+ const Sidebar=load('components/Occasions/wizard/EstimateSidebar.tsx').default;
+ const props={items:[],lines:[{key:'beer',label:'Beer & lager',bottles:120,alcoholic:true,step:1,math:''}],sheetOpen:true,onSheetToggle:()=>{},onAutomatic:()=>{}};
+ const open=renderToStaticMarkup(React.createElement(Sidebar,{state:{...load('lib/wizardState.ts').initialWizardState,buildMode:'suggestions',guests:'60',children:'0'},estimate:{cost:450000,savings:0,unpriced:[]},...props}));
+ assert(open.includes('aria-label="Quantity breakdown"'),'the sheet is labelled');
+ assert(!open.includes('aria-modal'),'a panel with a live page behind it is not modal');
+ assert(open.includes('aria-label="Close breakdown"'),'the close button is named');
+});

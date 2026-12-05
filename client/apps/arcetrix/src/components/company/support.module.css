@@ -1,0 +1,213 @@
+/* /support help hub — about-contact-support agent, 2026-12-05.
+   Own file (does not touch company.module.css or the policy styles).
+   Tokens: globals.css + the .page locals in company.module.css (--company-*). */
+
+.paths {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.pathCard {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  border: 1px solid var(--company-edge);
+  border-radius: 10px;
+  background: var(--company-paper);
+  padding: clamp(20px, 2.6vw, 32px);
+  scroll-margin-top: calc(var(--header-h) + 12px);
+}
+
+.pathCard h3 {
+  margin: 0;
+  font-size: clamp(21px, 2vw, 28px);
+  font-weight: 620;
+  letter-spacing: -.037em;
+  line-height: 1.15;
+}
+
+.pathCard .kicker {
+  margin: 0;
+  font-size: 13px;
+}
+
+.pathList { list-style: none; margin: 0; padding: 0; }
+
+.pathList li {
+  padding: 12px 0;
+  border-top: 1px solid var(--company-edge);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.pathList li:first-child { border-top: 0; padding-top: 0; }
+.pathList strong { font-weight: 660; }
+
+.pathCard .action { margin-top: auto; }
+
+/* Destination rows: 44px targets so each action is pickable on touch. */
+.action {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  align-self: start;
+  color: var(--accent-text);
+  font-size: 15px;
+  font-weight: 690;
+  overflow-wrap: anywhere;
+}
+
+.action:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+/* Hero jump panel — same glass recipe as the band .facts panel in globals.css. */
+.jumpPanel {
+  align-self: center;
+  display: grid;
+  gap: 2px;
+  padding: 18px 22px;
+  border: 1px solid var(--glass-dark-edge);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .08);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16);
+}
+
+.jumpLabel {
+  margin: 0 0 6px;
+  font: 500 12px/1.4 ui-monospace, "Courier New", monospace;
+  text-transform: uppercase;
+  letter-spacing: .13em;
+  color: var(--accent-text);
+}
+
+.jumpPanel a {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  color: var(--fg);
+  font-size: 15px;
+  font-weight: 660;
+  overflow-wrap: anywhere;
+}
+
+.jumpPanel a .arrow { color: var(--accent-text); }
+.jumpPanel a:hover { color: var(--accent-text); }
+
+/* Safety copy: visible, token-based note panel. */
+.pathNote {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--company-edge);
+  border-inline-start: 3px solid var(--accent-text);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--company-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.hubSection {
+  border-top: 1px solid var(--company-edge);
+  padding: clamp(46px, 6.9vw, 104px) 0;
+  color: var(--company-text);
+  scroll-margin-top: calc(var(--header-h) + 12px);
+}
+
+.hubSection h2 {
+  font-size: clamp(30px, 4.3vw, 60px);
+  font-weight: 520;
+  line-height: 1.02;
+  letter-spacing: -.054em;
+  max-width: 16ch;
+  margin: 0 0 16px;
+}
+
+/* Payment path: framed two-column panel, steps in the .steps vocabulary. */
+.paymentPanel {
+  display: grid;
+  grid-template-columns: minmax(0, .8fr) minmax(0, 1fr);
+  gap: clamp(22px, 4.4vw, 72px);
+  align-items: start;
+  border: 1px solid var(--company-edge);
+  border-radius: 10px;
+  background: var(--company-paper);
+  padding: clamp(22px, 3.2vw, 48px) clamp(18px, 3.2vw, 52px);
+}
+
+.paymentPanel .kicker { margin: 0; font-size: 13px; }
+
+.panelLede {
+  margin: 0;
+  color: var(--company-muted);
+  font-size: clamp(17px, 1.45vw, 21px);
+  line-height: 1.55;
+  max-width: 44ch;
+}
+
+.paymentSteps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  counter-reset: support-pay;
+}
+
+.paymentSteps li {
+  counter-increment: support-pay;
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  column-gap: 12px;
+  padding: 14px 0;
+  border-top: 1px solid var(--company-edge);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.paymentSteps li:first-child { border-top: 0; padding-top: 0; }
+
+.paymentSteps li::before {
+  content: counter(support-pay, decimal-leading-zero);
+  font: 500 12px/2.4 ui-monospace, "Courier New", monospace;
+  color: var(--accent-text);
+}
+
+.paymentSteps strong { font-weight: 660; }
+
+.paymentSteps a {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.paymentActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 26px;
+  margin-top: 12px;
+}
+
+.closing {
+  margin: 0;
+  padding: 6px 0 clamp(46px, 6.9vw, 96px);
+  color: var(--company-muted);
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+.closing a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent-text);
+  font-weight: 660;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 900px) {
+  .paths { grid-template-columns: 1fr; }
+  .paymentPanel { grid-template-columns: 1fr; }
+}

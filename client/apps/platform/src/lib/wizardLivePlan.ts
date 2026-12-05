@@ -2,12 +2,14 @@ import { fineLines, wizardConfigFor, type FineSuggestedLine } from './wizardQuan
 import { servingSize } from './occasionQuantityPlan';
 import { typeOfFine, WIZARD_TYPES, WIZARD_TYPE_LABELS, type WizardTypeId } from './occasionCategories';
 import type { WizardState } from './wizardState';
+import { giftingLines } from './giftingPlan';
 
 /** Overrides belong to this exact set of planning inputs, never a stale copy. */
 export function planningInputKey(state: WizardState): string {
   return JSON.stringify([state.occasion, state.guests, state.children, state.hours, state.pace,
     state.alcoholPct, state.categories, state.bufferPct, state.energyDrinkersPct,
-    state.sparklingService, state.categoryWeights, state.typeScales, state.mixShares ?? null]);
+    state.sparklingService, state.categoryWeights, state.typeScales, state.mixShares ?? null,
+    state.occasion === 'gifting' ? state.giftGroups ?? [] : null]);
 }
 
 /** Product picks from the build step's brand picker are valid only for the
@@ -36,10 +38,15 @@ export function picksFor(state: WizardState, key: string): Array<{ id: string; p
     .filter(entry => entry.quantity > 0);
 }
 
+/** Occasions the planner sizes: the guest-plan configs plus gifting (per recipient). */
+export const plansQuantities = (occasion: string) => occasion === 'gifting' || Boolean(wizardConfigFor(occasion));
+
 export function livePlanLines(state: WizardState): FineSuggestedLine[] {
   const config = wizardConfigFor(state.occasion);
-  if (!config || !state.categories.length) return [];
-  const lines = fineLines(config, state.categories, state.occasion, Number(state.guests), Number(state.hours),
+  if (!state.categories.length) return [];
+  if (!config && state.occasion !== 'gifting') return [];
+  // Gifting is counted per recipient group, not poured per guest-hour.
+  const lines = !config ? giftingLines(state.giftGroups ?? [], state.categories) : fineLines(config, state.categories, state.occasion, Number(state.guests), Number(state.hours),
     state.pace, Number(state.children), state.alcoholPct, state.menPct, {
       bufferPct: state.bufferPct, energyDrinkersPct: state.energyDrinkersPct,
       sparklingService: state.sparklingService, weights: state.categoryWeights, typeScales: state.typeScales, mixShares: state.mixShares,
@@ -84,7 +91,7 @@ export function liveTypeLines(state: WizardState): FineSuggestedLine[] {
 
 /** One derivation supplies sidebar, review, saved draft and staff request. */
 export function liveWizardState(state: WizardState): WizardState {
-  if (state.buildMode !== 'suggestions' || !wizardConfigFor(state.occasion)) return state;
+  if (state.buildMode !== 'suggestions' || !plansQuantities(state.occasion)) return state;
   const lines = livePlanLines(state);
   const picksActive = productPicksActive(state);
   return { ...state,

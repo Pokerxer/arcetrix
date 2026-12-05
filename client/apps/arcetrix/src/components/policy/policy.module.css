@@ -1,0 +1,86 @@
+/* Policy pages (PolicyPage.tsx) — hero band, on-page index, sections, contact panel. */
+
+.hero { padding: clamp(48px, 7vw, 108px) 0; }
+.hero h1 {
+  color: #fff; font-weight: 530; margin: 0;
+  font-size: clamp(2.8rem, 7.6vw, 7.4rem); line-height: .96; letter-spacing: -.077em;
+  max-width: 15ch;
+}
+.hero p { margin: 20px 0 0; color: var(--muted); max-width: 57ch; font-size: 1.12rem; line-height: 1.65; }
+
+.layout {
+  display: grid; grid-template-columns: minmax(190px, .4fr) minmax(0, 1fr);
+  gap: clamp(25px, 6vw, 100px);
+  margin: auto; padding: clamp(22px, 5vw, 76px) 0; max-width: 1120px;
+}
+
+/* On-page index — sticky panel on wide screens, collapsible <details> on mobile. */
+.index { align-self: start; }
+.indexTitle {
+  margin: 0 0 6px;
+  font: 500 12px/1.4 ui-monospace, "Courier New", monospace;
+  text-transform: uppercase; letter-spacing: .13em; color: var(--accent-text);
+}
+.indexPanel { position: sticky; top: calc(var(--header-h) + 24px); }
+.indexList {
+  list-style: none; margin: 0; padding: 0;
+  counter-reset: policy-section; border-top: 2px solid var(--fg);
+}
+.indexList li { counter-increment: policy-section; }
+.indexList a {
+  display: flex; align-items: baseline; gap: 12px; min-height: 44px;
+  border-bottom: 1px solid var(--line); font-size: .96rem; color: inherit;
+}
+.indexList a::before {
+  content: counter(policy-section, decimal-leading-zero);
+  font: 500 12px/1.6 ui-monospace, "Courier New", monospace;
+  color: var(--accent-text);
+}
+.indexList a:hover { color: var(--accent-text); }
+.indexFold { display: none; }
+.indexFold summary {
+  list-style: none; cursor: pointer;
+  display: flex; align-items: center; justify-content: space-between;
+  min-height: 44px; font-weight: 600; color: var(--fg);
+}
+.indexFold summary::-webkit-details-marker { display: none; }
+.indexFold summary::after {
+  content: "+"; font: 400 20px/1 ui-monospace, "Courier New", monospace; color: var(--accent-text);
+}
+.indexFold[open] summary { border-bottom: 1px solid var(--line); }
+.indexFold[open] summary::after { content: "\2013"; }
+.indexFold summary:hover { color: var(--accent-text); }
+
+/* Policy sections — readable measure and even rhythm; ids/anchors unchanged. */
+.content h2 { color: #221717; font-weight: 610; font-size: clamp(1.6rem, 3vw, 2.4rem); line-height: 1.1; letter-spacing: -.05em; margin: 0; }
+.content section {
+  padding: clamp(22px, 3.3vw, 45px) 0;
+  scroll-margin-top: calc(var(--header-h) + 20px);
+  border-bottom: 1px solid var(--line);
+}
+.content section:first-child { padding-top: 0; }
+.content p, .content ul { margin: 13px 0 0; max-width: 69ch; font-size: 1rem; line-height: 1.7; }
+.content ul { padding-inline-start: 20px; list-style: disc; }
+.content li + li { margin-top: .45em; }
+.content a, .indexList a:hover {
+  color: var(--accent-text); text-decoration: underline; text-underline-offset: .2em; overflow-wrap: anywhere;
+}
+.content a { padding: 12px 0; } /* taller hit area without changing the line box */
+
+/* Closing contact panel. */
+.content .contact {
+  margin-top: 32px; border: 0; border-top: 3px solid var(--accent);
+  padding: clamp(20px, 4vw, 40px); background: var(--accent-lighter);
+}
+.content .contact p { max-width: 60ch; }
+.content .contact a { font-weight: 600; }
+
+@media (max-width: 700px) {
+  .layout { grid-template-columns: 1fr; }
+  .indexPanel { display: none; }
+  .indexFold {
+    display: block; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+    margin-bottom: 26px;
+  }
+  .indexFold[open] summary { border-bottom: 1px solid var(--line); }
+}

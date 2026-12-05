@@ -13,6 +13,8 @@ router.use(requireOwnTenant);
 
 router.get('/:id/history/products', tenantAdminOrSuperAdmin, require('../controllers/warehouseHistoryProducts.controller'));
 
+router.get('/:id/profit-analysis', tenantAdminOrSuperAdmin, require('../controllers/warehouseProfitAnalysis.controller'));
+
 router.get('/:id/history', tenantAdminOrSuperAdmin, require('../controllers/warehouseHistory.controller'));
 
 router.post('/transfer', tenantAdminOrSuperAdmin, c.transferStock);

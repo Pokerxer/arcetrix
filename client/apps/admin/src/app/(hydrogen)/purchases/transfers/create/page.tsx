@@ -1,8 +1,14 @@
 'use client';
 
 import { Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
 import PurchasesNavHeader from '@/app/shared/purchases/purchases-nav-header';
 import StockTransferCreate from '@/app/shared/purchases/stock-transfer-create';
+
+function CreateTransferForm() {
+  const sellFrom = useSearchParams().get('sellFrom');
+  return <StockTransferCreate saleSourceId={sellFrom || undefined} />;
+}
 
 export default function CreateStockTransferPage() {
   return (
@@ -10,7 +16,7 @@ export default function CreateStockTransferPage() {
       <PurchasesNavHeader />
       <main className="mx-auto max-w-7xl px-4 py-6">
         <Suspense>
-          <StockTransferCreate />
+          <CreateTransferForm />
         </Suspense>
       </main>
     </div>

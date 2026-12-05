@@ -1,4 +1,5 @@
 import { pickDefaultVariant } from 'commerce-core';
+import type { RepresentativeProduct } from 'commerce-core';
 import type { RawProduct } from './catalog-api.ts';
 
 /**
@@ -41,7 +42,10 @@ export function toProductCardView(product: RawProduct): ProductCardView | null {
   // /product/undefined and render a full-screen retry.
   if (!product?._id || typeof product.slug !== 'string' || !product.slug) return null;
 
-  const variant = pickDefaultVariant(product);
+  // RawProduct keeps availableAt as unknown[] on purpose (the catalog payload
+  // is untrusted at this boundary); pickDefaultVariant reads only the
+  // optional shoppingOffer/availableAt shape it knows, defensively.
+  const variant = pickDefaultVariant(product as unknown as RepresentativeProduct);
 
   const price = positive(variant?.price) ?? positive(product.priceRange?.min);
   const originalPrice = positive(variant?.originalPrice);

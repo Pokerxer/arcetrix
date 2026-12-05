@@ -19,6 +19,9 @@ function VerifyEmailContent() {
   const [code, setCode] = useState('');
   const [resending, setResending] = useState(false);
   const [resendMessage, setResendMessage] = useState('');
+  // Inline field-level errors; the `message` line above the form stays the
+  // general status/error line.
+  const [fieldErrors, setFieldErrors] = useState<{ email?: string; code?: string }>({});
   const didInit = useRef(false);
 
   useEffect(() => {
@@ -35,10 +38,19 @@ function VerifyEmailContent() {
 
   const handleVerify = async (e: React.FormEvent) => {
     e.preventDefault();
+    const errors: { email?: string; code?: string } = {};
     const emailError = validateEmail(email);
-    if (emailError) { setMessage(emailError); setStatus('error'); return; }
+    if (emailError) errors.email = emailError;
     if (!/^\d{6}$/.test(code.trim())) {
-      setMessage('Please enter the 6-digit verification code.');
+      errors.code = 'Please enter the 6-digit verification code.';
+    }
+    setFieldErrors(errors);
+    if (errors.email || errors.code) {
+      // Failed submit → focus the first invalid field instead of leaving the
+      // customer to guess which entry was wrong.
+      const firstId = errors.email ? 'verify-email' : 'verify-code';
+      document.getElementById(firstId)?.focus();
+      setMessage('');
       setStatus('error');
       return;
     }
@@ -73,7 +85,11 @@ function VerifyEmailContent() {
   const handleResendVerification = async (e: React.FormEvent) => {
     e.preventDefault();
     const emailError = validateEmail(email);
-    if (emailError) { setResendMessage(emailError); return; }
+    if (emailError) {
+      setFieldErrors(prev => ({ ...prev, email: emailError }));
+      document.getElementById('verify-email')?.focus();
+      return;
+    }
 
     setResending(true);
     setResendMessage('');
@@ -140,42 +156,79 @@ function VerifyEmailContent() {
                   <Icon.PiEnvelopeSimpleOpen className="text-4xl text-[#b20202]" />
                 </div>
                 <h1 className="text-2xl font-bold text-gray-900 mb-2">Verify your email</h1>
-                <p className={`text-sm mb-6 ${status === 'error' ? 'text-red-600' : 'text-gray-500'}`}>
+                <p
+                  id="verify-message"
+                  role={status === 'error' ? 'alert' : undefined}
+                  className={`text-sm mb-6 ${status === 'error' ? 'text-red-600' : 'text-gray-500'}`}
+                >
                   {message}
                 </p>
 
                 {resendMessage && (
-                  <div className={`mb-4 p-3 rounded-lg text-sm ${resendMessage.includes('sent') ? 'bg-green-50 text-green-600' : 'bg-red-50 text-red-600'}`}>
+                  <div role="status" className={`mb-4 p-3 rounded-lg text-sm ${resendMessage.includes('sent') ? 'bg-green-50 text-green-600' : 'bg-red-50 text-red-600'}`}>
                     {resendMessage}
                   </div>
                 )}
 
-                <form onSubmit={handleVerify} className="text-left space-y-4">
+                <form onSubmit={handleVerify} noValidate className="text-left space-y-4">
                   <div>
-                    <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">
+                    <label htmlFor="verify-email" className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">
                       Email Address
                     </label>
                     <input
+                      id="verify-email"
                       type="email"
+                      inputMode="email"
+                      autoComplete="email"
                       value={email}
-                      onChange={(e) => { setEmail(e.target.value); setStatus('idle'); setMessage('Enter the 6-digit code we sent to your email to verify your account.'); }}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        setStatus('idle');
+                        setMessage('Enter the 6-digit code we sent to your email to verify your account.');
+                        // Clear the inline error the moment the email is valid.
+                        if (fieldErrors.email && !validateEmail(e.target.value)) {
+                          setFieldErrors(prev => ({ ...prev, email: undefined }));
+                        }
+                      }}
+                      onBlur={() => {
+                        if (!email.trim()) return;
+                        const emailError = validateEmail(email);
+                        if (emailError) setFieldErrors(prev => ({ ...prev, email: emailError }));
+                      }}
+                      aria-invalid={fieldErrors.email ? true : undefined}
+                      aria-describedby={
+                        [fieldErrors.email ? 'verify-email-error' : null, status === 'error' && message ? 'verify-message' : null]
+                          .filter(Boolean).join(' ') || undefined
+                      }
                       placeholder="your@email.com"
                       className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:outline-none focus:border-[#b20202] transition-all text-sm"
                     />
+                    {fieldErrors.email && <p id="verify-email-error" role="alert" className="mt-1 text-xs text-red-500">{fieldErrors.email}</p>}
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">
+                    <label htmlFor="verify-code" className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">
                       Verification Code
                     </label>
                     <input
+                      id="verify-code"
                       type="text"
                       inputMode="numeric"
+                      autoComplete="one-time-code"
                       maxLength={6}
                       value={code}
-                      onChange={(e) => { setCode(e.target.value.replace(/\D/g, '')); setStatus('idle'); }}
+                      onChange={(e) => {
+                        setCode(e.target.value.replace(/\D/g, ''));
+                        setStatus('idle');
+                        if (fieldErrors.code && /^\d{6}$/.test(e.target.value)) {
+                          setFieldErrors(prev => ({ ...prev, code: undefined }));
+                        }
+                      }}
+                      aria-invalid={fieldErrors.code ? true : undefined}
+                      aria-describedby={fieldErrors.code ? 'verify-code-error' : undefined}
                       placeholder="123456"
                       className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:outline-none focus:border-[#b20202] transition-all text-center text-2xl font-bold tracking-[0.5em] text-gray-900"
                     />
+                    {fieldErrors.code && <p id="verify-code-error" role="alert" className="mt-1 text-xs text-red-500">{fieldErrors.code}</p>}
                   </div>
                   <button
                     type="submit"

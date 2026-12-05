@@ -1,0 +1,175 @@
+/* Shared styles for /core and /core/features/* — components: CoreHero, CorePlans,
+   CoreHighlights, CoreFaq, JumpNav, FeatureSections. Feature-page row styles live
+   in core-feature.module.css. Palette mirrors context/theme.md; hero and the final
+   CTA sit inside `.band`, whose tokens these rules read. */
+
+.page {
+  --core-red: #a30101;
+  --core-ink: #281d1d;
+  --core-muted: #665858;
+  --core-line: #eedede;
+  --core-paper: #fff8f7;
+  --core-radius: 14px;
+}
+
+.page main :is(section[id], article[id], li[id]) {
+  scroll-margin-top: calc(var(--header-h, 72px) + 1rem);
+}
+
+/* ---- Band hero (page + feature pages) ---- */
+
+.hero, .featureHero { padding: clamp(2.75rem, 6vw, 6rem) 0; }
+.hero { display: grid; grid-template-columns: .9fr 1.1fr; gap: clamp(2rem, 5vw, 4.5rem); align-items: center; }
+.kicker { font: 600 12px/1.4 ui-monospace, "Courier New", monospace; text-transform: uppercase; letter-spacing: .13em; color: var(--muted); margin: 0; }
+.hero h1, .featureHero h1 { color: var(--fg); font-size: clamp(2.45rem, 4.6vw, 4rem); line-height: 1.05; letter-spacing: -.045em; margin: .55rem 0 1.05rem; font-weight: 700; }
+.heroIntro, .featureHero > p { color: var(--muted); max-width: 52ch; font-size: clamp(1rem, 1.7vw, 1.18rem); line-height: 1.6; margin: 0; }
+.featureHero .back { display: inline-flex; min-height: 44px; gap: .55rem; align-items: center; color: var(--muted); font-weight: 650; margin-bottom: .35rem; }
+.featureHero .back:hover { text-decoration: underline; text-underline-offset: .25rem; }
+
+/* Static facts strip under the hero (content: CORE_FACTS). Band tokens. */
+.facts { list-style: none; margin: 0; padding: clamp(1.15rem, 2.5vw, 1.75rem) 0 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem 1.5rem; }
+.facts li { display: flex; align-items: flex-start; gap: .7rem; min-width: 0; }
+.facts svg { flex-shrink: 0; margin-top: .18rem; color: var(--accent-text); }
+.facts strong { display: block; color: var(--fg); font-size: 1.05rem; font-weight: 700; letter-spacing: -.02em; }
+.facts small { display: block; color: var(--muted); font-size: .82rem; line-height: 1.45; margin-top: .15rem; }
+
+/* ---- Buttons (48px primary, 44px secondary; inverse variants are for `.band`) ---- */
+
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.hero .actions, .featureHero .actions { margin-top: 1.55rem; }
+.page .primary, .page .secondary {
+  display: inline-flex;
+  width: fit-content;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: .55rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: .6rem 1rem;
+  font-size: .92rem;
+  font-weight: 700;
+  text-align: center;
+}
+.page .primary { background: var(--core-red); color: white; }
+.page .primary:hover { background: #780101; }
+.page .secondary { border-color: var(--core-line); color: var(--core-ink); }
+.page .secondary:hover { background: var(--core-paper); }
+.primaryInverse { background: white; color: #7e0101; }
+.primaryInverse:hover { background: #fee2e2; }
+.secondaryGhost { color: var(--fg); border-color: var(--line); }
+.secondaryGhost:hover { background: rgba(255, 255, 255, .13); }
+
+/* ---- Screenshot frame ---- */
+
+.screen { min-width: 0; margin: 0; border: 1px solid var(--core-line); border-radius: var(--core-radius); background: white; overflow: hidden; box-shadow: 0 14px 35px -25px #281d1d80; }
+.hero .screen { border-color: #ffffff80; box-shadow: 0 24px 50px -20px #270000a8; }
+.screen > div { display: flex; align-items: center; min-height: 2rem; padding: .25rem .85rem; gap: .35rem; color: var(--core-muted); font-size: .75rem; font-weight: 700; background: var(--core-paper); border-bottom: 1px solid var(--core-line); }
+.screen > div span { width: .37rem; height: .37rem; border-radius: 50%; background: #d4a5a5; }
+.screen > div span:last-of-type { margin-right: .4rem; }
+.screen img { display: block; width: 100%; height: auto; }
+.screen figcaption { padding: .6rem .9rem; border-top: 1px solid var(--core-line); background: var(--core-paper); color: var(--core-muted); font-size: .82rem; line-height: 1.5; }
+
+/* ---- Jump nav (JumpNav.tsx; active state set by IntersectionObserver) ---- */
+
+.jump { display: flex; flex-wrap: wrap; gap: .1rem 1.75rem; border-bottom: 1px solid var(--core-line); padding: .4rem 0; margin-bottom: clamp(.5rem, 2vw, 1rem); }
+.jump a { display: inline-flex; align-items: center; gap: .55rem; min-height: 44px; padding-inline: .1rem; color: var(--core-ink); font-size: .9rem; font-weight: 700; }
+.jumpNum { font: 600 11px/1 ui-monospace, "Courier New", monospace; letter-spacing: .08em; color: var(--core-muted); transition: color var(--dur) var(--ease); }
+.jumpLabel { transition: color var(--dur) var(--ease); }
+.jump a:hover { color: var(--core-red); }
+.jump a[aria-current] { color: var(--core-red); }
+.jump a[aria-current] .jumpNum { color: var(--core-red); }
+.jump a[aria-current] .jumpLabel { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .3rem; }
+
+/* ---- Section scaffolding ---- */
+
+.section { padding: clamp(2.5rem, 5.5vw, 4.75rem) 0; }
+.sectionHeading { margin-bottom: clamp(1.5rem, 4vw, 2.4rem); max-width: 62ch; }
+.eyebrow { font: 600 12px/1.4 ui-monospace, "Courier New", monospace; text-transform: uppercase; letter-spacing: .13em; color: var(--accent-text); margin: 0 0 .55rem; }
+.page main h2 { color: var(--core-ink); font-size: clamp(1.8rem, 3vw, 2.6rem); font-weight: 700; line-height: 1.12; letter-spacing: -.035em; }
+.sectionHeading p { color: var(--core-muted); margin-top: .7rem; line-height: 1.65; }
+
+/* Paper panels (capabilities, onboarding) break the rhythm of plain sections. */
+.panel { background: var(--core-paper); border: 1px solid var(--core-line); border-radius: var(--core-radius); padding: clamp(1.4rem, 4.5vw, 3rem); margin-block: clamp(1.5rem, 4vw, 3rem); }
+
+/* ---- Capabilities ---- */
+
+.capabilities { display: grid; grid-template-columns: 1fr 1.1fr; gap: clamp(1.75rem, 5vw, 4rem); }
+.capabilities > div > p { margin: .9rem 0 1.05rem; color: var(--core-muted); line-height: 1.65; }
+.capabilities ul { margin: 0; padding: 0; list-style: none; }
+.capabilities li { display: flex; align-items: flex-start; gap: .75rem; padding: .7rem 0; }
+.capabilities li + li { border-top: 1px solid var(--core-line); }
+.capabilities li svg { flex-shrink: 0; margin-top: .2rem; color: var(--core-red); }
+.capabilities li h3 { margin: 0 0 .18rem; color: var(--core-ink); font-size: 1rem; font-weight: 700; }
+.capabilities li p { color: var(--core-muted); font-size: .9rem; line-height: 1.5; margin: 0; }
+.capabilities a { display: inline-flex; min-height: 44px; align-items: center; gap: .45rem; padding-inline: .25rem; color: var(--core-red); font-size: .9rem; font-weight: 700; }
+.capabilities a:hover { text-decoration: underline; text-underline-offset: .25rem; }
+
+/* ---- Plan cards (name → summary → price → included → limits → CTA) ---- */
+
+.plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.1rem; }
+.plans article { display: flex; flex-direction: column; padding: 1.4rem 1.4rem 1.2rem; border: 1px solid var(--core-line); border-radius: var(--core-radius); background: white; transition: border-color var(--dur) var(--ease); }
+.plans article:hover { border-color: var(--core-red); }
+.plans h3 { color: var(--core-ink); font-size: 1.05rem; font-weight: 700; margin: 0; }
+.planSummary { color: var(--core-muted); font-size: .9rem; margin: .2rem 0 0; }
+.plans .price { color: var(--core-ink); font-size: clamp(1.75rem, 2.4vw, 2.1rem); font-weight: 760; letter-spacing: -.03em; margin: .8rem 0 0; }
+.price small { color: var(--core-muted); font-size: .85rem; font-weight: 500; letter-spacing: normal; white-space: nowrap; }
+.planLabel { margin: 1.05rem 0 .2rem; font: 600 11px/1.4 ui-monospace, "Courier New", monospace; text-transform: uppercase; letter-spacing: .13em; color: var(--core-muted); }
+.plans ul { margin: 0; padding: 0; list-style: none; }
+.planIncludes li { display: flex; align-items: flex-start; gap: .5rem; padding: .28rem 0; color: var(--core-ink); font-size: .92rem; }
+.planIncludes svg { flex-shrink: 0; margin-top: .18rem; color: var(--core-red); }
+.planMeta { margin: .85rem 0 0; padding-top: .75rem; border-top: 1px solid var(--core-line); }
+.planMeta li { display: flex; align-items: center; gap: .5rem; padding: .12rem 0; color: var(--core-muted); font-size: .85rem; }
+.planMeta li::before { content: ""; width: .3rem; height: .3rem; border-radius: 50%; background: #d4a5a5; flex-shrink: 0; }
+.plans a { display: flex; min-height: 44px; gap: .4rem; align-items: center; justify-content: space-between; color: var(--core-red); font-weight: 700; margin-top: auto; border-top: 1px solid var(--core-line); font-size: .9rem; }
+.plans a:hover { text-decoration: underline; text-underline-offset: .25rem; }
+.addOns { margin: 1.5rem 0 1.2rem; padding: .8rem 1.1rem; border-left: 2px solid var(--core-red); border-radius: 0 8px 8px 0; background: var(--core-paper); color: var(--core-muted); font-size: .95rem; }
+
+/* ---- Onboarding ---- */
+
+.onboarding ol { list-style: none; counter-reset: step; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.4rem 2rem; }
+.onboarding li { counter-increment: step; border-top: 1px solid var(--core-line); padding-top: .9rem; }
+.onboarding li::before { content: counter(step, decimal-leading-zero); display: block; margin-bottom: .55rem; font: 600 12px/1 ui-monospace, "Courier New", monospace; letter-spacing: .08em; color: var(--core-red); }
+.onboarding h3 { color: var(--core-ink); font-size: 1.05rem; font-weight: 700; margin: 0; }
+.onboarding li p { color: var(--core-muted); margin: .4rem 0 0; font-size: .92rem; line-height: 1.55; }
+
+/* ---- FAQ ---- */
+
+.faq { display: grid; grid-template-columns: 1fr 1.75fr; gap: clamp(1.2rem, 5vw, 4rem); padding-block: clamp(2.5rem, 5.5vw, 4.75rem); }
+.faq aside { align-self: start; position: sticky; top: calc(var(--header-h, 72px) + 1.5rem); }
+.faq aside h2 { margin: 0; }
+.faq details { border-top: 1px solid var(--core-line); }
+.faq details:last-child { border-bottom: 1px solid var(--core-line); }
+.faq summary { display: flex; align-items: center; gap: .9rem; min-height: 48px; padding: .7rem .15rem; list-style: none; cursor: pointer; color: var(--core-ink); font-weight: 650; transition: color var(--dur) var(--ease); }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary:hover { color: var(--core-red); }
+.faqNum { flex: 0 0 2rem; font: 600 11px/1.4 ui-monospace, "Courier New", monospace; letter-spacing: .08em; color: var(--core-muted); }
+.faqQ { flex: 1; }
+.faq summary svg { flex-shrink: 0; color: var(--core-red); transition: transform var(--dur) var(--ease); }
+.faq details[open] summary svg { transform: rotate(180deg); }
+.faq details p { color: var(--core-muted); margin: 0; padding: 0 .15rem .95rem 2.9rem; line-height: 1.6; }
+
+/* ---- Final CTA (inside `.band` — tokens flip to the band ground) ---- */
+
+.compare { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1.5rem 2.5rem; padding: clamp(2.5rem, 6vw, 4.5rem) 0; }
+.page .compare h2 { color: var(--fg); margin: 0; max-width: 26ch; }
+.compare p { color: var(--muted); margin: .7rem 0 0; }
+
+/* ---- Responsive ---- */
+
+@media (max-width: 940px) {
+  .capabilities, .faq { grid-template-columns: 1fr; }
+  .faq aside { position: static; }
+}
+@media (max-width: 760px) {
+  .hero { grid-template-columns: 1fr; }
+  .hero h1 { max-width: 18ch; }
+  .plans { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+  .plans, .facts { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plans article, .jumpNum, .jumpLabel, .faq summary, .faq summary svg { transition: none; }
+}

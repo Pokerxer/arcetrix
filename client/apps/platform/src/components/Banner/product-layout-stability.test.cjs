@@ -12,6 +12,8 @@ function load(file) {
   fixture.paths = module.paths;
   fixture.require = name => {
     if (name === '@/lib/deliveryCopy') return load(path.resolve(__dirname, '../../lib/deliveryCopy.ts'));
+    if (name === '@/lib/promoCopy') return load(path.resolve(__dirname, '../../lib/promoCopy.ts'));
+    if (name === './deliveryCopy') return load(path.resolve(__dirname, '../../lib/deliveryCopy.ts'));
     if (name === '@/lib/gtag') return { gtagEvent: () => {} };
     if (name === '@/context/FirstOrderPerkContext') return { useFirstOrderPerk: () => probe };
     if (name === 'commerce-core') return load(path.resolve(__dirname, '../../../../../packages/commerce-core/src/first-order-perk.ts'));
@@ -55,16 +57,34 @@ test('cart eligibility card remains hidden while eligibility is unknown', () => 
 test('eligible offers remain dismissible and hidden states leave no replacement strip', async () => {
   const { JSDOM } = Module.createRequire(path.resolve(__dirname, '../../../../admin/package.json'))('jsdom');
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost' });
-  const previous = { window: global.window, document: global.document, localStorage: global.localStorage };
-  Object.assign(global, { window: dom.window, document: dom.window.document, localStorage: dom.window.localStorage, IS_REACT_ACT_ENVIRONMENT: true });
+  const previous = { window: global.window, self: global.self, document: global.document, localStorage: global.localStorage, IS_REACT_ACT_ENVIRONMENT: global.IS_REACT_ACT_ENVIRONMENT };
+  Object.assign(global, { window: dom.window, self: dom.window, document: dom.window.document, localStorage: dom.window.localStorage, IS_REACT_ACT_ENVIRONMENT: true });
   const { createRoot } = require('react-dom/client');
   const Banner = load(__dirname + '/FirstOrderPerkBanner.tsx').default;
   const root = createRoot(document.getElementById('root'));
-  const render = () => root.render(React.createElement(Banner, { variant: 'bar' }));
+  const render = props => root.render(React.createElement(Banner, { variant: 'bar', ...props }));
   try {
-    probe = { loading: false, perk: { eligible: true, reason: 'ok', minSubtotal: 50000, maxWaiver: 5000, waivedAmount: 5000, payableFee: 0 } };
+    const terms = { minSubtotal: 50000, maxWaiver: 5000, waivedAmount: 0, payableFee: 0, states: ['FCT - Abuja'] };
+    probe = { loading: false, perk: { ...terms, signedIn: false, eligible: false, reason: 'not_signed_in' } };
+    await React.act(async () => render({ returnTo: '/cart' }));
+    const copy = document.querySelector('[role="status"] p');
+    assert.match(copy.textContent, /Up to ₦5,000 off first delivery/);
+    assert.match(copy.textContent, /₦50,000\+ to Abuja\/FCT\. Sign in to claim\./);
+    assert.equal(copy.querySelector('.truncate, .hidden'), null);
+    assert.equal(document.querySelector('a').getAttribute('href'), '/login?redirect=%2Fcart');
+    await React.act(async () => render({ variant: 'card', subtotal: 50_000, returnTo: '/checkout' }));
+    assert.match(document.body.textContent, /Sign in to claim/);
+    assert.equal(document.querySelector('a').getAttribute('href'), '/login?redirect=%2Fcheckout');
+
+    probe = { loading: false, perk: { ...terms, signedIn: true, eligible: true, reason: 'ok' } };
     await React.act(async () => render());
-    assert.match(document.body.textContent, /Your first delivery is on us/);
+    assert.match(document.body.textContent, /₦50,000\+ to Abuja\/FCT/);
+    assert.doesNotMatch(document.body.textContent, /Sign in|on us/i);
+    await React.act(async () => render({ variant: 'card', subtotal: 48_000 }));
+    assert.match(document.body.textContent, /Add ₦2,000 to reach the minimum/);
+    await React.act(async () => render({ variant: 'card', subtotal: 50_000 }));
+    assert.doesNotMatch(document.body.textContent, /to reach the minimum/i);
+    await React.act(async () => render());
     await React.act(async () => document.querySelector('button[aria-label="Dismiss offer"]').click());
     assert.equal(document.getElementById('root').innerHTML, '');
     assert.equal(localStorage.getItem('dh_first_order_perk_dismissed'), '1');

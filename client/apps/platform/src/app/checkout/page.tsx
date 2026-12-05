@@ -25,6 +25,10 @@ import { describeDeliveryLine, type FirstOrderPerk } from 'commerce-core';
 import DeliveryTopUp from '@/components/Merchandising/DeliveryTopUp';
 import { useTenant } from '@/context/TenantContext';
 import CheckoutGiftSection, { useGiftPackaging } from '@/components/Checkout/CheckoutGiftSection';
+import DeliveryEta from '@/components/Checkout/DeliveryEta';
+import DeliveryOptionPicker, { type DeliveryOptionType, type DeliveryOptionQuote } from '@/components/Checkout/DeliveryOptionPicker';
+import CheckoutTrustPolicy from '@/components/Checkout/CheckoutTrustPolicy';
+import { loadGuestAddressDraft, saveGuestAddressDraft } from '@/lib/guestAddress';
 import { clearGiftMessage, giftCheckoutPath, readGiftMessage } from '@/lib/giftCartDraft';
 import { visibleSizeLabel } from '@/lib/visibleSizeLabel';
 import { lagosTodayISO, validateGiftDetails, buildGiftPayload, type GiftDetails, type GiftFieldErrors, type GiftPayload } from '@/lib/giftCheckout';
@@ -49,10 +53,14 @@ interface ShippingRate {
   deliveryDaysMax: number;
   isFree: boolean;
   remaining: number;
-  source?: 'google' | 'zone';
+  source?: 'google' | 'zone' | 'parcel';
   routeType?: 'direct' | 'single-vendor' | 'multi-vendor';
   stops?: number;
   distanceKm?: number;
+  /** The delivery option this quote prices ('parcel' quotes only). */
+  optionType?: string;
+  /** Every option the server priced, so the customer can choose. */
+  options?: DeliveryOptionQuote[];
 }
 
 interface FormData {
@@ -68,14 +76,17 @@ function toApiState(state: string): string {
   return state;
 }
 
+// Only methods the customer can actually complete. "Coming soon" and
+// capability-gated entries must NOT be rendered disabled — a payment option
+// the customer can see but not finish is a broken payment attempt waiting to
+// happen (audit item 10). OPay is filtered at render time by its live
+// availability probe below; when the gateway is unavailable it simply does
+// not appear.
 const PAYMENT_METHODS = [
-  { id: 'wallet',           name: 'DH Wallet',            description: 'Pay instantly from your DrinksHarbour balance', icon: Icon.PiWalletBold,      badge: 'Instant',     comingSoon: false },
-  { id: 'gift_card',        name: 'Gift Card',             description: 'Redeem a DrinksHarbour gift card code',         icon: Icon.PiGiftBold,        badge: null,          comingSoon: false },
-  { id: 'card',             name: 'Card Payment',          description: 'Visa, Mastercard — powered by Stripe',          icon: Icon.PiCreditCardBold,  badge: 'Coming soon', comingSoon: true },
-  { id: 'bank_transfer',    name: 'Card or Bank Transfer', description: 'Pay securely with Korapay',   icon: Icon.PiBankBold,        badge: null,          comingSoon: false },
-  { id: 'opay',             name: 'OPay',                 description: 'Continue to OPay to pay securely',             icon: Icon.PiShieldCheckBold, badge: null,          comingSoon: false },
-  { id: 'paystack',         name: 'Paystack',              description: 'Pay via Paystack — card, bank, USSD',           icon: Icon.PiShieldCheckBold, badge: 'Coming soon', comingSoon: true },
-  { id: 'cash_on_delivery', name: 'Cash on Delivery',      description: 'Pay cash when your order arrives',              icon: Icon.PiMoneyBold,       badge: 'Coming soon', comingSoon: true },
+  { id: 'wallet',        name: 'DH Wallet',  description: 'Pay instantly from your DrinksHarbour balance', icon: Icon.PiWalletBold,      badge: 'Instant' },
+  { id: 'gift_card',     name: 'Gift Card',  description: 'Redeem a DrinksHarbour gift card code',         icon: Icon.PiGiftBold,        badge: null },
+  { id: 'bank_transfer', name: 'Card or Bank Transfer', description: 'Pay securely with Korapay',           icon: Icon.PiBankBold,        badge: null },
+  { id: 'opay',          name: 'OPay',       description: 'Continue to OPay to pay securely',              icon: Icon.PiShieldCheckBold, badge: null },
 ] as const;
 
 // ─── Input field ─────────────────────────────────────────────────────────────
@@ -87,28 +98,60 @@ const inputCls = (err?: string) =>
       : 'border-gray-200 bg-gray-50 focus:bg-white focus:border-red-400 focus:ring-2 focus:ring-red-100'
   }`;
 
-function Field({ label, name, type = 'text', placeholder, required = true, icon: Ic, value, error, onChange }: {
+// Per-field validators: the single source for submit-time validation AND
+// blur-time validation, so an error appears as the customer leaves a bad
+// field and disappears the moment the field becomes valid (audit friction
+// pattern 3). Key order matters — it is also the focus order after a failed
+// submit.
+const FIELD_VALIDATORS: Partial<Record<keyof FormData, (f: FormData) => string | undefined>> = {
+  firstName: f => f.firstName.trim() ? undefined : 'Enter your first name.',
+  lastName:  f => f.lastName.trim() ? undefined : 'Enter your last name.',
+  email: f => {
+    if (!f.email.trim()) return 'Enter your email address — your receipt and order updates are sent here.';
+    return /\S+@\S+\.\S+/.test(f.email) ? undefined : 'Enter a valid email address, e.g. you@example.com.';
+  },
+  phone:   f => f.phone.trim()   ? undefined : 'Enter the phone number you used at checkout so the delivery driver can reach you.',
+  address: f => f.address.trim() ? undefined : 'Enter your delivery address — estate, street or landmark.',
+  state:   f => f.state.trim()   ? undefined : 'Select your state.',
+  lga:     f => f.lga.trim()     ? undefined : 'Select your delivery area (LGA).',
+};
+
+function Field({ label, name, type = 'text', placeholder, required = true, icon: Ic, value, error, onChange, onBlur, inputMode, autoComplete }: {
   label: string; name: string; type?: string; placeholder?: string; required?: boolean;
   icon?: React.ElementType; value: string; error?: string;
+  inputMode?: React.HTMLAttributes<HTMLInputElement>['inputMode'];
+  autoComplete?: string;
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onBlur?: () => void;
 }) {
+  const inputId = `checkout-${name}`;
+  const errorId = `checkout-${name}-error`;
   return (
     <div>
-      <label className="text-xs font-semibold text-gray-600 mb-1.5 block">
-        {label} {required && <span className="text-red-500">*</span>}
+      <label htmlFor={inputId} className="text-xs font-semibold text-gray-600 mb-1.5 block">
+        {label}{' '}
+        {required
+          ? <span className="text-red-500">*</span>
+          : <span className="text-gray-400 font-normal">(optional)</span>}
       </label>
       <div className="relative">
         {Ic && <Ic size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />}
         <input
+          id={inputId}
           type={type}
           name={name}
           value={value}
           onChange={onChange}
+          onBlur={onBlur}
+          inputMode={inputMode}
+          autoComplete={autoComplete}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
           placeholder={placeholder}
           className={`${inputCls(error)} ${Ic ? 'pl-10' : ''}`}
         />
       </div>
-      {error && <p className="mt-1 text-xs text-red-500 flex items-center gap-1"><Icon.PiWarningCircleBold size={11} />{error}</p>}
+      {error && <p id={errorId} role="alert" className="mt-1 text-xs text-red-500 flex items-center gap-1"><Icon.PiWarningCircleBold size={11} />{error}</p>}
     </div>
   );
 }
@@ -125,9 +168,12 @@ export default function CheckoutPage() {
   const [isLoading,       setIsLoading]       = useState(false);
   const [error,           setError]           = useState('');
   const [selectedPayment, setSelectedPayment] = useState<string | null>(null);
-  const [opayEnabled, setOpayEnabled] = useState(false);
+  /** OPay renders only when its gateway probe answers "enabled" — never as a
+   *  disabled row, and never before the probe answers (no flash of a broken
+   *  method). */
+  const [opayAvailability, setOpayAvailability] = useState<'checking' | 'enabled' | 'disabled'>('checking');
   const [previousPaymentUrl, setPreviousPaymentUrl] = useState('');
-  const canPayWithOpay = isMainSite && opayEnabled;
+  const canPayWithOpay = isMainSite && opayAvailability === 'enabled';
   const eligiblePayment = selectedPayment && (selectedPayment === 'opay' ? canPayWithOpay : isAuthenticated || selectedPayment === 'bank_transfer');
   const activePayment = eligiblePayment ? selectedPayment : isAuthenticated ? 'wallet' : 'bank_transfer';
 
@@ -136,8 +182,8 @@ export default function CheckoutPage() {
     const controller = new AbortController();
     fetch('/api/payments/opay/availability', { signal: controller.signal })
       .then(async (response) => response.ok && (await response.json()).enabled === true)
-      .then(setOpayEnabled)
-      .catch(() => {});
+      .then((enabled) => setOpayAvailability(enabled ? 'enabled' : 'disabled'))
+      .catch(() => setOpayAvailability('disabled'));
     return () => controller.abort();
   }, [isMainSite]);
   const [couponDiscount,  setCouponDiscount]  = useState(0);
@@ -159,14 +205,23 @@ export default function CheckoutPage() {
   const [shippingRate,    setShippingRate]     = useState<ShippingRate | null>(null);
   const [shippingLoading, setShippingLoading] = useState(false);
   const [shippingQuoteKey, setShippingQuoteKey] = useState('');
+  /** True when the last quote attempt failed outright (network or server
+   *  error) — the pay button must explain why it is still locked instead of
+   *  sitting on "Calculating delivery…" forever. */
+  const [shippingQuoteFailed, setShippingQuoteFailed] = useState(false);
   const [shippingQuoteAttempt, retryShippingQuote] = useState(0);
+  // The delivery option the customer chose (parcel quotes only): 'doorstep'
+  // by default; 'pickup' becomes selectable once the rate table confirms
+  // carrier pickup points. The server re-prices the chosen option and its fee
+  // is authoritative — the picker and totals here are display-only.
+  const [deliveryOption, setDeliveryOption] = useState<DeliveryOptionType>('doorstep');
+  const [pickupPoint, setPickupPoint] = useState('');
   const utmRef = useRef(readAttribution());
 
   // Validation modal state
   const [checkoutValidation, setCheckoutValidation] = useState<Awaited<ReturnType<typeof validateCartItems>>>();
   const [validationIssues, setValidationIssues] = useState<Array<{ name: string; status: string; currentPrice?: number; oldPrice?: number; maxQuantity?: number | null; stockStatus: string }>>([]);
   const [showValidationModal, setShowValidationModal] = useState(false);
-  const [pendingPayment, setPendingPayment] = useState<null | (() => Promise<void>)>(null);
 
   // ── Gift checkout (order-level `gift` object) ──────────────────────────────
   const [giftEnabled,    setGiftEnabled]    = useState(false);
@@ -188,6 +243,7 @@ export default function CheckoutPage() {
     const next = !giftEnabled;
     setGiftEnabled(next);
     if (next) {
+      draftLgaRef.current = null;
       if (selectedAddrId) {
         setSelectedAddrId(null);
         setAddressDetails(null);
@@ -270,7 +326,39 @@ export default function CheckoutPage() {
   useEffect(() => {
     if (authLoading) return;
     setMounted(true);
-    if (!isAuthenticated) return;
+    if (!isAuthenticated) {
+      // Returning guest: prefill from their last checkout on this browser so
+      // the address, area and contact details are never re-typed from blank.
+      const draft = loadGuestAddressDraft();
+      const enteringGiftCheckout = isMainSite && new URLSearchParams(window.location.search).get('gift') === '1';
+      if (draft && !enteringGiftCheckout) {
+        draftLgaRef.current = draft.lga || null;
+        setForm(f => ({
+          ...f,
+          ...(draft.firstName ? { firstName: draft.firstName } : {}),
+          ...(draft.lastName  ? { lastName:  draft.lastName  } : {}),
+          ...(draft.email     ? { email:     draft.email     } : {}),
+          ...(draft.phone     ? { phone:     draft.phone     } : {}),
+          ...(draft.address   ? { address:   draft.address   } : {}),
+          ...(draft.state     ? { state:     draft.state     } : {}),
+          ...(draft.lga       ? { lga:       draft.lga       } : {}),
+          ...(draft.zipCode   ? { zipCode:   draft.zipCode   } : {}),
+        }));
+        if (draft.coordinates) {
+          setAddressDetails({
+            lat: draft.coordinates.lat,
+            lon: draft.coordinates.lon,
+            formatted: draft.address,
+            street: draft.address,
+            city: draft.lga,
+            state: draft.state,
+            postcode: draft.zipCode,
+            country: draft.country || 'Nigeria',
+          });
+        }
+      }
+      return;
+    }
     const enteringGiftCheckout = isMainSite && new URLSearchParams(window.location.search).get('gift') === '1';
     // Fetch saved addresses
     fetchWithAuth(`${API_URL}/api/addresses`)
@@ -288,6 +376,24 @@ export default function CheckoutPage() {
       .then(d => { if (d.success) setWalletBalance(d.data?.balance ?? 0); })
       .catch(() => setWalletBalance(0));
   }, [authLoading, isAuthenticated, isMainSite, applyAddressToForm]);
+
+  // Persist the guest's checkout details as they type, so the next visit
+  // opens prefilled. Signed-in customers have server-side saved addresses
+  // instead. Fields emptied by the gift toggle are not saved over a good
+  // draft — the guard below keeps the last complete-enough entry.
+  useEffect(() => {
+    if (!mounted || isAuthenticated) return;
+    const hasAnything = [form.address, form.state, form.lga, form.firstName, form.lastName, form.email, form.phone]
+      .some(value => value.trim());
+    if (!hasAnything) return;
+    saveGuestAddressDraft({
+      firstName: form.firstName, lastName: form.lastName,
+      email: form.email, phone: form.phone,
+      address: form.address, lga: form.lga, state: form.state,
+      zipCode: form.zipCode, country: form.country,
+      coordinates: addressDetails ? { lat: addressDetails.lat, lon: addressDetails.lon } : null,
+    });
+  }, [mounted, isAuthenticated, form, addressDetails]);
 
   // The error banner renders above the form; when payment init fails the user
   // is usually scrolled down at the pay button and sees nothing happen.
@@ -356,10 +462,15 @@ export default function CheckoutPage() {
 
   // ── Fetch LGA list when state changes ────────────────────────────────────
   useEffect(() => {
-    if (!form.state) { setLgaList([]); setShippingRate(null); return; }
+    if (!form.state) { setLgaList([]); setShippingRate(null); setShippingQuoteFailed(false); return; }
     setLgaLoading(true);
     setForm(f => ({ ...f, lga: '' }));
     setShippingRate(null);
+    setShippingQuoteFailed(false);
+    // Availability of park pickup is per destination — the choice resets with
+    // it so a stale selection can never ride into the next quote.
+    setDeliveryOption('doorstep');
+    setPickupPoint('');
     fetch(`${API_URL}/api/shipping/lgas?state=${encodeURIComponent(toApiState(form.state))}`)
       .then(r => r.json())
       .then(d => setLgaList(d.success ? d.data : []))
@@ -372,8 +483,14 @@ export default function CheckoutPage() {
   // submitted items: getEffectiveUnitPrice (live sale/pack pricing). The
   // cart's stored `item.price` is a snapshot from add-to-cart time — when
   // the platform reprices an item, this summary showed one total while every
-  // line on the same page showed another.
-  const subtotal = cartState.cartArray.reduce((s, i) => s + getEffectiveUnitPrice(i) * (i.quantity || 1), 0);
+  // line on the same page showed another. Each line is rounded the same way
+  // the order write rounds itemSubtotal, so the total shown here matches the
+  // total the server resolves — to the kobo, which the payment-initialisation
+  // guard now requires.
+  const subtotal = cartState.cartArray.reduce(
+    (s, i) => s + Math.round(getEffectiveUnitPrice(i) * (i.quantity || 1) * 100) / 100,
+    0,
+  );
 
   // Unique vendor IDs across all cart items (for multi-vendor route pricing)
   const vendorIds = [...new Set(
@@ -394,38 +511,86 @@ export default function CheckoutPage() {
   }
   if (vendorIds.length >= 2) quoteParams.set('vendors', vendorKey);
   const shippingQuery = quoteParams.toString();
-  const quoteKey = `${shippingQuery}|${vendorKey}`;
+  const useParcelQuote = isMainSite && toApiState(form.state) !== 'Federal Capital Territory';
+  const parcelQuoteBody = useParcelQuote ? JSON.stringify({
+    destination: { state: form.state, lga: form.lga },
+    items: cartState.cartArray.map(item => ({
+      subProductId: item.selectedSubProductId,
+      sizeId: item.selectedSizeId || null,
+      quantity: item.quantity || 1,
+    })),
+    // Changing the option re-quotes — the payable fee differs per option and
+    // the server confirms whatever the customer finally chose.
+    option: deliveryOption,
+  }) : '';
+  const quoteKey = `${shippingQuery}|${vendorKey}|${parcelQuoteBody}|${isAuthenticated}|${shippingQuoteAttempt}`;
 
   useEffect(() => {
-    if (!form.state) return;
+    if (!form.state || (useParcelQuote && !form.lga)) {
+      setShippingLoading(false);
+      setShippingQuoteFailed(false);
+      return;
+    }
     const controller = new AbortController();
     setShippingLoading(true);
+    setShippingQuoteFailed(false);
     const timer = setTimeout(() => {
-      fetch(`${API_URL}/api/shipping/calculate?${shippingQuery}`, {
-        credentials: 'include',
-        signal: controller.signal,
-        cache: 'no-store',
-      })
+      const request = useParcelQuote
+        ? fetchWithAuth(`${API_URL}/api/shipping/estimate?checkout=true`, {
+            method: 'POST', body: parcelQuoteBody, signal: controller.signal,
+            cache: 'no-store', skipAuthRefresh: true,
+          })
+        : fetchWithAuth(`${API_URL}/api/shipping/calculate?${shippingQuery}`, {
+            signal: controller.signal, cache: 'no-store', skipAuthRefresh: true,
+          });
+      request
         .then(r => r.ok ? r.json() : null)
         .then(d => {
-          if (!controller.signal.aborted && d?.success) {
+          if (controller.signal.aborted) return;
+          if (d?.success) {
             setShippingRate(d.data);
             setShippingQuoteKey(quoteKey);
+            setShippingQuoteFailed(false);
+          } else {
+            setShippingQuoteFailed(true);
+            // Self-heal: the server refuses to price a park pickup it cannot
+            // confirm — fall back to doorstep instead of leaving the customer
+            // with a stuck quote (the body change refires this effect).
+            if (useParcelQuote && deliveryOption !== 'doorstep') {
+              setDeliveryOption('doorstep');
+              setPickupPoint('');
+            }
           }
         })
-        .catch(() => {})
+        .catch(() => {
+          if (!controller.signal.aborted) {
+            setShippingQuoteFailed(true);
+            if (useParcelQuote && deliveryOption !== 'doorstep') {
+              setDeliveryOption('doorstep');
+              setPickupPoint('');
+            }
+          }
+        })
         .finally(() => { if (!controller.signal.aborted) setShippingLoading(false); });
     }, 350);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [form.state, quoteKey, shippingQuery, shippingQuoteAttempt]);
+  }, [form.state, form.lga, parcelQuoteBody, quoteKey, shippingQuery, shippingQuoteAttempt, useParcelQuote, deliveryOption]);
 
   // ── Derived totals ────────────────────────────────────────────────────────
-  const hasCurrentShippingQuote = !isMainSite || shippingQuoteKey === quoteKey;
+  const hasCurrentShippingQuote = !shippingQuoteFailed && shippingQuoteKey === quoteKey;
+  // The pay button stays locked until the server-confirmed delivery fee is in
+  // hand and the displayed total is final — the customer may never pay a
+  // total that predates the delivery quote (audit item 10). The server
+  // re-verifies this amount against server-priced items when payment is
+  // initialised, so the two can never silently diverge.
+  const deliveryFeeResolved = !!shippingRate && hasCurrentShippingQuote && !shippingLoading;
   const shipping    = hasCurrentShippingQuote ? shippingRate?.fee ?? 0 : 0;
   const shippingZone = shippingRate?.label ?? '';
-  const marketplaceDeliveryTiming = toApiState(form.state) === 'Federal Capital Territory'
+  const marketplaceDeliveryTiming = shippingRate?.source === 'parcel'
+    ? `Est. ${shippingRate.deliveryDaysMin}–${shippingRate.deliveryDaysMax} business days.`
+    : toApiState(form.state) === 'Federal Capital Territory'
     ? ABUJA_DELIVERY_ELIGIBILITY
-    : `Delivery in ${ELSEWHERE_DELIVERY_WINDOW}.`;
+    : ELSEWHERE_DELIVERY_WINDOW;
   const tenantDeliveryEstimate = !isMainSite && shippingRate
     ? `Est. ${shippingRate.deliveryDaysMin}–${shippingRate.deliveryDaysMax} business days`
     : '';
@@ -441,8 +606,26 @@ export default function CheckoutPage() {
   // ── Form helpers ──────────────────────────────────────────────────────────
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
+    const key = name as keyof FormErrors;
     setForm(f => ({ ...f, [name]: value }));
-    if (errors[name as keyof FormErrors]) setErrors(p => { const n = { ...p }; delete n[name as keyof FormErrors]; return n; });
+    // Clear the error only once the edited value is actually valid — while it
+    // is still invalid the message stays so the customer knows what's missing.
+    if (errors[key]) {
+      const validator = FIELD_VALIDATORS[key];
+      const message = validator ? validator({ ...form, [name]: value }) : undefined;
+      if (!message) setErrors(p => { const n = { ...p }; delete n[key]; return n; });
+    }
+  };
+
+  const handleBlurField = (name: keyof FormData) => {
+    const validator = FIELD_VALIDATORS[name];
+    if (!validator) return;
+    const message = validator(form);
+    if (!message && !errors[name]) return; // leave pristine fields alone
+    setErrors(p => {
+      if (message) return { ...p, [name]: message };
+      const n = { ...p }; delete n[name]; return n;
+    });
   };
 
   const handleAddressSelect = (address: string, details?: AddressDetails) => {
@@ -481,6 +664,27 @@ export default function CheckoutPage() {
     });
   }, []);
 
+  // Address autocomplete and map picks cascade into the LGA dropdown when the
+  // geocoded city matches a delivery LGA for the chosen state — the customer
+  // no longer re-picks the same area the address already describes. A restored
+  // guest draft keeps its LGA in draftLgaRef for the same auto-pick, because
+  // the state-change effect clears the dropdown before the LGA list loads.
+  const draftLgaRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (form.lga || lgaList.length === 0) return;
+    const city = addressDetails?.city?.trim().toLowerCase();
+    const draft = draftLgaRef.current?.trim().toLowerCase();
+    if (!city && !draft) return;
+    const match = lgaList.find(l => {
+      const name = l.trim().toLowerCase();
+      return (city && name === city) || (draft && name === draft);
+    });
+    if (match) {
+      setForm(f => (f.lga ? f : { ...f, lga: match }));
+      draftLgaRef.current = null;
+    }
+  }, [lgaList, addressDetails, form.lga]);
+
   // Keep matchNigerianState local since we removed the module-level version
   function matchNigerianState(raw: string): string {
     const s = raw.trim();
@@ -498,15 +702,20 @@ export default function CheckoutPage() {
 
   const validate = useCallback((): boolean => {
     const e: FormErrors = {};
-    if (!form.firstName.trim()) e.firstName = 'Required';
-    if (!form.lastName.trim())  e.lastName  = 'Required';
-    if (!form.email.trim())     e.email     = 'Required';
-    else if (!/\S+@\S+\.\S+/.test(form.email)) e.email = 'Invalid email';
-    if (!form.phone.trim())     e.phone     = 'Required';
-    if (!form.address.trim())   e.address   = 'Required';
-    if (!form.state.trim())     e.state     = 'Required';
-    if (!form.lga.trim())       e.lga       = 'Select your LGA';
+    for (const key of Object.keys(FIELD_VALIDATORS) as Array<keyof FormData>) {
+      const message = FIELD_VALIDATORS[key]?.(form);
+      if (message) e[key] = message;
+    }
     setErrors(e);
+    // Failed submit → focus the first invalid field so the customer never has
+    // to hunt for what went wrong (audit friction pattern 4).
+    const firstInvalid = (Object.keys(e) as Array<keyof FormData>)[0];
+    if (firstInvalid) {
+      const el = document.getElementById(`checkout-${firstInvalid}`)
+        ?? document.querySelector<HTMLElement>(`form [name="${firstInvalid}"]`);
+      el?.focus();
+      el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
     return Object.keys(e).length === 0;
   }, [form]);
 
@@ -546,11 +755,39 @@ export default function CheckoutPage() {
     zoneLabel:   shippingRate.label      ?? null,
     isFree:      shippingRate.isFree     ?? false,
     source:      shippingRate.source     ?? null,
+    // The delivery option the customer chose — only meaningful on a parcel
+    // quote (the server refuses an option on any other pricing path) and the
+    // fee it names is re-priced server-side, never trusted from here.
+    option:      shippingRate.source === 'parcel' ? deliveryOption : null,
+    pickupPoint: shippingRate.source === 'parcel' && deliveryOption === 'pickup' ? (pickupPoint || null) : null,
   }) : null;
 
   const buildCustomer = () => ({
     firstName: form.firstName, lastName: form.lastName,
     email: form.email, phone: form.phone,
+  });
+
+  /**
+   * Server-verification context sent with every payment initialisation.
+   *
+   * The customer's payment is only charged after the server recomputes the
+   * total from these items (its own pricing pipeline, coupon rules and
+   * delivery-fee floor) and finds it equals the amount the page displays —
+   * see services/checkoutAmountGuard.js. Sending the item list instead of
+   * just the amount is what keeps a stale cart or stale quote from being
+   * charged and then rejected at the order write, after the money moved.
+   */
+  const buildCheckoutContext = () => ({
+    items: cartState.cartArray.map(item => ({
+      subProductId: item.selectedSubProductId || null,
+      sizeId:       item.selectedSizeId       || null,
+      quantity:     item.quantity || 1,
+      price:        getEffectiveUnitPrice(item),
+    })),
+    couponCode:  appliedCoupon || null,
+    shipping:    { state: form.state, lga: form.lga },
+    shippingFee: shipping,
+    shippingInfo: buildShippingInfo(),
   });
 
   // ── After successful payment: create order ────────────────────────────────
@@ -643,6 +880,7 @@ export default function CheckoutPage() {
         body: JSON.stringify({
           amount: total, email: form.email,
           metadata: { customerName: `${form.firstName} ${form.lastName}`, customerPhone: form.phone },
+          checkout: buildCheckoutContext(),
         }),
       });
       let attemptKey = checkoutAttemptKey(localStorage);
@@ -706,6 +944,7 @@ export default function CheckoutPage() {
           paymentMethod: 'cash_on_delivery',
           items: buildItems(),
           subtotal, shippingFee: shipping, shippingInfo: buildShippingInfo(), total,
+          checkout: buildCheckoutContext(),
           couponCode: appliedCoupon || undefined,
           ...(giftPayload ? { gift: giftPayload } : {}),
           utmSource: utmRef.current.utmSource,
@@ -753,7 +992,7 @@ export default function CheckoutPage() {
       const payRes = await fetchWithAuth(`${API_URL}/api/wallet/pay`, {
         method: 'POST',
         headers: { 'Idempotency-Key': checkoutAttemptKey(localStorage) },
-        body: JSON.stringify({ amount: total }),
+        body: JSON.stringify({ amount: total, checkout: buildCheckoutContext() }),
       });
       const payData = await payRes.json();
       if (!payRes.ok || !payData.success) throw new Error(payData.message || 'Wallet payment failed');
@@ -785,7 +1024,7 @@ export default function CheckoutPage() {
       const payRes = await fetchWithAuth(`${API_URL}/api/gift-cards/pay-checkout`, {
         method: 'POST',
         headers: { 'Idempotency-Key': checkoutAttemptKey(localStorage) },
-        body: JSON.stringify({ code: giftCardCode.trim(), amount: total }),
+        body: JSON.stringify({ code: giftCardCode.trim(), amount: total, checkout: buildCheckoutContext() }),
       });
       const payData = await payRes.json();
       if (!payRes.ok || !payData.success) throw new Error(payData.message || 'Gift card payment failed');
@@ -812,7 +1051,7 @@ export default function CheckoutPage() {
   // ── Pre-checkout cart validation ─────────────────────────────────────────
   /**
    * Validates stock & prices before allowing payment to proceed.
-   * If issues exist, shows a modal. If clean (or after user accepts), runs `proceed`.
+   * If issues exist, show the changes before the customer reviews the new total.
    */
   const validateBeforeCheckout = async (proceed: () => Promise<void>) => {
     setIsLoading(true);
@@ -849,7 +1088,6 @@ export default function CheckoutPage() {
 
       setCheckoutValidation(results);
       setValidationIssues(issueDetails);
-      setPendingPayment(() => proceed);
       setIsLoading(false);
       setShowValidationModal(true);
     } catch {
@@ -858,20 +1096,14 @@ export default function CheckoutPage() {
     }
   };
 
-  // User accepts the validation changes and continues
-  const handleAcceptAndContinue = async () => {
+  const handleAcceptAndContinue = () => {
     setShowValidationModal(false);
     applyValidationUpdates(checkoutValidation);
-    const proceed = pendingPayment;
-    setPendingPayment(null);
     if (validationIssues.some(issue => issue.status !== 'price_changed')) {
       router.push('/cart');
       return;
     }
-    if (proceed) {
-      // Small delay for state to settle after applyValidationUpdates
-      setTimeout(async () => { await proceed(); }, 50);
-    }
+    retryShippingQuote(attempt => attempt + 1);
   };
 
   // ── Main submit ───────────────────────────────────────────────────────────
@@ -879,7 +1111,7 @@ export default function CheckoutPage() {
     e.preventDefault();
     if (!validate())                     return;
     if (cartState.cartArray.length === 0) { setError('Your cart is empty'); return; }
-    if (!hasCurrentShippingQuote) {
+    if (!deliveryFeeResolved) {
       setError('Confirm the delivery quote before placing your order.');
       return;
     }
@@ -1020,7 +1252,7 @@ export default function CheckoutPage() {
                 </div>
                 <div className="flex gap-3">
                   <button
-                    onClick={() => { setShowValidationModal(false); setPendingPayment(null); router.push('/cart'); }}
+                    onClick={() => { setShowValidationModal(false); router.push('/cart'); }}
                     className="flex-1 px-4 py-2.5 border border-gray-200 text-gray-700 font-semibold rounded-xl text-sm hover:bg-gray-50 transition-colors"
                   >
                     Back to Cart
@@ -1029,7 +1261,7 @@ export default function CheckoutPage() {
                     onClick={handleAcceptAndContinue}
                     className="flex-1 px-4 py-2.5 bg-gradient-to-br from-red-700 to-red-900 text-white font-bold rounded-xl text-sm hover:from-red-800 hover:to-red-950 transition-all"
                   >
-                    {validationIssues.some(issue => issue.status !== 'price_changed') ? 'Update Cart' : 'Accept & Continue'}
+                    {validationIssues.some(issue => issue.status !== 'price_changed') ? 'Update Cart' : 'Review updated total'}
                   </button>
                 </div>
               </div>
@@ -1058,6 +1290,7 @@ export default function CheckoutPage() {
               {error && (
                 <motion.div
                   initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+                  role="alert"
                   className="mb-5 flex items-center gap-3 bg-red-50 border border-red-200 rounded-2xl px-5 py-3.5"
                 >
                   <Icon.PiWarningCircleBold size={18} className="text-red-600 flex-shrink-0" />
@@ -1084,10 +1317,10 @@ export default function CheckoutPage() {
                     <h2 className="text-sm font-black text-white">{giftEnabled ? 'Your contact details' : 'Customer Information'}</h2>
                   </div>
                   <div className="p-5 grid sm:grid-cols-2 gap-4">
-                    <Field label="First Name"    name="firstName" icon={Icon.PiUserBold}     value={form.firstName} error={errors.firstName} onChange={handleChange} />
-                    <Field label="Last Name"     name="lastName"  icon={Icon.PiUserBold}     value={form.lastName}  error={errors.lastName}  onChange={handleChange} />
-                    <Field label="Email Address" name="email"     type="email" icon={Icon.PiEnvelopeBold} value={form.email} error={errors.email} onChange={handleChange} />
-                    <Field label="Phone Number"  name="phone"     type="tel"   icon={Icon.PiPhoneBold}   placeholder="+234" value={form.phone} error={errors.phone} onChange={handleChange} />
+                    <Field label="First Name" name="firstName" icon={Icon.PiUserBold} value={form.firstName} error={errors.firstName} onChange={handleChange} onBlur={() => handleBlurField('firstName')} autoComplete="given-name" />
+                    <Field label="Last Name" name="lastName" icon={Icon.PiUserBold} value={form.lastName} error={errors.lastName} onChange={handleChange} onBlur={() => handleBlurField('lastName')} autoComplete="family-name" />
+                    <Field label="Email Address" name="email" type="email" icon={Icon.PiEnvelopeBold} value={form.email} error={errors.email} onChange={handleChange} onBlur={() => handleBlurField('email')} autoComplete="email" />
+                    <Field label="Phone Number" name="phone" type="tel" inputMode="tel" icon={Icon.PiPhoneBold} placeholder="+234" value={form.phone} error={errors.phone} onChange={handleChange} onBlur={() => handleBlurField('phone')} autoComplete="tel" />
                   </div>
                 </div>
 
@@ -1151,7 +1384,9 @@ export default function CheckoutPage() {
                       onChange={handleAddressSelect}
                       onBestMatch={handleBestMatch}
                       onClearError={() => {}}
+                      onBlur={() => handleBlurField('address')}
                       error={errors.address}
+                      id="checkout-address"
                       label="Street Address"
                       placeholder="Estate, street or landmark…"
                     />
@@ -1167,13 +1402,17 @@ export default function CheckoutPage() {
                     <div className="grid sm:grid-cols-2 gap-4">
                       {/* State */}
                       <div>
-                        <label className="text-xs font-semibold text-gray-600 mb-1.5 block">
+                        <label htmlFor="checkout-state" className="text-xs font-semibold text-gray-600 mb-1.5 block">
                           State <span className="text-red-500">*</span>
                         </label>
                         <div className="relative">
                           <Icon.PiMapPinBold size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
                           <select
+                            id="checkout-state"
                             name="state" value={form.state} onChange={handleChange}
+                            onBlur={() => handleBlurField('state')}
+                            aria-invalid={errors.state ? true : undefined}
+                            aria-describedby={errors.state ? 'checkout-state-error' : undefined}
                             className={`${inputCls(errors.state)} pl-10 pr-8 appearance-none`}
                           >
                             <option value="">Select state…</option>
@@ -1187,20 +1426,24 @@ export default function CheckoutPage() {
                           </select>
                           <Icon.PiCaretDownBold size={12} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
                         </div>
-                        {errors.state && <p className="mt-1 text-xs text-red-500 flex items-center gap-1"><Icon.PiWarningCircleBold size={11} />{errors.state}</p>}
+                        {errors.state && <p id="checkout-state-error" role="alert" className="mt-1 text-xs text-red-500 flex items-center gap-1"><Icon.PiWarningCircleBold size={11} />{errors.state}</p>}
                       </div>
 
                       {/* LGA */}
                       <div>
-                        <label className="text-xs font-semibold text-gray-600 mb-1.5 flex items-center gap-1.5">
+                        <label htmlFor="checkout-lga" className="text-xs font-semibold text-gray-600 mb-1.5 flex items-center gap-1.5">
                           Local Government Area (LGA) <span className="text-red-500">*</span>
                           {lgaLoading && <span className="w-3 h-3 rounded-full border-2 border-red-200 border-t-red-600 animate-spin" />}
                         </label>
                         <div className="relative">
                           <Icon.PiBuildingsBold size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
                           <select
+                            id="checkout-lga"
                             name="lga" value={form.lga} onChange={handleChange}
+                            onBlur={() => handleBlurField('lga')}
                             disabled={!form.state || lgaLoading}
+                            aria-invalid={errors.lga ? true : undefined}
+                            aria-describedby={errors.lga ? 'checkout-lga-error' : undefined}
                             className={`${inputCls(errors.lga)} pl-10 pr-8 appearance-none disabled:opacity-50 disabled:cursor-not-allowed`}
                           >
                             <option value="">
@@ -1210,7 +1453,7 @@ export default function CheckoutPage() {
                           </select>
                           <Icon.PiCaretDownBold size={12} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
                         </div>
-                        {errors.lga && <p className="mt-1 text-xs text-red-500 flex items-center gap-1"><Icon.PiWarningCircleBold size={11} />{errors.lga}</p>}
+                        {errors.lga && <p id="checkout-lga-error" role="alert" className="mt-1 text-xs text-red-500 flex items-center gap-1"><Icon.PiWarningCircleBold size={11} />{errors.lga}</p>}
                       </div>
                     </div>
 
@@ -1220,20 +1463,30 @@ export default function CheckoutPage() {
                         <motion.div
                           initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
                           className={`rounded-xl border px-4 py-3 flex items-center gap-3 text-sm ${
-                            shippingRate?.isFree
-                              ? 'bg-green-50 border-green-200'
-                              : 'bg-blue-50 border-blue-200'
+                            shippingQuoteFailed
+                              ? 'bg-red-50 border-red-200'
+                              : shippingRate?.isFree
+                                ? 'bg-green-50 border-green-200'
+                                : 'bg-blue-50 border-blue-200'
                           }`}
                         >
-                          {shippingLoading ? (
+                          {useParcelQuote && !form.lga ? (
+                            <span className="text-blue-800">Select your LGA to see the delivery fee and estimated arrival.</span>
+                          ) : shippingLoading ? (
                             <>
                               <span className="w-4 h-4 rounded-full border-2 border-blue-200 border-t-blue-600 animate-spin flex-shrink-0" />
                               <span className="text-blue-600 text-xs">Calculating delivery fee…</span>
                             </>
-                          ) : isMainSite && shippingQuoteKey !== quoteKey ? (
-                            <button type="button" className="font-semibold text-blue-800 underline"
-                              onClick={() => retryShippingQuote(attempt => attempt + 1)}>Retry delivery quote</button>
-                          ) : shippingRate ? (
+                          ) : shippingQuoteFailed ? (
+                            <>
+                              <Icon.PiWarningCircleBold size={18} className="text-red-500 flex-shrink-0" />
+                              <div className="flex-1 min-w-0">
+                                <p className="font-semibold text-red-700">Delivery fee could not be calculated</p>
+                                <button type="button" className="text-xs font-semibold text-blue-700 underline mt-0.5"
+                                  onClick={() => retryShippingQuote(attempt => attempt + 1)}>Try again</button>
+                              </div>
+                            </>
+                          ) : shippingRate && hasCurrentShippingQuote ? (
                             <>
                               <Icon.PiTruckBold size={18} className={shippingRate.isFree ? 'text-green-600 flex-shrink-0' : 'text-blue-600 flex-shrink-0'} />
                               <div className="flex-1 min-w-0">
@@ -1278,6 +1531,19 @@ export default function CheckoutPage() {
                                     Add {fmt(shippingRate.remaining)} more to get free delivery
                                   </p>
                                 )}
+                                {/* Doorstep vs park collection, priced by the server's
+                                    parcel quote. Pickup is selectable only when the
+                                    quote confirms carrier pickup points; otherwise it
+                                    shows as an estimate row (never a dead control). */}
+                                {isMainSite && shippingRate.source === 'parcel' && (
+                                  <DeliveryOptionPicker
+                                    options={shippingRate.options}
+                                    selected={deliveryOption}
+                                    pickupPoint={pickupPoint}
+                                    onSelect={(type) => { setDeliveryOption(type); if (type !== 'pickup') setPickupPoint(''); }}
+                                    onPickPoint={setPickupPoint}
+                                  />
+                                )}
                               </div>
                             </>
                           ) : null}
@@ -1285,7 +1551,7 @@ export default function CheckoutPage() {
                       )}
                     </AnimatePresence>
 
-                    <Field label="Postal Code" name="zipCode" required={false} icon={Icon.PiMapTrifoldBold} value={form.zipCode} onChange={handleChange} />
+                    <Field label="Postal Code" name="zipCode" required={false} icon={Icon.PiMapTrifoldBold} value={form.zipCode} onChange={handleChange} inputMode="numeric" autoComplete="postal-code" />
                   </div>
                 </div>
 
@@ -1324,11 +1590,10 @@ export default function CheckoutPage() {
 
                     {!showStripeForm && (
                       <div className="space-y-2.5">
-                        {PAYMENT_METHODS.filter(({ id }) => id === 'opay' ? isMainSite : isAuthenticated || id === 'bank_transfer').map(({ id, name, description, icon: Ic, badge, comingSoon }) => {
+                        {PAYMENT_METHODS.filter(({ id }) => id === 'opay' ? canPayWithOpay : isAuthenticated || id === 'bank_transfer').map(({ id, name, description, icon: Ic, badge }) => {
                           const active = activePayment === id;
                           const walletInsufficient = id === 'wallet' && walletBalance !== null && walletBalance < total;
-                          const unavailable = id === 'opay' && !canPayWithOpay;
-                          const disabled = walletInsufficient || comingSoon || unavailable;
+                          const disabled = walletInsufficient;
                           return (
                             <div key={id}>
                               <label
@@ -1357,9 +1622,7 @@ export default function CheckoutPage() {
                                   <div className="flex items-center gap-2 flex-wrap">
                                     <p className={`font-bold text-sm ${active ? 'text-red-800' : 'text-gray-800'}`}>{name}</p>
                                     {badge && !walletInsufficient && (
-                                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                                        comingSoon ? 'bg-amber-100 text-amber-700' : 'bg-green-100 text-green-700'
-                                      }`}>{badge}</span>
+                                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-green-100 text-green-700">{badge}</span>
                                     )}
                                     {id === 'wallet' && walletBalance !== null && (
                                       <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
@@ -1369,7 +1632,7 @@ export default function CheckoutPage() {
                                       </span>
                                     )}
                                   </div>
-                                  <p className="text-xs text-gray-400 mt-0.5">{unavailable ? 'OPay is currently unavailable' : description}</p>
+                                  <p className="text-xs text-gray-400 mt-0.5">{description}</p>
                                 </div>
                                 <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-all ${
                                   active ? 'border-red-700 bg-red-700' : 'border-gray-300'
@@ -1381,12 +1644,16 @@ export default function CheckoutPage() {
                               {/* Gift card code input — shown when gift_card is selected */}
                               {id === 'gift_card' && active && (
                                 <div className="mt-2 px-3 pb-3 bg-red-50 rounded-b-xl border border-t-0 border-red-200">
-                                  <p className="text-xs font-semibold text-gray-600 mb-2 pt-2">Enter gift card code</p>
+                                  <label htmlFor="gift-card-code" className="text-xs font-semibold text-gray-600 mb-2 pt-2 block">Enter gift card code</label>
                                   <div className="flex gap-2">
                                     <input
+                                      id="gift-card-code"
                                       type="text"
+                                      autoComplete="off"
                                       value={giftCardCode}
                                       onChange={e => { setGiftCardCode(e.target.value.toUpperCase()); setGiftCardInfo(null); setGiftCardError(''); }}
+                                      aria-invalid={giftCardError ? true : undefined}
+                                      aria-describedby={giftCardError ? 'gift-card-code-error' : undefined}
                                       placeholder="XXXX-XXXX-XXXX"
                                       className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm font-mono bg-white focus:outline-none focus:border-red-400 focus:ring-2 focus:ring-red-100 uppercase"
                                     />
@@ -1400,7 +1667,7 @@ export default function CheckoutPage() {
                                     </button>
                                   </div>
                                   {giftCardError && (
-                                    <p className="mt-1.5 text-xs text-red-600 flex items-center gap-1">
+                                    <p id="gift-card-code-error" className="mt-1.5 text-xs text-red-600 flex items-center gap-1">
                                       <Icon.PiWarningCircleBold size={11} />{giftCardError}
                                     </p>
                                   )}
@@ -1456,10 +1723,9 @@ export default function CheckoutPage() {
                       })}
                     </div>
 
-                    {/* First-order free delivery. Renders the sign-in nudge for
-                        guests and the "add ₦x more" hint below the minimum; stays
-                        hidden for anyone who cannot claim it. */}
-                    {(!isMainSite || !form.state || !form.lga) &&
+                    {/* The first-order offer applies to Abuja/FCT delivery only. */}
+                    {(!form.state || toApiState(form.state) === 'Federal Capital Territory') &&
+                      (!isMainSite || !form.state || !form.lga || !isAuthenticated) &&
                       <FirstOrderPerkBanner variant="card" subtotal={subtotal} returnTo="/checkout" />}
                     {isMainSite && form.state && form.lga && vendorKey && !shippingLoading &&
                       cartState.cartArray.every(item => item.selectedVendorId || item.tenantId) &&
@@ -1496,9 +1762,11 @@ export default function CheckoutPage() {
                             ? <span className="text-gray-400 text-xs">Select state</span>
                             : !form.lga
                               ? <span className="text-gray-400 text-xs">Select LGA</span>
-                              : shippingLoading || (isMainSite && shippingQuoteKey !== quoteKey)
-                                ? <span className="text-gray-400 text-xs">…</span>
-                                : shipping === 0 ? 'Free' : fmt(shipping)}
+                              : shippingQuoteFailed
+                                ? <span className="text-red-500 text-xs">Retry needed</span>
+                                : !deliveryFeeResolved
+                                  ? <span className="text-gray-400 text-xs">…</span>
+                                  : shipping === 0 ? 'Free' : fmt(shipping)}
                         </span>
                       </div>
                       {shippingRate && hasCurrentShippingQuote && !shippingLoading && (
@@ -1543,29 +1811,63 @@ export default function CheckoutPage() {
                       <span className="text-xl font-black text-gray-900">{fmt(total)}</span>
                     </div>
 
+                    {/* Expected arrival — shown before the customer commits to
+                        pay, once the delivery option is resolved. */}
+                    {shippingRate && hasCurrentShippingQuote && !shippingLoading && (
+                      <div className="rounded-xl border border-gray-100 bg-gray-50 px-3.5 py-2.5 flex items-start gap-1.5 text-xs text-gray-600">
+                        <Icon.PiCalendarCheckBold size={13} className="text-gray-400 mt-0.5 flex-shrink-0" />
+                        <DeliveryEta
+                          daysMin={shippingRate.deliveryDaysMin ?? 0}
+                          daysMax={shippingRate.deliveryDaysMax ?? 0}
+                          fallback={isMainSite ? marketplaceDeliveryTiming : tenantDeliveryEstimate}
+                        />
+                      </div>
+                    )}
+
                     {/* Submit */}
                     {!showStripeForm && (
-                      <button
-                        type="submit"
-                        disabled={isLoading || (activePayment === 'gift_card' && (!giftCardCode.trim() || (giftCardInfo !== null && giftCardInfo.balance < total)))}
-                        className="w-full flex items-center justify-center gap-2.5 bg-gradient-to-br from-red-700 to-red-900 text-white py-3.5 rounded-xl font-bold text-sm hover:from-red-800 hover:to-red-950 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-md"
-                      >
-                        {isLoading ? (
-                          <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Processing…</>
-                        ) : (
-                          <>
-                            <Icon.PiLockKeyBold size={16} />
-                            {activePayment === 'cash_on_delivery' ? 'Place Order' : activePayment === 'wallet' ? `Pay ${fmt(total)} from Wallet` : activePayment === 'gift_card' ? `Pay ${fmt(total)} with Gift Card` : `Pay ${fmt(total)}`}
-                          </>
+                      <>
+                        <button
+                          type="submit"
+                          disabled={isLoading || !deliveryFeeResolved || (activePayment === 'gift_card' && (!giftCardCode.trim() || (giftCardInfo !== null && giftCardInfo.balance < total)))}
+                          aria-disabled={isLoading || !deliveryFeeResolved}
+                          className="w-full flex items-center justify-center gap-2.5 bg-gradient-to-br from-red-700 to-red-900 text-white py-3.5 rounded-xl font-bold text-sm hover:from-red-800 hover:to-red-950 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-md"
+                        >
+                          {isLoading ? (
+                            <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Processing…</>
+                          ) : !deliveryFeeResolved ? (
+                            <>
+                              <Icon.PiTruckBold size={16} />
+                              {shippingLoading
+                                ? 'Calculating delivery…'
+                                : shippingQuoteFailed
+                                  ? 'Delivery quote unavailable'
+                                  : 'Confirm delivery to continue'}
+                            </>
+                          ) : (
+                            <>
+                              <Icon.PiLockKeyBold size={16} />
+                              {activePayment === 'wallet' ? `Pay ${fmt(total)} from Wallet` : activePayment === 'gift_card' ? `Pay ${fmt(total)} with Gift Card` : `Pay ${fmt(total)}`}
+                            </>
+                          )}
+                        </button>
+                        {!deliveryFeeResolved && !isLoading && (
+                          <p className="text-xs text-gray-400 text-center" role="status">
+                            {shippingQuoteFailed
+                              ? 'We could not confirm the delivery fee for your address — try the quote again above.'
+                              : shippingLoading
+                                ? 'Finalising your delivery fee — the exact total is confirmed before you pay.'
+                                : 'Choose your delivery state and area so the exact total can be confirmed.'}
+                          </p>
                         )}
-                      </button>
+                      </>
                     )}
 
                     {/* Trust badges */}
+                    <CheckoutTrustPolicy />
                     <div className="flex items-center justify-center gap-4 text-xs text-gray-400 pt-1">
                       <span className="flex items-center gap-1"><Icon.PiShieldCheckBold size={13} className="text-green-500" /> Secure</span>
                       <span className="flex items-center gap-1"><Icon.PiLockKeyBold size={13} className="text-blue-500" /> Encrypted</span>
-                      <span className="flex items-center gap-1"><Icon.PiArrowCounterClockwiseBold size={13} className="text-amber-500" /> Easy Returns</span>
                     </div>
                   </div>
                 </div>

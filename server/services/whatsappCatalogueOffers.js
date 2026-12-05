@@ -43,8 +43,10 @@ async function getWhatsappOffers(productIds) {
   return eligible.flatMap(listing => {
     const sizes = listing.sizes.flatMap(size => {
       const stock = maxWhatsappStock(locationsFor(listing.tenant, listing, size));
-      const availableStock = size.maxOrderQuantity > 0 ? Math.min(stock, size.maxOrderQuantity) : stock;
-      if (!(availableStock > 0)) return [];
+      // Out-of-stock sizes are still offered (availableStock 0) so staff can
+      // quote them; the builder warns and checkout still enforces stock.
+      const capped = size.maxOrderQuantity > 0 ? Math.min(stock, size.maxOrderQuantity) : stock;
+      const availableStock = capped > 0 ? capped : 0;
       const { finalPrice } = applySubProductSale(calculateSizePricing(
         size, listing.product, listing.tenant, listing.costPrice, listing.baseSellingPrice
       ), listing);

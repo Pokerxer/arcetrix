@@ -28,10 +28,21 @@ export interface FirstOrderPerk {
   maxWaiver: number;
 }
 
+/**
+ * Standing free-delivery thresholds as published by the server
+ * (`FREE_THRESHOLD` / `FREE_THRESHOLD_OUTSIDE` in `data/shipping-zones.js`).
+ * Carried on the perk probe so storefront copy never has to hard-code them.
+ */
+export interface StandingFreeDelivery {
+  fctThreshold: number;
+  elsewhereThreshold: number;
+}
+
 /** Shape of `GET /api/shipping/first-order-perk`. */
 export interface FirstOrderPerkProbe extends FirstOrderPerk {
   signedIn: boolean;
   states: string[];
+  standingFreeDelivery?: StandingFreeDelivery;
 }
 
 export interface PerkPromo {

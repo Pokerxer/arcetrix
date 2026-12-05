@@ -10,6 +10,8 @@ import { useCart } from '@/context/CartContext';
 import { useModalCartContext } from '@/context/ModalCartContext';
 import { ProductType } from '@/types/product.types';
 import { resolveProductPrice, resolveProductOriginPrice } from '@/utils/product.utils';
+import { advertisedPriceOf, formatNaira } from 'commerce-core';
+import AdvertisedPrice from '@/components/beverage/AdvertisedPrice';
 import Rate from '@/components/Other/Rate';
 import { TasteTags, SameDayHint } from '@/components/Product/Card/CardExtras';
 import { OPEN_CHATBOT_EVENT } from '@/components/Home1/home-engagement';
@@ -87,28 +89,24 @@ const ComparePage = () => {
   const { addToCart, updateQuantity, getCartItemId, cartState } = useCart();
   const { openModalCart } = useModalCartContext();
 
-  const [currency, setCurrency] = useState('₦');
   const [showDiffOnly, setShowDiffOnly] = useState(false);
   const [addedId, setAddedId] = useState<string | null>(null);
 
   const products = compareState.compareArray;
   const rawPricesComparable = sameVolume(products as any);
 
-  // Read currency symbol once, and pull fresh price/stock on mount.
+  // Pull fresh price/stock on mount.
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      setCurrency(localStorage.getItem('currency_symbol') || '₦');
-    }
     refreshCompareData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Shared NGN money style (commerce-core) — matches the cart and wishlist
+  // pages instead of a page-local currency-symbol read.
   const formatPrice = useCallback(
-    (price: number | undefined | null): string => {
-      if (price == null || isNaN(price)) return `${currency}0`;
-      return `${currency}${Math.round(price).toLocaleString('en-NG')}`;
-    },
-    [currency],
+    (price: number | undefined | null): string =>
+      price == null || isNaN(price) ? formatNaira(0) : formatNaira(price),
+    [],
   );
 
   // -------------------------------------------------------------------------
@@ -150,25 +148,28 @@ const ComparePage = () => {
       {
         key: 'price',
         label: 'Price',
-        text: (p) => formatPrice(resolveProductPrice(p)),
-        render: (p) => {
-          const price = resolveProductPrice(p);
-          const origin = resolveProductOriginPrice(p);
-          return (
-            <div>
-              <span className="font-bold text-gray-900">{formatPrice(price)}</span>
-              {origin && origin > price && (
-                <span className="ml-2 text-sm text-gray-400 line-through">
-                  {formatPrice(origin)}
-                </span>
-              )}
-            </div>
-          );
+        // Advertised-price rule (audit 2026-12-04): the table cannot deep-link,
+        // so every cell still names the bottle its price belongs to —
+        // "From ₦8,200 · 20cl" when variants differ. The same offer drives the
+        // plain text (so "differences only" treats a size gap as a difference)
+        // and the best-price ranking, keeping chip and display in step.
+        text: (p) => {
+          const offer = advertisedPriceOf(p);
+          if (offer.price === null) return '—';
+          const amount = `${offer.currencySymbol}${offer.price.toLocaleString('en-NG')}`;
+          return `${offer.isFrom ? 'From ' : ''}${amount}${offer.sizeLabel ? ` · ${offer.sizeLabel}` : ''}`;
         },
+        render: (p) => (
+          <AdvertisedPrice
+            offer={advertisedPriceOf(p)}
+            className="font-bold text-gray-900"
+            originalClassName="text-sm text-gray-400 line-through"
+          />
+        ),
         // Raw prices only rank fairly when every bottle is the same size;
         // otherwise "Price per 75cl" below carries the best-value highlight.
         better: rawPricesComparable ? 'low' : undefined,
-        numeric: (p) => resolveProductPrice(p) || null,
+        numeric: (p) => advertisedPriceOf(p).price,
       },
       {
         key: 'per75cl',
@@ -567,7 +568,15 @@ const ComparePage = () => {
                   <Link href={`/product/${product.slug || getProductId(product)}`}>
                     <h3 className="line-clamp-2 text-sm font-bold text-gray-900">{product.name}</h3>
                   </Link>
-                  <p className="mt-1 text-base font-bold text-gray-900">{formatPrice(resolveProductPrice(product))}</p>
+                  {/* Advertised price (audit 2026-12-04): the mobile card also
+                      names the bottle its price belongs to. */}
+                  <div className="mt-1">
+                    <AdvertisedPrice
+                      offer={advertisedPriceOf(product)}
+                      className="text-base font-bold text-gray-900"
+                      originalClassName="text-xs text-gray-400 line-through"
+                    />
+                  </div>
                   <TasteTags flavorProfile={(product as any).flavorProfile} className="mt-1.5" />
                   <CartButton product={product} />
                   <SameDayHint inStock={isInStock(product)} className="mt-2" />
@@ -630,7 +639,6 @@ const ComparePage = () => {
           <SimilarToCompare
             productId={getProductId(products[0])}
             excludeIds={products.map(getProductId)}
-            formatPrice={formatPrice}
             onAdd={(item) => addToCompare(item)}
           />
         )}
@@ -669,29 +677,82 @@ const ComparePage = () => {
 };
 
 // "Compare with similar" — related bottles for the first compared product,
-// each addable to the comparison in one tap.
-function SimilarToCompare({ productId, excludeIds, formatPrice, onAdd }: {
+// each addable to the comparison in one tap. While the fetch resolves it
+// renders card-shaped skeletons (ProductCardSkeleton's visual language) so the
+// section never pops in or out; a failed fetch gets a short retry affordance
+// instead of silently vanishing.
+function SimilarToCompare({ productId, excludeIds, onAdd }: {
   productId: string;
   excludeIds: string[];
-  formatPrice: (n: number | null | undefined) => string;
   onAdd: (item: ProductType) => { success: boolean; message: string };
 }) {
   const [items, setItems] = useState<ProductType[]>([]);
-  useEffect(() => {
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const loadRelated = useCallback(() => {
     if (!productId) return;
     const controller = new AbortController();
+    setLoading(true);
+    setFailed(false);
     const API_URL = process.env.NEXT_PUBLIC_API_URL || '';
     fetch(`${API_URL}/api/products/${productId}/related?limit=8`, { cache: 'no-store', signal: controller.signal })
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((d) => {
         const list = d?.data?.products?.products ?? d?.data?.products;
-        if (Array.isArray(list)) setItems(list);
+        setItems(Array.isArray(list) ? list : []);
+        setLoading(false);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setFailed(true);
+          setLoading(false);
+        }
+      });
     return () => controller.abort();
   }, [productId]);
 
+  useEffect(() => loadRelated(), [loadRelated]);
+
   const shown = items.filter((p) => !excludeIds.includes(getProductId(p))).slice(0, 4);
+
+  if (loading) {
+    return (
+      <section aria-label="Loading similar bottles" className="mt-8">
+        <div className="mb-3 h-6 w-56 rounded bg-gray-100 motion-safe:animate-pulse" />
+        <ul className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <li key={i} className="rounded-2xl bg-white p-3 shadow-sm motion-safe:animate-pulse" aria-hidden="true">
+              <div className="mb-2 aspect-square rounded-xl bg-gray-100" />
+              <div className="mb-2 h-4 w-3/4 rounded bg-gray-200" />
+              <div className="mb-3 h-4 w-1/2 rounded bg-gray-100" />
+              <div className="h-10 w-full rounded-lg bg-gray-100" />
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
+
+  if (failed) {
+    return (
+      <section aria-label="Similar bottles" className="mt-8 rounded-2xl border border-gray-200 bg-white p-5">
+        <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="font-semibold text-gray-900">Similar bottles didn&apos;t load</p>
+            <p className="text-sm text-gray-600">Check your connection and try again — or keep comparing what you have.</p>
+          </div>
+          <button
+            type="button"
+            onClick={loadRelated}
+            className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-gray-900 px-4 text-sm font-medium text-white hover:bg-gray-800"
+          >
+            Try Again
+          </button>
+        </div>
+      </section>
+    );
+  }
+
   if (!shown.length) return null;
   return (
     <section aria-labelledby="compare-similar" className="mt-8">
@@ -699,15 +760,28 @@ function SimilarToCompare({ productId, excludeIds, formatPrice, onAdd }: {
       <ul className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {shown.map((p) => {
           const img = getImageUrl(p);
+          // These cards CAN deep-link: the related payload carries per-size
+          // platform pricing, so `advertisedPriceOf` resolves the advertised
+          // bottle here and the link preselects it (?size=) on the product page.
+          const offer = advertisedPriceOf(p);
+          const href = offer.isFrom && offer.sizeId
+            ? `/product/${p.slug || getProductId(p)}?size=${encodeURIComponent(offer.sizeId)}`
+            : `/product/${p.slug || getProductId(p)}`;
           return (
             <li key={getProductId(p)} className="flex flex-col rounded-2xl bg-white p-3 shadow-sm">
-              <Link href={`/product/${p.slug || getProductId(p)}`} className="block">
+              <Link href={href} className="block">
                 <div className="relative mb-2 aspect-square overflow-hidden rounded-xl border border-gray-100 bg-white">
                   {img && <Image src={img} alt={p.name} fill className="object-contain p-2" sizes="(max-width: 768px) 45vw, 20vw" />}
                 </div>
                 <p className="line-clamp-2 text-sm font-semibold text-gray-900">{p.name}</p>
               </Link>
-              <p className="mt-auto pt-1 text-sm font-bold text-gray-900">{formatPrice(resolveProductPrice(p))}</p>
+              <div className="mt-auto pt-1">
+                <AdvertisedPrice
+                  offer={offer}
+                  className="text-sm font-bold text-gray-900"
+                  originalClassName="text-[11px] text-gray-400 line-through"
+                />
+              </div>
               <button
                 type="button"
                 onClick={() => onAdd({ ...p, id: getProductId(p) } as ProductType)}

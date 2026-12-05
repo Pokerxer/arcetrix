@@ -307,8 +307,15 @@ export default async function ProductPage({
 
   const { product: p, related, marketplace } = fetched;
   const { seller, size } = await searchParams ?? {};
-  const preferredOffer = typeof seller === 'string' && typeof size === 'string' && seller.length <= 64 && size.length <= 64
-    ? { seller, size } : undefined;
+  // A size param alone preselects that bottle (cards and search rows deep-link
+  // "?size=<id>" when variants differ in price — audit 2026-12-04); a seller
+  // param narrows the offer to that seller as well. Unavailable picks surface
+  // the existing "suggested seller or size is unavailable" notice in Detail.
+  const hasSize = typeof size === 'string' && size.length > 0 && size.length <= 64;
+  const hasSeller = typeof seller === 'string' && seller.length > 0 && seller.length <= 64;
+  const preferredOffer = hasSize
+    ? { seller: hasSeller ? seller : '', size }
+    : undefined;
   const schemas = buildSchemas(p, slug);
 
   return (

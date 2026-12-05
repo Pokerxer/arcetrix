@@ -22,6 +22,8 @@ interface FilterHeaderProps {
   onToggleSourcing?: (enabled: boolean) => void;
   /** Catalog price bounds — a priceRange equal to these is "no price filter". */
   defaultPriceRange?: { min: number; max: number };
+  /** Facet value → human label (deduped taxonomy), for the filter chips. */
+  facetLabels?: Record<string, string>;
 }
 
 const LAYOUT_OPTIONS = [
@@ -46,6 +48,7 @@ const FilterHeader: React.FC<FilterHeaderProps> = ({
   defaultPriceRange,
   sourcingEnabled = false,
   onToggleSourcing,
+  facetLabels,
 }) => {
   const [isSortOpen, setIsSortOpen] = useState(false);
   const [isFilterTooltipVisible, setIsFilterTooltipVisible] = useState(false);
@@ -77,6 +80,7 @@ const FilterHeader: React.FC<FilterHeaderProps> = ({
     if (filters.flavorCategory) count += Array.isArray(filters.flavorCategory) ? filters.flavorCategory.length : 1;
     if (filters.minRating) count++;
     if (filters.showOnlySale) count++;
+    if (filters.inStockOnly === false) count++;
     const defMin = defaultPriceRange?.min ?? 0;
     const defMax = defaultPriceRange?.max ?? 100000;
     if (filters.priceRange && (filters.priceRange.min !== defMin || filters.priceRange.max !== defMax)) count++;
@@ -100,6 +104,7 @@ const FilterHeader: React.FC<FilterHeaderProps> = ({
       updateFilter('flavorCategory', null);
       updateFilter('minRating', null);
       updateFilter('showOnlySale', false);
+      updateFilter('inStockOnly', true);
       updateFilter('priceRange', defaultPriceRange ?? { min: 0, max: 100000 });
       updateFilter('abvRange', null);
       updateFilter('volumeRange', null);
@@ -311,6 +316,7 @@ const FilterHeader: React.FC<FilterHeaderProps> = ({
                 searchQuery={searchQuery}
                 onClearSearch={onClearSearch}
                 defaultPriceRange={defaultPriceRange}
+                facetLabels={facetLabels}
               />
             </div>
           </motion.div>

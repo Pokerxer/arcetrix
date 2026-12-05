@@ -33,6 +33,7 @@ const FooterPlacementBanner = dynamic(() => import("@/components/Banner/Placemen
 import ClientOverlays from "@/components/Layout/ClientOverlays";
 import CommerceModals from "@/components/Layout/CommerceModals";
 import ExtensionNoiseGuard from "@/components/Layout/ExtensionNoiseGuard";
+import { EXTENSION_NOISE_GUARD_SCRIPT } from "@/components/Layout/extensionNoiseGuardScript";
 import CommerceCoreInit from "@/components/Layout/CommerceCoreInit";
 import { NATIONWIDE_DELIVERY_PROMISE } from '@/lib/deliveryCopy';
 import { publicSiteOrigin } from '@/lib/publicSiteOrigin';
@@ -235,6 +236,14 @@ export default async function RootLayout({
             />
             {/* Preconnect to third-party origins */}
             <link rel="preconnect" href="https://res.cloudinary.com" crossOrigin="anonymous" />
+            {/* Inline at HTML-parse time — BEFORE the Next.js bundle registers
+                its dev-overlay error listeners — so wallet-extension errors
+                (MetaMask etc.) are stopped at the window before the overlay
+                can capture them. A raw <script> in a server component is the
+                only guaranteed parse-time path (see extensionNoiseGuardScript.ts);
+                ExtensionNoiseGuard in <body> renders nothing and only re-wraps
+                console.error after hydration. Never touches app errors. */}
+            <script dangerouslySetInnerHTML={{ __html: EXTENSION_NOISE_GUARD_SCRIPT }} />
           </head>
           <body className={`${elmsSans.className} ${kavoon.variable}`}>
             {/* Inline at HTML-parse time — BEFORE the Next.js bundle registers

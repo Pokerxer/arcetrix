@@ -1,0 +1,64 @@
+/* /core feature directory cards and /core/features/* module rows.
+   Shared tokens/buttons/screen styles: core-marketing.module.css. */
+
+/* ---- Feature directory cards (4 groups) ---- */
+
+.features { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+.featureCard { display: flex; flex-direction: column; border: 1px solid var(--core-line); border-radius: var(--core-radius); padding: clamp(1rem, 2.3vw, 1.4rem); background: white; transition: border-color var(--dur) var(--ease); }
+.featureCard:hover { border-color: var(--core-red); }
+.featureCard > svg { color: var(--core-red); }
+.featureCard h3 { margin: .35rem 0 0; font-size: 1.12rem; font-weight: 700; }
+.featureCard h3 a { display: flex; align-items: center; justify-content: space-between; gap: .4rem; min-height: 44px; color: var(--core-ink); }
+.featureCard h3 a:hover { color: var(--core-red); }
+.featureCard h3 svg { flex-shrink: 0; color: var(--core-red); transition: transform var(--dur) var(--ease); }
+.featureCard h3 a:hover svg { transform: translate(2px, -2px); }
+.cardCount { margin: 0 0 .55rem; font: 600 11px/1.4 ui-monospace, "Courier New", monospace; text-transform: uppercase; letter-spacing: .1em; color: var(--core-muted); }
+.featureCard > p { margin: 0 0 .8rem; color: var(--core-muted); font-size: .9rem; line-height: 1.5; }
+.featureCard ul { margin: 0; padding: 0; list-style: none; }
+.featureCard li { border-top: 1px solid var(--core-line); }
+.featureCard li a { display: flex; align-items: center; min-height: 44px; color: var(--core-ink); font-size: .88rem; }
+.featureCard li a:hover { color: var(--core-red); text-decoration: underline; text-underline-offset: .2rem; }
+
+/* ---- Module rows on feature pages (alternating text/screen rhythm) ---- */
+
+.moduleList { margin-bottom: clamp(1rem, 3vw, 2rem); }
+.module { display: grid; grid-template-columns: .92fr 1.08fr; gap: clamp(1.5rem, 5vw, 4rem); align-items: center; padding: clamp(2.25rem, 5vw, 4rem) 0; border-bottom: 1px solid var(--core-line); }
+.module:first-child { padding-top: clamp(1.5rem, 3.5vw, 2.75rem); }
+.module.reversed .moduleText { order: 2; }
+.moduleIndex { display: flex; align-items: baseline; gap: .6rem; margin: 0 0 .45rem; }
+.moduleNum { font: 600 12px/1 ui-monospace, "Courier New", monospace; letter-spacing: .1em; color: var(--core-red); }
+.moduleKicker { font: 600 12px/1 ui-monospace, "Courier New", monospace; text-transform: uppercase; letter-spacing: .13em; color: var(--core-muted); }
+.moduleIcon { color: var(--core-red); }
+.module h2 { margin: .5rem 0 .7rem; }
+.moduleTagline { color: var(--core-ink); font-size: 1.02rem; font-weight: 600; margin: 0 0 .55rem; }
+.moduleText > p:not(.moduleTagline) { color: var(--core-muted); line-height: 1.6; margin: 0; }
+.module ul { margin: 1.15rem 0 0; padding: 0; list-style: none; }
+.module li { display: flex; align-items: flex-start; gap: .65rem; padding: .3rem 0; }
+.module li svg { flex-shrink: 0; margin-top: .18rem; color: var(--core-red); }
+.module li strong { color: var(--core-ink); font-weight: 600; }
+.module li p { color: var(--core-muted); font-size: .9rem; margin: 0; }
+
+/* ---- Cross-links to the other feature groups ---- */
+
+.otherGroups { display: flex; flex-wrap: wrap; gap: .6rem; padding: clamp(1.5rem, 4vw, 2.5rem) 0 clamp(2rem, 5vw, 3rem); }
+.otherGroups a { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; padding: .35rem 1rem; border: 1px solid var(--core-line); border-radius: 999px; color: var(--core-ink); font-size: .9rem; font-weight: 700; transition: color var(--dur) var(--ease), border-color var(--dur) var(--ease); }
+.otherGroups a:hover { border-color: var(--core-red); color: var(--core-red); }
+.otherGroups svg { color: var(--core-red); }
+
+/* ---- Responsive ---- */
+
+@media (max-width: 940px) {
+  .features { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .module { grid-template-columns: 1fr; }
+  .module.reversed .moduleText { order: 0; }
+  .module .screen { order: -1; }
+}
+@media (max-width: 480px) {
+  .features { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .featureCard, .featureCard h3 svg, .otherGroups a { transition: none; }
+  .featureCard h3 a:hover svg { transform: none; }
+}

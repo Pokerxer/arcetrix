@@ -11,6 +11,7 @@ const asyncHandler = require('../utils/asyncHandler');
 const Tenant = require('../models/Tenant');
 const SubProduct = require('../models/SubProduct');
 const productService = require('../services/product.service');
+const { advertisedPriceForProduct } = require('../utils/advertisedStorePrice');
 
 // Fields safe to expose publicly for a storefront.
 const PUBLIC_TENANT_FIELDS =
@@ -103,6 +104,12 @@ function toStoreProduct(p) {
   const min = p.priceRange?.min || 0;
   const max = p.priceRange?.max || 0;
   const originalMin = p.discount?.originalPrice ?? null;
+  // Advertised price (audit 2026-12-04): the card shows ONE price beside the
+  // bottle it belongs to ("From ₦8,200 · 20cl"). The full per-size payload is
+  // projected away below, so the advertised bottle is resolved HERE — off the
+  // same payload that produced `priceRange` — and stamped public-safe on the
+  // card. See utils/advertisedStorePrice.js.
+  const advertised = advertisedPriceForProduct(p);
   return {
     _id: p._id,
     name: p.name,
@@ -117,6 +124,15 @@ function toStoreProduct(p) {
     abv: p.abv ?? null,
     originCountry: p.originCountry ?? null,
     sizes: p.sizeVariants || [],
+    advertised: advertised
+      ? {
+          price: advertised.price,
+          originalPrice: advertised.originalPrice,
+          sizeId: advertised.sizeId,
+          sizeLabel: advertised.sizeLabel,
+          isFrom: advertised.isFrom,
+        }
+      : null,
   };
 }
 

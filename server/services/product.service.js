@@ -5100,7 +5100,7 @@ const searchProducts = async (searchParams = {}, { shopInterests = [] } = {}) =>
           availability: size.availability,
 
           // Pricing Breakdown
-          pricing: {
+          pricing: publicSizePricing({
             costPrice,
             sellingPrice,
             tenantPrice: sellingPrice,
@@ -5123,7 +5123,7 @@ const searchProducts = async (searchParams = {}, { shopInterests = [] } = {}) =>
             commissionPct: effCommissionPct,
             platformMarkupPct,
             wholesalePrice: size.wholesalePrice || 0,
-          },
+          }),
 
           discount: discountInfo,
 
@@ -5151,7 +5151,6 @@ const searchProducts = async (searchParams = {}, { shopInterests = [] } = {}) =>
           city: tenant.city,
           state: tenant.state,
           country: tenant.country,
-          revenueModel: tenant.revenueModel,
         },
         sizes: processedSizes,
         priceRange: {
@@ -5422,7 +5421,6 @@ const searchProducts = async (searchParams = {}, { shopInterests = [] } = {}) =>
         : processedSubProducts,
 
       pricingInfo: {
-        revenueModels: [...new Set(processedSubProducts.map((sp) => sp.tenant.revenueModel))],
         currenciesAvailable: [...new Set(processedSubProducts.flatMap((sp) => sp.sizes.map((s) => s.pricing.currency)))],
         hasDiscounts: highestDiscount.value > 0,
         lowestPrice: globalPriceRange.min,
@@ -5563,19 +5561,33 @@ const cardTaxonomy = (t) => (t ? pick(t, ['_id', 'name', 'slug', 'type', 'subTyp
 // also carries costPrice, tenantPrice, platformCostPrice, platformMargin and
 // the markup/commission percentages — our margins, published to anonymous
 // visitors 24 products at a time. Nothing on the storefront reads them.
-// Anything starting with "pack" is kept: the pack-rate UI reads several.
 const CARD_PRICING = [
   'websitePrice', 'originalWebsitePrice', 'displayPrice', 'formattedPrice',
   'compareAtPrice', 'currency', 'currencySymbol',
 ];
 
+// The public pricing allowlist for EVERY public product payload (shop list,
+// search, trending, new-arrivals, bestsellers, PDP, related). Retail price +
+// its display strings, plus the storefront pack-rate trio the PDP pack UI
+// reads. Deliberately an allowlist, not a blocklist: an internal field added
+// to a pricing literal tomorrow cannot silently leak through a public
+// response. Everything else in the internal pricing object — costPrice,
+// tenantPrice, platformCostPrice, platformMargin, wholesalePrice, revenue
+// model and its rates, per-size overrides and pack cost/margin — is platform
+// or tenant economics and never published (AGENTS.md, Workstream B).
+const PUBLIC_PRICING_FIELDS = [
+  ...CARD_PRICING,
+  'packUnitPrice', 'packThreshold', 'packSavingsPct',
+];
+
+function publicSizePricing(pricing) {
+  if (!pricing) return pricing;
+  return pick(pricing, PUBLIC_PRICING_FIELDS);
+}
+
 const cardPricing = (pricing) => {
   if (!pricing) return pricing;
-  const out = pick(pricing, CARD_PRICING);
-  for (const k of Object.keys(pricing)) {
-    if (k.startsWith('pack')) out[k] = pricing[k];
-  }
-  return out;
+  return publicSizePricing(pricing);
 };
 
 const cardSize = (s) => ({
@@ -6365,7 +6377,7 @@ const getTrendingProducts = async (limit = 10, dateRange = 7, categoryIds = null
           isDefault: sizeItem.isDefault,
           stock: sizeItem.availableStock || sizeItem.stock || 0,
           availability: sizeItem.availability,
-          pricing: {
+          pricing: publicSizePricing({
             costPrice,
             sellingPrice,
             tenantPrice: sellingPrice,
@@ -6388,7 +6400,7 @@ const getTrendingProducts = async (limit = 10, dateRange = 7, categoryIds = null
             commissionPct: effCommissionPct,
             platformMarkupPct,
             wholesalePrice: sizeItem.wholesalePrice || 0,
-          },
+          }),
           discount: discountInfo,
           metadata: {
             priceCalculatedAt: new Date(),
@@ -6414,7 +6426,6 @@ const getTrendingProducts = async (limit = 10, dateRange = 7, categoryIds = null
           city: tenant.city,
           state: tenant.state,
           country: tenant.country,
-          revenueModel: tenant.revenueModel,
         },
         sizes: processedSizes,
         priceRange: {
@@ -6584,7 +6595,6 @@ const getTrendingProducts = async (limit = 10, dateRange = 7, categoryIds = null
       publishedAt: product.publishedAt,
       availableAt: processedSubProducts,
       pricingInfo: {
-        revenueModels: [...new Set(processedSubProducts.map((sp) => sp.tenant.revenueModel))],
         currenciesAvailable: [
           ...new Set(processedSubProducts.flatMap((sp) => sp.sizes.map((s) => s.pricing.currency))),
         ],
@@ -7044,13 +7054,17 @@ const getProductReviews = async (productId, filters = {}, pagination = {}) => {
       .lean(),
     Review.aggregate([
       { $match: summaryMatch },
-      { $group: { _id: '$rating', count: { $sum: 1 } } },
+      { $group: {
+        _id: '$rating', count: { $sum: 1 },
+        verifiedCount: { $sum: { $cond: [{ $eq: ['$isVerifiedPurchase', true] }, 1, 0] } },
+      } },
     ]),
   ]);
 
   return {
     reviews,
     summary: buildRatingSummary(ratingGroups),
+    verifiedPurchaseSummary: buildRatingSummary(ratingGroups.map(({ _id, verifiedCount }) => ({ _id, count: verifiedCount }))),
     pagination: {
       page: pageNum,
       limit: limitNum,
@@ -8494,7 +8508,7 @@ const getAllProducts = async (queryParams) => {
           availability: size.availability,
 
           // Pricing Breakdown
-          pricing: {
+          pricing: publicSizePricing({
             costPrice,
             sellingPrice,
             tenantPrice: sellingPrice,
@@ -8516,7 +8530,7 @@ const getAllProducts = async (queryParams) => {
             markupPct: effMarkupPct,
             commissionPct: effCommissionPct,
             platformMarkupPct,
-          },
+          }),
 
           discount: discountInfo,
 
@@ -8546,7 +8560,6 @@ const getAllProducts = async (queryParams) => {
           city: tenant.city,
           state: tenant.state,
           country: tenant.country,
-          revenueModel: tenant.revenueModel,
         },
 
         // Sizes with pricing
@@ -8806,7 +8819,6 @@ const getAllProducts = async (queryParams) => {
 
       // Pricing metadata
       pricingInfo: {
-        revenueModels: [...new Set(processedSubProducts.map((sp) => sp.tenant.revenueModel))],
         currenciesAvailable: [
           ...new Set(processedSubProducts.flatMap((sp) => sp.sizes.map((s) => s.pricing.currency))),
         ],
@@ -9459,7 +9471,7 @@ const getNewArrivals = async (page = 1, limit = 12, days = 30, options = {}) => 
           isDefault: sizeItem.isDefault,
           stock: sizeItem.availableStock || sizeItem.stock || 0,
           availability: sizeItem.availability,
-          pricing: {
+          pricing: publicSizePricing({
             costPrice,
             sellingPrice,
             tenantPrice: sellingPrice,
@@ -9482,7 +9494,7 @@ const getNewArrivals = async (page = 1, limit = 12, days = 30, options = {}) => 
             commissionPct: effCommissionPct,
             platformMarkupPct: product.platformMarkup || 15,
             wholesalePrice: sizeItem.wholesalePrice || 0,
-          },
+          }),
           discount: discountInfo,
           metadata: {
             priceCalculatedAt: new Date(),
@@ -9508,7 +9520,6 @@ const getNewArrivals = async (page = 1, limit = 12, days = 30, options = {}) => 
           city: tenant.city,
           state: tenant.state,
           country: tenant.country,
-          revenueModel: tenant.revenueModel,
         },
         sizes: processedSizes,
         priceRange: {
@@ -9682,7 +9693,6 @@ const getNewArrivals = async (page = 1, limit = 12, days = 30, options = {}) => 
       publishedAt: product.publishedAt,
       availableAt: processedSubProducts,
       pricingInfo: {
-        revenueModels: [...new Set(processedSubProducts.map((sp) => sp.tenant.revenueModel))],
         currenciesAvailable: [
           ...new Set(processedSubProducts.flatMap((sp) => sp.sizes.map((s) => s.pricing.currency))),
         ],
@@ -10017,7 +10027,7 @@ const getBestsellers = async (page = 1, limit = 12, options = {}) => {
           isDefault: size.isDefault,
           stock: size.availableStock || size.stock || 0,
           availability: size.availability,
-          pricing: {
+          pricing: publicSizePricing({
             costPrice,
             sellingPrice,
             tenantPrice: sellingPrice,
@@ -10040,7 +10050,7 @@ const getBestsellers = async (page = 1, limit = 12, options = {}) => {
             commissionPct: effCommissionPct,
             platformMarkupPct,
             wholesalePrice: size.wholesalePrice || 0,
-          },
+          }),
 
           discount: discountInfo,
 
@@ -10067,7 +10077,6 @@ const getBestsellers = async (page = 1, limit = 12, options = {}) => {
           city: tenant.city,
           state: tenant.state,
           country: tenant.country,
-          revenueModel: tenant.revenueModel,
         },
         sizes: processedSizes,
         priceRange: {
@@ -10237,7 +10246,6 @@ const getBestsellers = async (page = 1, limit = 12, options = {}) => {
       publishedAt: product.publishedAt,
       availableAt: processedSubProducts,
       pricingInfo: {
-        revenueModels: [...new Set(processedSubProducts.map((sp) => sp.tenant.revenueModel))],
         currenciesAvailable: [...new Set(processedSubProducts.flatMap((sp) => sp.sizes.map((s) => s.pricing.currency)))],
         hasDiscounts: highestDiscount.value > 0,
         lowestPrice: globalPriceRange.min,
@@ -10590,7 +10598,7 @@ const getProductBySlug = async (slug, { shoppingLocation = null, tenantId = null
         availability: size.availability,
 
         // Pricing Breakdown
-        pricing: {
+        pricing: publicSizePricing({
           costPrice,
           sellingPrice,
           tenantPrice: sellingPrice,
@@ -10619,7 +10627,7 @@ const getProductBySlug = async (slug, { shoppingLocation = null, tenantId = null
           packMarkupPct: packMarkupPctUsed,
           packCommissionPct: packCommissionPctUsed,
           wholesalePrice: size.wholesalePrice || 0,
-        },
+        }),
 
         discount: discountInfo,
 
@@ -10650,7 +10658,6 @@ const getProductBySlug = async (slug, { shoppingLocation = null, tenantId = null
         city: tenant.city,
         state: tenant.state,
         country: tenant.country,
-        revenueModel: tenant.revenueModel,
       },
 
       // Sizes with pricing
@@ -10981,9 +10988,6 @@ const getProductBySlug = async (slug, { shoppingLocation = null, tenantId = null
 
     // ─── Pricing Info (Metadata) ───────────────────────────────────────────
     pricingInfo: {
-      revenueModels: [
-        ...new Set(processedSubProducts.map((sp) => sp.tenant.revenueModel)),
-      ],
       currenciesAvailable: [
         ...new Set(
           processedSubProducts.flatMap((sp) =>
@@ -12316,7 +12320,7 @@ async function enrichRelatedProducts(products, includeOutOfStock) {
           availability: size.availability,
 
           // Pricing Breakdown
-          pricing: {
+          pricing: publicSizePricing({
             costPrice,
             sellingPrice,
             tenantPrice: sellingPrice,
@@ -12338,7 +12342,7 @@ async function enrichRelatedProducts(products, includeOutOfStock) {
             markupPct: effMarkupPct,
             commissionPct: effCommissionPct,
             platformMarkupPct,
-          },
+          }),
 
           discount: discountInfo,
 
@@ -12365,7 +12369,6 @@ async function enrichRelatedProducts(products, includeOutOfStock) {
           city: tenant.city,
           state: tenant.state,
           country: tenant.country,
-          revenueModel: tenant.revenueModel,
         },
         sizes: processedSizes,
         priceRange: {
@@ -12583,7 +12586,6 @@ async function enrichRelatedProducts(products, includeOutOfStock) {
       availableAt: processedSubProducts,
 
       pricingInfo: {
-        revenueModels: [...new Set(processedSubProducts.map((sp) => sp.tenant.revenueModel))],
         currenciesAvailable: [...new Set(processedSubProducts.flatMap((sp) => sp.sizes.map((s) => s.pricing.currency)))],
         hasDiscounts: highestDiscount.value > 0,
         lowestPrice: globalPriceRange.min,

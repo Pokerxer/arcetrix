@@ -66,9 +66,9 @@ enabling.
   floating_button / product_order); Ads status moves from "No recent conversions" within ~24h.
 
 **Blue Label Reward promo (2026-12-04):** page live (`48953cba` + build fix `baa06e9d`). 11th ad group
-"Blue Label reward" (id 205511256711) built in the paused main campaign; its RSA is **Disapproved
-"Destination not working"** from a crawl during the 404 window — owner to appeal (attestation) or wait for
-re-crawl. Popup ctaLink still unchanged (needs a platform super_admin). See `promo-blue-label-reward.md` → Status.
+"Blue Label reward" (id 205511256711) built in the paused main campaign; its RSA was **Disapproved
+"Destination not working"** from a crawl during the 404 window — **appealed 2026-12-04** (ad-group scope,
+"Appeal accepted"); then **ad edited + re-submitted 2026-12-04 ~04:00** (paths, +3 headlines, call goal off) → "Under review", ad strength Good, only Alcohol information (limited) left; check status before enabling. Popup ctaLink: **owner is changing it by hand** (agents don't touch it). See `promo-blue-label-reward.md` → Status.
 
 Gotcha for future builds: the RSA editor's **Calls** section has "Add a phone call lead
 conversion goal" pre-ticked; it silently re-adds the Phone-call goal. Untick it.

@@ -5,6 +5,8 @@ import Link from 'next/link';
 import Image from '@/components/UI/OptimizedImage';
 import * as Icon from 'react-icons/pi';
 import { API_URL } from '@/lib/api';
+import type { AdvertisedOffer } from 'commerce-core';
+import AdvertisedPrice from '@/components/beverage/AdvertisedPrice';
 import RatingStars from '@/components/Stores/RatingStars';
 import StoreReviews from '@/components/Stores/StoreReviews';
 
@@ -22,6 +24,19 @@ interface StoreProduct {
   abv?: number | null;
   originCountry?: string | null;
   sizes?: string[];
+  /**
+   * Server-stamped advertised offer (audit 2026-12-04): the lowest purchasable
+   * platform price and the bottle it belongs to, resolved server-side from the
+   * same payload that produced minWebsitePrice (the per-size pricing never
+   * reaches the client). See server/utils/advertisedStorePrice.js.
+   */
+  advertised?: {
+    price: number | null;
+    originalPrice: number | null;
+    sizeId: string | null;
+    sizeLabel: string | null;
+    isFrom: boolean;
+  } | null;
 }
 
 interface Store {
@@ -72,12 +87,6 @@ function nameToGradient(name: string): string {
 function initials(name: string) {
   return name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase();
 }
-
-function discountPct(product: StoreProduct): number | null {
-  if (!product.originalMinPrice || product.originalMinPrice <= product.minWebsitePrice) return null;
-  return Math.round((1 - product.minWebsitePrice / product.originalMinPrice) * 100);
-}
-
 /** Compact naira display for sales figures: ₦2.4m / ₦850k / ₦0. */
 function formatNairaCompact(amount: number): string {
   if (!amount || amount <= 0) return '₦0';
@@ -89,10 +98,41 @@ function formatNairaCompact(amount: number): string {
 // ─── Product Card ─────────────────────────────────────────────────────────────
 
 function ProductCard({ product }: { product: StoreProduct }) {
-  const pct = discountPct(product);
+  // Advertised price (audit 2026-12-04, docs/memory/advertised-price-consistency.md):
+  // ONE price beside the bottle it belongs to — "From ₦8,200 · 20cl" when
+  // variants differ in price — via the shared primitive. The number comes from
+  // the server-stamped `advertised` offer (lowest purchasable platform price,
+  // resolved from the same payload that produced minWebsitePrice); a payload
+  // that predates the stamp falls back to the legacy min/max range fields.
+  const offer: AdvertisedOffer = product.advertised
+    ? {
+        price: product.advertised.price,
+        originalPrice: product.advertised.originalPrice,
+        sizeLabel: product.advertised.sizeLabel,
+        sizeId: product.advertised.sizeId,
+        isFrom: product.advertised.isFrom,
+        currencySymbol: '₦',
+      }
+    : {
+        price: product.minWebsitePrice > 0 ? product.minWebsitePrice : null,
+        originalPrice: product.originalMinPrice ?? null,
+        sizeLabel: null,
+        sizeId: null,
+        isFrom: product.maxWebsitePrice > product.minWebsitePrice,
+        currencySymbol: '₦',
+      };
+  // The OFF badge and strikethrough belong to the advertised bottle itself.
+  const pct = offer.originalPrice !== null && offer.price !== null && offer.originalPrice > offer.price
+    ? Math.round((1 - offer.price / offer.originalPrice) * 100)
+    : null;
+  // Deep link keeps the promise: the product page opens preselected on the
+  // bottle whose price this card showed.
+  const href = offer.isFrom && offer.sizeId
+    ? `/product/${product.slug}?size=${encodeURIComponent(offer.sizeId)}`
+    : `/product/${product.slug}`;
   return (
     <Link
-      href={`/product/${product.slug}`}
+      href={href}
       className="bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-md hover:border-red-100 transition-all overflow-hidden group flex flex-col"
     >
       <div className="relative aspect-square bg-gradient-to-b from-gray-50 to-gray-100 overflow-hidden flex items-center justify-center">
@@ -151,18 +191,15 @@ function ProductCard({ product }: { product: StoreProduct }) {
           </div>
         )}
 
-        {product.minWebsitePrice > 0 && (
+        {/* Price — the advertised bottle always travels with its number */}
+        {offer.price !== null && (
           <div className="mt-auto">
-            <p className="text-sm font-bold text-gray-900">
-              {product.maxWebsitePrice && product.maxWebsitePrice !== product.minWebsitePrice
-                ? `₦${product.minWebsitePrice.toLocaleString()} – ₦${product.maxWebsitePrice.toLocaleString()}`
-                : `₦${product.minWebsitePrice.toLocaleString()}`}
-            </p>
-            {product.originalMinPrice && product.originalMinPrice > product.minWebsitePrice && (
-              <p className="text-[11px] text-gray-400 line-through">
-                ₦{product.originalMinPrice.toLocaleString()}
-              </p>
-            )}
+            <AdvertisedPrice
+              offer={offer}
+              className="text-sm font-bold text-gray-900"
+              originalClassName="text-[11px] text-gray-400 line-through"
+              qualifierClassName="text-[10px] text-gray-400 font-medium"
+            />
           </div>
         )}
       </div>

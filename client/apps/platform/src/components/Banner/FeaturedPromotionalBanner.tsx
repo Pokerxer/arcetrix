@@ -5,6 +5,7 @@ import Image from '@/components/UI/OptimizedImage';
 import Link from 'next/link';
 import * as Icon from 'react-icons/pi';
 import { motion } from 'framer-motion';
+import { DELIVERY_COPY } from '@/lib/deliveryCopy';
 
 interface FeaturedBannerData {
   _id: string;
@@ -229,7 +230,7 @@ const FeaturedPromotionalBanner = () => {
                 className="flex items-center gap-2 px-4 py-2 bg-white/10 backdrop-blur-md rounded-full"
               >
                 <Icon.PiTruck size={18} className="text-white" />
-                <span className="text-white text-sm font-medium">Free Delivery</span>
+                <span className="text-white text-sm font-medium">{DELIVERY_COPY.compact}</span>
               </motion.div>
             </div>
 

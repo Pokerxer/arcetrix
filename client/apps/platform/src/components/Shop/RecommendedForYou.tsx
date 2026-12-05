@@ -323,7 +323,11 @@ const RecommendedForYou: React.FC<RecommendedForYouProps> = ({
     return (
       <section className="py-8 bg-white border-t border-gray-100">
         <div className="container mx-auto px-4">
-          {intro}
+          {/* intro arrives from an async server component (flight payload) with
+              key:null — keyless in this children array, which React 19 flags.
+              The keyed fragment is created client-side, so the array child has
+              a key regardless of the intro's origin. */}
+          <React.Fragment key="rfu-intro">{intro}</React.Fragment>
           {sectionHeader}
           {sectionTabs}
           <div className={getProductGridLayoutClasses(layoutCol)}>
@@ -339,7 +343,7 @@ const RecommendedForYou: React.FC<RecommendedForYouProps> = ({
     return (
       <section className="py-8 bg-white border-t border-gray-100">
         <div className="container mx-auto px-4">
-          {intro}
+          <React.Fragment key="rfu-intro">{intro}</React.Fragment>
           {sectionHeader}
           {sectionTabs}
           <div className="text-center py-16">
@@ -385,7 +389,7 @@ const RecommendedForYou: React.FC<RecommendedForYouProps> = ({
   return (
     <section className="py-8 bg-white border-t border-gray-100">
       <div className="container mx-auto px-4">
-        {intro}
+        <React.Fragment key="rfu-intro">{intro}</React.Fragment>
         {sectionHeader}
         {sectionTabs}
 

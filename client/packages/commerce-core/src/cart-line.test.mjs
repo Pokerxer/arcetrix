@@ -107,8 +107,8 @@ test('never returns a sizeId without its subProductId', () => {
 });
 
 /**
- * cart-line.ts keeps its own copy of the "first in-stock, else first" rule
- * (see the comment on `firstInStock`). Pin it to the original so the cart and
+ * cart-line.ts keeps its own copy of the standard-default-size rule
+ * (see the comment on `standardSize`). Pin it to the original so the cart and
  * the product page never disagree about which variant is the default.
  */
 test('default size matches pickDefaultSizeFrom', () => {

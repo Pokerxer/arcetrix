@@ -35,6 +35,7 @@ function clearPerkCache() {
  * dates) from the coupon UI they already use.
  */
 async function isPerkEnabled() {
+  if (!FIRST_ORDER_PERK.active) return false;
   const now = Date.now();
   if (enabledCache.value !== null && now - enabledCache.at < ENABLED_CACHE_MS) {
     return enabledCache.value;
@@ -99,7 +100,7 @@ async function resolveFirstOrderPerk({ user, subtotal, state, baseFee = null }) 
   // Only pay for the two lookups when there is a customer who could qualify.
   const [enabled, priorOrder] = userId
     ? await Promise.all([isPerkEnabled(), hasPriorOrder(userId)])
-    : [true, false];
+    : [FIRST_ORDER_PERK.active, false];
 
   const verdict = evaluateFirstOrderPerk({
     signedIn: !!userId,

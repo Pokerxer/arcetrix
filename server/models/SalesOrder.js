@@ -53,6 +53,7 @@ const fulfillmentSchema = new Schema({
   items: [{
     lineId:      { type: String },
     qty:         { type: Number },
+    profitUnitCost: { type: Number, min: 0 },
     batchNumber: { type: String },
     expiryDate:  { type: Date },
   }],

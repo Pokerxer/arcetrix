@@ -1,4 +1,5 @@
 'use client';
+import { useEffect, useRef } from 'react';
 import { PiCheckBold, PiXBold } from 'react-icons/pi';
 import { money } from '@/components/Merchandising/offers';
 import { listBudget, listCoverage, listEntry, type ListEntry } from '@/lib/occasionListCoverage';
@@ -113,6 +114,20 @@ export default function EstimateSidebar({ lines, items, state, sheetOpen, onShee
   const total = counts.reduce((sum, line) => sum + line.bottles, 0);
   const alcoholic = counts.filter(line => line.alcoholic).reduce((sum, line) => sum + line.bottles, 0);
   const alcoholFree = total - alcoholic;
+  const closeSheet = useRef<HTMLButtonElement>(null);
+  const sheetToggle = useRef<HTMLButtonElement>(null);
+  // The mobile sheet is a NON-modal dialog (the page behind it stays live), so
+  // no focus trap — but it takes focus when opened, Escape closes it, and
+  // closing hands focus back to the toggle button.
+  useEffect(() => {
+    if (!sheetOpen) return;
+    const toggle = sheetToggle.current;
+    closeSheet.current?.focus();
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onSheetToggle(); };
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('keydown', onKey); toggle?.focus({ preventScroll: true }); };
+  }, [sheetOpen, onSheetToggle]);
+
   const body = <div className="space-y-4">
     <div className="flex items-center justify-between gap-2">
       <p className="text-xs font-semibold uppercase tracking-widest text-[#7c1d1d]">{automatic ? 'Automatic guest plan' : 'Your bottle list'}</p>
@@ -161,7 +176,7 @@ export default function EstimateSidebar({ lines, items, state, sheetOpen, onShee
   return <>
     <aside className="sticky top-28 hidden rounded-2xl border border-gray-200 bg-white p-5 lg:block" aria-label="Quantity estimate">{body}</aside>
     <div className="sticky bottom-3 z-30 lg:hidden">
-      <button type="button" onClick={onSheetToggle} aria-expanded={sheetOpen}
+      <button ref={sheetToggle} type="button" onClick={onSheetToggle} aria-expanded={sheetOpen}
         className="flex w-full items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white/95 px-4 py-3 shadow-[0_12px_30px_rgba(0,0,0,0.14)] backdrop-blur">
         <span className="min-w-0 text-left">
           <span className="block text-[11px] font-medium text-gray-500">{automatic ? 'Estimated units' : 'Your bottle list'}</span>
@@ -169,11 +184,11 @@ export default function EstimateSidebar({ lines, items, state, sheetOpen, onShee
         </span>
         <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#7c1d1d] px-4 py-2.5 text-xs font-bold text-white">View breakdown</span>
       </button>
-      {sheetOpen && <div role="dialog" aria-modal="true" aria-label="Quantity breakdown"
+      {sheetOpen && <div role="dialog" aria-label="Quantity breakdown"
         className="fixed inset-x-0 bottom-0 z-40 max-h-[85vh] overflow-y-auto rounded-t-2xl border border-gray-200 bg-white p-5">
         <div className="mb-3 flex items-center justify-between">
           <p className="font-bold text-gray-950">Your breakdown</p>
-          <button type="button" onClick={onSheetToggle} aria-label="Close breakdown" className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-200"><PiXBold aria-hidden="true" /></button>
+          <button ref={closeSheet} type="button" onClick={onSheetToggle} aria-label="Close breakdown" className="flex h-10 w-10 items-center justify-center rounded-full border border-gray-200"><PiXBold aria-hidden="true" /></button>
         </div>
         {body}
       </div>}

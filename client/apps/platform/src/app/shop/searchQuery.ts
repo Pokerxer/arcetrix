@@ -99,6 +99,11 @@ export function buildShopSearchParams(
     // filters sale tabs client-side so tab switching never triggers a refetch.
   }
 
+  // In-stock state (audit item 8): the shop default is in-stock only; the
+  // sidebar's "include out of stock" state pins ?inStock=false in the URL.
+  const includeOutOfStock = opts.includeUnavailable === true || sp.get('inStock') === 'false';
+  p.set('inStock', includeOutOfStock ? 'false' : 'true');
+
   if (sp.get('minPrice'))  p.set('minPrice',  sp.get('minPrice')!);
   if (sp.get('maxPrice'))  p.set('maxPrice',  sp.get('maxPrice')!);
   if (sp.get('minABV'))    p.set('minABV',    sp.get('minABV')!);
@@ -113,7 +118,6 @@ export function buildShopSearchParams(
   // page's payload, shipped 24 at a time. Opt-in, so other callers of
   // /api/products/search are unaffected.
   p.set('fields', 'card');
-  p.set('inStock', opts.includeUnavailable ? 'false' : 'true');
 
   return p;
 }

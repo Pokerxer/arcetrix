@@ -93,6 +93,7 @@ const inventoryMovementSchema = new Schema(
       type: ObjectId,
       ref: 'SalesOrder',
     },
+    relatedSalesOrderLine: { type: ObjectId },
     relatedPurchaseOrder: {
       type: ObjectId,
       ref: 'PurchaseOrder',

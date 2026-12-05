@@ -16,6 +16,7 @@ export interface VendorSize {
   currencySymbol: string;
   discount?: { label?: string; percentage?: number; type?: string; value?: number; hasDiscount?: boolean } | null;
   volumeMl?: number;
+  isDefault?: boolean;
   minOrderQuantity: number;
   maxOrderQuantity?: number;
   packUnitPrice?: number | null;

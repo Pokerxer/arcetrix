@@ -4,6 +4,51 @@ const id = value => String(value?._id ?? value ?? '');
 const available = size => size.stock > 0 && size.availability !== 'out_of_stock';
 const buyable = offer => (offer.sizes || []).some(available);
 const byId = (a, b) => id(a).localeCompare(id(b));
+
+/**
+ * The standard/default size among `sizes`: an in-stock `isDefault` row, else the
+ * in-stock row closest to the MEDIAN volume (ties → the lower volume), else the
+ * first in-stock row. Mirrors commerce-core `pickDefaultSizeFrom`
+ * (client/packages/commerce-core/src/default-variant.ts) — the server cannot
+ * import that TS module, so this copy must be kept in step, exactly like
+ * commerce-core's own cart-line copy.
+ *
+ * Why: shoppingOffer drives the product page's preselected size, the JSON-LD
+ * offer and every card's representative price. Picking the first listed row
+ * made "Jameson Original" (20cl / 70cl / 450cl listed largest-first) open on the
+ * ₦172,000 jeroboam while ads pointed at ₦8,200.
+ */
+function standardSize(sizes) {
+  const inStock = (sizes || []).filter(available);
+  const pool = inStock.length ? inStock : (sizes || []).filter(Boolean);
+  if (!pool.length) return null;
+  const flagged = pool.find(size => size.isDefault);
+  if (flagged) return flagged;
+  const toMl = size => {
+    if (typeof size.volumeMl === 'number' && size.volumeMl > 0) return size.volumeMl;
+    if (typeof size.volume === 'number' && size.volume > 0) return size.volume;
+    const match = /([\d.]+)\s*(ml|cl|l\b|ltr|litre|liter)/i.exec(String(size.size || size.displayName || ''));
+    if (!match) return null;
+    const value = Number.parseFloat(match[1]);
+    if (!Number.isFinite(value) || value <= 0) return null;
+    const unit = match[2].toLowerCase();
+    return unit === 'cl' ? value * 10 : unit === 'ml' ? value : value * 1000;
+  };
+  const withVolume = pool
+    .map(size => ({ size, ml: toMl(size) }))
+    .filter(row => row.ml !== null);
+  if (!withVolume.length) return pool[0];
+  const sorted = withVolume.map(row => row.ml).sort((a, b) => a - b);
+  const mid = Math.floor((sorted.length - 1) / 2);
+  const median = sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid] + sorted[mid + 1]) / 2;
+  let best = withVolume[0];
+  for (const row of withVolume) {
+    const gap = Math.abs(row.ml - median);
+    const bestGap = Math.abs(best.ml - median);
+    if (gap < bestGap || (gap === bestGap && row.ml < best.ml)) best = row;
+  }
+  return best.size;
+}
 function byDistance(a, b) {
   const unknown = Number(a.distanceKm == null) - Number(b.distanceKm == null);
   return unknown || ((a.distanceKm ?? 0) - (b.distanceKm ?? 0));
@@ -31,7 +76,9 @@ function selectShoppingOffer(offers, options = {}) {
   const candidates = offers.map(offer => ({ ...offer, sizes: qualifyingSizes(offer, options) })).filter(o => o.sizes.length);
   const chosen = candidates.find(buyable);
   if (!chosen) return null;
-  const size = chosen.sizes.find(s => available(s) && s.isDefault) || chosen.sizes.find(available);
+  // Prefer the standard/default bottle: an isDefault flag, else the median-volume
+  // rule (standardSize) — never "first listed row", which can be the jeroboam.
+  const size = chosen.sizes.find(s => available(s) && s.isDefault) || standardSize(chosen.sizes.filter(available)) || chosen.sizes.find(available);
   return {
     subProductId: id(chosen), sizeId: id(size), tenantId: id(chosen.tenant),
     distanceKm: chosen.distanceKm, price: size.pricing.websitePrice, currency: size.pricing.currency || 'NGN',

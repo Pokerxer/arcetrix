@@ -20,6 +20,38 @@ export interface MerchandisingProduct {
   source?: string;
   /** Present on paid placements (source === 'sponsored') — drives the CPC click. */
   adCampaignId?: string;
+  /**
+   * Stamped by the merchandising endpoint (audit 2026-12-04): the bottle the
+   * advertised price belongs to, so cards can render "From ₦8,200 · 20cl"
+   * instead of a bare number, and deep-link to that size preselected.
+   */
+  advertisedSize?: { sizeId?: string | null; sizeLabel?: string | null; isFrom?: boolean } | null;
+  /**
+   * Stamped by the merchandising endpoint (audit 2026-12-05, bundle fix): ONE
+   * purchasable offer per card — the seller's SubProduct, the cheapest
+   * purchasable bottle and its retail price. Public-safe: ids, seller name,
+   * labels, retail price and currency only (never cost data). Absent when no
+   * seller has a purchasable variant (sold out) — bundle surfaces exclude the
+   * card entirely then; present with `price: null` means an unpriced offer,
+   * which must render disabled + "Price unavailable", never a dash.
+   */
+  purchasableOffer?: {
+    subProductId: string;
+    tenantId: string;
+    vendorName: string;
+    sizeId: string;
+    sizeLabel: string | null;
+    isFrom: boolean;
+    price: number | null;
+    currency: string | null;
+  } | null;
+}
+
+export interface CardAdvertisedPrice {
+  price: number | null;
+  sizeLabel: string | null;
+  sizeId: string | null;
+  isFrom: boolean;
 }
 
 export interface MerchandisingData {
@@ -79,6 +111,24 @@ export const cardPrice = (p: MerchandisingProduct): number | null => {
   if (typeof p.priceRange?.min === 'number') return p.priceRange.min;
   if (typeof p.averageSellingPrice === 'number') return p.averageSellingPrice;
   return null;
+};
+
+/**
+ * The advertised price + bottle for a recommendation card. `isFrom` combines
+ * the server stamp (sizes differ in price) with the stored range when the
+ * payload still carries one — "From ₦X · <size>" only when variants differ.
+ */
+export const cardAdvertisedPrice = (p: MerchandisingProduct): CardAdvertisedPrice => {
+  const rangeDiffers =
+    typeof p.priceRange?.min === 'number' &&
+    typeof p.priceRange?.max === 'number' &&
+    p.priceRange.max > p.priceRange.min;
+  return {
+    price: cardPrice(p),
+    sizeLabel: p.advertisedSize?.sizeLabel ?? null,
+    sizeId: p.advertisedSize?.sizeId ?? null,
+    isFrom: !!p.advertisedSize?.isFrom || rangeDiffers,
+  };
 };
 
 /**

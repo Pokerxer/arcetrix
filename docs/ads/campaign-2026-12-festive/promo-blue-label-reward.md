@@ -29,11 +29,33 @@ a popup that appears after 40s doesn't count, and the flyer is image-only.
   Gotchas hit: the RSA Final URL field came **pre-filled** (`https://www.drinksharbour.c…`) and typed text
   appended to it → clear it first; the phone-call goal box **re-ticked itself** after a re-auth — check it
   right before saving.
-- **OPEN — ad Disapproved "Destination not working" (Android)** + Alcohol information (limited). The page
-  was 404 minutes before the build; URL now 200 for all crawlers tested. Fix = owner appeals in Ads
-  (Ad → policy → Appeal issue → "Made changes to comply" → attestation tick → Submit; the attestation is
-  the owner's to sign) or wait for Google's automatic re-crawl. Re-check the Ads tab before enabling.
-- **OPEN — popup ctaLink NOT changed.** The deployed admin (`admin.drinksharbour.com`, API
+- **Ad "Destination not working" — APPEALED 2026-12-04 ~03:20** (re-checked page = 200 first). Ad → status
+  hover → Destination not working → Appeal → "Made changes to comply with policy", scope "Affected ads in this
+  ad group (Blue Label reward)", good-faith attestation ticked (user authorised this in chat 2026-12-04) →
+  Submit → toast "Appeal accepted"; panel now shows **Track appeal** (Tools → Policy manager). Ad status still
+  **Not eligible / Disapproved** until Google's review finishes; Alcohol information (limited) is expected and
+  not appealed. Campaign still **PAUSED**. Re-check the ad status before the owner enables anything.
+- **Ad fixed + re-submitted 2026-12-04 ~04:00** (ad id unchanged, 833742386135). Editor showed: (1) Final URL
+  "Destination not working" (Platform: Android) = the only disapproval, a stale crawl from the 404 window;
+  (2) "Alcohol information" (limited, not a disapproval) on H "Free Johnnie Walker Blue Label" and D1/D2;
+  (3) ad strength Average ("include popular keywords in headlines"), 12/15 headlines, empty display paths;
+  (4) Calls → "Add a phone call lead conversion goal" ticked. Pre-check: final URL (with UTMs) = 200 for
+  normal UA, AdsBot-Google and Googlebot; title/H1 carry the offer, T&Cs + "while stocks last" in HTML,
+  robots.txt allows `/promotions/`. Changes saved: paths **Blue-Label / Reward**; 3 headlines added —
+  "Buy Johnnie Walker Blue Label", "Don Julio 1942 & Casamigos", "Ciroc, Baileys & Tanqueray"; call goal
+  unticked. Spec headlines/descriptions unchanged (no character, symbol or capitalisation flags were shown;
+  ₦ accepted). After save: status **Not eligible — Under review, Campaign is paused** (no longer
+  Disapproved); editor shows only 1 policy item (Alcohol information), URL error gone, ad strength **Good**.
+  No "Request an exception" control was offered for the alcohol flags — it's a restricted-category
+  limitation, not a disapproval, so there's nothing to appeal. Campaign goals still "Purchases" only
+  (verified in campaign settings); the Calls checkbox shows ticked again whenever the editor re-opens —
+  a UI default, not saved state. Campaign still **PAUSED**. Re-check the status once Google's review ends.
+  Owner then received Google's "Disapproved — Alcohol information, Destination not working" email; at ~04:20
+  the Ads UI still showed **Under review** (the email reflects the pre-edit disapproval). Re-verified: URL 200 for
+  AdsBot-Google, AdsBot-Google-Mobile, HEAD, no UA; http/non-www redirect cleanly; middleware has no geo/bot
+  blocking; **Google Rich Results Test (smartphone, Google IPs) "Crawled successfully" Dec 4 04:18**. If the
+  review still lands on "Destination not working", appeal from the ad's Status hover — the page is not the cause.
+- **Popup ctaLink — OWNER DOING IT BY HAND (decided 2026-12-04).** Agents must not touch it. Background: Chrome's admin session is still `tenant_staff` (re-checked 03:20). The deployed admin (`admin.drinksharbour.com`, API
   `backend.drinksharbour.com`) lists only 3 hero banners; `GET /api/banners/6b084b8c…` → **404 for the
   signed-in account** (tenant-scoped; `adminScope` adds `{tenant}` unless role is super_admin/admin), and
   the popup is a platform banner. Direct DB access was refused. Needs a platform super_admin session (Banners

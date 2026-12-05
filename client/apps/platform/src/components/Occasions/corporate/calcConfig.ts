@@ -3,9 +3,13 @@
 // they are not percentages that must sum to 100.
 import type { CalcConfig } from '@/lib/occasions/types';
 
+// Subpage quantities come from the 7-step planner (lib/occasionSubpagePlan.ts,
+// 4 Dec 2026): `heading`/`intro` label the subpage calculator; the rows below
+// only gate wizardConfigFor and mark `popular` top categories. They no longer
+// size the occasion pages or /events (they render OccasionWizard since 4 Dec 2026).
 export const corporateEventCalc: CalcConfig = {
   heading: 'End-of-year reception quantities',
-  intro: 'Enter expected attendance and planned hours to size a reception order. The categories overlap on purpose — many guests will have water and soft drinks without taking wine or beer. These are planning estimates to discuss with our team; they are not an order.',
+  intro: 'Enter expected attendance, planned hours and pace to size a reception order. The numbers use the same math as our 7-step planner — one shared alcohol pool for the adults who drink, water and soft drinks for everyone. These are planning estimates to discuss with our team; they are not an order.',
   rows: [
     {
       id: 'toast-sparkling',

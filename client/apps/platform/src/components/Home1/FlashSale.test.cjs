@@ -15,6 +15,7 @@ function load(file, mocks = {}) {
     if (mocks[request]) return { __esModule: true, ...mocks[request] };
     const aliases = {
       '@/components/UI/OptimizedImage': path.join(__dirname, '../UI/OptimizedImage.tsx'),
+      '@/components/beverage/AdvertisedPrice': path.join(__dirname, '../beverage/AdvertisedPrice.tsx'),
       '@/utils/cloudinaryImage': path.join(__dirname, '../../utils/cloudinaryImage.ts'),
     };
     if (aliases[request]) return load(aliases[request], mocks);

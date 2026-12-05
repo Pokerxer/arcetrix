@@ -8,6 +8,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useModalQuickviewContext } from "@/context/ModalQuickviewContext";
 import { StockStatus } from "@/components/StockStatus";
+import { advertisedPriceOf, type AdvertisedOffer } from "commerce-core";
+import AdvertisedPrice from "@/components/beverage/AdvertisedPrice";
 import {
   PiLightningFill,
   PiStarFill,
@@ -173,6 +175,14 @@ const DealProductCard = memo(function DealProductCard({
 
   const imageUrl = product.primaryImage?.url || product.images?.[0]?.url || "";
   const pricing = calcPricing(product);
+  // Advertised price (audit 2026-12-04): the card shows the LOWEST purchasable
+  // price beside its bottle ("From ₦8,200 · 20cl") and deep-links ?size= so the
+  // product page opens preselected on that bottle — matching what other card
+  // surfaces already do via the shared primitive.
+  const advertised = useMemo<AdvertisedOffer>(() => advertisedPriceOf(product), [product]);
+  const productHref = advertised.isFrom && advertised.sizeId
+    ? `/product/${product.slug}?size=${encodeURIComponent(advertised.sizeId)}`
+    : `/product/${product.slug}`;
   const { size: bestSize } = resolveBestOffer(product);
   const stock = bestSize?.stock ?? product.availableAt?.[0]?.sizes?.[0]?.stock;
   const { wishlistState, addToWishlist, removeFromWishlist } = useWishlist();
@@ -193,7 +203,7 @@ const DealProductCard = memo(function DealProductCard({
 
   return (
     <div className="relative bg-white rounded-xl overflow-hidden border border-gray-100 shadow-sm transition-shadow hover:shadow-md">
-      <Link href={`/product/${product.slug}`} className="block">
+      <Link href={productHref} className="block">
         {/* Image Container */}
         <div className="relative aspect-square bg-gray-50 overflow-hidden">
           {!imageError && imageUrl ? (
@@ -275,19 +285,16 @@ const DealProductCard = memo(function DealProductCard({
             <StockStatus stock={bestSize?.stock ?? product.availableAt?.[0]?.sizes?.[0]?.stock} showProgress />
           </div>
 
-          {/* Price and Add to Cart */}
+          {/* Price and Add to Cart — shared advertised-price primitive so the
+              deal card agrees with search/PDP on which number and which bottle. */}
           <div className="mt-2 flex items-center justify-between gap-2">
-            <div className="flex flex-col">
-              <div className="flex items-baseline gap-1 flex-wrap">
-                <span className="text-sm font-bold text-red-500">
-                  ₦{pricing.currentPrice.toLocaleString()}
-                </span>
-                {pricing.hasDiscount && (
-                  <span className="text-[10px] text-gray-400 line-through">
-                    ₦{pricing.originalPrice.toLocaleString()}
-                  </span>
-                )}
-              </div>
+            <div className="flex flex-col min-w-0">
+              <AdvertisedPrice
+                offer={advertised}
+                className="text-sm font-bold text-red-500"
+                originalClassName="text-[10px] text-gray-400 line-through"
+                qualifierClassName="text-[10px] text-gray-400"
+              />
             </div>
             <button
               type="button"

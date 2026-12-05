@@ -1,6 +1,7 @@
 // routes/order.routes.js
 
 const express = require('express');
+const rateLimit = require('express-rate-limit');
 const router = express.Router();
 router.use((req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); });
 const orderController = require('../controllers/order.controller');
@@ -148,6 +149,43 @@ router.post(
   validate,
   enforceGiftValidation,
   require('../services/marketContext').handler(orderController.createOrder)
+);
+
+// ── Guest order tracking (CX audit item 12) ─────────────────────────────────
+// Unauthenticated BY DESIGN: a guest who checked out must be able to track
+// their order without creating an account. Security posture:
+//  - Requires BOTH the order number and the email OR phone used at checkout;
+//    every failure returns one constant 404 message, so neither field can be
+//    probed alone and no order can be enumerated.
+//  - POST (not GET) keeps contact details out of URLs, referrers and logs.
+//  - Bare Mongo document ids are refused before any query runs.
+//  - Strict public-safe projection (no cost/vendor internals, tenant ids or
+//    customer PII) — asserted in __tests__/guestOrderTracking.test.js.
+//  - Tightly rate-limited in-process (8/15min per IP; express-rate-limit's
+//    local memory store — per instance, no Redis).
+const guestTrackLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 8,
+  standardHeaders: true,
+  legacyHeaders: false,
+  validate: { xForwardedForHeader: false, forwardedHeader: false },
+  message: { success: false, message: 'Too many tracking attempts. Please try again in a few minutes.' },
+});
+const guestTrackValidations = [
+  body('orderReference')
+    .trim()
+    .isLength({ min: 6, max: 40 }).withMessage('Enter the order number from your confirmation')
+    .matches(/^[A-Za-z0-9][A-Za-z0-9-]*$/).withMessage('Order numbers look like DH2605130001'),
+  body('contact')
+    .trim()
+    .isLength({ min: 7, max: 120 }).withMessage('Enter the email or phone you used at checkout'),
+];
+
+router.post(
+  '/track',
+  guestTrackLimiter,
+  validate(guestTrackValidations),
+  orderController.trackGuestOrder
 );
 
 // Order-number lookup uses authenticated ownership; an entered email grants no access.

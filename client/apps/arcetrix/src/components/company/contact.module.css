@@ -1,0 +1,194 @@
+/* /contact layout, sidebar channels and enquiry form — about-contact-support agent, 2026-12-05.
+   Tokens: globals.css + the .page locals in company.module.css (--company-*, --company-field-border). */
+
+.contactLayout {
+  --company-field-border: #9c8a86;
+
+  padding: clamp(46px, 6.9vw, 104px) 0;
+  color: var(--company-text);
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, .72fr);
+  align-items: start;
+  gap: clamp(26px, 6vw, 94px);
+}
+
+.contactLayout > div > h2 {
+  font-size: clamp(30px, 4.3vw, 60px);
+  font-weight: 520;
+  line-height: 1.02;
+  letter-spacing: -.054em;
+  max-width: 16ch;
+  margin: 0 0 14px;
+}
+
+.contactIntro {
+  margin: 0;
+  color: var(--company-muted);
+  font-size: 16px;
+  line-height: 1.55;
+  max-width: 57ch;
+}
+
+/* Sidebar: one card per channel, each ending in a 44px affordance. */
+.contactSidebar {
+  position: sticky;
+  top: calc(var(--header-h) + 18px);
+  display: grid;
+  gap: 12px;
+}
+
+.contactSidebar h2 {
+  font-size: clamp(23px, 2.75vw, 38px);
+  font-weight: 520;
+  letter-spacing: -.04em;
+  line-height: 1.05;
+  max-width: 19ch;
+  margin: 0 0 6px;
+}
+
+.channelCard {
+  display: grid;
+  gap: 5px;
+  padding: 18px 20px 14px;
+  border: 1px solid var(--company-edge);
+  border-radius: 8px;
+  background: var(--company-paper);
+}
+
+.channelCard h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 640;
+  letter-spacing: -.02em;
+}
+
+.channelCard p {
+  margin: 0;
+  color: var(--company-muted);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.channelCard .inlineLink { margin-top: 4px; }
+
+.sidebarNote {
+  margin: 2px 0 0;
+  padding: 0 4px;
+  color: var(--company-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.sidebarNote a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent-text);
+  font-weight: 620;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Enquiry form: the draft explainer sits above the fields, hints attach to their field. */
+.form { display: grid; gap: 18px; margin-top: 20px; }
+
+.formIntro {
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--company-edge);
+  border-inline-start: 3px solid var(--accent-text);
+  border-radius: 6px;
+  background: var(--company-paper);
+  color: var(--company-muted);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.formRow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+
+.form label { display: block; min-width: 0; font-size: 15px; font-weight: 650; }
+.form label > span { color: var(--company-muted); font-weight: 420; }
+
+.form input,
+.form select,
+.form textarea {
+  margin-top: 6px;
+  width: 100%;
+  display: block;
+  border: 1px solid var(--company-field-border);
+  border-radius: 6px;
+  padding: 11px 13px;
+  min-height: 46px;
+  background: var(--paper);
+  color: var(--company-text);
+  font-size: 16px;
+  font-weight: 420;
+  transition: border-color var(--dur) var(--ease);
+}
+
+.form textarea { resize: vertical; }
+
+.form input:focus,
+.form select:focus,
+.form textarea:focus { border-color: var(--accent-text); }
+
+.planHint { margin: -8px 0 0; color: var(--company-muted); font-size: 14px; }
+.planHint strong { color: var(--company-text); font-weight: 660; }
+
+.fieldHint { margin: -8px 0 0; color: var(--company-muted); font-size: 14px; line-height: 1.5; }
+
+.form .formActions { margin: 2px 0 0; }
+
+.outlineButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 15px;
+  min-height: 48px;
+  border: 1px solid var(--company-field-border);
+  color: var(--company-text);
+  background: var(--paper);
+}
+
+.outlineButton:hover {
+  background: var(--company-paper);
+  border-color: var(--accent-text);
+  color: var(--accent-text);
+}
+
+/* Draft-ready confirmation, styled so it reads as a result, not a stray hint. */
+.draftStatus {
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--company-edge);
+  border-inline-start: 3px solid var(--accent-text);
+  border-radius: 6px;
+  background: var(--company-paper);
+  color: var(--company-text);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.draftStatus a {
+  color: var(--accent-text);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 790px) {
+  .contactLayout { grid-template-columns: 1fr; }
+  .contactSidebar { position: static; }
+}
+
+@media (max-width: 620px) {
+  .formRow { grid-template-columns: 1fr; }
+  .form .formActions { gap: 8px; }
+  .formActions > * { justify-content: space-between; width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .form input,
+  .form select,
+  .form textarea { transition: none; }
+}

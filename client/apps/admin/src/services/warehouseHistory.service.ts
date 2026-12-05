@@ -98,7 +98,7 @@ export async function getWarehouseHistory(
   Object.entries(filters).forEach(([key, value]) => {
     if (value !== '' && value !== undefined) params.set(key, String(value));
   });
-  return readHistoryData<WarehouseHistory>(
+  return readWarehouseData<WarehouseHistory>(
     `${API_URL}/api/warehouses/${encodeURIComponent(id)}/history?${params}`,
     token,
   );
@@ -108,15 +108,15 @@ export async function getWarehouseHistoryProducts(
   id: string,
   token: string,
 ): Promise<{ id: string; label: string }[]> {
-  return readHistoryData<{ id: string; label: string }[]>(
+  return readWarehouseData<{ id: string; label: string }[]>(
     `${API_URL}/api/warehouses/${encodeURIComponent(id)}/history/products`,
     token,
   );
 }
-async function readHistoryData<T>(url: string, token: string): Promise<T> {
+export async function readWarehouseData<T>(url: string, token: string, signal?: AbortSignal): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    response = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, ...(signal ? { signal } : {}) });
   } catch (error) {
     if (error instanceof TypeError)
       throw new Error('Cannot connect to the server. Check that the API is running, then retry.');

@@ -26,6 +26,10 @@ export interface AddressAutocompleteProps {
   placeholder?: string;
   label?: string;
   required?: boolean;
+  /** Optional input id — also keys the error message id (`${id}-error`). */
+  id?: string;
+  /** Blur hook so the host page can run per-field (inline) validation. */
+  onBlur?: () => void;
 }
 
 interface Prediction {
@@ -71,6 +75,8 @@ const AddressAutocomplete: React.FC<AddressAutocompleteProps> = ({
   placeholder = 'Estate, street or landmark…',
   label = 'Address',
   required = true,
+  id,
+  onBlur,
 }) => {
   const value = externalValue ?? '';
   const [inputValue, setInputValue]     = useState(value);
@@ -208,13 +214,17 @@ const AddressAutocomplete: React.FC<AddressAutocompleteProps> = ({
 
         <input
           ref={inputRef}
+          id={id}
           type="text"
           value={inputValue}
           onChange={handleChange}
+          onBlur={onBlur}
           onKeyDown={handleKeyDown}
           onFocus={() => predictions.length > 0 && setOpen(true)}
           placeholder={placeholder}
           autoComplete="off"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error && id ? `${id}-error` : undefined}
           className={`w-full pl-10 ${inputValue ? 'pr-9' : 'pr-3'} py-2.5 rounded-lg border text-sm outline-none transition-colors
             ${error
               ? 'border-red-400 bg-red-50 focus:border-red-500 focus:ring-1 focus:ring-red-200'
@@ -269,7 +279,7 @@ const AddressAutocomplete: React.FC<AddressAutocompleteProps> = ({
       </div>
 
       {error && (
-        <p className="mt-1 text-xs text-red-500 flex items-center gap-1">
+        <p id={id ? `${id}-error` : undefined} role="alert" className="mt-1 text-xs text-red-500 flex items-center gap-1">
           <Icon.PiWarningCircle size={12} />
           {error}
         </p>

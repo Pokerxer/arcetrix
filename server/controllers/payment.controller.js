@@ -157,12 +157,21 @@ const verifyPaystackPayment = asyncHandler(async (req, res) => {
  * @access  Customer session or guest checkout key
  */
 const initializeKorapayPayment = asyncHandler(async (req, res) => {
-  const { amount, email, metadata } = req.body;
+  const { amount, email, metadata, checkout } = req.body;
 
   if (!amount || !email) {
     return res.status(400).json({
       success: false,
       message: 'Amount and email are required',
+    });
+  }
+
+  // Verify the checkout total against server-priced items BEFORE the charge
+  // is created — the gateway receipt must equal the total the order write
+  // will resolve, and this is the last point where a mismatch costs nothing.
+  if (checkout) {
+    await require('../services/checkoutAmountGuard').verifyCheckoutAmount({
+      ...checkout, amount, user: req.user || null, req,
     });
   }
 

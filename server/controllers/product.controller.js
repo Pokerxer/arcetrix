@@ -1443,7 +1443,9 @@ const getProductFilterOptions = asyncHandler(async (req, res) => {
           { $group: { _id: '$category' } },
           { $lookup: { from: 'categories', localField: '_id', foreignField: '_id', as: 'c' } },
           { $unwind: '$c' },
-          { $project: { _id: 0, name: '$c.name', slug: '$c.slug' } },
+          // `type` lets the storefront group the sidebar by beverage family
+          // (Spirits / Wine / …) without a second request; purely additive.
+          { $project: { _id: 0, name: '$c.name', slug: '$c.slug', type: '$c.type' } },
           { $sort: { name: 1 } },
         ],
         subCategories: [
@@ -1451,7 +1453,16 @@ const getProductFilterOptions = asyncHandler(async (req, res) => {
           { $group: { _id: '$subCategory' } },
           { $lookup: { from: 'subcategories', localField: '_id', foreignField: '_id', as: 's' } },
           { $unwind: '$s' },
-          { $project: { _id: 0, name: '$s.name', slug: '$s.slug' } },
+          // `parent` lets the storefront render subcategories under their
+          // category (progressive disclosure) instead of one flat 200+ list.
+          { $lookup: { from: 'categories', localField: 's.parent', foreignField: '_id', as: 'p' } },
+          { $unwind: { path: '$p', preserveNullAndEmptyArrays: true } },
+          { $project: {
+            _id: 0,
+            name: '$s.name',
+            slug: '$s.slug',
+            parent: { slug: '$p.slug', name: '$p.name' },
+          } },
           { $sort: { name: 1 } },
         ],
         price: [

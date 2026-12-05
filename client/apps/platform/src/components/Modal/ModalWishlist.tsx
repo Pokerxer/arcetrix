@@ -10,7 +10,9 @@ import { useModalWishlistContext } from '@/context/ModalWishlistContext';
 import { useWishlist } from '@/context/WishlistContext';
 import { useCart } from '@/context/CartContext';
 import { useModalCartContext } from '@/context/ModalCartContext';
-import { resolveCartLine } from 'commerce-core';
+import { resolveCartLine, advertisedPriceOf, formatNaira, type AdvertisedOffer } from 'commerce-core';
+
+const formatPrice = (price: number) => formatNaira(price);
 
 const ModalWishlist = () => {
   const { isModalOpen, closeModalWishlist } = useModalWishlistContext();
@@ -35,8 +37,6 @@ const ModalWishlist = () => {
     return () => { document.body.style.overflow = 'unset'; };
   }, [isModalOpen]);
 
-  const formatPrice = (price: number) => '₦' + price.toLocaleString();
-
   const getImageUrl = (img: any): string => {
     if (!img) return '';
     if (typeof img === 'string') return img.trim();
@@ -54,8 +54,12 @@ const ModalWishlist = () => {
     return '/images/images/product/1000x1000.png';
   };
 
-  // Resolve the best available price from multiple possible shapes
+  // Resolve the best available price from multiple possible shapes.
+  // When variants differ in price, the advertised price is the LOWEST
+  // purchasable one and the qualifier names its bottle (audit 2026-12-04).
   const getPrice = (product: any): number => {
+    const advertised = advertisedPriceOf(product);
+    if (advertised.price !== null) return advertised.price;
     return product.price || product.priceRange?.min || product.minWebsitePrice || 0;
   };
 
@@ -82,9 +86,9 @@ const ModalWishlist = () => {
     openModalCart();
   };
 
-  const handleViewProduct = (slug: string) => {
+  const handleViewProduct = (slug: string, sizeId?: string | null) => {
     closeModalWishlist();
-    router.push(`/product/${slug}`);
+    router.push(sizeId ? `/product/${slug}?size=${encodeURIComponent(sizeId)}` : `/product/${slug}`);
   };
 
   const wishlistCount = wishlistState.wishlistArray.length;
@@ -167,6 +171,12 @@ const ModalWishlist = () => {
                     {wishlistState.wishlistArray.map((product, index) => {
                       const price = getPrice(product);
                       const originalPrice = getOriginalPrice(product);
+                      // The bottle the advertised price belongs to, plus the
+                      // "From" flag when variants differ in price.
+                      const advertised: AdvertisedOffer = advertisedPriceOf(product);
+                      const productHref = advertised.isFrom && advertised.sizeId
+                        ? `/product/${product.slug}?size=${encodeURIComponent(advertised.sizeId)}`
+                        : `/product/${product.slug}`;
                       const hasSaving = originalPrice > 0 && originalPrice > price;
                       const savingPct = hasSaving ? Math.round((1 - price / originalPrice) * 100) : 0;
                       const isRemoving = removingId === (product.id || (product as any)._id);
@@ -187,7 +197,7 @@ const ModalWishlist = () => {
                             {/* Image */}
                             <div
                               className="relative w-24 h-24 flex-shrink-0 cursor-pointer group"
-                              onClick={() => handleViewProduct(product.slug)}
+                              onClick={() => handleViewProduct(product.slug, advertised.sizeId)}
                             >
                               <div className="w-full h-full rounded-xl overflow-hidden bg-gradient-to-b from-gray-50 to-gray-100 border border-gray-100">
                                 <Image
@@ -209,18 +219,21 @@ const ModalWishlist = () => {
                             <div className="flex-1 min-w-0">
                               <h3
                                 className="font-semibold text-gray-900 text-sm mb-1 line-clamp-2 cursor-pointer hover:text-red-700 transition-colors"
-                                onClick={() => handleViewProduct(product.slug)}
+                                onClick={() => handleViewProduct(product.slug, advertised.sizeId)}
                               >
                                 {product.name}
                               </h3>
 
-                              {/* Price */}
-                              <div className="flex items-center gap-2 mb-3">
+                              {/* Price — always names its bottle (audit 2026-12-04) */}
+                              <div className="flex items-center gap-2 mb-3 flex-wrap">
                                 {price > 0 ? (
                                   <>
                                     <span className="text-base font-bold text-gray-900">
-                                      {formatPrice(price)}
+                                      {advertised.isFrom ? 'From ' : ''}{formatPrice(price)}
                                     </span>
+                                    {advertised.sizeLabel && (
+                                      <span className="text-[10px] font-medium text-gray-500">· {advertised.sizeLabel}</span>
+                                    )}
                                     {hasSaving && (
                                       <>
                                         <span className="text-xs text-gray-400 line-through">

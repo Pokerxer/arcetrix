@@ -6,8 +6,8 @@ import TotalEstimateCard from '../TotalEstimateCard';
 import { money } from '@/components/Merchandising/offers';
 import BrandPicker from './BrandPicker';
 import { useMemo, useState } from 'react';
-import { wizardConfigFor, type FineSuggestedLine } from '@/lib/wizardQuantities';
-import { livePlanLines } from '@/lib/wizardLivePlan';
+import type { FineSuggestedLine } from '@/lib/wizardQuantities';
+import { livePlanLines, plansQuantities } from '@/lib/wizardLivePlan';
 import { FINE_CATEGORY_LABELS, fineToGroup, type FineCategoryId } from '@/lib/occasionCategories';
 import type { StepProps } from '../wizardSteps';
 import BottleListPicker from './BottleListPicker';
@@ -18,7 +18,8 @@ import MixCard from '../MixCard';
 type Props = StepProps;
 
 export default function BuildListStep({ state, errors, onPatch, catalogue, onDraftList }: Props) {
-  const config = wizardConfigFor(state.occasion);
+  // Guest-plan occasions and gifting (per recipient) get recommended lines.
+  const config = plansQuantities(state.occasion);
   const guests = Number(state.guests) || 0;
   const hours = Number(state.hours) || 0;
   const children = state.occasion === 'gifting' ? 0 : Number(state.children) || 0;
@@ -33,7 +34,7 @@ export default function BuildListStep({ state, errors, onPatch, catalogue, onDra
     const sizedGroups = new Set(fine.map(line => fineToGroup(line.key)));
     return { lines: fine, uncovered: state.categories.filter(id => !sizedGroups.has(fineToGroup(id))) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config, state.categories, state.occasion, guests, hours, state.pace, children, state.alcoholPct, state.menPct, state.bufferPct, state.energyDrinkersPct, state.sparklingService, state.categoryWeights, state.typeScales, state.suggested, state.suggestionInputsKey, state.productQuantities, state.productPicks, state.productInputsKey]);
+  }, [config, state.categories, state.occasion, guests, hours, state.pace, children, state.alcoholPct, state.menPct, state.bufferPct, state.energyDrinkersPct, state.sparklingService, state.giftGroups, state.categoryWeights, state.typeScales, state.suggested, state.suggestionInputsKey, state.productQuantities, state.productPicks, state.productInputsKey]);
 
   const [activeKey, setActiveKey] = useState<FineCategoryId | null>(null);
   const active = activeKey && state.categories.includes(activeKey) ? activeKey : state.categories[0] ?? null;
@@ -55,7 +56,7 @@ export default function BuildListStep({ state, errors, onPatch, catalogue, onDra
 
   if (!config) {
     return <div>
-      <p className="rounded-xl bg-[#fff8ec] px-4 py-3 text-sm leading-6 text-gray-700">Recommended quantities are built for weddings, corporate events and house parties. {state.occasion === 'gifting' ? 'Gifting is planned per recipient — the gifting toolkit on /occasions/gifting is built for that.' : 'Enter the bottles you already know below and our team will size the rest with you.'}</p>
+      <p className="rounded-xl bg-[#fff8ec] px-4 py-3 text-sm leading-6 text-gray-700">Recommended quantities are built for events and gifts. Enter the bottles you already know below and our team will size the rest with you.</p>
       <div className="mt-5"><BottleListPicker items={state.items} onChange={items => onPatch({ items })} /></div>
       {errors.build && <p role="alert" className="mt-2 text-xs text-red-700">{errors.build}</p>}
     </div>;
@@ -72,7 +73,7 @@ export default function BuildListStep({ state, errors, onPatch, catalogue, onDra
           className={`relative min-h-12 rounded-xl border px-4 py-3 text-left text-sm ${state.buildMode === 'suggestions' ? 'border-[#7c1d1d] bg-[#fff8ec] text-[#7c1d1d]' : 'border-gray-200 bg-white text-gray-700 hover:border-[#7c1d1d]/40'}`}>
           <span className="mb-1 inline-block rounded-full bg-[#163a30] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white sm:absolute sm:right-3 sm:top-3 sm:mb-0">Recommended</span>
           <span className="block font-semibold sm:pr-24">Suggest quantities for me</span>
-          <span className="mt-0.5 block text-xs text-gray-500 sm:pr-24">Your selected drinks, guest count and hours keep this list up to date.</span>
+          <span className="mt-0.5 block text-xs text-gray-500 sm:pr-24">{state.occasion === 'gifting' ? 'Your selected drinks and recipient groups keep this list up to date.' : 'Your selected drinks, guest count and hours keep this list up to date.'}</span>
         </button>
         <button type="button" aria-pressed={state.buildMode === 'own'} onClick={() => onPatch({ buildMode: 'own' })}
           className={`min-h-12 rounded-xl border px-4 py-3 text-left text-sm ${state.buildMode === 'own' ? 'border-[#7c1d1d] bg-[#fff8ec] text-[#7c1d1d]' : 'border-gray-200 bg-white text-gray-700 hover:border-[#7c1d1d]/40'}`}>
@@ -83,7 +84,7 @@ export default function BuildListStep({ state, errors, onPatch, catalogue, onDra
     </fieldset>
 
     {state.buildMode === 'suggestions' ? <div>
-      <p className="mb-3 text-xs leading-5 text-gray-600">This is your live request list — no copying is needed. Category, guest and duration changes recalculate quantities automatically. Manual quantity adjustments reset when those inputs change.</p>
+      <p className="mb-3 text-xs leading-5 text-gray-600">This is your live request list — no copying is needed. {state.occasion === 'gifting' ? 'Drink and recipient-group changes' : 'Category, guest and duration changes'} recalculate quantities automatically. Manual quantity adjustments reset when those inputs change.</p>
       {state.categories.length > 0 && <div className="grid gap-4 lg:grid-cols-[240px_1fr]">
         {/* left rail: the categories you chose */}
         <div className="-mx-4 flex min-w-0 snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 lg:flex-col lg:flex-nowrap lg:items-stretch [&::-webkit-scrollbar]:hidden">

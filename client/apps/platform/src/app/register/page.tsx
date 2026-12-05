@@ -28,6 +28,58 @@ interface FormData {
   agreeAge: boolean;
 }
 
+// Per-field validators: the single source for submit-time AND blur-time
+// validation — an error appears as the customer leaves a bad field and
+// disappears the moment the field becomes valid. Key order is also the
+// focus order after a failed submit.
+type RegisterFieldValidator = (f: FormData) => string | undefined;
+
+function validateDateOfBirth(value: string): string | undefined {
+  if (!value) return undefined; // optional field
+  const birthDate = new Date(value);
+  const today = new Date();
+  const age = today.getFullYear() - birthDate.getFullYear();
+  const monthDiff = today.getMonth() - birthDate.getMonth();
+
+  let calculatedAge = age;
+  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
+    calculatedAge--;
+  }
+
+  if (birthDate > today) return 'Date of birth cannot be in the future';
+  if (calculatedAge < 18) return 'You must be at least 18 years old';
+  return undefined;
+}
+
+const FIELD_VALIDATORS: Partial<Record<keyof FormData, RegisterFieldValidator>> = {
+  firstName: f => {
+    if (!f.firstName.trim()) return 'First name is required';
+    if (f.firstName.trim().length < 2) return 'First name must be at least 2 characters';
+    if (f.firstName.length > 50) return 'First name cannot exceed 50 characters';
+    return undefined;
+  },
+  lastName: f => {
+    if (!f.lastName.trim()) return 'Last name is required';
+    if (f.lastName.trim().length < 2) return 'Last name must be at least 2 characters';
+    if (f.lastName.length > 50) return 'Last name cannot exceed 50 characters';
+    return undefined;
+  },
+  email: f => validateEmail(f.email) ?? undefined,
+  password: f => validateStrongPassword(f.password) ?? undefined,
+  confirmPassword: f => validateConfirmPassword(f.password, f.confirmPassword) ?? undefined,
+  phoneNumber: f => validateNigerianPhone(f.phoneNumber) ?? undefined,
+  dateOfBirth: f => validateDateOfBirth(f.dateOfBirth),
+  agreeAge: f => f.agreeAge ? undefined : 'You must confirm you are 18 or older',
+  agreeTerms: f => f.agreeTerms ? undefined : 'You must agree to the terms and conditions',
+};
+
+/** Element id per field — used to focus the first invalid field on submit. */
+const FIELD_ELEMENT_IDS: Partial<Record<keyof FormData, string>> = {
+  firstName: 'firstName', lastName: 'lastName', email: 'email', password: 'password',
+  confirmPassword: 'confirmPassword', phoneNumber: 'phoneNumber', dateOfBirth: 'dateOfBirth',
+  agreeAge: 'agreeAge', agreeTerms: 'agreeTerms',
+};
+
 const RegisterPageContent = () => {
   const router = useRouter();
   const { register } = useAuth();
@@ -64,70 +116,14 @@ const RegisterPageContent = () => {
     if (stored) setReferralCode(stored);
   }, [searchParams]);
 
+  const validateField = (name: keyof FormData, data: FormData): string | undefined =>
+    FIELD_VALIDATORS[name]?.(data);
+
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
-
-    // First name validation
-    if (!formData.firstName.trim()) {
-      newErrors.firstName = 'First name is required';
-    } else if (formData.firstName.trim().length < 2) {
-      newErrors.firstName = 'First name must be at least 2 characters';
-    } else if (formData.firstName.length > 50) {
-      newErrors.firstName = 'First name cannot exceed 50 characters';
-    }
-
-    // Last name validation
-    if (!formData.lastName.trim()) {
-      newErrors.lastName = 'Last name is required';
-    } else if (formData.lastName.trim().length < 2) {
-      newErrors.lastName = 'Last name must be at least 2 characters';
-    } else if (formData.lastName.length > 50) {
-      newErrors.lastName = 'Last name cannot exceed 50 characters';
-    }
-
-    // Email validation (shared helper)
-    const emailError = validateEmail(formData.email);
-    if (emailError) newErrors.email = emailError;
-
-    // Password validation (shared helper — consistent with security page)
-    const passwordError = validateStrongPassword(formData.password);
-    if (passwordError) newErrors.password = passwordError;
-
-    // Confirm password (shared helper)
-    const confirmError = validateConfirmPassword(formData.password, formData.confirmPassword);
-    if (confirmError) newErrors.confirmPassword = confirmError;
-
-    // Phone number validation (shared helper)
-    const phoneError = validateNigerianPhone(formData.phoneNumber);
-    if (phoneError) newErrors.phoneNumber = phoneError;
-
-    // Date of birth validation (optional)
-    if (formData.dateOfBirth) {
-      const birthDate = new Date(formData.dateOfBirth);
-      const today = new Date();
-      const age = today.getFullYear() - birthDate.getFullYear();
-      const monthDiff = today.getMonth() - birthDate.getMonth();
-
-      let calculatedAge = age;
-      if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
-        calculatedAge--;
-      }
-
-      if (birthDate > today) {
-        newErrors.dateOfBirth = 'Date of birth cannot be in the future';
-      } else if (calculatedAge < 18) {
-        newErrors.dateOfBirth = 'You must be at least 18 years old';
-      }
-    }
-
-    // Age agreement validation
-    if (!formData.agreeAge) {
-      newErrors.agreeAge = 'You must confirm you are 18 or older';
-    }
-
-    // Terms agreement validation
-    if (!formData.agreeTerms) {
-      newErrors.agreeTerms = 'You must agree to the terms and conditions';
+    for (const key of Object.keys(FIELD_VALIDATORS) as Array<keyof FormData>) {
+      const message = validateField(key, formData);
+      if (message) newErrors[key] = message;
     }
 
     setErrors(newErrors);
@@ -139,7 +135,18 @@ const RegisterPageContent = () => {
     setGeneralError('');
     setSuccessMessage('');
 
-    if (!validateForm()) return;
+    if (!validateForm()) {
+      // Failed submit → focus the first invalid field instead of leaving the
+      // customer guessing where the problem is.
+      const invalidKeys = (Object.keys(FIELD_VALIDATORS) as Array<keyof FormData>)
+        .filter(key => FIELD_VALIDATORS[key]?.(formData));
+      const firstId = invalidKeys.length ? FIELD_ELEMENT_IDS[invalidKeys[0]] : undefined;
+      if (firstId) {
+        document.getElementById(firstId)?.focus();
+        document.getElementById(firstId)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+      return;
+    }
 
     setIsLoading(true);
 
@@ -182,23 +189,55 @@ const RegisterPageContent = () => {
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value, type, checked } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: type === 'checkbox' ? checked : value,
-    }));
+    const next = { ...formData, [name]: type === 'checkbox' ? checked : value };
+    setFormData(next);
 
-    // Clear errors for the field being edited
-    if (errors[name]) {
-      setErrors((prev) => {
-        const newErrors = { ...prev };
-        delete newErrors[name];
-        return newErrors;
-      });
+    // Clear the error only once the edited value is actually valid — while it
+    // is still invalid the message stays so the customer knows what's missing.
+    const keysToRecheck = new Set<string>([name]);
+    // confirmPassword's validity depends on password too.
+    if (name === 'password' && errors.confirmPassword) keysToRecheck.add('confirmPassword');
+    for (const key of keysToRecheck) {
+      if (!errors[key]) continue;
+      const message = validateField(key as keyof FormData, next);
+      if (!message) {
+        setErrors((prev) => {
+          const newErrors = { ...prev };
+          delete newErrors[key];
+          return newErrors;
+        });
+      }
     }
 
     // Clear general error when user starts typing
     if (generalError) {
       setGeneralError('');
+    }
+  };
+
+  // Inline validation on blur — only once something was typed, so a field the
+  // customer merely tabbed through isn't scolded (empties are caught at submit).
+  const handleBlurField = (name: keyof FormData) => {
+    const validator = FIELD_VALIDATORS[name];
+    if (!validator || name === 'agreeAge' || name === 'agreeTerms') return;
+    if (!formData[name]) { // empty text field on blur: only flag if already errored
+      if (errors[name]) {
+        setErrors((prev) => {
+          const newErrors = { ...prev };
+          delete newErrors[name];
+          return newErrors;
+        });
+      }
+      return;
+    }
+    const message = validator(formData);
+    if (message) setErrors((prev) => ({ ...prev, [name]: message }));
+    else if (errors[name]) {
+      setErrors((prev) => {
+        const newErrors = { ...prev };
+        delete newErrors[name];
+        return newErrors;
+      });
     }
   };
 
@@ -240,7 +279,7 @@ const RegisterPageContent = () => {
 
               {/* Success Message */}
               {successMessage && (
-                <div className="mb-6 p-4 bg-green-50 border border-green-200 rounded-xl flex items-start gap-3">
+                <div role="status" className="mb-6 p-4 bg-green-50 border border-green-200 rounded-xl flex items-start gap-3">
                   <Icon.PiCheckCircle size={20} className="text-[#b20202] mt-0.5 flex-shrink-0" />
                   <p className="text-[#8b0000] text-sm">{successMessage}</p>
                 </div>
@@ -248,7 +287,7 @@ const RegisterPageContent = () => {
 
               {/* Error Message */}
               {generalError && (
-                <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl flex items-start gap-3">
+                <div role="alert" className="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl flex items-start gap-3">
                   <Icon.PiWarningCircle size={20} className="text-red-500 mt-0.5 flex-shrink-0" />
                   <p className="text-red-700 text-sm">{generalError}</p>
                 </div>
@@ -281,9 +320,13 @@ const RegisterPageContent = () => {
                       name="firstName"
                       value={formData.firstName}
                       onChange={handleChange}
+                      onBlur={() => handleBlurField('firstName')}
+                      autoComplete="given-name"
                       placeholder="John"
                       maxLength={50}
                       required
+                      aria-invalid={errors.firstName ? true : undefined}
+                      aria-describedby={errors.firstName ? 'firstName-error' : undefined}
                       className={`w-full px-4 py-3 rounded-lg border ${
                         errors.firstName
                           ? 'border-red-300 focus:ring-red-500'
@@ -291,7 +334,7 @@ const RegisterPageContent = () => {
                       } focus:outline-none focus:ring-2 focus:border-transparent transition-all`}
                     />
                     {errors.firstName && (
-                      <p className="mt-1.5 text-sm text-red-500 flex items-center gap-1">
+                      <p id="firstName-error" role="alert" className="mt-1.5 text-sm text-red-500 flex items-center gap-1">
                         <Icon.PiWarning size={14} />
                         {errors.firstName}
                       </p>
@@ -311,9 +354,13 @@ const RegisterPageContent = () => {
                       name="lastName"
                       value={formData.lastName}
                       onChange={handleChange}
+                      onBlur={() => handleBlurField('lastName')}
+                      autoComplete="family-name"
                       placeholder="Doe"
                       maxLength={50}
                       required
+                      aria-invalid={errors.lastName ? true : undefined}
+                      aria-describedby={errors.lastName ? 'lastName-error' : undefined}
                       className={`w-full px-4 py-3 rounded-lg border ${
                         errors.lastName
                           ? 'border-red-300 focus:ring-red-500'
@@ -321,7 +368,7 @@ const RegisterPageContent = () => {
                       } focus:outline-none focus:ring-2 focus:border-transparent transition-all`}
                     />
                     {errors.lastName && (
-                      <p className="mt-1.5 text-sm text-red-500 flex items-center gap-1">
+                      <p id="lastName-error" role="alert" className="mt-1.5 text-sm text-red-500 flex items-center gap-1">
                         <Icon.PiWarning size={14} />
                         {errors.lastName}
                       </p>
@@ -337,13 +384,17 @@ const RegisterPageContent = () => {
                   <div className="relative">
                     <input
                       type="email"
+                      inputMode="email"
                       id="email"
                       name="email"
                       value={formData.email}
                       onChange={handleChange}
+                      onBlur={() => handleBlurField('email')}
                       placeholder="john.doe@example.com"
                       autoComplete="email"
                       required
+                      aria-invalid={errors.email ? true : undefined}
+                      aria-describedby={errors.email ? 'email-error' : undefined}
                       className={`w-full px-4 py-3 pr-12 rounded-lg border ${
                         errors.email
                           ? 'border-red-300 focus:ring-red-500'
@@ -356,7 +407,7 @@ const RegisterPageContent = () => {
                     />
                   </div>
                   {errors.email && (
-                    <p className="mt-1.5 text-sm text-red-500 flex items-center gap-1">
+                    <p id="email-error" role="alert" className="mt-1.5 text-sm text-red-500 flex items-center gap-1">
                       <Icon.PiWarning size={14} />
                       {errors.email}
                     </p>
@@ -374,12 +425,16 @@ const RegisterPageContent = () => {
                   <div className="relative">
                     <input
                       type="tel"
+                      inputMode="tel"
                       id="phoneNumber"
                       name="phoneNumber"
                       value={formData.phoneNumber}
                       onChange={handleChange}
+                      onBlur={() => handleBlurField('phoneNumber')}
                       placeholder="e.g. 07035609301"
                       autoComplete="tel"
+                      aria-invalid={errors.phoneNumber ? true : undefined}
+                      aria-describedby={errors.phoneNumber ? 'phoneNumber-error' : undefined}
                       className={`w-full px-4 py-3 pr-12 rounded-lg border ${
                         errors.phoneNumber
                           ? 'border-red-300 focus:ring-red-500'
@@ -392,7 +447,7 @@ const RegisterPageContent = () => {
                     />
                   </div>
                   {errors.phoneNumber && (
-                    <p className="mt-1.5 text-sm text-red-500 flex items-center gap-1">
+                    <p id="phoneNumber-error" role="alert" className="mt-1.5 text-sm text-red-500 flex items-center gap-1">
                       <Icon.PiWarning size={14} />
                       {errors.phoneNumber}
                     </p>
@@ -419,11 +474,15 @@ const RegisterPageContent = () => {
                       name="dateOfBirth"
                       value={formData.dateOfBirth}
                       onChange={handleChange}
+                      onBlur={() => handleBlurField('dateOfBirth')}
+                      autoComplete="bday"
                       max={
                         new Date(Date.now() - 18 * 365.25 * 24 * 60 * 60 * 1000)
                           .toISOString()
                           .split('T')[0]
                       }
+                      aria-invalid={errors.dateOfBirth ? true : undefined}
+                      aria-describedby={errors.dateOfBirth ? 'dateOfBirth-error' : undefined}
                       className={`w-full px-4 py-3 pr-12 rounded-lg border ${
                         errors.dateOfBirth
                           ? 'border-red-300 focus:ring-red-500'
@@ -436,7 +495,7 @@ const RegisterPageContent = () => {
                     />
                   </div>
                   {errors.dateOfBirth && (
-                    <p className="mt-1.5 text-sm text-red-500 flex items-center gap-1">
+                    <p id="dateOfBirth-error" role="alert" className="mt-1.5 text-sm text-red-500 flex items-center gap-1">
                       <Icon.PiWarning size={14} />
                       {errors.dateOfBirth}
                     </p>
@@ -463,9 +522,12 @@ const RegisterPageContent = () => {
                       name="password"
                       value={formData.password}
                       onChange={handleChange}
+                      onBlur={() => handleBlurField('password')}
                       placeholder="Create a strong password"
                       autoComplete="new-password"
                       required
+                      aria-invalid={errors.password ? true : undefined}
+                      aria-describedby={errors.password ? 'password-error' : undefined}
                       className={`w-full px-4 py-3 pr-12 rounded-lg border ${
                         errors.password
                           ? 'border-red-300 focus:ring-red-500'
@@ -513,7 +575,7 @@ const RegisterPageContent = () => {
                   )}
 
                   {errors.password && (
-                    <p className="mt-1.5 text-sm text-red-500 flex items-center gap-1">
+                    <p id="password-error" role="alert" className="mt-1.5 text-sm text-red-500 flex items-center gap-1">
                       <Icon.PiWarning size={14} />
                       {errors.password}
                     </p>
@@ -535,9 +597,12 @@ const RegisterPageContent = () => {
                       name="confirmPassword"
                       value={formData.confirmPassword}
                       onChange={handleChange}
+                      onBlur={() => handleBlurField('confirmPassword')}
                       placeholder="Confirm your password"
                       autoComplete="new-password"
                       required
+                      aria-invalid={errors.confirmPassword ? true : undefined}
+                      aria-describedby={errors.confirmPassword ? 'confirmPassword-error' : undefined}
                       className={`w-full px-4 py-3 pr-12 rounded-lg border ${
                         errors.confirmPassword
                           ? 'border-red-300 focus:ring-red-500'
@@ -560,7 +625,7 @@ const RegisterPageContent = () => {
                     </button>
                   </div>
                   {errors.confirmPassword && (
-                    <p className="mt-1.5 text-sm text-red-500 flex items-center gap-1">
+                    <p id="confirmPassword-error" role="alert" className="mt-1.5 text-sm text-red-500 flex items-center gap-1">
                       <Icon.PiWarning size={14} />
                       {errors.confirmPassword}
                     </p>
@@ -587,6 +652,8 @@ const RegisterPageContent = () => {
                         checked={formData.agreeAge}
                         onChange={handleChange}
                         required
+                        aria-invalid={errors.agreeAge ? true : undefined}
+                        aria-describedby={errors.agreeAge ? 'agreeAge-error' : undefined}
                         className="w-4 h-4 mt-1 rounded border-gray-300 text-[#b20202] focus:ring-[#b20202] cursor-pointer"
                       />
                       <label
@@ -600,7 +667,7 @@ const RegisterPageContent = () => {
                       </label>
                     </div>
                     {errors.agreeAge && (
-                      <p className="mt-1.5 ml-7 text-sm text-red-500 flex items-center gap-1">
+                      <p id="agreeAge-error" role="alert" className="mt-1.5 ml-7 text-sm text-red-500 flex items-center gap-1">
                         <Icon.PiWarning size={14} />
                         {errors.agreeAge}
                       </p>
@@ -617,6 +684,8 @@ const RegisterPageContent = () => {
                         checked={formData.agreeTerms}
                         onChange={handleChange}
                         required
+                        aria-invalid={errors.agreeTerms ? true : undefined}
+                        aria-describedby={errors.agreeTerms ? 'agreeTerms-error' : undefined}
                         className="w-4 h-4 mt-1 rounded border-gray-300 text-[#b20202] focus:ring-[#b20202] cursor-pointer"
                       />
                       <label
@@ -650,7 +719,7 @@ const RegisterPageContent = () => {
                       </label>
                     </div>
                     {errors.agreeTerms && (
-                      <p className="mt-1.5 ml-7 text-sm text-red-500 flex items-center gap-1">
+                      <p id="agreeTerms-error" role="alert" className="mt-1.5 ml-7 text-sm text-red-500 flex items-center gap-1">
                         <Icon.PiWarning size={14} />
                         {errors.agreeTerms}
                       </p>

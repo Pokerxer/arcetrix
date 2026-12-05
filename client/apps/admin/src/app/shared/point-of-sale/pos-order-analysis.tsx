@@ -1,6 +1,9 @@
 'use client';
 
-import { netSales, returnDeduction } from './report-totals';
+import { netSales, returnDeduction, taxCollected, type ReportOrder, type ReportOrderItem } from './report-totals';
+import { AnalysisCurrency, useAnalysisMoney } from './analysis/money';
+import { WarehouseTaxSummary } from './analysis/warehouse-tax-summary';
+import Link from 'next/link';
 import {
   applyMeasure,
   computeKpis,
@@ -14,6 +17,7 @@ import {
   METHOD_LABEL,
   paymentAttribution,
   type Measure,
+  type GroupByKey,
 } from './analysis/measures';
 import { decodeAnalysis, type AnalysisMeta } from './analysis/decode';
 
@@ -91,71 +95,13 @@ import { useTenant } from '@/context/TenantContext';
 import InvoicePreview from '@/components/InvoicePreview';
 import { useSession } from 'next-auth/react';
 import { posApi } from '@/app/shared/point-of-sale/api';
-import { formatCurrency } from '@/app/shared/point-of-sale/utils';
 import POSNavHeader from '@/app/shared/point-of-sale/pos-nav-header';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
-interface OrderItem {
-  warehouse?: { _id: string; name?: string; code?: string };
-  netSales?: number;
-  netQuantity?: number;
-  returnedQuantity?: number;
-  name: string;
-  variant?: string;
-  quantity: number;
-  priceAtPurchase: number;
-  itemSubtotal: number;
-  discountAmount?: number;
-  sizeCostPrice?: number;
-}
-interface OrderRefund {
-  receiptNumber?: string;
-  items?: { orderItemIndex: number; quantity: number }[];
-  source?: 'sales' | 'pos';
-  reason?: string;
-  totalRefunded: number;
-  paymentMethod?: string;
-  refundedAt?: string;
-}
-interface PosOrder {
-  netSales?: number;
-  returnDeduction?: number;
-  returnStatus?: string;
-  _id: string;
-  orderNumber?: string;
-  receiptNumber?: string;
-  total: number;
-  subtotal?: number;
-  discountTotal?: number;
-  paymentMethod: string;
-  paymentStatus?: string;
-  status?: string;
-  isVoided?: boolean;
-  placedAt: string;
-  createdAt: string;
-  posStaff?: { firstName: string; lastName: string; posName?: string };
-  customer?: { firstName?: string; lastName?: string; phone?: string } | null;
-  session?: { _id: string; terminalType?: string; openedAt?: string } | null;
-  paymentDetails?: { change?: number; splitPayments?: { method: string; amount: number }[] };
-  items?: OrderItem[];
-  refunds?: OrderRefund[];
-}
+type OrderItem = ReportOrderItem;
+type PosOrder = ReportOrder;
 
-type GroupByKey =
-  | 'cashier'
-  | 'payment_method'
-  | 'product'
-  | 'terminal'
-  | 'product_category'
-  | 'subcategory'
-  | 'brand'
-  | 'warehouse'
-  | 'order_day'
-  | 'order_week'
-  | 'order_month'
-  | 'order_quarter'
-  | 'order_year';
 type ChartType = 'bar' | 'line' | 'pie' | 'table';
 type SortField = 'value' | 'label' | 'orders';
 type ViewMode = 'graph' | 'pivot';
@@ -225,6 +171,8 @@ const GROUP_BY_ITEMS: { key: GroupByKey; label: string }[] = [
   { key: 'brand', label: 'Brand' },
   { key: 'payment_method', label: 'Payment Method' },
   { key: 'warehouse', label: 'Warehouse' },
+  { key: 'report_source', label: 'Sales source' },
+  { key: 'report_destination', label: 'Destination warehouse' },
 ];
 
 const GROUP_BY_DATE_ITEMS: { key: GroupByKey; label: string }[] = [
@@ -243,34 +191,6 @@ function cashierLabel(
   u?: { firstName: string; lastName: string; posName?: string } | null
 ) {
   return u ? u.posName || `${u.firstName} ${u.lastName}`.trim() : 'Unknown';
-}
-
-function fmtAxisVal(v: number, measure: Measure): string {
-  if (measure === 'delay_validation') return `${v.toFixed(1)}m`;
-  if (IS_CURRENCY[measure]) {
-    if (v >= 1_000_000) return `₦${(v / 1_000_000).toFixed(1)}M`;
-    if (v >= 1_000) return `₦${Math.round(v / 1_000)}K`;
-    return `₦${v}`;
-  }
-  if (v >= 1_000) return `${Math.round(v / 1_000)}K`;
-  return String(v);
-}
-
-function fmtCompact(v: number): string {
-  if (v >= 1_000_000_000) return `₦${(v / 1_000_000_000).toFixed(1)}B`;
-  if (v >= 1_000_000)
-    return `₦${(v / 1_000_000).toFixed(v >= 10_000_000 ? 1 : 2)}M`;
-  if (v >= 1_000) return `₦${(v / 1_000).toFixed(1)}K`;
-  return `₦${Math.round(v).toLocaleString()}`;
-}
-
-function fmtMeasureVal(v: number, measure: Measure): string {
-  if (measure === 'delay_validation') {
-    if (v < 1) return `${Math.round(v * 60)}s`;
-    if (v >= 60) return `${(v / 60).toFixed(1)}h`;
-    return `${v.toFixed(1)}m`;
-  }
-  return IS_CURRENCY[measure] ? formatCurrency(v) : String(Math.round(v));
 }
 
 // Generate dynamic date filter sections from current date
@@ -360,6 +280,8 @@ function applyFilters(
   prodMeta: Record<string, ProdMeta>
 ): PosOrder[] {
   let r = [...orders];
+  const sources = filters.filter(key => key.startsWith('report_source:')).map(key => key.split(':')[1]);
+  if (sources.length) r = r.filter(order => sources.includes(order.analysisSource || ''));
 
   // Status filters
   if (filters.includes('not_cancelled'))
@@ -369,16 +291,16 @@ function applyFilters(
   if (filters.includes('invoiced'))
     r = r.filter(
       (o) =>
-        ['paid', 'partially_refunded', 'refunded'].includes(o.paymentStatus || '') ||
-        o.status === 'paid' ||
-        o.status === 'completed'
+        o.analysisInvoice ??
+        (['paid', 'partially_refunded', 'refunded'].includes(o.paymentStatus || '') ||
+        o.status === 'paid' || o.status === 'completed')
     );
   if (filters.includes('not_invoiced'))
     r = r.filter(
       (o) =>
-        !['paid', 'partially_refunded', 'refunded'].includes(o.paymentStatus || '') &&
-        o.status !== 'paid' &&
-        o.status !== 'completed'
+        !(o.analysisInvoice ??
+        (['paid', 'partially_refunded', 'refunded'].includes(o.paymentStatus || '') ||
+        o.status === 'paid' || o.status === 'completed'))
     );
 
   // Category / brand filters
@@ -442,7 +364,7 @@ function applyFilters(
         (o.items || []).some(
           (i) =>
             i.name.toLowerCase().includes(q) ||
-            (i.variant ?? '').toLowerCase().includes(q)
+            (i.variant ?? '').toLowerCase().includes(q) || (i.sku ?? '').toLowerCase().includes(q)
         )
       )
     );
@@ -469,7 +391,7 @@ function applyFilters(
   const now = new Date();
 
   r = r.filter((o) => {
-    const d = new Date(o.placedAt || o.createdAt);
+    const d = new Date(o.analysisDay ? `${o.analysisDay}T12:00:00` : o.placedAt || o.createdAt);
     return dateFilters.some((df) => {
       if (df === 'date_today') return d.toDateString() === now.toDateString();
       if (df === 'date_yesterday') {
@@ -527,7 +449,7 @@ function computeGroupData(
     orderList: PosOrder[];
     items: OrderItem[];
   };
-  const groups: Record<string, Bucket> = {};
+  const groups: Record<string, Bucket> = Object.create(null);
 
   const getBucket = (key: string): Bucket => {
     if (!groups[key])
@@ -579,23 +501,24 @@ function computeGroupData(
       // Card and made revenue-by-method overstate the day's takings.
       key = getOrderDimKey(o, 'payment_method');
     } else if (groupBy === 'terminal') {
-      const t = o.session?.terminalType || 'retail';
-      key = t.charAt(0).toUpperCase() + t.slice(1);
+      key = getOrderDimKey(o, 'terminal');
+    } else if (groupBy === 'report_source' || groupBy === 'report_destination') {
+      key = getOrderDimKey(o, groupBy);
     } else if (groupBy === 'warehouse') {
       key = orderWarehouseName(o);
     } else if (groupBy === 'order_day') {
-      key = new Date(o.placedAt || o.createdAt).toISOString().split('T')[0];
+      key = (o.analysisDay || new Date(o.placedAt || o.createdAt).toISOString().split('T')[0]);
     } else if (groupBy === 'order_week') {
-      const d = new Date(o.placedAt || o.createdAt);
+      const d = new Date(o.analysisDay ? `${o.analysisDay}T12:00:00` : o.placedAt || o.createdAt);
       key = `${d.getFullYear()}-W${String(getWeekNumber(d)).padStart(2, '0')}`;
     } else if (groupBy === 'order_quarter') {
-      const d = new Date(o.placedAt || o.createdAt);
+      const d = new Date(o.analysisDay ? `${o.analysisDay}T12:00:00` : o.placedAt || o.createdAt);
       key = `${d.getFullYear()}-Q${getQuarter(d)}`;
     } else if (groupBy === 'order_year') {
-      key = String(new Date(o.placedAt || o.createdAt).getFullYear());
+      key = String(new Date(o.analysisDay ? `${o.analysisDay}T12:00:00` : o.placedAt || o.createdAt).getFullYear());
     } else {
       // order_month
-      const d = new Date(o.placedAt || o.createdAt);
+      const d = new Date(o.analysisDay ? `${o.analysisDay}T12:00:00` : o.placedAt || o.createdAt);
       key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     }
     const b = getBucket(key);
@@ -656,30 +579,30 @@ function getOrderG1Key(
   groupBy: GroupByKey,
   prodMeta: Record<string, ProdMeta>
 ): string {
+  if (groupBy === 'report_source' || groupBy === 'report_destination') return getOrderDimKey(o, groupBy);
   if (groupBy === 'cashier') return cashierLabel(o.posStaff);
   if (groupBy === 'terminal') {
-    const t = o.session?.terminalType || 'retail';
-    return t.charAt(0).toUpperCase() + t.slice(1);
+    return getOrderDimKey(o, 'terminal');
   }
   if (groupBy === 'warehouse') return orderWarehouseName(o);
   if (groupBy === 'payment_method')
     return METHOD_LABEL[o.paymentMethod] || o.paymentMethod || 'Other';
   if (groupBy === 'order_day')
-    return new Date(o.placedAt || o.createdAt).toISOString().split('T')[0];
+    return (o.analysisDay || new Date(o.placedAt || o.createdAt).toISOString().split('T')[0]);
   if (groupBy === 'order_week') {
-    const d = new Date(o.placedAt || o.createdAt);
+    const d = new Date(o.analysisDay ? `${o.analysisDay}T12:00:00` : o.placedAt || o.createdAt);
     return `${d.getFullYear()}-W${String(getWeekNumber(d)).padStart(2, '0')}`;
   }
   if (groupBy === 'order_quarter') {
-    const d = new Date(o.placedAt || o.createdAt);
+    const d = new Date(o.analysisDay ? `${o.analysisDay}T12:00:00` : o.placedAt || o.createdAt);
     return `${d.getFullYear()}-Q${getQuarter(d)}`;
   }
   if (groupBy === 'order_month') {
-    const d = new Date(o.placedAt || o.createdAt);
+    const d = new Date(o.analysisDay ? `${o.analysisDay}T12:00:00` : o.placedAt || o.createdAt);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   }
   if (groupBy === 'order_year')
-    return String(new Date(o.placedAt || o.createdAt).getFullYear());
+    return String(new Date(o.analysisDay ? `${o.analysisDay}T12:00:00` : o.placedAt || o.createdAt).getFullYear());
   const firstName = o.items?.[0];
   const itemName = firstName
     ? firstName.variant
@@ -741,43 +664,52 @@ function computeMultiSeries(
   series: string[];
   orderMap: Record<string, Record<string, PosOrder[]>>;
 } {
-  const nested: Record<string, Record<string, PosOrder[]>> = {};
-
-  orders.forEach((o) => {
-    const g1 = getOrderG1Key(o, groupBy, prodMeta);
-    const g2 = getOrderG1Key(o, groupBy2, prodMeta);
-    const g3 = groupBy3 ? getOrderG1Key(o, groupBy3, prodMeta) : null;
-    const seriesKey = g3 ? `${g2} › ${g3}` : g2;
-    if (!nested[g1]) nested[g1] = {};
-    if (!nested[g1][seriesKey]) nested[g1][seriesKey] = [];
-    nested[g1][seriesKey].push(o);
-  });
-
+  const dimensions = groupBy3 ? [groupBy, groupBy2, groupBy3] : [groupBy, groupBy2];
+  const isItemGroup = dimensions.some(dimension => ITEM_DIMS.has(dimension));
+  const groups = new Map<string, Map<string, { orders: Map<string, PosOrder>; items: OrderItem[] }>>();
   const seriesSet = new Set<string>();
-  Object.values(nested).forEach((m) =>
-    Object.keys(m).forEach((k) => seriesSet.add(k))
-  );
-  const series = Array.from(seriesSet).sort();
+  const orderMap: Record<string, Record<string, PosOrder[]>> = Object.create(null);
 
-  const rows: GroupRow2[] = Object.entries(nested).map(([g1Key, g2Map]) => {
-    const row: GroupRow2 = {
-      label: formatG1Label(g1Key, groupBy),
-      isoKey: g1Key,
-      __total__: 0,
-    };
-    series.forEach((s) => {
-      const ords = g2Map[s] || [];
-      // Shared implementation — see analysis/measures.ts. This chart used to carry
-      // its own copy and dropped item grouping entirely, so a product grouping
-      // silently showed order totals instead.
-      const val = applyMeasure(measure, {
-        orders: ords,
-        items: ords.flatMap((o) => o.items || []),
-        isItemGroup: false,
+  for (const order of orders) {
+    const atoms = isItemGroup ? order.items || [] : [undefined];
+    for (const item of atoms) {
+      const [first, second, third] = dimensions.map(dimension =>
+        item && ITEM_DIMS.has(dimension)
+          ? getItemDimKey(item, dimension, prodMeta)
+          : getOrderG1Key(order, dimension, prodMeta)
+      );
+      const label = third ? `${second} › ${third}` : second;
+      const seriesKey = ['label', 'isoKey', '__total__'].includes(label) ? `${label} ` : label;
+      seriesSet.add(seriesKey);
+      if (!groups.has(first)) groups.set(first, new Map());
+      const bySeries = groups.get(first)!;
+      if (!bySeries.has(seriesKey)) bySeries.set(seriesKey, { orders: new Map(), items: [] });
+      const bucket = bySeries.get(seriesKey)!;
+      bucket.orders.set(order._id, order);
+      if (item) bucket.items.push(item);
+    }
+  }
+
+  const series = [...seriesSet].sort();
+  const rows = Array.from(groups, ([isoKey, buckets]) => {
+    const row: GroupRow2 = { label: formatG1Label(isoKey, groupBy), isoKey, __total__: 0 };
+    const allOrders = new Map<string, PosOrder>();
+    const allItems: OrderItem[] = [];
+    const groupOrders: Record<string, PosOrder[]> = Object.create(null);
+    for (const key of series) {
+      const bucket = buckets.get(key);
+      const cellOrders = [...(bucket?.orders.values() || [])];
+      const items = bucket?.items || [];
+      groupOrders[key] = cellOrders;
+      Object.defineProperty(row, key, {
+        value: applyMeasure(measure, { orders: cellOrders, items, isItemGroup }),
+        enumerable: true,
       });
-      row[s] = val;
-      row.__total__ += val;
-    });
+      cellOrders.forEach(order => allOrders.set(order._id, order));
+      items.forEach(item => allItems.push(item));
+    }
+    row.__total__ = applyMeasure(measure, { orders: [...allOrders.values()], items: allItems, isItemGroup });
+    orderMap[isoKey] = groupOrders;
     return row;
   });
 
@@ -791,7 +723,7 @@ function computeMultiSeries(
   if (isTime) rows.sort((a, b) => a.isoKey.localeCompare(b.isoKey));
   else rows.sort((a, b) => b.__total__ - a.__total__);
 
-  return { rows, series, orderMap: nested };
+  return { rows, series, orderMap };
 }
 
 // ── Pivot helpers ──────────────────────────────────────────────────────────────
@@ -1160,6 +1092,8 @@ function drillFmtTime(d: string) {
 function drillStatusBadge(o: PosOrder) {
   const ref = returnDeduction(o);
   const amt = o.total ?? 0;
+  if (o.analysisReturn) return { label: 'Returned', cls: 'bg-amber-50 text-amber-600' };
+  if (o.analysisSource === 'Warehouse transfers') return { label: 'Received', cls: 'bg-emerald-50 text-emerald-600' };
   if (o.isVoided || o.status === 'voided')
     return { label: 'Voided', cls: 'bg-gray-100 text-gray-500' };
   if (ref >= amt && ref > 0)
@@ -1187,18 +1121,20 @@ function DrillOrderDetail({
   onBack: () => void;
   onClose: () => void;
 }) {
+  const { formatCurrency } = useAnalysisMoney();
   const [tab, setTab] = useState<'details' | 'invoice' | 'returns'>('details');
   const amount = order.total ?? 0;
+  const tax = taxCollected(order);
+  const warehouseDocument = Boolean(order.analysisSource);
   const refunded = (order.refunds || []).reduce(
-    (s, r) => s + r.totalRefunded,
+    (s, r) => s + (r.totalRefunded || 0),
     0
   );
   const subtotal = order.subtotal ?? amount;
   const discount = order.discountTotal ?? 0;
   const splits = order.paymentDetails?.splitPayments ?? [];
   const change = order.paymentDetails?.change ?? 0;
-  const ng = (v: number) =>
-    `₦${v.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const ng = formatCurrency;
   const { label: stLabel, cls: stCls } = drillStatusBadge(order);
   const payLabel =
     splits.length > 0
@@ -1255,6 +1191,11 @@ function DrillOrderDetail({
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
+          {order.analysisUrl ? (
+            <Link href={order.analysisUrl} className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-[#b20202]">
+              Open source document
+            </Link>
+          ) : (
           <button
             type="button"
             onClick={() => printInvoices([order], DEFAULT_STORE)}
@@ -1263,6 +1204,7 @@ function DrillOrderDetail({
           >
             <PiPrinter className="h-4 w-4" />
           </button>
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -1293,7 +1235,7 @@ function DrillOrderDetail({
               icon: <PiArrowCounterClockwise className="h-3.5 w-3.5" />,
             },
           ] as const
-        ).map((t) => (
+        ).filter(t => !order.analysisUrl || t.id !== 'invoice').map((t) => (
           <button
             key={t.id}
             type="button"
@@ -1311,7 +1253,7 @@ function DrillOrderDetail({
         <div className="flex-1 overflow-y-auto">
           <div className="grid grid-cols-3 divide-x divide-gray-100 border-b border-gray-100 bg-gray-50/50">
             {[
-              { label: 'Total', value: formatCurrency(amount), red: true },
+              { label: warehouseDocument ? 'Sales incl. tax' : 'Total', value: formatCurrency(amount + (warehouseDocument ? tax : 0)), red: true },
               { label: 'Items', value: String((order.items || []).length) },
               {
                 label: 'Returned',
@@ -1366,7 +1308,8 @@ function DrillOrderDetail({
                   <tr>
                     <th className="px-6 py-2 text-left">Product</th>
                     <th className="px-3 py-2 text-right">Qty</th>
-                    <th className="px-6 py-2 text-right">Total</th>
+                    {warehouseDocument && <th scope="col" className="px-3 py-2 text-right">Tax</th>}
+                    <th className="px-6 py-2 text-right">{warehouseDocument ? 'Before tax' : 'Total'}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-50">
@@ -1384,6 +1327,9 @@ function DrillOrderDetail({
                       <td className="px-3 py-2.5 text-right tabular-nums text-gray-600">
                         {item.quantity}
                       </td>
+                      {warehouseDocument && (
+                        <td className="px-3 py-2.5 text-right tabular-nums text-gray-700">{formatCurrency(item.taxAmount)}</td>
+                      )}
                       <td className="px-6 py-2.5 text-right font-semibold tabular-nums text-gray-900">
                         {formatCurrency(item.itemSubtotal)}
                       </td>
@@ -1400,9 +1346,21 @@ function DrillOrderDetail({
                     </span>
                   </div>
                 )}
+                {warehouseDocument && (
+                  <>
+                    <div className="flex justify-between">
+                      <span>Sales before tax</span>
+                      <span className="tabular-nums">{formatCurrency(amount)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>{order.analysisReturn ? 'Tax on return' : 'Tax recorded'}</span>
+                      <span className="tabular-nums">{formatCurrency(tax)}</span>
+                    </div>
+                  </>
+                )}
                 <div className="flex justify-between text-sm font-bold text-gray-900">
-                  <span>Total</span>
-                  <span className="tabular-nums">{formatCurrency(amount)}</span>
+                  <span>{warehouseDocument ? 'Sales incl. tax' : 'Total'}</span>
+                  <span className="tabular-nums">{formatCurrency(amount + (warehouseDocument ? tax : 0))}</span>
                 </div>
               </div>
             </div>
@@ -1411,7 +1369,7 @@ function DrillOrderDetail({
       )}
 
       {/* Invoice */}
-      {tab === 'invoice' && (
+      {tab === 'invoice' && !order.analysisUrl && (
         <InvoicePreview
           order={order}
           store={DEFAULT_STORE}
@@ -1519,6 +1477,8 @@ function OrderDrillDrawer({
   measure: Measure;
   onClose: () => void;
 }) {
+  const { formatCurrency } = useAnalysisMoney();
+  const warehouseActivity = orders.some(order => !!order.analysisUrl);
   const [selectedOrder, setSelectedOrder] = useState<PosOrder | null>(null);
   const [search, setSearch] = useState('');
   const [sortCol, setSortCol] = useState<DrillSortCol>('date');
@@ -1573,6 +1533,7 @@ function OrderDrillDrawer({
             .toLowerCase()
             .includes(q) ||
           (o.customer?.phone ?? '').toLowerCase().includes(q) ||
+          [o.orderNumber, o.receiptNumber, o.analysisDestination].some(value => value?.toLowerCase().includes(q)) ||
           (o.paymentMethod || '').toLowerCase().replace(/_/g, ' ').includes(q)
       );
     }
@@ -1785,6 +1746,7 @@ function OrderDrillDrawer({
                     >
                       Clear
                     </button>
+                    {!warehouseActivity && (
                     <button
                       type="button"
                       onClick={() =>
@@ -1798,6 +1760,7 @@ function OrderDrillDrawer({
                         ? `${checked.size} Invoices`
                         : 'Invoice'}
                     </button>
+                    )}
                   </div>
                 )}
 
@@ -1859,6 +1822,7 @@ function OrderDrillDrawer({
                             </span>
                           </th>
                         ))}
+                        {warehouseActivity && <th scope="col" className="px-3 py-2.5 text-right">Tax</th>}
                         <th className="w-8 px-2 py-2.5" />
                       </tr>
                     </thead>
@@ -1872,7 +1836,7 @@ function OrderDrillDrawer({
                           ? 'Split'
                           : METHOD_LABEL[o.paymentMethod] ||
                             (o.paymentMethod || '—').replace(/_/g, ' ');
-                        const dt = new Date(o.placedAt || o.createdAt);
+                        const dt = new Date(o.analysisDay ? `${o.analysisDay}T12:00:00` : o.placedAt || o.createdAt);
                         return (
                           <tr
                             key={o._id}
@@ -1997,11 +1961,21 @@ function OrderDrillDrawer({
                               </span>
                             </td>
 
+                            {warehouseActivity && (
+                              <td className="px-3 py-2.5 text-right font-medium tabular-nums">
+                                {formatCurrency(taxCollected(o))}
+                              </td>
+                            )}
                             {/* Print */}
                             <td
                               className="w-8 px-2 py-2.5 text-center"
                               onClick={(e) => e.stopPropagation()}
                             >
+                              {o.analysisUrl ? (
+                                <Link href={o.analysisUrl} className="whitespace-nowrap text-xs font-semibold text-[#b20202]" aria-label={`Open ${o.orderNumber || 'source document'}`}>
+                                  Open
+                                </Link>
+                              ) : (
                               <button
                                 type="button"
                                 onClick={() =>
@@ -2012,6 +1986,7 @@ function OrderDrillDrawer({
                               >
                                 <PiPrinter className="h-3.5 w-3.5" />
                               </button>
+                              )}
                             </td>
                           </tr>
                         );
@@ -2036,6 +2011,7 @@ function PivotDimDropdown({
   onAdd,
   existing,
   otherDims,
+  groupItems,
   refEl,
   title,
 }: {
@@ -2044,6 +2020,7 @@ function PivotDimDropdown({
   onAdd: (k: GroupByKey) => void;
   existing: GroupByKey[];
   otherDims: GroupByKey[];
+  groupItems: typeof ALL_GROUP_ITEMS;
   refEl: RefObject<HTMLDivElement | null>;
   title: string;
 }) {
@@ -2062,7 +2039,7 @@ function PivotDimDropdown({
           <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
             Group by
           </p>
-          {ALL_GROUP_ITEMS.map((g) => {
+          {groupItems.map((g) => {
             const inThis = existing.includes(g.key);
             const inOther = otherDims.includes(g.key);
             const disabled = inThis || inOther;
@@ -2111,7 +2088,8 @@ function exportPivotCSV(
   colDims: GroupByKey[],
   measure: Measure,
   expandedRows: Set<string>,
-  expandedCols: Set<string>
+  expandedCols: Set<string>,
+  fmtMeasureVal: (value: number, measure: Measure) => string
 ) {
   const rowHeader = rowDims
     .map((d) => ALL_GROUP_ITEMS.find((g) => g.key === d)?.label ?? d)
@@ -2164,7 +2142,10 @@ function exportPivotCSV(
     }
   });
 
-  const content = csvRows.map((r) => r.map(esc).join(',')).join('\n');
+  const safeText = (value: string) => /^\s*[=+\-@]/.test(value) ? `'${value}` : value;
+  const content = csvRows.map((row, index) => row.map((value, column) =>
+    esc(index === 0 || column === 0 ? safeText(value) : value)
+  ).join(',')).join('\n');
   const blob = new Blob(['﻿' + content], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -2294,6 +2275,7 @@ function getFilterLabel(
   for (const { prefix, label } of SEARCH_DEFS) {
     if (key.startsWith(prefix)) return `${label}: ${key.slice(prefix.length)}`;
   }
+  if (key.startsWith('report_source:')) return key.split(':')[1];
   if (key === 'invoiced') return 'Invoiced';
   if (key === 'not_invoiced') return 'Not Invoiced';
   if (key === 'not_cancelled') return 'Not Cancelled';
@@ -2416,6 +2398,7 @@ function PiePanelView({
   h: string;
   onDrill?: (label: string, orders: PosOrder[]) => void;
 }) {
+  const { fmtMeasureVal, fmtCompact } = useAnalysisMoney();
   const [activeIdx, setActiveIdx] = useState<number | undefined>(undefined);
   const MAX_PIE = 12;
   const pieData = allRows.slice(0, MAX_PIE);
@@ -2768,6 +2751,7 @@ function MainChart({
   className?: string;
   onBarClick?: (label: string, orders: PosOrder[]) => void;
 }) {
+  const { fmtMeasureVal, fmtAxisVal } = useAnalysisMoney();
   // All hooks must be at the top — before any conditional returns
   const [sortCol, setSortCol] = useState<'value' | 'orders' | 'label'>('value');
   const [sortAsc, setSortAsc] = useState(false);
@@ -3841,6 +3825,7 @@ function StackedChart({
   orderMap?: Record<string, Record<string, PosOrder[]>>;
   groupBy?: GroupByKey | null;
 }) {
+  const { fmtMeasureVal, fmtAxisVal } = useAnalysisMoney();
   const measureLabel =
     MEASURES.find((m) => m.key === measure)?.label ?? 'Value';
   const h = className ?? 'h-72';
@@ -4492,27 +4477,56 @@ function StackedChart({
 
 // ── Main component ─────────────────────────────────────────────────────────────
 
-export default function POSOrderAnalysis() {
+export interface WarehouseAnalysisWorkspace {
+  orders: ReportOrder[];
+  loading: boolean;
+  unavailable?: boolean;
+  currency: string;
+  scopeKey: string;
+  controls: React.ReactNode;
+}
+
+export default function POSOrderAnalysis({ warehouse }: { warehouse?: WarehouseAnalysisWorkspace } = {}) {
+  return (
+    <AnalysisCurrency.Provider value={warehouse?.currency || 'NGN'}>
+      <OrderAnalysisWorkspace warehouse={warehouse} />
+    </AnalysisCurrency.Provider>
+  );
+}
+
+function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWorkspace }) {
+  const { fmtMeasureVal, fmtCompact, formatCurrency } = useAnalysisMoney();
+  const embedded = !!warehouse;
+  const savedKey = warehouse ? `${SAVED_KEY}-warehouse-${warehouse.scopeKey}` : SAVED_KEY;
+  const groupItems = ALL_GROUP_ITEMS.filter(item => embedded || !item.key.startsWith('report_'));
+  const staticFilters = embedded ? [
+    ...FILTER_STATIC,
+    { key: 'report_source:Customer sales', label: 'Customer sales' },
+    { key: 'report_source:Warehouse transfers', label: 'Warehouse transfers' },
+  ] : FILTER_STATIC;
   const { tenant } = useTenant();
   const invoiceStore = posStore(tenant);
   const { data: session, status: sessionStatus } = useSession();
   const token = (session?.user as { token?: string })?.token ?? null;
-  const [orders, setOrders] = useState<PosOrder[]>([]);
+  const [posOrders, setOrders] = useState<PosOrder[]>([]);
+  const orders = warehouse?.orders ?? posOrders;
   // How many receipts matched, and whether the response was capped. Null until
   // the first load. The UI must say so out loud when a figure is partial.
   const [analysisMeta, setAnalysisMeta] = useState<AnalysisMeta | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [posLoading, setLoading] = useState(true);
+  const loading = warehouse?.loading ?? posLoading;
+  const showResults = !warehouse || (!warehouse.loading && !warehouse.unavailable);
   const [categories, setCategories] = useState<CatItem[]>([]);
   const [brands, setBrands] = useState<BrandItem[]>([]);
   const [prodMeta, setProdMeta] = useState<Record<string, ProdMeta>>({});
 
   // Search / filter state
   const [activeFilters, setActiveFilters] = useState<string[]>([]);
-  const [groupByStack, setGroupByStack] = useState<GroupByKey[]>([]);
+  const [groupByStack, setGroupByStack] = useState<GroupByKey[]>(embedded ? ['report_source'] : []);
   const [appliedSearchName, setAppliedSearchName] = useState<string | null>(
     null
   );
-  const [measure, setMeasure] = useState<Measure>('total_price');
+  const [measure, setMeasure] = useState<Measure>(embedded ? 'profit' : 'total_price');
   const [chartType, setChartType] = useState<ChartType>('bar');
   const [sortStack, setSortStack] = useState<SortCriterion[]>([
     { field: 'value', dir: 'desc' },
@@ -4541,7 +4555,7 @@ export default function POSOrderAnalysis() {
 
   // View mode
   const [viewMode, setViewMode] = useState<ViewMode>('graph');
-  const [pivotRowDims, setPivotRowDims] = useState<GroupByKey[]>(['cashier']);
+  const [pivotRowDims, setPivotRowDims] = useState<GroupByKey[]>(embedded ? ['report_source'] : ['cashier']);
   const [pivotColDims, setPivotColDims] = useState<GroupByKey[]>([]);
   const [pivotHeatMap, setPivotHeatMap] = useState(true);
   const [pivotShowOrders, setPivotShowOrders] = useState(false);
@@ -4562,15 +4576,15 @@ export default function POSOrderAnalysis() {
   useEffect(() => {
     try {
       setSavedSearches(
-        JSON.parse(localStorage.getItem(SAVED_KEY) || '[]') as SavedSearch[]
+        JSON.parse(localStorage.getItem(savedKey) || '[]') as SavedSearch[]
       );
     } catch {
       /* */
     }
-  }, []);
+  }, [savedKey]);
 
   useEffect(() => {
-    if (!token) return; // keep spinner while session loads; middleware redirects if truly unauthed
+    if (embedded || !token) return; // keep spinner while session loads; middleware redirects if truly unauthed
     setLoading(true);
     // The analysis endpoint, not the paginated order list. This page used to pull
     // `getAllOrders(limit: 500)` and compute every KPI, chart and pivot from that
@@ -4589,7 +4603,11 @@ export default function POSOrderAnalysis() {
         setAnalysisMeta(null);
       })
       .finally(() => setLoading(false));
-  }, [token]);
+  }, [embedded, token]);
+
+  useEffect(() => {
+    if (embedded) setDrillData(null);
+  }, [embedded, orders]);
 
   // Fetch categories and brands (the categories fetch carries the POS tenant
   // token so the server applies the business's industry scope when profiled;
@@ -4693,11 +4711,11 @@ export default function POSOrderAnalysis() {
       customDateStart &&
       customDateEnd
     ) {
-      const s = new Date(customDateStart);
-      const e = new Date(customDateEnd);
+      const s = new Date(`${customDateStart}T00:00:00`);
+      const e = new Date(`${customDateEnd}T00:00:00`);
       e.setHours(23, 59, 59, 999);
       r = r.filter((o) => {
-        const d = new Date(o.placedAt || o.createdAt);
+        const d = new Date(o.analysisDay ? `${o.analysisDay}T12:00:00` : o.placedAt || o.createdAt);
         return d >= s && d <= e;
       });
     }
@@ -4716,6 +4734,7 @@ export default function POSOrderAnalysis() {
             (i) =>
               i.name.toLowerCase().includes(q) ||
               (i.variant ?? '').toLowerCase().includes(q) ||
+              (i.sku ?? '').toLowerCase().includes(q) ||
               (prodMeta[i.name]?.catName ?? '').toLowerCase().includes(q) ||
               (prodMeta[i.name]?.brandName ?? '').toLowerCase().includes(q)
           )
@@ -4748,7 +4767,7 @@ export default function POSOrderAnalysis() {
         pVals.some(
           (q) =>
             item.name.toLowerCase().includes(q) ||
-            (item.variant ?? '').toLowerCase().includes(q)
+            (item.variant ?? '').toLowerCase().includes(q) || (item.sku ?? '').toLowerCase().includes(q)
         );
       const cOk =
         cVals.length === 0 ||
@@ -4764,6 +4783,7 @@ export default function POSOrderAnalysis() {
         !liveQ ||
         item.name.toLowerCase().includes(liveQ) ||
         (item.variant ?? '').toLowerCase().includes(liveQ) ||
+        (item.sku ?? '').toLowerCase().includes(liveQ) ||
         (prodMeta[item.name]?.catName ?? '').toLowerCase().includes(liveQ) ||
         (prodMeta[item.name]?.brandName ?? '').toLowerCase().includes(liveQ);
       return pOk && cOk && lOk;
@@ -4787,6 +4807,15 @@ export default function POSOrderAnalysis() {
         0
       );
       const discShare = allSubtotal > 0 ? filtSubtotal / allSubtotal : 0;
+      if (o.analysisSource) {
+        const sum = (read: (item: OrderItem) => number | undefined) =>
+          filtItems.reduce((total, item) => total + (read(item) || 0), 0);
+        const grossRevenue = sum(item => item.grossSubtotal);
+        return { ...o, items: filtItems, total: filtSubtotal, netSales: filtSubtotal, grossRevenue,
+          returnDeduction: sum(item => item.reportReturnValue), totalTips: sum(item => item.reportTips),
+          totalRefunds: sum(item => item.reportCashRefund), taxAmount: sum(item => item.taxAmount),
+          lineDiscountTotal: sum(item => item.discountAmount) };
+      }
       return {
         ...o,
         items: filtItems,
@@ -4897,6 +4926,15 @@ export default function POSOrderAnalysis() {
     sortStack,
   ]);
 
+  const sourceKpis = useMemo(() => embedded ? ['Customer sales', 'Warehouse transfers'].map(source => {
+    const scoped = filteredScoped.filter(order => order.analysisSource === source);
+    return {
+      source,
+      kpis: computeKpis(scoped),
+      hasCost: scoped.some(order => order.items?.some(item => item.reportCost !== null)),
+    };
+  }) : [], [embedded, filteredScoped]);
+
   // Summary analytics
   const analytics = useMemo(() => {
     // Headline figures come from the shared implementation so they can never
@@ -4936,7 +4974,7 @@ export default function POSOrderAnalysis() {
     const clean = active.filter((o) => !o.refunds?.length);
     const statusData = [
       {
-        name: 'Paid',
+        name: embedded ? 'Posted' : 'Paid',
         value: clean.length,
         revenue: clean.reduce((s, o) => s + netSales(o), 0),
       },
@@ -4999,7 +5037,7 @@ export default function POSOrderAnalysis() {
       hourRevenue[h] = 0;
     }
     active.forEach((o) => {
-      const h = new Date(o.placedAt || o.createdAt).getHours();
+      const h = o.analysisHour ?? new Date(o.placedAt || o.createdAt).getHours();
       hourOrders[h]++;
       hourRevenue[h] += netSales(o);
     });
@@ -5027,7 +5065,7 @@ export default function POSOrderAnalysis() {
     const dowBuckets: Record<number, { orders: number; revenue: number }> = {};
     for (let d = 0; d < 7; d++) dowBuckets[d] = { orders: 0, revenue: 0 };
     active.forEach((o) => {
-      const d = new Date(o.placedAt || o.createdAt).getDay();
+      const d = new Date(o.analysisDay ? `${o.analysisDay}T12:00:00` : o.placedAt || o.createdAt).getDay();
       dowBuckets[d].orders++;
       dowBuckets[d].revenue += netSales(o);
     });
@@ -5067,7 +5105,7 @@ export default function POSOrderAnalysis() {
       cashierData,
       dayOfWeekData,
     };
-  }, [filteredScoped]);
+  }, [filteredScoped, embedded]);
 
   // Pivot data (hierarchical)
   const pivotData = useMemo(() => {
@@ -5141,10 +5179,10 @@ export default function POSOrderAnalysis() {
     };
     const list = [...savedSearches, s];
     setSavedSearches(list);
-    localStorage.setItem(SAVED_KEY, JSON.stringify(list));
+    localStorage.setItem(savedKey, JSON.stringify(list));
     setSavingSearch(false);
     setSaveSearchName('');
-  }, [saveSearchName, activeFilters, groupByStack, measure, savedSearches]);
+  }, [saveSearchName, activeFilters, groupByStack, measure, savedSearches, savedKey]);
 
   const applySavedSearch = useCallback((s: SavedSearch) => {
     setActiveFilters(s.filters);
@@ -5161,9 +5199,9 @@ export default function POSOrderAnalysis() {
     (id: string) => {
       const list = savedSearches.filter((s) => s.id !== id);
       setSavedSearches(list);
-      localStorage.setItem(SAVED_KEY, JSON.stringify(list));
+      localStorage.setItem(savedKey, JSON.stringify(list));
     },
-    [savedSearches]
+    [savedSearches, savedKey]
   );
 
   const clearAll = useCallback(() => {
@@ -5295,18 +5333,22 @@ export default function POSOrderAnalysis() {
   // ── Render ───────────────────────────────────────────────────────────────────
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <POSNavHeader />
+    <div className={embedded ? "rounded-xl bg-gray-50" : "min-h-screen bg-gray-50"}>
+      {!embedded && <POSNavHeader />}
 
       {/* ── Controls ────────────────────────────────────────────────────── */}
       <div className="space-y-4 px-6 pb-3 pt-5">
         {/* Page title */}
         <div className="flex items-center justify-between">
-          <h1 className="text-xl font-bold text-gray-900">Order Analysis</h1>
+          {embedded
+            ? <h2 className="text-xl font-bold text-gray-900">Profit analysis</h2>
+            : <h1 className="text-xl font-bold text-gray-900">Order Analysis</h1>}
           {loading && (
             <PiArrowsClockwise className="h-4 w-4 animate-spin text-gray-400" />
           )}
         </div>
+
+        {warehouse?.controls}
 
         {/* ── Search / filter bar ─────────────────────────────────────────── */}
         <div ref={searchRef} className="relative">
@@ -5539,7 +5581,7 @@ export default function POSOrderAnalysis() {
                 </div>
                 <div className="max-h-[420px] space-y-0.5 overflow-y-auto p-3">
                   {/* Status filters */}
-                  {FILTER_STATIC.filter(
+                  {staticFilters.filter(
                     (f) =>
                       !panelSearch ||
                       f.label.toLowerCase().includes(panelSearch.toLowerCase())
@@ -5814,7 +5856,7 @@ export default function POSOrderAnalysis() {
                   )}
                 </div>
                 <div className="max-h-[420px] space-y-0.5 overflow-y-auto p-3">
-                  {ALL_GROUP_ITEMS.filter(
+                  {groupItems.filter(
                     (g) =>
                       !panelSearch ||
                       g.label.toLowerCase().includes(panelSearch.toLowerCase())
@@ -5885,7 +5927,7 @@ export default function POSOrderAnalysis() {
                     );
                   })}
                   {panelSearch &&
-                    ALL_GROUP_ITEMS.filter((g) =>
+                    groupItems.filter((g) =>
                       g.label.toLowerCase().includes(panelSearch.toLowerCase())
                     ).length === 0 && (
                       <p className="px-2 py-4 text-center text-xs text-gray-400">
@@ -6312,17 +6354,17 @@ export default function POSOrderAnalysis() {
                   })}
                 </span>
               )}
-            <span>
+            {showResults && <span>
               <span className="font-semibold text-gray-700">
-                {filtered.length.toLocaleString()}
+                {filteredScoped.length.toLocaleString()}
               </span>{' '}
-              order{filtered.length !== 1 ? 's' : ''}
-              {orders.length !== filtered.length && (
+              order{filteredScoped.length !== 1 ? 's' : ''}
+              {orders.length !== filteredScoped.length && (
                 <span className="ml-1 text-gray-400">
                   of {orders.length.toLocaleString()}
                 </span>
               )}
-            </span>
+            </span>}
             {logicalFilterCount > 0 && (
               <span className="flex items-center gap-1 rounded-md bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-600">
                 <PiFunnel className="h-3 w-3" />
@@ -6333,11 +6375,16 @@ export default function POSOrderAnalysis() {
         </div>
       </div>
       {/* end controls */}
+      {embedded && showResults && filteredScoped.length > 0 && (
+        <div className="px-6 pb-3">
+          <WarehouseTaxSummary orders={filteredScoped} />
+        </div>
+      )}
 
       {/* ══════════════════════════════════════════════════════════════════
            PIVOT VIEW
           ══════════════════════════════════════════════════════════════════ */}
-      {viewMode === 'pivot' &&
+      {showResults && viewMode === 'pivot' &&
         (() => {
           const p = pivotData;
 
@@ -6438,37 +6485,22 @@ export default function POSOrderAnalysis() {
             const share = p && p.maxCellVal > 0 ? val / p.maxCellVal : 0;
             const darkText = pivotHeatMap && share > 0.55;
             const ords = pivotShowOrders ? ordCount(rowPath, colPath) : 0;
-            const handleClick =
-              val > 0
-                ? () => {
-                    const cellOrders = p?.getOrders(rowPath, colPath) ?? [];
-                    if (cellOrders.length > 0)
-                      setDrillData({
-                        orders: cellOrders,
-                        title: buildCellTitle(rowPath, colPath),
-                      });
-                  }
-                : undefined;
-            if (val === 0) {
-              return (
-                <td
-                  className={`border-b border-r border-gray-100 px-3 py-2 text-right tabular-nums ${isTotal ? 'bg-gray-50' : ''}`}
-                >
-                  <span className="text-gray-200">—</span>
-                </td>
-              );
-            }
+            const cellOrders = p?.getOrders(rowPath, colPath) ?? [];
+            const open = () => setDrillData({
+              orders: cellOrders, title: buildCellTitle(rowPath, colPath),
+            });
             return (
               <td
-                className={`border-b border-r border-gray-100 px-3 py-2 text-right tabular-nums transition-colors ${isTotal ? 'bg-gray-50' : ''} ${handleClick ? 'cursor-pointer hover:brightness-95' : ''}`}
+                className={`border-b border-r border-gray-100 px-3 py-2 text-right tabular-nums ${isTotal ? 'bg-gray-50' : ''}`}
                 style={isTotal ? {} : heatStyle(val)}
-                onClick={handleClick}
               >
-                <div
-                  className={`text-xs font-semibold ${darkText ? 'text-[#6b0000]' : isTotal ? 'text-gray-800' : 'text-gray-700'}`}
-                >
-                  {fmtMeasureVal(val, measure)}
-                </div>
+                {cellOrders.length ? (
+                  <button type="button" onClick={open}
+                    aria-label={`View transactions for ${buildCellTitle(rowPath, colPath)}`}
+                    className={`text-xs font-semibold hover:underline focus-visible:outline focus-visible:outline-[#b20202] ${darkText ? 'text-[#6b0000]' : 'text-gray-700'}`}>
+                    {val === 0 ? '—' : fmtMeasureVal(val, measure)}
+                  </button>
+                ) : <span className="text-gray-200">—</span>}
                 {pct >= 1 && !isTotal && (
                   <div className="text-[10px] text-gray-400">
                     {pct.toFixed(1)}%
@@ -6511,6 +6543,7 @@ export default function POSOrderAnalysis() {
                   ))}
                   {pivotRowDims.length < 3 && (
                     <PivotDimDropdown
+                      groupItems={groupItems}
                       open={pivotAddRowOpen}
                       refEl={pivotAddRowRef}
                       title="Add row grouping"
@@ -6588,6 +6621,7 @@ export default function POSOrderAnalysis() {
                   ))}
                   {pivotColDims.length < 2 && (
                     <PivotDimDropdown
+                      groupItems={groupItems}
                       open={pivotAddColOpen}
                       refEl={pivotAddColRef}
                       title="Add column grouping"
@@ -6691,7 +6725,8 @@ export default function POSOrderAnalysis() {
                           pivotColDims,
                           measure,
                           expandedRows,
-                          expandedCols
+                          expandedCols,
+                          fmtMeasureVal
                         )
                       }
                       className="flex items-center gap-1.5 rounded-l-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-500 shadow-sm transition-colors hover:bg-gray-50 hover:text-gray-700"
@@ -7032,7 +7067,7 @@ export default function POSOrderAnalysis() {
       {/* ══════════════════════════════════════════════════════════════════
            GRAPH VIEW
           ══════════════════════════════════════════════════════════════════ */}
-      {viewMode === 'graph' && (
+      {showResults && viewMode === 'graph' && (
         <>
           {/* ── Main dynamic chart — full width, 100vh ─────────────────────── */}
           <div
@@ -7170,6 +7205,18 @@ export default function POSOrderAnalysis() {
                 the amount the bar staff earned. Tax is now its own figure instead
                 of the old "Subtotal w/o Tax" column, which duplicated Net
                 Revenue exactly. */}
+            {embedded && (
+              <div className="grid gap-3 sm:grid-cols-2" aria-label="Profit by sales source">
+                {sourceKpis.map(({ source, kpis, hasCost }) => (
+                  <div key={source} className="rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
+                    <p className="text-xs font-semibold text-gray-600">{source === 'Customer sales' ? 'Customer sales profit' : 'Transfer profit'}</p>
+                    <p className="mt-1 text-lg font-bold tabular-nums text-gray-900">
+                      {kpis.uncostedLines > 0 && !hasCost ? 'Unavailable' : formatCurrency(kpis.totalProfit)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
               <KpiCard
                 icon={<PiCurrencyNgn className="h-5 w-5" />}
@@ -7243,7 +7290,8 @@ export default function POSOrderAnalysis() {
               <KpiCard
                 icon={<PiChartLineUp className="h-5 w-5" />}
                 label="Gross Profit"
-                value={fmtCompact(analytics.totalProfit)}
+                value={embedded && analytics.uncostedLines > 0 && filteredScoped.flatMap(o => o.items || []).every(item => item.reportCost === null)
+                  ? 'Unavailable' : fmtCompact(analytics.totalProfit)}
                 badge={
                   analytics.marginPct !== 0
                     ? `${analytics.marginPct.toFixed(1)}% margin`
@@ -7271,11 +7319,11 @@ export default function POSOrderAnalysis() {
               />
               <KpiCard
                 icon={<PiPercent className="h-5 w-5" />}
-                label="Tax Collected"
+                label={embedded ? 'Net tax' : 'Tax Collected'}
                 value={fmtCompact(analytics.taxCollected)}
                 sub={
                   analytics.taxCollected === 0
-                    ? 'No tax on these receipts'
+                    ? (embedded ? 'Net for this period' : 'No tax on these receipts')
                     : formatCurrency(analytics.taxCollected)
                 }
                 accentColor="#0891b2"
@@ -7823,7 +7871,7 @@ export default function POSOrderAnalysis() {
       {/* end graph view */}
 
       {/* ── Drill-down drawer ─────────────────────────────────────────── */}
-      {drillData && (
+      {showResults && drillData && (
         <OrderDrillDrawer
           invoiceStore={invoiceStore}
           orders={drillData.orders}

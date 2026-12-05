@@ -98,7 +98,7 @@ function MfaChallengeContent() {
             </div>
 
             {error && (
-              <div className="mb-5 flex items-start gap-3 p-4 rounded-xl bg-red-50 border border-red-200">
+              <div id="mfa-error" role="alert" className="mb-5 flex items-start gap-3 p-4 rounded-xl bg-red-50 border border-red-200">
                 <Icon.PiWarningCircleFill size={18} className="text-red-500 flex-shrink-0 mt-0.5" />
                 <span className="text-sm text-red-700">{error}</span>
               </div>
@@ -118,6 +118,8 @@ function MfaChallengeContent() {
                   maxLength={6}
                   value={code}
                   onChange={(e) => { setCode(e.target.value.replace(/\D/g, '')); setError(''); }}
+                  aria-invalid={error ? true : undefined}
+                  aria-describedby={error ? 'mfa-error' : undefined}
                   placeholder="123456"
                   className={inputCls}
                   disabled={isLoading}

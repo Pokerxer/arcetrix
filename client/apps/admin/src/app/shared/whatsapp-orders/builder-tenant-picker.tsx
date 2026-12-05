@@ -7,7 +7,13 @@ import {
   DialogTitle,
   Description,
 } from '@headlessui/react';
-import { PiMinus, PiPlus, PiX, PiArrowClockwise } from 'react-icons/pi';
+import {
+  PiMinus,
+  PiPlus,
+  PiX,
+  PiArrowClockwise,
+  PiWarningBold,
+} from 'react-icons/pi';
 import toast from 'react-hot-toast';
 import {
   fetchCatalogueOffers,
@@ -22,9 +28,17 @@ const fmtNgn = (n: number) =>
     maximumFractionDigits: 0,
   }).format(n);
 
-/** Best marketplace price across a tenant's (in-stock) sizes. */
+/** Best marketplace price across a tenant's sizes. */
 const bestPrice = (offer: TenantOffer) =>
   offer.sizes.reduce((min, s) => Math.min(min, s.marketplacePrice), Infinity);
+
+const inStockSizes = (offer: TenantOffer) =>
+  offer.sizes.filter((size) => size.availableStock > 0).length;
+
+/** Out-of-stock sizes stay selectable (for quotations) but have no stock cap. */
+const MAX_UNSTOCKED_QTY = 9999;
+const maxQty = (size: TenantOffer['sizes'][number]) =>
+  size.availableStock > 0 ? size.availableStock : MAX_UNSTOCKED_QTY;
 
 /** Per-tenant offer picker for one product. Always shown — even a single
  *  tenant simply becomes the size selector. Also reused by the scan drawer
@@ -66,7 +80,12 @@ export default function BuilderTenantPicker({
     fetchCatalogueOffers([productId], token, controller.signal)
       .then((offers) => {
         if (controller.signal.aborted) return;
-        const sorted = offers.sort((a, b) => bestPrice(a) - bestPrice(b));
+        // In-stock tenants first, then cheapest.
+        const sorted = offers.sort(
+          (a, b) =>
+            Number(inStockSizes(b) > 0) - Number(inStockSizes(a) > 0) ||
+            bestPrice(a) - bestPrice(b)
+        );
         setOffers(sorted);
         if (sorted.length === 1) setSelectedOfferId(sorted[0].subProductId);
       })
@@ -87,7 +106,7 @@ export default function BuilderTenantPicker({
 
   const quantityFor = (size: TenantOffer['sizes'][number]) =>
     Math.min(
-      size.availableStock,
+      maxQty(size),
       Math.max(1, Math.floor(qty[size.sizeId] ?? initialQty ?? 1))
     );
 
@@ -108,9 +127,12 @@ export default function BuilderTenantPicker({
         availableStock: size.availableStock,
       },
     ]);
-    toast.success(
-      `Added ${[productName, size.displayName].filter(Boolean).join(' · ')} × ${quantity} from ${offer.tenantName}`
-    );
+    const label = `${[productName, size.displayName].filter(Boolean).join(' · ')} × ${quantity} from ${offer.tenantName}`;
+    if (size.availableStock > 0) toast.success(`Added ${label}`);
+    else
+      toast(`Added ${label} — out of stock, the order can't be created until it's restocked`, {
+        icon: '⚠️',
+      });
   };
 
   const tenantCount = new Set(offers?.map((offer) => offer.tenantId)).size;
@@ -174,8 +196,7 @@ export default function BuilderTenantPicker({
                   No orderable offers
                 </p>
                 <p className="mt-1 text-xs text-gray-500">
-                  No published listing has both checkout stock and a marketplace
-                  price.
+                  No published listing has a marketplace price.
                 </p>
               </div>
             )}
@@ -200,10 +221,16 @@ export default function BuilderTenantPicker({
                           <span className="block truncate text-sm font-semibold text-gray-900">
                             {offer.tenantName}
                           </span>
-                          <span className="block text-xs text-gray-500">
-                            {offer.sizes.length} size
-                            {offer.sizes.length === 1 ? '' : 's'} in stock
-                          </span>
+                          {inStockSizes(offer) > 0 ? (
+                            <span className="block text-xs text-gray-500">
+                              {inStockSizes(offer)} size
+                              {inStockSizes(offer) === 1 ? '' : 's'} in stock
+                            </span>
+                          ) : (
+                            <span className="block text-xs font-medium text-amber-700">
+                              Out of stock
+                            </span>
+                          )}
                         </span>
                         <span className="shrink-0 text-sm font-bold text-gray-900">
                           <span className="mr-1 text-xs font-normal text-gray-500">
@@ -216,20 +243,39 @@ export default function BuilderTenantPicker({
                         <div className="space-y-3 border-t border-gray-100 px-3 py-3">
                           {offer.sizes.map((size) => {
                             const q = quantityFor(size);
+                            const outOfStock = !(size.availableStock > 0);
                             return (
                               <div
                                 key={size.sizeId}
-                                className="rounded-lg border border-gray-100 p-2.5"
+                                className={`rounded-lg border p-2.5 ${outOfStock ? 'border-amber-200 bg-amber-50/40' : 'border-gray-100'}`}
                               >
                                 <div className="flex flex-wrap items-start justify-between gap-1 text-xs">
                                   <span className="font-semibold text-gray-800">
                                     {size.displayName}
                                   </span>
-                                  <span className="text-gray-500">
-                                    {size.availableStock} in stock
+                                  <span
+                                    className={
+                                      outOfStock
+                                        ? 'font-medium text-amber-700'
+                                        : 'text-gray-500'
+                                    }
+                                  >
+                                    {outOfStock
+                                      ? 'Out of stock'
+                                      : `${size.availableStock} in stock`}
                                     {size.sku ? ` · ${size.sku}` : ''}
                                   </span>
                                 </div>
+                                {outOfStock && (
+                                  <p
+                                    role="note"
+                                    className="mt-1.5 flex items-start gap-1 text-xs text-amber-800"
+                                  >
+                                    <PiWarningBold className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                                    You can add it to a quotation, but the order
+                                    can&apos;t be created until it&apos;s restocked.
+                                  </p>
+                                )}
                                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                                   <p className="text-sm font-semibold text-gray-900">
                                     {fmtNgn(size.marketplacePrice)}
@@ -263,7 +309,7 @@ export default function BuilderTenantPicker({
                                               ...prev,
                                               [size.sizeId]: Math.min(
                                                 Math.floor(v),
-                                                size.availableStock
+                                                maxQty(size)
                                               ),
                                             }));
                                         }}
@@ -272,14 +318,14 @@ export default function BuilderTenantPicker({
                                       <button
                                         type="button"
                                         className={qtyButton}
-                                        disabled={q >= size.availableStock}
+                                        disabled={q >= maxQty(size)}
                                         aria-label={`Increase ${size.displayName} quantity`}
                                         onClick={() =>
                                           setQty((prev) => ({
                                             ...prev,
                                             [size.sizeId]: Math.min(
                                               q + 1,
-                                              size.availableStock
+                                              maxQty(size)
                                             ),
                                           }))
                                         }
@@ -290,9 +336,10 @@ export default function BuilderTenantPicker({
                                     <button
                                       type="button"
                                       onClick={() => addSize(offer, size)}
-                                      className="flex min-h-8 items-center gap-1 rounded-lg bg-gray-900 px-3 text-xs font-semibold text-white hover:bg-brand"
+                                      className={`flex min-h-8 items-center gap-1 rounded-lg px-3 text-xs font-semibold text-white ${outOfStock ? 'bg-amber-600 hover:bg-amber-700' : 'bg-gray-900 hover:bg-brand'}`}
                                     >
-                                      <PiPlus size={12} /> Add
+                                      <PiPlus size={12} />{' '}
+                                      {outOfStock ? 'Add anyway' : 'Add'}
                                     </button>
                                   </div>
                                 </div>

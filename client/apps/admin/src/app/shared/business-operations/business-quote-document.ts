@@ -172,7 +172,9 @@ export function openBusinessInvoice(invoice: Invoice, requestId: string, call: (
 /** Printable draft quotation built from the Sourcing workspace before a
  *  quotation is issued: priced product lines in order, with section headings
  *  and notes. Delivery and packaging are only priced on the issued quotation. */
-export function sourcingQuotationDocument(request: ProcurementRequest, lines: SourcingLine[], now = new Date()): DocumentModel {
+/** `deliveryFee` (₦, optional) is the staff-entered draft delivery charge; 0 leaves delivery to the issued quotation. */
+export function sourcingQuotationDocument(request: ProcurementRequest, lines: SourcingLine[], now = new Date(), deliveryFee = 0): DocumentModel {
+  const delivery = Number.isFinite(deliveryFee) && deliveryFee > 0 ? Math.round(deliveryFee * 100) / 100 : 0;
   const organization = typeof request.organization === 'object' && request.organization ? request.organization : undefined;
   let subtotal = 0;
   let tax = 0;
@@ -224,16 +226,23 @@ export function sourcingQuotationDocument(request: ProcurementRequest, lines: So
     totals: [
       { label: 'Subtotal', value: amount(subtotal) },
       { label: 'Tax', value: amount(tax) },
-      { label: 'Total before delivery and packaging', value: amount(subtotal + tax), variant: 'grand' },
+      ...(delivery ? [
+        { label: 'Delivery', value: amount(delivery) },
+        { label: 'Total before packaging', value: amount(subtotal + tax + delivery), variant: 'grand' as const },
+      ] : [
+        { label: 'Total before delivery and packaging', value: amount(subtotal + tax), variant: 'grand' as const },
+      ]),
     ],
     sections: [
       ...(unpriced ? [{ title: 'Pricing in progress', body: `${unpriced} line${unpriced === 1 ? ' is' : 's are'} not priced yet and excluded from the totals.` }] : []),
-      { title: 'Draft quotation', body: 'Prices are indicative until the quotation is issued. Delivery and packaging fees are confirmed on the issued quotation.' },
+      { title: 'Draft quotation', body: delivery
+        ? 'Prices are indicative until the quotation is issued. Packaging fees are confirmed on the issued quotation.'
+        : 'Prices are indicative until the quotation is issued. Delivery and packaging fees are confirmed on the issued quotation.' },
     ],
     signatures: [],
   };
 }
 
-export function downloadSourcingQuotation(request: ProcurementRequest, lines: SourcingLine[]): Promise<void> {
-  return downloadBusinessDocument(sourcingQuotationDocument(request, lines));
+export function downloadSourcingQuotation(request: ProcurementRequest, lines: SourcingLine[], deliveryFee = 0): Promise<void> {
+  return downloadBusinessDocument(sourcingQuotationDocument(request, lines, new Date(), deliveryFee));
 }

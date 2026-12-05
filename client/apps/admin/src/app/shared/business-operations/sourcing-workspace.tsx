@@ -189,8 +189,13 @@ export default function SourcingWorkspace({
   }
   // The download uses what is saved: unsaved lines are saved as drafts first so
   // the PDF matches the screen, then the latest lines are fetched.
+  // Optional delivery charge for the draft PDF only; the issued quotation sets
+  // its own delivery fee in the Quotations composer.
+  const [deliveryFee, setDeliveryFee] = useState('');
+  const deliveryAmount = deliveryFee.trim() === '' ? 0 : Number(deliveryFee);
+  const deliveryInvalid = !(Number.isFinite(deliveryAmount) && deliveryAmount >= 0);
   function downloadQuotation() {
-    if (!request) return;
+    if (!request || deliveryInvalid) return;
     void saveAll.perform(async () => {
       const { failures } = await runDraftSaves();
       if (failures.length)
@@ -205,7 +210,7 @@ export default function SourcingWorkspace({
         )
       )
         throw new Error('Add product lines before downloading.');
-      await downloadSourcingQuotation(request, data.items);
+      await downloadSourcingQuotation(request, data.items, deliveryAmount);
     }, 'Quotation downloaded.');
   }
   const [draft, setDraft] = useState<'product' | 'section' | 'note' | null>(
@@ -295,10 +300,27 @@ export default function SourcingWorkspace({
             </span>
           )}
           {request && !!productLines?.length && (
+            <label className="flex items-center gap-2 text-sm text-gray-600">
+              Delivery fee (₦)
+              <input
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step="any"
+                placeholder="0"
+                value={deliveryFee}
+                onChange={(event) => setDeliveryFee(event.target.value)}
+                aria-invalid={deliveryInvalid || undefined}
+                className="h-10 w-28 rounded-lg border border-gray-200 px-2 text-right tabular-nums aria-[invalid]:border-red-400"
+              />
+            </label>
+          )}
+          {request && !!productLines?.length && (
             <button
               type="button"
               className={buttonClass}
-              disabled={saveAll.working || structure.working}
+              disabled={saveAll.working || structure.working || deliveryInvalid}
+              title={deliveryInvalid ? 'Enter a delivery fee of 0 or more' : undefined}
               onClick={downloadQuotation}
             >
               <PiDownloadSimple aria-hidden /> Download quote

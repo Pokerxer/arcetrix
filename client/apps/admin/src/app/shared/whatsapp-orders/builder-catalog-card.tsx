@@ -84,7 +84,10 @@ export default function BuilderCatalogCard({
         .join(' · '),
     [product, row.sku]
   );
-  const selectable = Boolean(product?._id) && stock > 0;
+  // Out-of-stock offers stay selectable (staff can quote them); the badge and
+  // note warn, and the builder blocks Create order until restocked.
+  const selectable = Boolean(product?._id) && offers.length > 0;
+  const outOfStock = selectable && stock <= 0;
 
   return (
     <article
@@ -106,10 +109,18 @@ export default function BuilderCatalogCard({
         )}
         <span
           className={`absolute left-2 top-2 rounded-md px-2 py-1 text-[11px] font-semibold shadow-sm ${
-            stock > 0 ? 'bg-white text-emerald-700' : 'bg-white text-gray-500'
+            stock > 0
+              ? 'bg-white text-emerald-700'
+              : outOfStock
+                ? 'bg-amber-50 text-amber-700'
+                : 'bg-white text-gray-500'
           }`}
         >
-          {stock > 0 ? `${stock} available` : 'Unavailable for checkout'}
+          {stock > 0
+            ? `${stock} available`
+            : outOfStock
+              ? 'Out of stock'
+              : 'Unavailable for checkout'}
         </span>
         {product?.isAlcoholic && (
           <span className="absolute bottom-2 right-2 rounded bg-white/90 px-1.5 py-1 text-[10px] text-gray-600">
@@ -140,6 +151,11 @@ export default function BuilderCatalogCard({
                 currency: 'NGN',
                 maximumFractionDigits: 0,
               }).format(price)}
+            </p>
+          )}
+          {outOfStock && (
+            <p role="note" className="mb-2 text-xs text-amber-700">
+              Out of stock — quote only until restocked.
             </p>
           )}
           <button

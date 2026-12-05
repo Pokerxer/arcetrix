@@ -51,19 +51,25 @@ export const Header: React.FC<HeaderProps> = ({
       ? "text-white"
       : "text-gray-800";
 
+  // IA (audit item 12): the primary bar leads with the buying journey —
+  // Shop → Categories → Deals → Delivery → Track Order. Occasions/gifting,
+  // business and partner destinations demote into the "More" dropdown; the
+  // footer keeps Blog/About. Routes unchanged, only prominence.
   const navLinks = isMainSite
     ? [
         { name: "Shop", href: "/shop" },
-        { name: "Occasions", href: "/occasions", primary: true, exact: true },
+        { name: "Categories", href: "/categories", primary: true },
+        { name: "Deals", href: "/deals", sale: true },
+        { name: "Delivery", href: "/shipping-info", primary: true },
+        { name: "Track Order", href: "/order-tracking", primary: true, exact: true },
+        { name: "Occasions", href: "/occasions", exact: true },
         { name: "Send a gift", href: "/occasions/gifting" },
         { name: "Weddings", href: "/occasions/weddings" },
         { name: "Parties", href: "/occasions/house-parties" },
-        { name: "For Business", href: "/business", primary: true },
+        { name: "For Business", href: "/business" },
         { name: "Venues", href: "/venues" },
-        { name: "Categories", href: "/categories" },
         { name: "Brands", href: "/brands" },
         { name: "New Arrivals", href: "/new-arrivals" },
-        { name: "Sale", href: "/deals", sale: true },
         { name: "Vendors", href: "/vendors" },
       ]
     : [
@@ -93,8 +99,9 @@ export const Header: React.FC<HeaderProps> = ({
                 <Icon.PiList size={22} />
               </button>
 
-              {/* Logo — hidden on mobile (search bar takes its place) */}
-              <div className="hidden lg:block shrink-0">
+              {/* Logo — compact wordmark stays visible on mobile so the brand
+                  is never hidden behind the hamburger; search shrinks around it. */}
+              <div className="shrink-0">
                 <HeaderLogo
                   tenant={tenant}
                   isMainSite={isMainSite}

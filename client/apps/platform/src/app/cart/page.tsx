@@ -20,14 +20,23 @@ import { useAuth } from '@/context/AuthContext';
 import { useTenant } from '@/context/TenantContext';
 import RecommendedForYou from '@/components/Shop/RecommendedForYou';
 import { FirstOrderPerkBanner } from '@/components/Banner';
+import { useFirstOrderPerk } from '@/context/FirstOrderPerkContext';
+import { describeFreeShippingMeter, resolveStandingThresholds } from '@/lib/promoCopy';
+import CartSkeleton from '@/components/Cart/CartSkeleton';
+import DeliveryEstimate from '@/components/Checkout/DeliveryEstimate';
 import { visibleSizeLabel } from '@/lib/visibleSizeLabel';
+import { formatNaira } from 'commerce-core';
+
+// Shared NGN money style (commerce-core) — one formatter across the cart,
+// wishlist, compare, account and order surfaces.
+const formatPrice = (price: number) => formatNaira(price);
 
 const CartPage = () => {
   const router = useRouter();
   const { isMainSite } = useTenant();
   const { isAuthenticated } = useAuth();
   const {
-    cartState, updateQuantity, removeFromCart, cartTotal, cartCount, clearCart,
+    cartState, cartStatus, updateQuantity, removeFromCart, cartTotal, cartCount, clearCart,
     validationMap, validating, validateCartItems, applyValidationUpdates, syncCartToServer,
   } = useCart();
   const { addToWishlist } = useWishlist();
@@ -40,6 +49,9 @@ const CartPage = () => {
   const [giftError, setGiftError] = useState('');
   const [startingGiftCheckout, setStartingGiftCheckout] = useState(false);
   const viewCartFired = useRef(false);
+  const deliveryItems = cartState.cartArray.flatMap(item => item.selectedSubProductId ? [{
+    subProductId: item.selectedSubProductId, sizeId: item.selectedSizeId, quantity: item.quantity,
+  }] : []);
 
   useEffect(() => {
     setIsClient(true);
@@ -86,14 +98,17 @@ const CartPage = () => {
     applyValidationUpdates();
   };
 
-  const FREE_DELIVERY_THRESHOLD = 2_000_000;
-  const shipping = useMemo(() => cartTotal >= FREE_DELIVERY_THRESHOLD ? 0 : 2500, [cartTotal]);
-  const remainingForFree = useMemo(() => Math.max(0, FREE_DELIVERY_THRESHOLD - cartTotal), [cartTotal]);
-  const freeShippingProgress = useMemo(() => Math.min(100, (cartTotal / FREE_DELIVERY_THRESHOLD) * 100), [cartTotal]);
-
-  const formatPrice = (price: number) => {
-    return '₦' + price.toLocaleString();
-  };
+  // Shared promo rules (audit item 3): thresholds come from the server's perk
+  // probe when loaded; copy states both program minimums and checkout.
+  const { perk: firstOrderPerk } = useFirstOrderPerk();
+  const standingThresholds = useMemo(
+    () => resolveStandingThresholds(firstOrderPerk),
+    [firstOrderPerk],
+  );
+  const freeMeter = useMemo(
+    () => describeFreeShippingMeter(cartTotal, standingThresholds, formatPrice),
+    [cartTotal, standingThresholds],
+  );
 
   const handleQuantityChange = (cartItemId: string, newQuantity: number) => {
     if (newQuantity <= 0) {
@@ -176,10 +191,19 @@ const CartPage = () => {
     router.push(checkoutPath);
   };
 
-  if (!isClient) {
+  // Never flash "Your cart is empty". The cart starts at [] and fills
+  // asynchronously (localStorage rehydration, or the server cart once auth
+  // resolves), so until `cartStatus === 'loaded'` an empty array means "we
+  // don't know yet" — render line-item placeholders, not the empty state.
+  // State machine: idle → loading → loaded(empty | items).
+  const cartReady = isClient && cartStatus === 'loaded';
+
+  if (!cartReady && cartCount === 0) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="animate-spin w-12 h-12 border-4 border-gray-200 border-t-gray-900 rounded-full"></div>
+      <div className="min-h-screen bg-gray-50">
+        <div className="container mx-auto px-3 sm:px-4 py-6 sm:py-8">
+          <CartSkeleton variant="page" rows={3} />
+        </div>
       </div>
     );
   }
@@ -315,18 +339,19 @@ const CartPage = () => {
         {/* Tenant cart delivery estimate */}
         {!isMainSite && (
         <div className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-xl sm:rounded-2xl p-4 mb-6 border border-green-100">
-          {remainingForFree > 0 ? (
+          {freeMeter.remaining > 0 ? (
             <div>
               <div className="flex items-center justify-between text-sm mb-2">
                 <span className="text-gray-600">
-                  Add <span className="font-bold text-green-600">{formatPrice(remainingForFree)}</span> for FREE shipping
+                  Add <span className="font-bold text-green-600">{formatPrice(freeMeter.remaining)}</span>{' '}
+                  {freeMeter.remainingTail}
                 </span>
-                <span className="text-green-600 font-medium">{Math.round(freeShippingProgress)}%</span>
+                <span className="text-green-600 font-medium">{Math.round(freeMeter.progress)}%</span>
               </div>
               <div className="w-full h-2.5 bg-white rounded-full overflow-hidden shadow-inner">
                 <motion.div
                   initial={{ width: 0 }}
-                  animate={{ width: freeShippingProgress + '%' }}
+                  animate={{ width: freeMeter.progress + '%' }}
                   transition={{ duration: 0.8, ease: 'easeOut' }}
                   className="h-full bg-gradient-to-r from-green-500 to-emerald-500 rounded-full"
                 />
@@ -340,7 +365,7 @@ const CartPage = () => {
               >
                 <Icon.PiCheckCircle size={24} />
               </motion.div>
-              <span className="font-semibold">You unlocked FREE shipping!</span>
+              <span className="font-semibold">{freeMeter.unlockedLabel}</span>
             </div>
           )}
         </div>
@@ -578,16 +603,14 @@ const CartPage = () => {
                     <span className="font-semibold text-green-700">−{formatPrice(totalSavings)}</span>
                   </div>
                 )}
-                <div className="flex justify-between">
+                {isMainSite && deliveryItems.length === cartState.cartArray.length ? (
+                  <DeliveryEstimate items={deliveryItems} />
+                ) : <div className="flex justify-between">
                   <span className="text-gray-500">Shipping</span>
                   <span className="font-medium">
-                    {isMainSite ? 'Calculated at checkout' : shipping === 0 ? (
-                      <span className="text-green-600">Free</span>
-                    ) : (
-                      formatPrice(shipping)
-                    )}
+                    Calculated at checkout
                   </span>
-                </div>
+                </div>}
                 <div className="flex justify-between text-xs text-gray-400">
                   <span>Tax</span>
                   <span>Calculated at checkout</span>
@@ -598,7 +621,7 @@ const CartPage = () => {
 
               <div className="flex justify-between text-base font-bold mb-6">
                 <span>{isMainSite ? 'Subtotal before delivery' : 'Total'}</span>
-                <span>{formatPrice(cartTotal + (isMainSite ? 0 : shipping))}</span>
+                <span>{formatPrice(cartTotal)}</span>
               </div>
 
               {giftError && <p role="alert" className="mb-3 text-sm text-red-700">{giftError}</p>}
@@ -617,6 +640,38 @@ const CartPage = () => {
               </div>
             </div>
           </div>
+        </div>
+
+        {/* Mobile persistent checkout — pinned above the bottom nav for the
+            whole scroll, so the CTA is reachable without scrolling to the
+            summary. z-[60] sits above the floating launchers (z-[45]/z-[55]);
+            the transparent click-through spacer keeps the bottom nav tappable
+            underneath. */}
+        <div className="lg:hidden sticky bottom-0 z-[60] pointer-events-none">
+          <div className="bg-white/95 backdrop-blur-md border-t border-gray-100 shadow-[0_-6px_24px_rgba(0,0,0,0.08)] px-3 sm:px-4 pointer-events-auto">
+            <div className="flex items-center gap-3 py-3">
+              <div className="min-w-0">
+                <p className="text-xs text-gray-500 leading-tight">
+                  {isMainSite ? 'Subtotal before delivery' : 'Total'}
+                </p>
+                <p className="text-sm font-bold text-gray-900 truncate">
+                  {formatPrice(cartTotal)}
+                </p>
+              </div>
+              <button
+                onClick={handleCheckout}
+                disabled={startingGiftCheckout}
+                className="flex-1 min-w-0 py-3 bg-gray-900 text-white font-semibold rounded-xl hover:bg-gray-800 transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+              >
+                <Icon.PiLockKey size={18} />
+                <span className="truncate">
+                  {startingGiftCheckout ? 'Saving gift options…' : 'Checkout'}
+                </span>
+              </button>
+            </div>
+          </div>
+          {/* Keep the fixed bottom nav visible and tappable below the bar. */}
+          <div className="h-[calc(52px+env(safe-area-inset-bottom))]" />
         </div>
       </div>
 

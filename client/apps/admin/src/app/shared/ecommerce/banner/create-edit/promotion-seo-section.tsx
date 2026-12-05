@@ -13,23 +13,53 @@
 
 import { useEffect, useState } from 'react';
 import { Button, Input, Textarea } from 'rizzui';
-import { PiMegaphoneBold, PiSparkleBold, PiArrowSquareOutBold } from 'react-icons/pi';
+import {
+  PiMegaphoneBold,
+  PiSparkleBold,
+  PiArrowSquareOutBold,
+} from 'react-icons/pi';
 import toast from 'react-hot-toast';
 import type { BannerFormData } from '@/types/banner.types';
 import { bannerService } from '@/services/banner.service';
 import { CollapsibleSection } from './form-fields';
 
-const STOREFRONT = (process.env.NEXT_PUBLIC_PLATFORM_URL || 'https://drinksharbour.com').replace(/\/+$/, '');
+const STOREFRONT = (
+  process.env.NEXT_PUBLIC_PLATFORM_URL || 'https://drinksharbour.com'
+).replace(/\/+$/, '');
 const SEO_TITLE_SUFFIX = ' | DrinksHarbour';
 
 function parseKeywords(text: string): string[] {
-  return [...new Set(text.split(',').map(k => k.trim().toLowerCase()).filter(Boolean))].slice(0, 10);
+  return [
+    ...new Set(
+      text
+        .split(',')
+        .map((k) => k.trim().toLowerCase())
+        .filter(Boolean)
+    ),
+  ].slice(0, 10);
 }
 
-function Counter({ value, max, ideal }: { value: string; max: number; ideal?: [number, number] }) {
+function Counter({
+  value,
+  max,
+  ideal,
+}: {
+  value: string;
+  max: number;
+  ideal?: [number, number];
+}) {
   const n = value.length;
-  const tone = n > max ? 'text-red-600' : ideal && n > 0 && (n < ideal[0] || n > ideal[1]) ? 'text-amber-600' : 'text-gray-400';
-  return <span className={`text-xs tabular-nums ${tone}`}>{n}/{max}</span>;
+  const tone =
+    n > max
+      ? 'text-red-600'
+      : ideal && n > 0 && (n < ideal[0] || n > ideal[1])
+        ? 'text-amber-600'
+        : 'text-gray-400';
+  return (
+    <span className={`text-xs tabular-nums ${tone}`}>
+      {n}/{max}
+    </span>
+  );
 }
 
 export function PromotionSeoSection({
@@ -42,12 +72,15 @@ export function PromotionSeoSection({
   token: string;
 }) {
   const [busy, setBusy] = useState(false);
-  const [keywordText, setKeywordText] = useState((formData.seoKeywords || []).join(', '));
+  const [keywordText, setKeywordText] = useState(
+    (formData.seoKeywords || []).join(', ')
+  );
 
   // Follow outside changes (load, AI generation) without fighting the user's typing.
   const keywordKey = (formData.seoKeywords || []).join(',');
   useEffect(() => {
-    if (parseKeywords(keywordText).join(',') !== keywordKey) setKeywordText((formData.seoKeywords || []).join(', '));
+    if (parseKeywords(keywordText).join(',') !== keywordKey)
+      setKeywordText((formData.seoKeywords || []).join(', '));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keywordKey]);
 
@@ -56,25 +89,39 @@ export function PromotionSeoSection({
   const pageDescription = formData.pageDescription || '';
   const seoTitle = formData.seoTitle || '';
   const seoDescription = formData.seoDescription || '';
-  const pageUrl = formData.slug ? `${STOREFRONT}/promotions/${formData.slug}` : '';
+  const pageUrl = formData.slug
+    ? `${STOREFRONT}/promotions/${formData.slug}`
+    : '';
 
   async function generate() {
     if (!imageUrl && !formData.title && !formData.description) {
-      toast.error('Upload the banner image first, so the AI can read the offer');
+      toast.error(
+        'Upload the banner image first, so the AI can read the offer'
+      );
       return;
     }
-    const hasCopy = pageTitle || pageDescription || seoTitle || seoDescription || keywordKey;
-    if (hasCopy && !window.confirm('Replace the current promotion page copy and SEO with AI-generated text?')) return;
+    const hasCopy =
+      pageTitle || pageDescription || seoTitle || seoDescription || keywordKey;
+    if (
+      hasCopy &&
+      !window.confirm(
+        'Replace the current promotion page copy and SEO with AI-generated text?'
+      )
+    )
+      return;
     setBusy(true);
     try {
-      const { data } = await bannerService.generatePromotionSeo({
-        imageUrl: imageUrl || undefined,
-        title: formData.title || undefined,
-        subtitle: formData.subtitle || undefined,
-        description: formData.description || undefined,
-        ctaText: formData.ctaText || undefined,
-        ctaLink: formData.ctaLink || undefined,
-      }, token);
+      const { data } = await bannerService.generatePromotionSeo(
+        {
+          imageUrl: imageUrl || undefined,
+          title: formData.title || undefined,
+          subtitle: formData.subtitle || undefined,
+          description: formData.description || undefined,
+          ctaText: formData.ctaText || undefined,
+          ctaLink: formData.ctaLink || undefined,
+        },
+        token
+      );
       set('pageTitle', data.pageTitle);
       set('pageDescription', data.pageDescription);
       set('seoTitle', data.seoTitle);
@@ -88,8 +135,12 @@ export function PromotionSeoSection({
     }
   }
 
-  const previewTitle = (seoTitle || pageTitle || formData.title || 'Promotion') + SEO_TITLE_SUFFIX;
-  const previewDescription = seoDescription || pageDescription || 'Add a meta description so search results show what the offer is.';
+  const previewTitle =
+    (seoTitle || pageTitle || formData.title || 'Promotion') + SEO_TITLE_SUFFIX;
+  const previewDescription =
+    seoDescription ||
+    pageDescription ||
+    'Add a meta description so search results show what the offer is.';
 
   return (
     <CollapsibleSection
@@ -101,10 +152,20 @@ export function PromotionSeoSection({
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-50 px-4 py-3">
           <p className="max-w-md text-sm text-amber-900">
-            AI reads the banner image and writes the headline, description and SEO. It only states what the artwork shows. Check the offer details before saving.
+            AI reads the banner image and writes the headline, description and
+            SEO. It only states what the artwork shows. Check the offer details
+            before saving.
           </p>
-          <Button type="button" size="sm" onClick={generate} isLoading={busy} disabled={busy || !token} className="gap-2">
-            <PiSparkleBold className="h-4 w-4" />Generate with AI
+          <Button
+            type="button"
+            size="sm"
+            onClick={generate}
+            isLoading={busy}
+            disabled={busy || !token}
+            className="gap-2"
+          >
+            <PiSparkleBold className="h-4 w-4" />
+            Generate with AI
           </Button>
         </div>
 
@@ -148,21 +209,41 @@ export function PromotionSeoSection({
           label="Keywords"
           placeholder="blue label promo abuja, johnnie walker deal"
           value={keywordText}
-          onChange={(e) => { setKeywordText(e.target.value); set('seoKeywords', parseKeywords(e.target.value)); }}
+          onChange={(e) => {
+            setKeywordText(e.target.value);
+            set('seoKeywords', parseKeywords(e.target.value));
+          }}
           helperText="Comma-separated, up to 10."
         />
 
         <div className="rounded-xl border border-gray-200 p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Search result preview</p>
-          <p className="mt-2 truncate text-xs text-gray-600">{pageUrl || `${STOREFRONT}/promotions/…`}</p>
-          <p className="mt-0.5 truncate text-lg leading-snug text-[#1a0dab]">{previewTitle}</p>
-          <p className="mt-0.5 line-clamp-2 text-sm text-gray-700">{previewDescription}</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+            Search result preview
+          </p>
+          <p className="mt-2 truncate text-xs text-gray-600">
+            {pageUrl || `${STOREFRONT}/promotions/…`}
+          </p>
+          <p className="mt-0.5 truncate text-lg leading-snug text-[#1a0dab]">
+            {previewTitle}
+          </p>
+          <p className="mt-0.5 line-clamp-2 text-sm text-gray-700">
+            {previewDescription}
+          </p>
           {pageUrl ? (
-            <a href={pageUrl} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline">
-              Open the promotion page<PiArrowSquareOutBold className="h-4 w-4" />
+            <a
+              href={pageUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
+            >
+              Open the promotion page
+              <PiArrowSquareOutBold className="h-4 w-4" />
             </a>
           ) : (
-            <p className="mt-3 text-xs text-gray-500">The page link appears after the banner is saved. It is live while the banner is active.</p>
+            <p className="mt-3 text-xs text-gray-500">
+              The page link appears after the banner is saved. It is live while
+              the banner is active.
+            </p>
           )}
         </div>
       </div>

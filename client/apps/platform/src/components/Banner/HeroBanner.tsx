@@ -8,6 +8,7 @@ import { motion, AnimatePresence, Variants, useReducedMotion } from 'framer-moti
 import { BannerClickLayer } from './banner-link';
 import { fetchWithAuth } from '@/lib/fetchWithAuth';
 import { bannerPlacementPath, viewportBannerDevice } from '@/lib/banner-request';
+import { DELIVERY_COPY } from '@/lib/deliveryCopy';
 import type { BannerData } from './hero-banner-types';
 
 interface HeroBannerProps {
@@ -102,6 +103,14 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
   // CTA would sit on top of the ones baked into the image.
   const hasCta = !!(cur.ctaText && cur.ctaLink && cur.ctaLink !== '#');
   const hasCopy = !!(cur.title || cur.subtitle || cur.description || hasCta);
+  const isHomeHero = placement === 'home_hero';
+  const hasMultipleSlides = slides.length > 1;
+  const showArrows = showControls && hasMultipleSlides;
+  const showDots = showIndicators && hasMultipleSlides;
+  const mobileCopySpacing = showArrows || showDots ? 'max-sm:pt-4 max-sm:pb-16' : 'max-sm:py-4';
+  const arrowPosition = isHomeHero
+    ? 'max-sm:bottom-2 sm:top-1/2 sm:-translate-y-1/2'
+    : 'top-1/2 -translate-y-1/2';
 
   // The gradient/vignette exists only to make overlay copy legible, so an
   // image-only banner defaults to none of it — otherwise a designed artwork
@@ -239,7 +248,7 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
   // frame) takes over.
   if (!hasSlides) {
     return loading ? (
-      <div className="relative w-full aspect-[2/1] max-h-[80vh] bg-[#1A1A2E] overflow-hidden">
+      <div className="relative w-full aspect-[2/1] min-h-[280px] max-h-[80vh] bg-[#1A1A2E] overflow-hidden">
         <div className="absolute inset-0 flex items-center justify-center">
           <div className="w-10 h-10 border-3 border-red-700/30 border-t-red-600 rounded-full animate-spin" />
         </div>
@@ -249,7 +258,7 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
 
   return (
     <div
-      className="relative w-full aspect-[2/1] max-h-[80vh] overflow-hidden"
+      className={`relative w-full aspect-[2/1] min-h-[280px] max-h-[80vh] overflow-hidden ${isHomeHero ? 'max-sm:grid max-sm:aspect-auto max-sm:max-h-none' : ''}`}
       role="region"
       aria-roledescription="carousel"
       aria-label="Promotional banners"
@@ -274,7 +283,9 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
             scale: { duration: 1.1, ease: [0.16, 1, 0.3, 1] },
             filter: { duration: 0.7, ease: [0.16, 1, 0.3, 1] },
           }}
-          className="absolute inset-0"
+          // Stack incoming and outgoing slides in one cell so mobile copy
+          // can set the frame height while both slides cross-fade.
+          className={`absolute inset-0 ${isHomeHero ? 'max-sm:relative max-sm:col-start-1 max-sm:row-start-1' : ''}`}
         >
           {/* Background — deepest parallax layer (background image) */}
           <div
@@ -360,30 +371,31 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
 
           {/* Content — omitted entirely for image-only banners */}
           {hasCopy && (
-          <div className={`pointer-events-none relative z-10 container mx-auto px-5 md:px-10 h-full flex ${contentPos(slide.contentPosition)}`}>
+          <div className={`pointer-events-none relative z-10 container mx-auto px-4 sm:px-5 md:px-10 h-full flex ${contentPos(slide.contentPosition)} ${isHomeHero ? `max-sm:h-auto max-sm:min-h-[280px] ${mobileCopySpacing}` : ''}`}>
             <motion.div
               variants={containerVariants}
               initial="initial"
               animate="animate"
               exit="exit"
-              className={`max-w-2xl ${textAlign(slide.textAlignment || 'left')}`}
+              className={`max-w-2xl ${textAlign(slide.textAlignment || 'left')} ${isHomeHero ? 'max-sm:min-w-0 max-sm:break-words' : ''}`}
             >
 
               {/* Badge */}
               {slide.subtitle && (
-                <motion.div variants={textVariants} className="mb-4">
-                  <span style={chromeBlur()} className="inline-flex items-center gap-2 px-4 py-2 bg-amber-400/12 rounded-full text-sm font-semibold text-amber-100 border border-amber-300/25 shadow-[0_2px_12px_rgba(245,176,66,0.18)]">
-                    <Icon.PiSparkleFill className="text-amber-300" size={13} />
-                    {slide.subtitle}
+                <motion.div variants={textVariants} className="mb-3 sm:mb-4">
+                  <span style={chromeBlur()} className="inline-flex items-center gap-2 px-3 py-1.5 sm:px-4 sm:py-2 bg-amber-400/12 rounded-full text-xs sm:text-sm font-semibold text-amber-100 border border-amber-300/25 shadow-[0_2px_12px_rgba(245,176,66,0.18)] max-w-full">
+                    <Icon.PiSparkleFill className="text-amber-300 shrink-0" size={13} />
+                    <span className={isHomeHero ? 'min-w-0 sm:truncate' : 'truncate'}>{slide.subtitle}</span>
                   </span>
                 </motion.div>
               )}
 
-              {/* Title — Kavoon display for cinematic hero presence */}
+              {/* Title — Kavoon display for cinematic hero presence. Mobile
+                  steps the scale down so a 360px frame can hold the copy. */}
               {slide.title && (
                 <motion.h2
                   variants={textVariants}
-                  className="text-3xl md:text-4xl lg:text-5xl xl:text-6xl font-black text-white mb-3 leading-[1.05] tracking-tight drop-shadow-[0_2px_24px_rgba(0,0,0,0.55)]"
+                  className={`text-2xl sm:text-3xl md:text-4xl lg:text-5xl xl:text-6xl font-black text-white mb-2 sm:mb-3 leading-[1.05] tracking-tight drop-shadow-[0_2px_24px_rgba(0,0,0,0.55)] ${isHomeHero ? 'sm:line-clamp-4' : 'line-clamp-4'}`}
                   style={{ fontFamily: "var(--font-kavoon), 'Kavoon', serif", color: slide.textColor }}
                 >
                   {slide.title}
@@ -394,7 +406,7 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
               {slide.description && (
                 <motion.p
                   variants={textVariants}
-                  className="text-base md:text-lg text-white/80 mb-6 max-w-lg leading-relaxed"
+                  className={`text-sm md:text-lg text-white/80 mb-4 sm:mb-6 max-w-lg leading-relaxed ${isHomeHero ? 'sm:line-clamp-3' : 'line-clamp-3'}`}
                   style={{ color: slide.textColor }}
                 >
                   {slide.description}
@@ -411,7 +423,7 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
                       rel="noopener noreferrer"
                       onClick={() => trackClick(slide._id)}
                       style={slide.ctaStyle === 'secondary' ? chromeBlur() : undefined}
-                      className={`pointer-events-auto inline-flex items-center gap-2 px-8 py-4 rounded-full font-bold text-sm transition-all duration-300 ${ctaClass(slide.ctaStyle)}`}
+                      className={`pointer-events-auto inline-flex items-center gap-2 px-5 py-3 sm:px-8 sm:py-4 rounded-full font-bold text-xs sm:text-sm transition-all duration-300 ${ctaClass(slide.ctaStyle)}`}
                     >
                       {slide.ctaText} <Icon.PiArrowRight size={16} />
                     </a>
@@ -420,7 +432,7 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
                       href={slide.ctaLink!}
                       onClick={() => trackClick(slide._id)}
                       style={slide.ctaStyle === 'secondary' ? chromeBlur() : undefined}
-                      className={`pointer-events-auto inline-flex items-center gap-2 px-8 py-4 rounded-full font-bold text-sm transition-all duration-300 ${ctaClass(slide.ctaStyle)}`}
+                      className={`pointer-events-auto inline-flex items-center gap-2 px-5 py-3 sm:px-8 sm:py-4 rounded-full font-bold text-xs sm:text-sm transition-all duration-300 ${ctaClass(slide.ctaStyle)}`}
                     >
                       {slide.ctaText} <Icon.PiArrowRight size={16} />
                     </Link>
@@ -434,7 +446,7 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
                 className="hidden sm:flex flex-wrap gap-3 mt-6"
               >
                 {[
-                  { icon: <Icon.PiTruck size={14} />, label: 'Free Delivery' },
+                  { icon: <Icon.PiTruck size={14} />, label: DELIVERY_COPY.compact },
                   { icon: <Icon.PiSealCheck size={14} />, label: 'Authentic Products' },
                   { icon: <Icon.PiLockKey size={14} />, label: 'Secure Checkout' },
                 ].map(({ icon, label }) => (
@@ -451,14 +463,14 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
       </AnimatePresence>
 
       {/* Nav arrows */}
-      {showControls && slides.length > 1 && (
+      {showArrows && (
         <>
           <motion.button
             initial={{ opacity: 0, x: -40 }} animate={{ opacity: 1, x: 0 }}
             whileHover={{ scale: 1.08 }} whileTap={{ scale: 0.92 }}
             onClick={handlePrev}
             style={chromeBlur()}
-            className="absolute left-4 top-1/2 -translate-y-1/2 z-20 w-11 h-11 md:w-13 md:h-13 rounded-full bg-black/30 border border-amber-300/25 flex items-center justify-center text-white hover:bg-black/50 hover:border-amber-300/50 transition-all"
+            className={`absolute left-1.5 sm:left-4 ${arrowPosition} z-20 w-11 h-11 md:w-13 md:h-13 rounded-full bg-black/30 border border-amber-300/25 flex items-center justify-center text-white hover:bg-black/50 hover:border-amber-300/50 transition-all`}
             aria-label="Previous slide"
           >
             <Icon.PiCaretLeft size={20} />
@@ -468,7 +480,7 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
             whileHover={{ scale: 1.08 }} whileTap={{ scale: 0.92 }}
             onClick={handleNext}
             style={chromeBlur()}
-            className="absolute right-4 top-1/2 -translate-y-1/2 z-20 w-11 h-11 md:w-13 md:h-13 rounded-full bg-black/30 border border-amber-300/25 flex items-center justify-center text-white hover:bg-black/50 hover:border-amber-300/50 transition-all"
+            className={`absolute right-1.5 sm:right-4 ${arrowPosition} z-20 w-11 h-11 md:w-13 md:h-13 rounded-full bg-black/30 border border-amber-300/25 flex items-center justify-center text-white hover:bg-black/50 hover:border-amber-300/50 transition-all`}
             aria-label="Next slide"
           >
             <Icon.PiCaretRight size={20} />
@@ -477,8 +489,8 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
       )}
 
       {/* Dots */}
-      {showIndicators && slides.length > 1 && (
-        <div className="absolute bottom-8 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2">
+      {showDots && (
+        <div className="absolute bottom-3 sm:bottom-8 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2">
           {slides.map((_, i) => (
             <button
               key={i}

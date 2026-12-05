@@ -5,6 +5,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import * as Icon from 'react-icons/pi';
+import { advertisedPriceOf } from 'commerce-core';
+import AdvertisedPrice from '@/components/beverage/AdvertisedPrice';
 
 interface SaleDiscount {
   value?: number;
@@ -34,8 +36,14 @@ interface OnSaleProduct {
     discount?: SaleDiscount;
     priceRange?: { min: number; max: number };
     sizes?: Array<{
+      _id?: string;
+      size?: string;
+      stock?: number;
+      availability?: string;
+      inStock?: boolean;
+      isDefault?: boolean;
       discount?: SaleDiscount;
-      pricing?: { websitePrice?: number; originalWebsitePrice?: number };
+      pricing?: { websitePrice?: number; originalWebsitePrice?: number; currencySymbol?: string };
     }>;
   }>;
   brand?: { name: string };
@@ -82,14 +90,6 @@ const OnSaleHighlight: React.FC<OnSaleHighlightProps> = ({ products }) => {
   const displayedProducts = isExpanded ? saleProducts : saleProducts.slice(0, 4);
 
   if (saleProducts.length === 0) return null;
-
-  const formatPrice = (price: number) => {
-    return new Intl.NumberFormat('en-NG', {
-      style: 'currency',
-      currency: 'NGN',
-      minimumFractionDigits: 0,
-    }).format(price);
-  };
 
   const getEmoji = (type: string) => {
     const emojis: Record<string, string> = {
@@ -145,23 +145,30 @@ const OnSaleHighlight: React.FC<OnSaleHighlightProps> = ({ products }) => {
         {/* Products Grid */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {displayedProducts.map((product, index) => {
-            // Use server-computed pricing from first on-sale availableAt entry
+            // Advertised price (audit 2026-12-04, docs/memory/
+            // advertised-price-consistency.md): the card shows the LOWEST
+            // purchasable variant price beside its bottle — "From ₦8,200 ·
+            // 20cl" when variants differ in price — via the shared primitive.
+            // The OFF badge and strikethrough belong to that same advertised
+            // bottle, never to a different size's sale, and the link carries
+            // ?size= so the product page opens preselected on it.
+            const advertised = advertisedPriceOf(product);
             const saleEntry = product.availableAt?.find(v => v.isOnSale);
-            const firstSize = saleEntry?.sizes?.[0];
-            const sizeDiscount = firstSize?.discount || saleEntry?.discount || {};
-            
-            // Use server-computed values directly
-            const currentPrice = firstSize?.pricing?.websitePrice ?? product.priceRange?.min ?? 0;
-            const originalPrice = firstSize?.pricing?.originalWebsitePrice ?? currentPrice;
-            const saleType = saleEntry?.saleType || sizeDiscount.type || 'percentage';
-            const hasDiscount = sizeDiscount.hasDiscount || (originalPrice > currentPrice && currentPrice > 0);
-            const fixedAmountOff = sizeDiscount.savings || (hasDiscount ? Math.round(originalPrice - currentPrice) : 0);
-            const discountPct = sizeDiscount.percentage || (hasDiscount ? Math.round((1 - currentPrice / originalPrice) * 100) : 0);
-            const salePrice = currentPrice;
-            
+            const saleType = saleEntry?.saleType || saleEntry?.discount?.type || 'percentage';
+            const price = advertised.price;
+            const originalPrice = advertised.originalPrice;
+            const hasDiscount = originalPrice !== null && price !== null && originalPrice > price;
+            const fixedAmountOff = hasDiscount ? Math.round(originalPrice - price) : 0;
+            const discountPct = hasDiscount ? Math.round((1 - price / originalPrice) * 100) : 0;
+
             // Determine badge style based on sale type
             const isFlashSale = saleType === 'flash_sale';
             const isFixed = saleType === 'fixed';
+
+            const base = `/product/${product.slug || product._id}`;
+            const productHref = advertised.isFrom && advertised.sizeId
+              ? `${base}?size=${encodeURIComponent(advertised.sizeId)}`
+              : base;
 
             return (
               <motion.div
@@ -171,7 +178,7 @@ const OnSaleHighlight: React.FC<OnSaleHighlightProps> = ({ products }) => {
                 transition={{ delay: index * 0.05 }}
                 className="group"
               >
-                <Link href={`/product/${product.slug || product._id}`}>
+                <Link href={productHref}>
                   <motion.div
                     whileHover={{ y: -4 }}
                     className="relative bg-white rounded-2xl overflow-hidden shadow-md hover:shadow-xl transition-all duration-300 border border-gray-100"
@@ -241,17 +248,13 @@ const OnSaleHighlight: React.FC<OnSaleHighlightProps> = ({ products }) => {
                         </p>
                       )}
 
-                      {/* Price */}
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-lg font-bold text-red-600">
-                          {formatPrice(salePrice)}
-                        </span>
-                        {hasDiscount && (
-                          <span className="text-sm text-gray-400 line-through">
-                            {formatPrice(originalPrice)}
-                          </span>
-                        )}
-                      </div>
+                      {/* Price — the advertised bottle always travels with
+                          its number (audit 2026-12-04) */}
+                      <AdvertisedPrice
+                        offer={advertised}
+                        className="text-lg font-bold text-red-600"
+                        originalClassName="text-sm text-gray-400 line-through"
+                      />
                     </div>
                   </motion.div>
                 </Link>

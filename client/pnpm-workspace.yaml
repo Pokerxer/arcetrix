@@ -1,6 +1,8 @@
 packages:
   - "apps/*"
   - "packages/*"
+  # arcetrix is a standalone npm app (own package-lock.json), not a workspace member
+  - "!apps/arcetrix"
 # Scripts must not silently reinstall or purge an existing development tree.
 verifyDepsBeforeRun: error
 allowBuilds:

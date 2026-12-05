@@ -149,6 +149,20 @@ const SYNONYMS = {
   bubbles:              ['sparkling', 'champagne', 'prosecco'],
   'g&t':                ['gin', 'tonic', 'gin tonic'],
   'g and t':            ['gin', 'tonic'],
+
+  // ── Common brand misspellings (storefront search robustness, 2026-12-05) ──
+  // Misspellings shoppers actually type for the catalogue's headline brands.
+  // The bounded single-edit name pattern (see catalogueNamePattern below)
+  // already retrieves 1-edit typos generically; these aliases cover the
+  // 2–3-edit misspellings a bounded edit distance cannot reach. Keys follow
+  // the preprocessQuery phrase rules: lowercase, space-split. Pinned in
+  // __tests__/searchRobustness.test.js and the platform search-robustness
+  // vitest suite.
+  jameon:               ['jameson'],
+  henseny:              ['hennessy'],
+  henessey:             ['hennessy'],
+  johny:                ['johnnie', 'johnnie walker'],
+  'don perion':         ['dom perignon'],
 };
 
 // ── Intent detection ─────────────────────────────────────────────────────────
@@ -232,6 +246,59 @@ function foldAccents(escapedPattern) {
 /** escapeRegex + foldAccents, the combination every search regex wants. */
 function toSearchPattern(term) {
   return foldAccents(escapeRegex(term));
+}
+
+// ── Catalogue name normalization (single definition) ─────────────────────────
+// Shared by the fuzzy ranking (catalogue-search-ranking.js re-exports these as
+// `normalize`/`tokens`) and the resilient name pattern below, so the retrieval
+// pattern and the ranking score always tokenize identically.
+
+/** NFKD-fold accents, lowercase, strip punctuation, collapse separators. */
+function normalizeText(value) {
+  return String(value || '').normalize('NFKD')
+    .replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+/** Deduplicated words of ≥2 letters, capped at 10 — the catalogue tokens. */
+function catalogueTokens(value) {
+  return [...new Set(normalizeText(value).split(/\s+/))]
+    .filter((word) => word.length >= 2).slice(0, 10);
+}
+
+// ── Resilient name pattern ────────────────────────────────────────────────────
+// Retrieval clause for the NAME field: word-start-anchored variants that stay
+// matched when the shopper's spelling is one bounded edit off ("jameon" →
+// Jameson), plus space-optional splits so a run-together query still finds the
+// spaced catalogue name ("seamoss" → "Sea Moss"). Originally lived in
+// catalogue-search-ranking.js; moved here so buildExpandedTextQuery can reuse
+// the same engine without an import cycle. Anchoring and the ≥4-letter /
+// non-numeric guards keep the added recall bounded — pinned in
+// __tests__/searchRobustness.test.js and the platform search-robustness suite.
+function catalogueNamePattern(rawQuery) {
+  const words = catalogueTokens(rawQuery).filter((word) => word.length <= 32);
+  const patterns = words.flatMap((word) => {
+    const variants = [toSearchPattern(word)];
+    if (word.length >= 4 && !/^\d+$/.test(word)) {
+      for (let index = 0; index < word.length; index++) {
+        const before = toSearchPattern(word.slice(0, index));
+        const after = toSearchPattern(word.slice(index + 1));
+        variants.push(`${before}[a-zà-ž]${after}`, `${before}${after}`,
+          `${before}[a-zà-ž]${toSearchPattern(word.slice(index))}`);
+        if (index < word.length - 1) {
+          variants.push(toSearchPattern(word.slice(0, index) + word[index + 1] + word[index] + word.slice(index + 2)));
+        }
+      }
+    }
+    // Space-optional splits: both halves stay ≥3 letters so the pattern
+    // cannot dissolve into a generic wildcard ("seamoss" → `sea[\s-]*moss`).
+    if (word.length >= 6) {
+      for (let index = 3; index <= word.length - 3; index++) {
+        variants.push(`${toSearchPattern(word.slice(0, index))}[\\s\\-]*${toSearchPattern(word.slice(index))}`);
+      }
+    }
+    return variants.map((pattern) => `(?:^|[\\s&'’._/-])${pattern}`);
+  });
+  return new RegExp(patterns.join('|') || '(?!)', 'i');
 }
 
 // ── Filler terms ──────────────────────────────────────────────────────────────
@@ -405,6 +472,16 @@ function buildExpandedTextQuery(rawQuery) {
     { sku:     new RegExp(`^${escapeRegex(originalQuery)}$`, 'i') },
   );
 
+  // Typo and space tolerance on the name field. The alternation above matches
+  // literal substrings only, so "jameon" (one edit off Jameson) found nothing
+  // and a run-together "seamoss" missed "Sea Moss". The resilient pattern is
+  // word-start anchored with bounded single-edit variants — the same bounded
+  // recall the staff catalogue search has always run on `name` — so it adds
+  // typo recall without turning the $match into a wildcard. Only the name
+  // field gets it: provenance and tasting-note prose must not match typos.
+  const namePattern = catalogueNamePattern(originalQuery);
+  if (namePattern.source !== '(?!)') clauses.push({ name: namePattern });
+
   // "2015" should find the 2015 vintage. vintage is a Number, so a regex would
   // never match it — compare numerically instead, and only for a bare year.
   if (/^\d{4}$/.test(originalQuery)) {
@@ -528,6 +605,9 @@ module.exports = {
   buildCatalogueTextQuery,
   detectIntents,
   buildRelevanceScore,
+  catalogueNamePattern,
+  normalizeText,
+  catalogueTokens,
   SYNONYMS,
   INTENTS,
   TYPE_HINTS,

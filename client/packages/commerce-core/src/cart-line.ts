@@ -21,15 +21,46 @@
  */
 
 /**
- * First in-stock size, falling back to the first when all are sold out.
+ * The standard/default size among `sizes`, mirroring `pickDefaultSizeFrom` in
+ * ./default-variant: an in-stock `isDefault` row, else the in-stock row closest
+ * to the median volume (ties → the lower volume), else the first row.
  *
  * Deliberately a copy of `pickDefaultSizeFrom` in ./default-variant rather than
  * an import: that module is loaded by plain `node --experimental-strip-types`
  * from the server-rendered product page, and an extensionless import of it
  * cannot be resolved there. `cart-line.test.mjs` asserts the two stay in step.
+ * (Previously a plain "first in-stock" copy — quick-add from a card then put
+ * the largest listed bottle in the cart while the card advertised the cheapest.)
  */
-const firstInStock = <T extends { stock?: number }>(sizes: T[]): T | null =>
-  sizes.length ? sizes.find((s) => (s?.stock ?? 0) > 0) ?? sizes[0] : null;
+const standardSize = <T extends { stock?: number; isDefault?: boolean; volumeMl?: number | null; volume?: number | null; size?: string | null }>(sizes: T[]): T | null => {
+  if (!sizes.length) return null;
+  const purchasable = sizes.filter((s) => (s?.stock ?? 0) > 0);
+  const pool = purchasable.length ? purchasable : sizes;
+  const flagged = pool.find((s) => s?.isDefault);
+  if (flagged) return flagged;
+  const parseLabel = (label?: string | null): number | null => {
+    const match = label ? /([\d.]+)\s*(ml|cl|l\b|ltr|litre|liter)/i.exec(String(label)) : null;
+    if (!match) return null;
+    const value = Number.parseFloat(match[1]);
+    if (!Number.isFinite(value) || value <= 0) return null;
+    const unit = match[2].toLowerCase();
+    return unit === 'cl' ? value * 10 : unit === 'ml' ? value : value * 1000;
+  };
+  const withVolume = pool
+    .map((s) => ({ s, ml: (typeof s.volumeMl === 'number' && s.volumeMl > 0 ? s.volumeMl : null) ?? (typeof s.volume === 'number' && s.volume > 0 ? s.volume : null) ?? parseLabel(s.size) }))
+    .filter((row): row is { s: T; ml: number } => row.ml !== null);
+  if (!withVolume.length) return pool[0];
+  const sorted = withVolume.map((row) => row.ml).sort((a, b) => a - b);
+  const mid = Math.floor((sorted.length - 1) / 2);
+  const median = sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid] + sorted[mid + 1]) / 2;
+  let best = withVolume[0];
+  for (const row of withVolume) {
+    const gap = Math.abs(row.ml - median);
+    const bestGap = Math.abs(best.ml - median);
+    if (gap < bestGap || (gap === bestGap && row.ml < best.ml)) best = row;
+  }
+  return best.s;
+};
 
 export interface CartLine {
   subProductId: string;
@@ -52,7 +83,7 @@ export interface ResolveCartLineOptions {
  *
  * Vendor choice: the requested `vendorId`, else the first vendor stocking the
  * requested `size`, else the first vendor. Size choice: the requested label
- * within that vendor, else the first in-stock size (`pickDefaultSizeFrom`, the
+ * within that vendor, else the standard/default size (`pickDefaultSizeFrom`, the
  * same rule the product page uses to pick its default variant).
  *
  * Returns `null` — never a partial line — when the product has no vendors or
@@ -77,7 +108,7 @@ export function resolveCartLine(
   const sizes: any[] = Array.isArray(vendor?.sizes) ? vendor.sizes : [];
   const chosen =
     (wantedSize && sizes.find((s) => s?.size === wantedSize)) ||
-    (!vendorId && !wantedSize && product.shoppingOffer && sizes.find(s => String(s._id) === product.shoppingOffer.sizeId)) || firstInStock<any>(sizes);
+    (!vendorId && !wantedSize && product.shoppingOffer && sizes.find(s => String(s._id) === product.shoppingOffer.sizeId)) || standardSize<any>(sizes);
 
   // Both ids or neither — a subProductId without its sizeId reads as "Out of
   // Stock" at validation, which is worse than an unvalidated line.

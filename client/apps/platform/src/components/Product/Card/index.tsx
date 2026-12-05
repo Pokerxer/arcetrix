@@ -21,7 +21,8 @@ import { ProductType } from '@/types/product.types';
 import { getInitials, VENDOR_PALETTE, vendorPaletteIndex } from '@/data/vendor-helpers';
 import { isProductInStock } from '@/utils/productStock';
 import { SameDayHint, TasteTags } from './CardExtras';
-import { resolveCartLine } from 'commerce-core';
+import { resolveCartLine, advertisedPriceOf, type AdvertisedOffer } from 'commerce-core';
+import AdvertisedPrice from '@/components/beverage/AdvertisedPrice';
 
 interface BeverageProduct {
   _id: string;
@@ -501,7 +502,7 @@ const ProductCard: React.FC<ProductProps> = ({ data, type = 'grid', priority = f
         discount: discountPct,
         weight: 0,
         dimensions: '',
-        shippingInfo: data.shippingInfo || 'Free shipping on orders over $50',
+        shippingInfo: data.shippingInfo || 'Delivery fee calculated at checkout',
         tags: (data.tags || []).map((tag) => tag.name),
         sku: productData.sku || productData.availableAt?.[0]?.sku,
         status: (data.status as any) || 'published',
@@ -556,6 +557,21 @@ const ProductCard: React.FC<ProductProps> = ({ data, type = 'grid', priority = f
   }, [data]);
 
   const productData = data as any;
+
+  // ── Advertised price (audit 2026-12-04) ────────────────────────────────────
+  // Every card shows the LOWEST purchasable variant price beside its bottle:
+  // "From ₦8,200 · 20cl" when variants differ in price, "₦26,000 · 70cl" when
+  // they don't. The same size is deep-linked (?size=) so the product page opens
+  // preselected on exactly the bottle the card advertised, and the quick-add
+  // puts that bottle in the cart. Server pricing only (availableAt payload).
+  const advertised = useMemo<AdvertisedOffer>(() => advertisedPriceOf(productData), [productData]);
+
+  const productHref = useMemo(() => {
+    const base = `/product/${mappedProduct.slug}`;
+    return advertised.isFrom && advertised.sizeId
+      ? `${base}?size=${encodeURIComponent(advertised.sizeId)}`
+      : base;
+  }, [mappedProduct.slug, advertised]);
 
   // Vendor (availableAt) derived state
   const vendors = isBeverageProduct(data) && Array.isArray(productData.availableAt) ? productData.availableAt : [];
@@ -801,9 +817,10 @@ const ProductCard: React.FC<ProductProps> = ({ data, type = 'grid', priority = f
     if (target.closest('button') || target.closest('a') || target.closest('.quick-shop-block')) {
       return;
     }
-    // Navigate to product page on card click
-    router.push(`/product/${mappedProduct.slug}`);
-  }, [mappedProduct.slug, router]);
+    // Navigate to product page on card click — carrying the advertised size
+    // when variants differ in price, so the page opens on the clicked price.
+    router.push(productHref);
+  }, [productHref, router]);
 
   // Mobile Add to Cart - uses first available size with enhanced feedback
   const [isAddingToCart, setIsAddingToCart] = useState(false);
@@ -818,7 +835,13 @@ const ProductCard: React.FC<ProductProps> = ({ data, type = 'grid', priority = f
       // `vendorSizes` is display-only — it drops each size's `_id`, so reading
       // the sizeId off it always yielded '' and every line added here came back
       // from /api/cart/validate as "Out of Stock". Resolve off the raw product.
-      const line = resolveCartLine(data, { vendorId: activeVendor });
+      // When variants differ in price the card advertised the cheapest bottle —
+      // quick-add must put THAT bottle (and its price) in the cart, not a
+      // larger one (audit 2026-12-04).
+      const line = resolveCartLine(data, {
+        vendorId: activeVendor,
+        ...(advertised.isFrom && advertised.sizeLabel ? { size: advertised.sizeLabel } : {}),
+      });
       const sizeToUse = line?.size || (vendorSizes.find((s: any) => s.stock > 0) || vendorSizes[0]).size;
       const vendorName = line?.vendorName || '';
 
@@ -837,7 +860,7 @@ const ProductCard: React.FC<ProductProps> = ({ data, type = 'grid', priority = f
         openModalCart();
       }, 300);
     }
-  }, [cartState, mappedProduct, vendorSizes, activeVendor, data, addToCart, updateQuantity, getCartItemId, openModalCart]);
+  }, [cartState, mappedProduct, vendorSizes, activeVendor, data, advertised, addToCart, updateQuantity, getCartItemId, openModalCart]);
 
   const [imageError, setImageError] = useState(false);
   
@@ -1286,7 +1309,7 @@ const ProductCard: React.FC<ProductProps> = ({ data, type = 'grid', priority = f
               </div>
               )}
 
-              <Link href={`/product/${mappedProduct.slug}`} className="block flex-grow">
+              <Link href={productHref} className="block flex-grow">
                 <h3 className="product-name text-sm md:text-base font-medium text-gray-900 transition-colors duration-300 hover:text-emerald-600 line-clamp-2 leading-tight group-hover:text-emerald-600">
                   {mappedProduct.name}
                 </h3>
@@ -1312,19 +1335,25 @@ const ProductCard: React.FC<ProductProps> = ({ data, type = 'grid', priority = f
 
               {isBeverageProduct(data) && <TasteTags flavorProfile={data.flavorProfile} className="mt-1.5" />}
 
-              {/* Enhanced Price Section */}
+              {/* Enhanced Price Section — the advertised price always names
+                  its bottle (audit 2026-12-04): "From ₦8,200 · 20cl" when
+                  variants differ in price (cheapest purchasable variant);
+                  otherwise the existing representative price chain keeps its
+                  server/client sale handling and only gains the qualifier. */}
               <div className="flex items-center justify-between mt-2 md:mt-3 gap-2">
                 <div className="flex items-center gap-1.5 md:gap-2 flex-wrap">
-                  <div className="flex items-center gap-1.5">
-                    <span className={`text-sm md:text-lg font-bold transition-transform duration-300 group-hover:scale-105 ${showStrikethrough ? 'text-red-600' : 'text-gray-900'}`}>
-                      {currencySymbol}{formatPrice(displayPrice)}
-                    </span>
-                    {showStrikethrough && (
-                      <span className="text-[10px] md:text-xs text-gray-400 line-through decoration-gray-400 decoration-2">
-                        {currencySymbol}{formatPrice(displayOriginalPrice)}
-                      </span>
-                    )}
-                  </div>
+                  <AdvertisedPrice
+                    offer={advertised.isFrom && advertised.price !== null ? advertised : {
+                      price: displayPrice || null,
+                      originalPrice: showStrikethrough ? displayOriginalPrice : null,
+                      sizeLabel: advertised.sizeLabel,
+                      sizeId: advertised.sizeId,
+                      isFrom: false,
+                      currencySymbol,
+                    }}
+                    className={`text-sm md:text-lg font-bold transition-transform duration-300 group-hover:scale-105 ${((advertised.isFrom ? advertised.originalPrice : displayOriginalPrice) ?? 0) > (advertised.isFrom ? advertised.price ?? 0 : displayPrice) ? 'text-red-600' : 'text-gray-900'}`}
+                    originalClassName="text-[10px] md:text-xs text-gray-400 line-through decoration-gray-400 decoration-2"
+                  />
                 </div>
 
               </div>
@@ -1476,7 +1505,7 @@ const ProductCard: React.FC<ProductProps> = ({ data, type = 'grid', priority = f
             </div>
 
             <div className="flex-1 min-w-0 py-1">
-              <Link href={`/product/${mappedProduct.slug}`}>
+              <Link href={productHref}>
                 <h3 className="product-name text-sm sm:text-base font-medium text-gray-900 duration-300 hover:text-emerald-600 line-clamp-2">
                   {mappedProduct.name}
                 </h3>
@@ -1499,14 +1528,19 @@ const ProductCard: React.FC<ProductProps> = ({ data, type = 'grid', priority = f
               )}
 
               <div className="flex items-center gap-2 mt-1.5 sm:mt-2 flex-wrap">
-                <span className={`text-sm sm:text-base font-bold ${showStrikethrough ? 'text-red-600' : 'text-gray-900'}`}>
-                  {currencySymbol}{formatPrice(displayPrice)}
-                </span>
-                {showStrikethrough && (
-                  <span className="text-xs text-gray-400 line-through">
-                    {currencySymbol}{formatPrice(displayOriginalPrice)}
-                  </span>
-                )}
+                {/* Advertised price + bottle qualifier (audit 2026-12-04) */}
+                <AdvertisedPrice
+                  offer={advertised.isFrom && advertised.price !== null ? advertised : {
+                    price: displayPrice || null,
+                    originalPrice: showStrikethrough ? displayOriginalPrice : null,
+                    sizeLabel: advertised.sizeLabel,
+                    sizeId: advertised.sizeId,
+                    isFrom: false,
+                    currencySymbol,
+                  }}
+                  className={`text-sm sm:text-base font-bold ${((advertised.isFrom ? advertised.originalPrice : displayOriginalPrice) ?? 0) > (advertised.isFrom ? advertised.price ?? 0 : displayPrice) ? 'text-red-600' : 'text-gray-900'}`}
+                  originalClassName="text-xs text-gray-400 line-through"
+                />
               </div>
 
               {/* Vendor info - Simplified */}

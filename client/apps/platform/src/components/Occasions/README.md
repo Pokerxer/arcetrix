@@ -850,3 +850,290 @@ below" ending with an explicit choice (two radio cards, 44px):
   `create-platform-seller-tenant.js`; override with `PLATFORM_SELLER_EMAIL`).
   111 order/WhatsApp tests pass. Still needs a deploy (user's call) for prod
   to hide DrinksHarbour from /vendors and to send the seller alerts.
+
+## Subpages use the planner math — 4 December 2026
+
+User request: /occasions/weddings, /corporate, /house-parties and /gifting must
+use the 7-step planner's calculation. They used their own share-per-row math
+(`GuestDrinkCalculator` + the CalcConfig rows in `Weddings/planning.ts`,
+`corporate/calcConfig.ts`, `house-parties/config.ts`): every row had its own
+share × drinks-per-guest × extra-hour rate, no shared alcohol pool, no
+children, no drinker %, no pace, no buffer, case rounding (6/12/24) and
+75cl water. Example, house party 60 guests × 4h: old beer 96 / water 120,
+planner beer 54 / water 132.
+
+- **One bridge:** `lib/occasionSubpagePlan.ts`. `subpageWizardState` builds a
+  real `WizardState` from occasion + guests + hours + pace + the page's five
+  drink checkboxes; `subpagePlan` runs the planner's own `livePlanLines`
+  (→ `categoryPlan`), `iceNeed`, `coolingNeed`, `staffNeed`. No copied math.
+- **Presets = the wizard's:** `occasionGuestProfile` (children from
+  `adultsPct`, `menPct`, `alcoholPct` from `OCCASION_PROFILES`) — the wizard's
+  occasion effect now calls the same function. Checkbox → type: toast →
+  Champagne & sparkling, wine, beer, spirits, alcohol-free → Non-alcoholic;
+  each type adds its `defaults` (same as a tap on the types step). Nothing
+  checked = all five types.
+- **`planning/GuestDrinkCalculator.tsx`** (weddings, corporate, house parties)
+  now takes `occasion`, `selection`, `heading`, `intro`; shows guests, hours,
+  pace, the preset line ("54 adults + 6 children, about 60% …"), one row per
+  planner category with its assumed container ("75cl bottles", "33cl
+  bottles", "1L cartons"), ice bags / chest coolers / servers, "Add to list"
+  (name + quantity only) and **"Open in the 7-step planner"**.
+- **Handoff:** `plannerHref` → `/occasions?occasion=…&guests=…&hours=…[&pace=…]
+  [&types=…][&budget=<band>]#occasion-planner`. `OccasionWizard` reads it with
+  `wizardDeepLinkPatch`: with guests it applies the preset + types' defaults and
+  clears saved typeScales / mixShares / weights / buffer / sparkling / brand
+  picks so the numbers equal the subpage's. `?occasion=` alone behaves as
+  before. Bad values are ignored. No prices, names or contacts travel.
+- **Gifting** has no guest plan, exactly like the wizard (`wizardConfigFor`
+  → null). The Recipients tab now offers "Open N recipients in the 7-step
+  planner": guests = recipient count, children 0, and the planned total as the
+  wizard's budget band (`budgetRangeFor`). Amounts never go in the URL.
+- **Tests:** `lib/occasionSubpagePlan.test.cjs` (parity per page, deep links,
+  bands) + one DOM parity test each in `Weddings/weddings-plan.test.cjs`,
+  `corporate/corporate.test.cjs`, `house-parties/house-parties.test.cjs`,
+  `gifting/gifting.test.cjs`. Planner suite 264/264; tsc clean; eslint 0 errors.
+- **Live check (4 Dec):** each page's numbers equal the wizard's live plan after
+  its link (e.g. weddings 60×4: champagne 3, sparkling 2, red 9, white 6,
+  beer 43, gin/whisky/brandy 1, soft 95, water 132, juice 16 — both sides;
+  house parties 25×6 lively via a real link click). No sideways scroll at 375px.
+
+Kept on purpose (no planner equivalent): cocktail recipes
+(`house-parties/cocktailPlan.ts`, pour-based ingredient bottles), gift ladder,
+hamper builder, gift finder, messages, recipient budgets, corporate shelves
+and sections. Not shown on subpages: the ≈ ₦ estimate and budget fit — they
+need the planner's live catalogue sample and brand picks; the handoff opens
+them with the same inputs. The CalcConfig rows remain only as the
+`wizardConfigFor` gate and `popular` top categories. `family/config.ts` has no
+page of its own.
+
+### /events uses the planner math too — 4 December 2026
+
+- **Bridge:** `lib/eventPlanRequirements.ts`. `eventWizardState` turns the
+  /events state (`eventType` → occasion, guests, children, hours, pace,
+  menPct, alcoholPct, `categories` — already fine ids) into a `WizardState`;
+  `eventRequirements` = `livePlanLines` units per category. `EventPlanner`
+  spreads those units across live offers with the unchanged
+  `allocateRequirement`. The old `computeSuggestions` (share rows + even split
+  across siblings) had no callers left and was removed from
+  `lib/wizardQuantities.ts` with its tests.
+- **Preset:** the event-type effect calls `occasionGuestProfile` (same code
+  as the wizard's occasion effect, incl. "guests not entered yet → keep
+  children").
+- **Water — decision: show it, like the wizard.** `categoryPlan` always adds
+  water; /events lists that line even when Water was not ticked, so totals
+  equal /occasions. `eventOfferCategories` adds `water` to the live-offer
+  fetch so it can be priced.
+- **Tests:** `lib/eventPlanRequirements.test.cjs` — per-category parity with
+  `livePlanLines` over 5 occasions/paces, parity with a subpage deep-link plan
+  (weddings 60×4 → beer 43, water 132), forced water, empty cases, and
+  "no `computeSuggestions`/`occasionProfileFor` in EventPlanner". Planner
+  suite 275/275; tsc clean; eslint 0 errors.
+- **Live check (4 Dec, :3002):** /events weddings 60 guests (6 children,
+  same as the wizard preset) × 4h, the wizard's 11 default drinks → per
+  category champagne 3, sparkling 2, red 9, white 6, beer 43, gin/whisky/
+  brandy 1, soft 95, water 132, juice 16 (offer lines summed) — identical to
+  `/occasions?occasion=weddings&guests=60&hours=4`. Juice-only showed water
+  132 too. 375px: the stage grid now has `grid-cols-1` — its implicit `auto`
+  column grew to 413px on Products/Review (long offer rows), clipped by the
+  body's `overflow-x:hidden`. All 7 stages fit at 375px now.
+- **Offer loading fixed (same day):** category taps used to refire every
+  category search per tap; on the slow local API they piled into the 3.5s
+  timeout and every line became a "sourcing request" until a reload. Now
+  `EventPlanner`'s offer effect is keyed on `eventOffersKey(...)` (sorted
+  search slugs only — event type, guest count and slug-sharing categories
+  such as red/white wine no longer refetch), debounced 600ms
+  (`OFFER_DEBOUNCE_MS`), and each superseded batch is aborted:
+  `loadEventOffers(ids, signal)` combines the caller's signal with the
+  per-search 3.5s timeout via `signalWithTimeout` (never `AbortSignal.any`).
+  `loadedOffersRef` is set only when a load really starts and cleared when one
+  is aborted, so a cleared timer never strands a key. Aborted results never
+  reach state. Tests: `lib/eventOffers.test.cjs` (+4; planner suite 279). Live: 10 taps 300ms apart →
+  one batch (6 searches, all 200), sidebar quantities equal
+  `eventRequirements` (beer+soft+juice: 179/95/16, water 132). Note the local
+  API itself is slow (a lone `wine` search took 10.7s), so a large batch can
+  still time out a few categories into sourcing lines; that is the API, not
+  the planner.
+
+## One calculator on every occasion page — 4 December 2026
+
+**Supersedes the two sections above** ("Subpages use the planner math" and
+"/events uses the planner math too"): those pages no longer have calculators of
+their own. User decision: every occasion page uses the /occasions 7-step
+calculator; keep hero + calculator + guide text and strip everything else.
+
+- **Routes:** `app/occasions/[occasion]/page.tsx` (weddings, corporate,
+  house-parties, gifting) renders `OccasionLandingPage`: a plain hero
+  (breadcrumb, `page.heading`, `page.intro`, "Plan your drinks" →
+  `#occasion-planner`), then `<OccasionWizard occasion={slug} scope={slug} />`,
+  then `page.sections` (guide text from `lib/commercialPages.ts`) and links to
+  the nested guides (`getOccasionSubpages`). `app/events/page.tsx` keeps its
+  hero and renders `<OccasionWizard scope="events" />` (no preset).
+- **Removed from those pages:** WeddingPage/WeddingPlanner/WeddingShopping,
+  the corporate/house-party/gifting tools and storefront heroes/shelves,
+  OccasionChatPlanner, OccasionCtaBand, OccasionBuyingSteps, SubpageNav,
+  the CommercialGuide brief aside + WhatsApp link, and `EventPlanner`.
+  Nested guide pages (`[occasion]/[subpage]`) are unchanged.
+- **Wizard props:** `occasion` presets a FRESH plan (also after "Start over");
+  `scope` gives each page its own sessionStorage slot
+  (`wizardStorageKey(scope)` → `drinksharbour-occasion-wizard:<scope>`), so a
+  plan on one page never overwrites another or /occasions (bare key). The
+  "restored your plan" banner ignores an occasion that only came from the
+  preset.
+- **Children follow the guest count (all pages, incl. /occasions):** the
+  occasion is chosen before guests, so its children share used to be applied
+  against 0 guests and stay 0. Now, while children still equal the occasion's
+  share of the previous guest count (customer hasn't set them), they follow
+  guests — weddings 60 → 6, also when typed digit by digit. Restored plans and
+  deep links keep their own numbers (`skipGuestProfileRef`).
+- **Old calculators DELETED (user-approved, same day):** 47 files no page
+  imported any more — all of `components/Events/`, `lib/eventOffers.ts`,
+  `lib/eventPlanRequirements.ts`, `lib/eventPlannerState.ts`, the
+  corporate/house-party/gifting tools + storefronts, WeddingPage/Planner/
+  Shopping/Hero/Help/ChatHelp/Quantities, GuestDrinkCalculator,
+  OccasionCtaBand, occasionOffers. Tests that only exercised them were removed
+  (event libs, occasionsDraft, wedding-chat, most of corporate/gifting/
+  house-parties/occasion-request, parts of weddings-plan, inline-wedding-ai,
+  occasionSubpagePlan's gifting test); `events.test.cjs` moved to `app/events/`.
+  Archive of the 47 files + affected tests, kept outside the repo:
+  `occasion-cleanup-backup.tgz` in the session scratchpad
+  (may be cleared on reboot).
+- **Kept although unused by any page (user chose "only the listed ones"):**
+  OccasionChat/ChatComposer/ChatEntry/ChatPlanner, OccasionPlanner,
+  OccasionShelf, SubpageInCopyLinks, plus what they import:
+  OccasionDrinksContext and Weddings `useWeddingAiChat`, `WeddingAiTranscript`,
+  `WeddingAiProductChoices`, `WeddingDrinkInterests`, `data.ts`.
+- **SEO kept:** each page's CollectionPage ItemList now lists its nested guide
+  links (the visible "More … guides" list); canonical, metadata and
+  BreadcrumbList unchanged. `app/seo-growth.test.cjs` occasion tests rewritten
+  for the new pages (they had been failing since the page change).
+- **Tests:** `weddings.test.cjs` now asserts all four routes render one h1,
+  one `#occasion-planner`, guide text, breadcrumb schema and no WhatsApp band
+  or chat; `events.test.cjs` asserts /events renders the wizard, not
+  EventPlanner. After the deletion: planner suite + seo-growth 263/263; tsc + eslint clean (warnings are in
+  untouched files). Live: all five pages render one calculator, correct preset,
+  no page overflow at 375px.
+
+## Occasion pages: design + SEO pass — 4 December 2026
+
+User asked for design, functionality and SEO on the four occasion pages and
+/events ("Full: SEO + design").
+
+- **Content lives in `lib/occasionLanding.ts`** (one place, tested in
+  `lib/occasionLanding.test.cjs`): per-occasion theme (CSS variables
+  `--occ-deep/accent/wash/ink`, never dynamic Tailwind), eyebrow, unique
+  planner H2 (`OccasionWizard` `title` prop), worked example, Q&A, section
+  headings. **Every number is computed with `subpagePlan`** (the planner's own
+  math), e.g. weddings 100 guests × 5 h → 275 water, 198 soft drinks, 90 beer,
+  33 juice, 18 red, 12 white, 5 champagne, 3 sparkling, 2 gin/whisky/brandy.
+  No prices anywhere in this copy.
+- **Layout (`OccasionLandingPage.tsx`):** hero in the occasion's colours with
+  the **pour sheet** (bar-chit worked example; gifting shows a "Have these
+  ready" gift card from `page.checklist` because gifting has no guest plan) →
+  calculator → guide with sticky "On this page" nav (desktop), sections,
+  "Common questions" (`<details>`, first open; the first answer is the computed
+  "how many drinks for N guests"), "Shop … drinks" links (`page.shelves`,
+  restores the /shop?category= internal links) and guide cards (subpage
+  title + description). 375px: no overflow.
+- **SEO:** descriptions rewritten to match the pages (plan → shop/send, ≤160,
+  unique; gifting keeps "personal message"). Word count ~350 → ~600–685.
+  No FAQPage schema on purpose: Google limits FAQ rich results to
+  government/health sites, so the Q&A is for readers and relevance only.
+  **/events** now targets the calculator intent ("how much drink"): new
+  title/description/H1, WebPage + BreadcrumbList via `GuideStructuredData`, a
+  "How the numbers are worked out" section (pace 0.75/1/1.25, 10% buffer,
+  `Math.ceil` units, water always planned — all checked in
+  `lib/occasionQuantityPlan.ts`/`wizardState.ts`) and links to the 4 occasion
+  pages. The buffer is NOT user-editable — don't claim it is.
+- **Tests:** planner + seo-growth + seo-audit filter 287/287; tsc + eslint
+  clean. Route tests that render these pages must stub `@/app/fonts`
+  (`next/font/local` is not a function under the plain Node loader).
+
+## Gifting has its own math — 4 December 2026
+
+User: "the gifting calculation should be different" → build it. Before this,
+the planner had NO gifting math (only a recipient count; the customer built
+the list by hand) and two notes pointed to a gifting toolkit deleted earlier
+the same day.
+
+- **`lib/giftingPlan.ts` (pure, tested in `lib/giftingPlan.test.cjs`):**
+  recipient GROUPS `{label, recipients, budget per gift, format, alcoholFree}`.
+  Formats: `single` = 1 bottle; `pair` = 1 bottle + 1 alcohol-free; `hamper` =
+  2 bottles + 1 alcohol-free (all-alcoholic when no alcohol-free drink is
+  chosen). Alcohol-free groups take only alcohol-free choices. Items share
+  across the chosen categories by largest remainder; **no buffer** (gifts are
+  counted); **water is never a gift**. `giftBudgetTotal` = Σ recipients ×
+  budget → mirrored into `state.budgetAmount` so live-offer sampling and the
+  budget tools work.
+- **Wiring:** `WizardState.giftGroups?` (sanitised on restore);
+  `livePlanLines` uses `giftingLines` for gifting (`plansQuantities(occasion)`
+  = guest-plan config OR gifting); `planningInputKey` includes the groups;
+  `liveWizardState` now runs for gifting; `BuildListStep` treats gifting like
+  a sized occasion (recommended lines, brand picks, estimate). Guests step
+  shows `GiftGroupsEditor` (up to 6 groups; `guests` mirrors the total;
+  validation "Add at least one recipient to a group."). Dead toolkit notes
+  replaced; build-step copy says "recipient groups" for gifting.
+- **Gifting page:** the pour sheet is now a real worked example (3 clients ×
+  hamper, 20 staff × bottle + alcohol-free, 5 alcohol-free → juice 28,
+  champagne 9, red wine 9, whisky 8) and the first Q&A explains the format
+  math. Live: build step showed red 13 / whisky 13 / juice 23 for 3 hampers +
+  20 pairs, priced from live offers; editor fits 375px.
+- **Not done:** gift packaging is still the Extras checkbox (not counted per
+  recipient); groups don't yet carry their own budget into per-group brand
+  suggestions (the total budget drives sampling).
+- Suite (planner + seo + landing + gifting filter) 292/292; tsc clean.
+
+### Gifting for just one person — 4 December 2026
+
+User: "there should be option for buying for just 1 person".
+- Event step (gifting): "Who is the gift for?" → **Just one person** /
+  **A group of people** (+ count) replaces "Number of guests".
+  `state.giftMode` ('one' | 'group'); when unset, `giftModeOf` infers 'one'
+  from `guests === '1'`. One person sets guests '1' and one group of 1.
+- Guests step (gifting, one person): heading "Your gift"; a single card
+  (Who is it for? optional, budget, format, alcohol-free) — no counter, no
+  groups; summary "One gift · N items — pick one drink" for a single bottle.
+  Groups mode heading "Your recipients". A single bottle across several
+  chosen drinks goes to the first in catalogue order — hence the hint.
+- Event-step error for gifting: "Choose one person, or enter how many people
+  you are buying for." Gifting page Q&A adds "Can I plan a gift for just one
+  person?". Tests in `lib/giftingPlan.test.cjs`; suite 293/293.
+
+## Occasion conversion audit pass — 5 December 2026
+
+End-to-end conversion-lens audit of the occasions domain (wizard, all four
+occasion pages, /events, request form, chat, server endpoints). Four fixes,
+all small; design language unchanged, nothing restructured:
+
+- **Cart-finish dead-end removed** (`wizard/steps/FinishChoice.tsx`): when the
+  shop could not take a single line, the "Add to cart" button was permanently
+  disabled and the agent request form never mounted (it appeared only after a
+  successful add) — the customer was told to "send these after adding the
+  rest", which was impossible. Now, when the stock check settles with zero
+  cart lines and ≥1 blocked row, the request form mounts immediately with the
+  whole list under "Send this list to our team instead."
+- **Stock-check pool can no longer hang** (`wizard/useOccasionCart.ts`): the
+  4-worker pool had no catch — one thrown product lookup left the plan on
+  "Checking each product's stock…" forever with an unhandled rejection. Each
+  want is now resolved under its own try/catch (failure = that row goes to our
+  team as "Could not check this product") and the pool has a belt-and-braces
+  `.catch` that settles unresolved wants the same way.
+- **Sign-in returns to the page the planner is on**
+  (`OccasionRequestForm.tsx`): `occasionReturnPath()` sends /events visitors
+  to /occasions after sign-in — a different wizard scope, so their plan did
+  not restore and no form was in sight. The sign-in link now uses the current
+  pathname (+hash) once mounted; SSR keeps the occasion fallback for no-JS.
+- **Mobile breakdown sheet is a proper non-modal dialog**
+  (`wizard/EstimateSidebar.tsx`): it declared `aria-modal="true"` with no
+  focus management or Escape. Now: focus moves to the close button on open,
+  Escape closes, focus returns to the toggle button, and `aria-modal` is gone
+  (the page behind stays live — same stance as the pane, unlike the
+  PostSendChat modal, which is a true modal with a trap).
+
+Tests: four new cases in `occasions.test.cjs` (dead-end form offered; a thrown
+stock check settles as a blocked row instead of an endless spinner; /events
+sign-in round trip keeps its return path; the sheet's dialog semantics).
+Planner suite 19/19 here + chat 16/16 + lib 188/188 + corporate/gifting/
+house-parties/catalogueOffers + events all green; platform typecheck clean,
+lint 0 errors (51 pre-existing warnings), `test:shop` 192/192. Server
+untouched: every `/api/occasion-requests` route is `protect` + `authorize`
+gated with its own rate limiters — nothing public to allowlist.

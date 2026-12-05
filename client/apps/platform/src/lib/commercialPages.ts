@@ -35,7 +35,7 @@ export const occasionPages: CommercialPage[] = [
     slug: 'weddings', path: '/occasions/weddings', label: 'Weddings',
     title: 'Wedding Drinks in Abuja | Reception & Bulk Orders',
     heading: 'Wedding drinks in Abuja',
-    description: 'Shop champagne, wine, beer and non-alcoholic drinks for your Abuja wedding. Share your guest count and venue for help with bulk quantities and delivery.',
+    description: 'Plan wedding drinks for your Abuja reception: guest-based quantities for champagne, wine, beer and soft drinks, then shop the bottles or send your list.',
     intro: 'Shop drinks for the toast, the reception and the traditional engagement. Share your guest list size, budget and venue for help with quantities, stock and delivery.',
     sections: [
       { heading: 'Separate the toast from the meal', text: 'A toast and a full reception need different drinks plans. Choose sparkling wine or champagne for the toast, then match red, white or rosé wine to your menu and guest preferences. Compare the exact labels and bottle sizes.' },
@@ -49,7 +49,7 @@ export const occasionPages: CommercialPage[] = [
     slug: 'corporate', path: '/occasions/corporate', label: 'Corporate events',
     title: 'Corporate Event Drinks & Gifts in Nigeria',
     heading: 'Drinks for corporate events in Nigeria',
-    description: 'Plan corporate drinks orders in Nigeria. Compare wine, spirits and non-alcoholic choices for office events and client gifts; enquire about stock and delivery.',
+    description: 'Plan drinks for corporate events and client gifts in Nigeria: guest-based quantities for wine, spirits and alcohol-free drinks, then shop or send a brief.',
     intro: 'Choose drinks for a client reception, team gathering or business gift. Start with your company’s preferences and budget, then compare available bottles and ask about your delivery requirements.',
     sections: [
       { heading: 'Write a purchasing brief', text: 'Agree the budget, approved drink types, quantities and delivery deadline with your team. Include non-alcoholic choices and confirm the workplace or venue’s alcohol policy before selecting bottles.' },
@@ -63,7 +63,7 @@ export const occasionPages: CommercialPage[] = [
     slug: 'house-parties', path: '/occasions/house-parties', label: 'House parties',
     title: 'Party Drinks in Abuja | Birthdays & House Parties',
     heading: 'Party drinks in Abuja',
-    description: 'Shop beer, wine, cocktail spirits and soft drinks for Abuja parties and birthdays. Compare prices or send your brief for quantity and delivery checks.',
+    description: 'Plan party drinks in Abuja: beer, wine, spirits and soft drinks sized to your guest count and hours, then shop the bottles or send your list to our team.',
     intro: 'Stock the cooler, set up a cocktail table or shop for a birthday toast. Buy drinks for your house party or share your guest count, budget and date with our team.',
     sections: [
       { heading: 'Choose a simple serving plan', text: 'A small wine and beer selection is easier to organise than a large cocktail menu. If you are mixing drinks, choose the recipes first so you can budget for the required spirits and mixers without buying unrelated bottles.' },
@@ -77,7 +77,7 @@ export const occasionPages: CommercialPage[] = [
     slug: 'gifting', path: '/occasions/gifting', label: 'Gifting',
     title: 'Drinks Gift Delivery in Abuja',
     heading: 'Send a drinks gift in Abuja',
-    description: 'Shop wine, champagne, whisky and non-alcoholic gifts in Abuja. Add a personal message and check gift packaging and delivery options before you pay.',
+    description: 'Send a drinks gift in Abuja: wine, champagne, whisky or alcohol-free bottles with a personal message. Plan one gift or a whole team’s in a single list.',
     intro: 'Choose something they’ll love, add a personal message and send it to their door. Shop wine, champagne, whisky and non-alcoholic drinks for birthdays, thank-yous and celebrations.',
     sections: [
       { heading: 'Match the recipient’s preferences', text: 'Start with the styles they enjoy. Check the bottle’s origin, tasting notes and ABV where supplied. If you are unsure about alcohol preferences, consider a non-alcoholic option rather than assuming a spirit is appropriate.' },

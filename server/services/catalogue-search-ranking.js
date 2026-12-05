@@ -1,10 +1,13 @@
 'use strict';
 
-const { preprocessQuery, toSearchPattern } = require('./semanticSearch.service');
-const normalize = (value) => String(value || '').normalize('NFKD')
-  .replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-const tokens = (value) => [...new Set(normalize(value).split(/\s+/))]
-  .filter((word) => word.length >= 2).slice(0, 10);
+const { preprocessQuery, toSearchPattern, catalogueNamePattern, normalizeText, catalogueTokens } = require('./semanticSearch.service');
+
+// The catalogue tokenization and the bounded fuzzy name pattern live in
+// semanticSearch.service.js (single definition — buildExpandedTextQuery reuses
+// the same pattern for the storefront retrieval clause). Re-exported here so
+// existing consumers keep their import paths.
+const normalize = normalizeText;
+const tokens = catalogueTokens;
 
 // Damerau-Levenshtein also recognizes adjacent transpositions, e.g. "walkre".
 function distance(left, right) {
@@ -28,7 +31,10 @@ function wordScore(query, word) {
   if (word.startsWith(query)) return 0.95;
   if (query.length < 4 || /^\d+$/.test(query)) return 0;
   const edits = distance(query, word);
-  return edits <= (query.length >= 7 ? 2 : 1) && edits / Math.max(query.length, word.length) <= 0.3
+  // 2 edits reach the 6-letter misspellings shoppers actually type
+  // ("perion" → "perignon", "johnny" → "johnnie"); the 30% ratio cap keeps
+  // the looseness bounded (pinned in __tests__/searchRobustness.test.js).
+  return edits <= (query.length >= 6 ? 2 : 1) && edits / Math.max(query.length, word.length) <= 0.3
     ? 1 - edits / Math.max(query.length, word.length) : 0;
 }
 
@@ -78,24 +84,9 @@ function rankCatalogueProducts(products, rawQuery) {
       || String(a._id).localeCompare(String(b._id)));
 }
 
-// Bounded, escaped single-edit patterns retrieve candidates even before ranking.
-function catalogueNamePattern(rawQuery) {
-  const patterns = tokens(rawQuery).filter((word) => word.length <= 32).flatMap((word) => {
-    const variants = [toSearchPattern(word)];
-    if (word.length >= 4 && !/^\d+$/.test(word)) {
-      for (let index = 0; index < word.length; index++) {
-        const before = toSearchPattern(word.slice(0, index));
-        const after = toSearchPattern(word.slice(index + 1));
-        variants.push(`${before}[a-zà-ž]${after}`, `${before}${after}`,
-          `${before}[a-zà-ž]${toSearchPattern(word.slice(index))}`);
-        if (index < word.length - 1) {
-          variants.push(toSearchPattern(word.slice(0, index) + word[index + 1] + word[index] + word.slice(index + 2)));
-        }
-      }
-    }
-    return variants.map((pattern) => `(?:^|[\\s&'’._/-])${pattern}`);
-  });
-  return new RegExp(patterns.join('|') || '(?!)', 'i');
-}
+// catalogueNamePattern is defined in semanticSearch.service.js and imported at
+// the top of this file (single definition, shared with the storefront text
+// query). Re-exported unchanged below for the existing consumers
+// (catalogue-search.service.js, __tests__/catalogueSmartSearch.test.js).
 
 module.exports = { rankCatalogueProducts, catalogueNamePattern, normalize };

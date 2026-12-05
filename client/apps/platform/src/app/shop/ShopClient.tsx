@@ -20,6 +20,7 @@ import ShopHeroBanner from '@/components/Shop/ShopHeroBanner';
 import ShopHeroCarousel from '@/components/Shop/ShopHeroCarousel';
 import * as Icon from 'react-icons/pi';
 import RecommendedForYou from '@/components/Shop/RecommendedForYou';
+import { formatNaira } from 'commerce-core';
 import { viewItemListEvent, type GTagItem } from '@/lib/gtag';
 import {
   buildShopBrowseRequest,
@@ -480,7 +481,8 @@ function ShopPageContent({
     !maxPriceParam &&
     !minABVParam &&
     !maxABVParam &&
-    !minRatingParam;
+    !minRatingParam &&
+    searchParams.get('inStock') !== 'false';
 
   // Entity selections resolve uploaded artwork in ShopHeroBanner, which uses
   // the main shop banners when no artwork is available. Category,
@@ -693,6 +695,10 @@ function ShopPageContent({
                     const price = size?.pricing?.websitePrice ?? p.priceRange?.min ?? 0;
                     const orig  = size?.pricing?.originalWebsitePrice ?? 0;
                     const image = p.images?.[0]?.url || p.thumbnail || p.featuredImage;
+                    // The discounted price and the bottle it belongs to are the
+                    // same row's data — always render them together
+                    // (audit 2026-12-04: no bare prices on ad surfaces).
+                    const sizeLabel = size?.size ?? size?.displayName ?? null;
                     return (
                       <a
                         key={p._id}
@@ -706,18 +712,21 @@ function ShopPageContent({
                         )}
                         <div className="min-w-0 flex-1">
                           <p className="text-xs font-semibold text-gray-800 truncate leading-tight">{p.name}</p>
-                          <div className="flex items-center gap-1 mt-0.5">
+                          <div className="flex items-center gap-1 mt-0.5 flex-wrap">
                             {pct > 0 && (
                               <span className="bg-red-600 text-white text-[9px] font-black px-1 py-0.5 rounded">
                                 -{pct}%
                               </span>
                             )}
                             {price > 0 && (
-                              <span className="text-[10px] font-bold text-gray-900">₦{price.toLocaleString()}</span>
+                              <span className="text-[10px] font-bold text-gray-900">{formatNaira(price)}</span>
+                            )}
+                            {sizeLabel && (
+                              <span className="text-[9px] text-gray-500 font-medium">· {sizeLabel}</span>
                             )}
                           </div>
                           {orig > price && (
-                            <span className="text-[9px] text-gray-400 line-through">₦{orig.toLocaleString()}</span>
+                            <span className="text-[9px] text-gray-400 line-through">{formatNaira(orig)}</span>
                           )}
                         </div>
                       </a>

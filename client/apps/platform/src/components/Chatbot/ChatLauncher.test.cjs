@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const ts = require('typescript');
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
+const Module = require('node:module');
 
 // Compile local TS/TSX without adding a test framework to the storefront.
 for (const ext of ['.ts', '.tsx']) {
@@ -15,6 +16,15 @@ for (const ext of ['.ts', '.tsx']) {
     module._compile(outputText, filename);
   };
 }
+
+// SSR harness has no App Router and no bundler alias resolution: stub the two
+// imports the floating WhatsApp button needs so its layout tests can render.
+const originalModuleLoad = Module._load;
+Module._load = function (request, parent, isMain) {
+  if (request === 'next/navigation') return { usePathname: () => '/' };
+  if (request === '@/lib/whatsappClickTracking') return { trackWhatsAppClick: () => {} };
+  return originalModuleLoad.call(Module, request, parent, isMain);
+};
 
 test('closed launcher offers Ask AI without automatically rendering the invitation', () => {
   const Launcher = require('./ChatLauncher.tsx').default;
@@ -59,7 +69,8 @@ test('WhatsApp nav link keeps the configured destination and safe external navig
 test('floating WhatsApp sits at the left on mobile, away from Ask AI', () => {
   const WhatsAppButton = require('../WhatsApp/WhatsAppButton.tsx').default;
   const html = renderToStaticMarkup(React.createElement(WhatsAppButton));
-  assert.match(html, /^<div class="[^"]*left-4/);
+  // Audit 2026-12: the mobile inset tightened to left-3 (desktop stays left-5).
+  assert.match(html, /^<div class="[^"]*left-3 sm:left-4/);
   assert.doesNotMatch(html, /^<div class="[^"]*hidden/);
   assert.match(html, /safe-area-inset-bottom/);
 });

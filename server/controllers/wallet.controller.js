@@ -155,6 +155,13 @@ const verifyFundWallet = asyncHandler(async (req, res) => {
 
 // POST /api/wallet/pay — debit the wallet to pay for a checkout order
 const payWithWallet = asyncHandler(async (req, res) => {
+  // Verify the checkout total against server-priced items BEFORE the wallet
+  // is debited — the debit must equal the total the order write will resolve.
+  if (req.body.checkout) {
+    await require('../services/checkoutAmountGuard').verifyCheckoutAmount({
+      ...req.body.checkout, amount: req.body.amount, user: req.user, req,
+    });
+  }
   const result = await require('../services/checkoutDebit').pay('wallet', req.user._id, req.body.amount, null, req.get('Idempotency-Key'));
   return successResponse(res, result, 'Wallet payment successful');
 });

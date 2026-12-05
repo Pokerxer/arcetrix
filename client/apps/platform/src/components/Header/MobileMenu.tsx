@@ -34,15 +34,18 @@ const CATEGORIES = [
 ];
 
 const SUPPORT_LINKS = [
-  { name: "FAQs",          href: "/faqs",           icon: Icon.PiQuestion  },
-  { name: "Track Order",   href: "/order-tracking", icon: Icon.PiTruck     },
-  { name: "Shipping Info", href: "/shipping-info",  icon: Icon.PiPackage   },
-  { name: "Contact Us",    href: "/contact",        icon: Icon.PiEnvelope  },
+  { name: "FAQs",          href: "/faqs",          icon: Icon.PiQuestion  },
+  { name: "Shipping Info", href: "/shipping-info", icon: Icon.PiPackage   },
+  { name: "Contact Us",    href: "/contact",       icon: Icon.PiEnvelope  },
 ];
 
 const NAV_ICONS: Record<string, React.ElementType> = {
   "Home":         Icon.PiHouse,
   "Shop":         Icon.PiStorefront,
+  "Categories":   Icon.PiGridFour,
+  "Deals":        Icon.PiTag,
+  "Delivery":     Icon.PiTruck,
+  "Track Order":  Icon.PiTruck,
   "For Business": Icon.PiBuildings,
   "Send a gift":  Icon.PiGift,
   "Weddings":     Icon.PiChampagne,
@@ -296,7 +299,7 @@ export const MobileMenu: React.FC<MobileMenuProps> = ({
                   <details className="group">
                     <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-gray-700 focus-visible:outline-2 focus-visible:outline-[#b20202] [&::-webkit-details-marker]:hidden">
                       <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-gray-100"><Icon.PiCompass size={16} aria-hidden /></span>
-                      Browse
+                      More
                       <Icon.PiCaretDown size={14} aria-hidden className="ml-auto group-open:rotate-180" />
                     </summary>
                     <div className="ml-5 border-l border-gray-200 pl-2">

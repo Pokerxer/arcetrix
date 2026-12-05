@@ -162,8 +162,11 @@ test('the shop list asks for every size field its own pricing math reads', async
 test('a size with no override still gets the product-level markup and clamp', async (t) => {
   const { pricing } = await listPricingFor(t, baseSize());
 
+  // The clamp is observable in the retail price; the platform cost basis that
+  // produces it must NOT be on the public payload (see
+  // relatedPublicPayload.test.js).
   assert.equal(pricing.websitePrice, PRICE_WITHOUT_OVERRIDE);
-  assert.equal(pricing.platformCostPrice, 172500);
+  assert.equal('platformCostPrice' in pricing, false);
 });
 
 test("a size's wholesale price is still the platform cost basis in the list", async (t) => {
@@ -182,5 +185,6 @@ test("a size's wholesale price is still the platform cost basis in the list", as
 test('selling-price markup list retains a product percentage and ignores old markup overrides', async t => {
   const { pricing } = await listPricingFor(t, baseSize({ sellingPrice: 100000, costPrice: 90000, sellingPriceMarkupOverridePct: 25, platformMarkupOverridePct: 90 }), { tenant: { revenueModel: 'selling_price_markup', sellingPriceMarkupPercentage: 20 } });
   assert.equal(pricing.websitePrice, 125000);
-  assert.equal(pricing.platformCostPrice, 100000);
+  // The economics that produced that retail price stay internal.
+  assert.equal('platformCostPrice' in pricing, false);
 });

@@ -15,6 +15,7 @@ function load(file) {
     if (request === '@/components/UI/OptimizedImage') return { __esModule: true, default: ({ priority, fill, unoptimized, ...props }) => React.createElement('img', props) };
     if (request === '@/lib/fetchWithAuth') return { fetchWithAuth: (...args) => fetch(...args) };
     if (request === '@/lib/banner-request') return load(require('node:path').resolve(__dirname, '../../lib/banner-request.ts'));
+    if (request === '@/lib/deliveryCopy') return load(require('node:path').resolve(__dirname, '../../lib/deliveryCopy.ts'));
     return require(request);
   };
   fixture._compile(ts.transpileModule(fs.readFileSync(file, 'utf8'), {
@@ -32,4 +33,31 @@ test('complete homepage banner seed renders its image before client JavaScript r
 test('complete empty banner seed does not show a spinner that later collapses', () => {
   const Hero = load(__dirname + '/HeroBanner.tsx').default;
   assert.equal(renderToStaticMarkup(React.createElement(Hero, { initialBanners: [], initialBannersComplete: true })), '');
+});
+test('homepage copy can grow on narrow screens and stays clear of carousel controls', () => {
+  const Hero = load(__dirname + '/HeroBanner.tsx').default;
+  const promotion = {
+    ...image,
+    title: 'Celebrate the festive season with DrinksHarbour',
+    subtitle: 'Festive collection for friends, family and colleagues',
+    description: 'Explore whisky, wine and champagne for your celebrations. Compare bottle sizes and choose a delivery option for your address.',
+    ctaText: 'Shop the festive collection',
+    ctaLink: '/shop',
+    contentPosition: 'bottom-left',
+  };
+  const html = renderToStaticMarkup(React.createElement(Hero, {
+    initialBanners: [promotion, { ...image, _id: 'second' }],
+    initialBannersComplete: true,
+  }));
+  assert.match(html, /class="[^"]*max-sm:grid[^"]*" role="region"/);
+  assert.match(html, /max-sm:relative max-sm:col-start-1 max-sm:row-start-1/);
+  assert.match(html, /max-sm:pb-16/);
+  assert.match(html, /max-sm:bottom-2[^"]*" aria-label="Previous slide"/);
+  assert.match(html, /sm:line-clamp-3[^>]*>Explore whisky/);
+  assert.match(html, /href="\/shop"[^>]*>Shop the festive collection/);
+
+  const shop = renderToStaticMarkup(React.createElement(Hero, {
+    placement: 'shop', initialBanners: [promotion], initialBannersComplete: true,
+  }));
+  assert.doesNotMatch(shop, /max-sm:grid|sm:line-clamp-3/);
 });

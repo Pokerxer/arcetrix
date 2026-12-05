@@ -384,8 +384,10 @@ function SourceProductSearch({
 
 export default function StockTransferCreate({
   editId,
+  saleSourceId,
 }: {
   editId?: string;
+  saleSourceId?: string;
 }) {
   const router = useRouter();
   const { data: session } = useSession();
@@ -401,6 +403,7 @@ export default function StockTransferCreate({
   const [notes, setNotes] = useState('');
   const [scheduledDate, setScheduledDate] = useState('');
   const [currency, setCurrency] = useState('NGN');
+  const [internalSale, setInternalSale] = useState<boolean | undefined>(saleSourceId ? true : undefined);
   const [deliveryCharge, setDeliveryCharge] = useState(0);
   const [saving, setSaving] = useState(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -414,7 +417,7 @@ export default function StockTransferCreate({
   const [stockError, setStockError] = useState(false);
   const [stockRefresh, setStockRefresh] = useState(0);
   // Bulk pricing controls: seed/re-seed every line from the chosen source.
-  const [priceMode, setPriceMode] = useState<'cost' | 'wholesale'>('cost');
+  const [priceMode, setPriceMode] = useState<'cost' | 'wholesale'>(saleSourceId ? 'wholesale' : 'cost');
   const [bulkTax, setBulkTax] = useState('');
   // Draft hydration for edit mode.
   const [hydrating, setHydrating] = useState(!!editId);
@@ -437,10 +440,16 @@ export default function StockTransferCreate({
     setWarehousesLoading(true);
     warehouseService
       .getWarehouses(token, { isActive: true })
-      .then((res) => setWarehouses(res.data ?? []))
+      .then((res) => {
+        const locations = res.data ?? [];
+        setWarehouses(locations);
+        if (saleSourceId && !editId) {
+          setSourceWarehouse(locations.find(location => location._id === saleSourceId) ?? null);
+        }
+      })
       .catch(() => toast.error('Failed to load warehouses'))
       .finally(() => setWarehousesLoading(false));
-  }, [token]);
+  }, [token, saleSourceId, editId]);
 
   // ── Edit mode: hydrate the draft into the form ─────────────────
   useEffect(() => {
@@ -488,6 +497,7 @@ export default function StockTransferCreate({
         setNotes(t.notes ?? '');
         setScheduledDate(t.scheduledDate ? t.scheduledDate.slice(0, 10) : '');
         setCurrency(t.currency ?? 'NGN');
+        setInternalSale(t.internalSale);
         setDeliveryCharge(t.deliveryCharge ?? 0);
       })
       .catch(() => {
@@ -905,6 +915,7 @@ export default function StockTransferCreate({
         scheduledDate: scheduledDate || undefined,
         deliveryCharge: deliveryCharge || undefined,
         currency,
+        internalSale,
       };
       const res = editId
         ? await stockTransferService.update(editId, payload, token)
@@ -957,7 +968,7 @@ export default function StockTransferCreate({
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-gray-900">
-            {editId ? 'Edit Stock Transfer' : 'New Stock Transfer'}
+            {editId ? 'Edit Stock Transfer' : internalSale ? 'Sell to warehouse' : 'New Stock Transfer'}
           </h1>
           <p className="mt-0.5 text-sm text-gray-500">
             Choose warehouses, add product lines, then save or send.
@@ -1074,6 +1085,11 @@ export default function StockTransferCreate({
               </div>
             </div>
           </div>
+          <label className="mt-4 inline-flex items-center gap-2 text-sm font-medium text-gray-700">
+            <input type="checkbox" checked={internalSale === true} onChange={e => setInternalSale(e.target.checked)}
+              className="h-4 w-4 accent-[#b20202]" />
+            Record as an internal sale
+          </label>
           {sourceWarehouse && destWarehouse && (
             <p className="mt-3 flex items-start gap-1.5 rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-500">
               <PiArrowElbowRightDown className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gray-300" />
@@ -1387,7 +1403,7 @@ export default function StockTransferCreate({
                     </div>
                     <div>
                       <label className="mb-1 block text-[10px] font-medium text-gray-500">
-                        Unit Cost
+                        {internalSale ? 'Transfer price' : 'Unit Cost'}
                       </label>
                       <input
                         type="number"

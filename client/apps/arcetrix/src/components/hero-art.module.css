@@ -1,0 +1,135 @@
+/* Hero diagram. Aspect ratio must match VIEW in hero-layout.ts (16.4 × 13.2). */
+
+.stage {
+  position: relative;
+  margin: 0;
+}
+
+.art {
+  position: relative;
+  aspect-ratio: 164 / 132;
+  isolation: isolate;
+}
+
+.poster,
+.canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.canvas { visibility: hidden; }
+.stage[data-renderer="webgl"] .canvas { visibility: visible; }
+.stage[data-renderer="webgl"] .poster { visibility: hidden; }
+
+/* Labels: positioned by percentage at a 3D anchor, with a short leader line. */
+.label {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 10px 7px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--ink) 55%, transparent);
+  color: var(--fg);
+  border-radius: 4px;
+  -webkit-backdrop-filter: saturate(1.6) blur(10px);
+  backdrop-filter: saturate(1.6) blur(10px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 12px));
+}
+
+.label[data-placement="below"] { transform: translate(-50%, 12px); }
+
+.label::after {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 1px;
+  height: 12px;
+  background: currentColor;
+  opacity: 0.45;
+  content: "";
+}
+
+.label[data-placement="below"]::after { top: auto; bottom: 100%; }
+
+.label b {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.label small {
+  font: 500 11px/1.2 ui-monospace, "Courier New", monospace;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.label[data-kind="core"] {
+  border-color: #fff;
+  background: #fff;
+  color: #9a0101;
+}
+
+.label[data-kind="core"] small { color: #b20202; }
+
+/* Caption row: legend for the moving parts, plus the motion control. */
+.caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font: 500 12px/1.4 ui-monospace, "Courier New", monospace;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.key {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.order,
+.stock { display: inline-block; }
+.order { width: 9px; height: 9px; background: var(--accent); }
+.stock { width: 7px; height: 7px; border-radius: 50%; background: var(--fg); }
+
+.pause {
+  margin-left: auto;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--paper) 6%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: var(--fg);
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.pause:hover { border-color: var(--fg); }
+.pause:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; }
+
+@media (max-width: 760px) {
+  .label { padding: 4px 7px 5px; }
+  .label b { font-size: 11px; }
+  .label small { display: none; }
+  .caption { gap: 8px 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pause { display: none; }
+}

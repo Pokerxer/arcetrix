@@ -125,6 +125,22 @@ const StockTransferSchema = new Schema(
     taxAmount: { type: Number, default: 0, min: 0 },
     total: { type: Number, default: 0, min: 0 },
 
+    internalSale: { type: Boolean },
+    // Source valuation is restricted to warehouse analytics.
+    profitReceipts: {
+      type: [{
+        receiptId: ObjectId,
+        lines: [{
+          itemIndex: Number,
+          layers: [{ quantity: Number, unitCost: Number, _id: false }],
+          _id: false,
+        }],
+        _id: false,
+      }],
+      select: false,
+      default: undefined,
+    },
+
     // Source-side dispatch freeze.
     dispatchedBy: { type: ObjectId, ref: "User" },
     dispatchedAt: { type: Date },
@@ -143,6 +159,7 @@ const StockTransferSchema = new Schema(
           {
             itemIndex: { type: Number, required: true, min: 0 },
             quantity: { type: Number, required: true, min: 1 },
+            taxMinor: { type: Number, min: 0, validate: Number.isSafeInteger },
             note: { type: String, maxlength: 300, trim: true },
           },
         ],
@@ -162,12 +179,15 @@ const StockTransferSchema = new Schema(
       enum: ["NGN", "USD", "EUR", "GBP"],
     },
   },
-  { timestamps: true }
+  { timestamps: true, toJSON: { transform(_doc, json) { delete json.profitReceipts; } } }
 );
 
 StockTransferSchema.index(
   { tenant: 1, transferNumber: 1 },
   { unique: true }
 );
+
+StockTransferSchema.index({ tenant: 1, sourceWarehouse: 1, 'receipts.receivedAt': 1 });
+StockTransferSchema.index({ tenant: 1, sourceWarehouse: 1, 'returns.returnedAt': 1 });
 
 module.exports = mongoose.model("StockTransfer", StockTransferSchema);

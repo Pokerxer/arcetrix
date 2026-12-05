@@ -37,3 +37,30 @@ test('detection matches the driver wording only', () => {
   assert.equal(sameClientError(new Error('Boom')), false);
   assert.equal(sameClientError(undefined), false);
 });
+
+// Failed reconnect: mongoose assigns connection.client = new MongoClient BEFORE
+// connect() resolves. If that connect fails and the OLD client recovers, the
+// connection reads "connected" with collections on the old client but
+// startSession() on the dead new one — and mongoose.connect() short-circuits,
+// so the mismatch is permanent until the client is realigned.
+test('realigns connection.client with the client its collections use before each attempt', async () => {
+  const { alignSessionClient } = require('../utils/mongoSession');
+  const live = { name: 'live' };
+  const dead = { name: 'dead' };
+  const connection = { client: dead, db: { client: live } };
+  assert.equal(alignSessionClient(connection), true);
+  assert.equal(connection.client, live);
+  assert.equal(alignSessionClient(connection), false);
+
+  connection.client = dead;
+  const seen = [];
+  await withSessionRetry(async () => { seen.push(connection.client); return 'ok'; }, connection);
+  assert.deepEqual(seen, [live]);
+});
+
+test('alignment ignores a connection that has no db yet', () => {
+  const { alignSessionClient } = require('../utils/mongoSession');
+  const connection = { client: { name: 'c' }, db: undefined };
+  assert.equal(alignSessionClient(connection), false);
+  assert.equal(alignSessionClient(undefined), false);
+});

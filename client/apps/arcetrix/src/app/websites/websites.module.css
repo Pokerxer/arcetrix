@@ -1,0 +1,269 @@
+/* Page-specific styles for /websites/ — tokens only; company.module.css is not edited here. */
+
+/* Hero: give the preview more room than the shared .splitHero ratio (desktop only). */
+.heroGrid {
+  display: grid;
+  grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
+  gap: clamp(30px, 5.5vw, 84px);
+  align-items: center;
+}
+
+@media (max-width: 790px) {
+  .heroGrid { grid-template-columns: 1fr; padding-bottom: 40px; }
+}
+
+/* Core spine: a full-width band right after the hero. The two grounded flow
+   points carry the page's central claim; panels read band tokens. */
+.spineSection {
+  display: grid;
+  grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr);
+  gap: clamp(24px, 5vw, 80px);
+  padding: clamp(46px, 6.2vw, 96px) 0;
+}
+
+.bandLink { align-self: start; }
+
+.spinePoints {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+
+.point {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: clamp(18px, 2.2vw, 28px);
+}
+
+.point h3 {
+  margin: 0 0 8px;
+  font: 640 13px/1.4 ui-monospace, "Courier New", monospace;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--accent-text);
+}
+
+.point p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.55;
+  max-width: 52ch;
+}
+
+/* Formats: framed cards with a numbered chip. */
+.formatGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.formatCard {
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: clamp(20px, 2.4vw, 30px);
+}
+
+.formatIndex {
+  align-self: start;
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: var(--accent-lighter);
+  color: var(--accent-text);
+  font: 640 13px/1 ui-monospace, "Courier New", monospace;
+  letter-spacing: .12em;
+}
+
+.formatCard h3 {
+  margin: 16px 0 10px;
+  font-size: clamp(20px, 1.9vw, 27px);
+  font-weight: 620;
+  letter-spacing: -.03em;
+  line-height: 1.12;
+}
+
+.formatCard > p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--company-muted, var(--muted));
+}
+
+.formatFacts {
+  display: grid;
+  gap: 8px;
+  margin: 18px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.formatFacts dt {
+  font: 550 12px/1.4 ui-monospace, "Courier New", monospace;
+  letter-spacing: .11em;
+  text-transform: uppercase;
+  color: var(--company-muted, var(--muted));
+}
+
+.formatFacts dd { margin: 0; font-size: 15px; font-weight: 640; }
+
+/* Per-card checkout entry point (quiet, not the screen's primary CTA). */
+.cardLink { margin-top: auto; align-self: start; }
+
+/* Delivery section: same two-column rhythm as the shared .process layout, but
+   self-contained here so the timeline markup never fights company.module.css
+   list styles. */
+.deliverySection {
+  display: grid;
+  grid-template-columns: minmax(0, .73fr) minmax(0, 1fr);
+  gap: clamp(22px, 5.6vw, 90px);
+  margin: 0;
+  padding: clamp(46px, 6.9vw, 104px) 0;
+  border-top: 1px solid var(--line);
+  color: var(--company-text, var(--fg));
+}
+
+.deliverySection h2, .spineSection h2 {
+  font-size: clamp(30px, 4.3vw, 60px);
+  font-weight: 520;
+  line-height: 1.02;
+  letter-spacing: -.054em;
+  margin: 0 0 16px;
+}
+
+.deliverySection h2 { max-width: 16ch; }
+.spineSection h2 { max-width: 18ch; }
+
+.deliverySection > div > p {
+  margin: 0;
+  font-size: clamp(17px, 1.45vw, 21px);
+  line-height: 1.55;
+  color: var(--company-muted, var(--muted));
+}
+
+/* Delivery timeline: numbered nodes on a vertical line, review checkpoints highlighted. */
+.timeline { list-style: none; margin: 0; padding: 0; }
+
+.step {
+  --node-size: 36px;
+  position: relative;
+  display: grid;
+  grid-template-columns: calc(var(--node-size) + 8px) minmax(0, 1fr);
+  gap: 0 18px;
+  padding: 22px 0;
+}
+
+.step::before {
+  content: "";
+  position: absolute;
+  left: calc((var(--node-size) + 8px) / 2 - 1px);
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--line);
+}
+
+.step:first-child::before { top: calc(22px + var(--node-size) / 2); }
+.step:last-child::before { bottom: calc(100% - 22px - var(--node-size) / 2); }
+
+.node {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: var(--node-size);
+  height: var(--node-size);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--accent-text);
+  font-size: 14px;
+  font-weight: 670;
+}
+
+.review .node {
+  background: var(--accent-lighter);
+  border-color: var(--accent-text);
+}
+
+.stepBody h3 {
+  font-size: clamp(21px, 2vw, 30px);
+  font-weight: 620;
+  letter-spacing: -.037em;
+  line-height: 1.12;
+  margin: 2px 0 8px;
+}
+
+.stepBody > p { margin: 0; font-size: 16px; line-height: 1.55; max-width: 61ch; }
+
+.stepBody h3, .stepBody > p { color: var(--company-text, var(--fg)); }
+
+.stepBody .checkpoint {
+  display: inline-flex;
+  align-items: center;
+  margin: 12px 0 0;
+  padding: 7px 13px;
+  border-radius: 999px;
+  background: var(--accent-lighter);
+  color: var(--accent-text);
+  font-size: 14px;
+  font-weight: 640;
+}
+
+.checkIcon { margin-right: 4px; }
+
+/* FAQ affordance: custom plus indicator instead of the default marker. */
+.faq details { border-top: 1px solid var(--line); }
+.faq details:last-child { border-bottom: 1px solid var(--line); }
+
+.faq summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 56px;
+  padding: 14px 4px;
+  font-size: 17px;
+  font-weight: 620;
+  cursor: pointer;
+  list-style: none;
+}
+
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary:hover { color: var(--accent-text); }
+
+.indicator {
+  position: relative;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  transition: transform var(--dur) var(--ease);
+}
+
+.indicator::before, .indicator::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  background: var(--accent-text);
+}
+
+.indicator::before { width: 14px; height: 2px; }
+.indicator::after { width: 2px; height: 14px; }
+
+.faq details[open] .indicator { transform: rotate(45deg); }
+
+.faq details p { padding: 0 4px 18px; font-size: 16px; line-height: 1.55; }
+
+@media (max-width: 790px) {
+  .deliverySection, .spineSection { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 620px) {
+  .formatGrid { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .indicator { transition: none; }
+}

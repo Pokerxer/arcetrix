@@ -5,7 +5,8 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     maxWorkers: 1,
-    include: ["src/components/Orders/*.test.tsx"],
+    setupFiles: ["./vitest.shipments.setup.ts"],
+    include: ["src/components/Orders/*.test.tsx", "src/app/order-confirmation/*.test.tsx"],
   },
   resolve: { alias: { "@": path.resolve(__dirname, "src") } },
 });

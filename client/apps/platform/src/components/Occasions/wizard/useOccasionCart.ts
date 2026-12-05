@@ -57,14 +57,29 @@ export function useOccasionCart(rows: CartSourceRow[], enabled = true) {
     const { wants, blocked } = cartWants(rows);
     const resolved = new Map<string, { line?: CartLine<ProductType>; blocked?: CartBlocked }>();
     const queue = [...wants];
+    const blockedFor = (want: CartWant, reason: CartBlocked['reason'] = 'unreadable'): CartBlocked =>
+      ({ id: want.id, name: want.name, quantity: want.quantity, unit: want.unit, reason, ...(want.rowId ? { rowId: want.rowId } : {}), ...(want.item ? { item: true } : {}) });
     void Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, async () => {
       for (let want = queue.shift(); want; want = queue.shift()) {
-        const result = resolveCartLine(want, await productForOffer(want));
-        resolved.set(want.id, result.ok ? { line: result.line } : { blocked: result.blocked });
+        try {
+          const result = resolveCartLine(want, await productForOffer(want));
+          resolved.set(want.id, result.ok ? { line: result.line } : { blocked: result.blocked });
+        } catch (error) {
+          // One unexpected failure must not strand the whole plan on the
+          // "Checking…" spinner: this want goes to our team instead.
+          console.error('[occasion planner] cart line check failed for', want.name, error);
+          resolved.set(want.id, { blocked: blockedFor(want) });
+        }
       }
     })).then(() => {
       if (!live) return;
       setPlan({ key, status: 'ready', ...settleCart(rows, wants, blocked, resolved) });
+    }).catch(error => {
+      // Belt and braces: settle whatever resolved, the rest goes to our team.
+      if (!live) return;
+      console.error('[occasion planner] cart stock check failed', error);
+      const left = wants.filter(want => !resolved.has(want.id)).map(want => blockedFor(want));
+      setPlan({ key, status: 'ready', lines: [], blocked: [...blocked, ...left], rowsInCart: 0 });
     });
     return () => { live = false; };
     // `key` is the rows' identity; `rows` is a fresh array every render.

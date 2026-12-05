@@ -6,9 +6,13 @@ import type { CalcConfig } from '@/lib/occasions/types';
  * Beers round to a 24-can case and 75cl water/mixer rounds to a 24-bottle case.
  * No prices appear anywhere; lines join the request list as name + quantity.
  */
+// Subpage quantities come from the 7-step planner (lib/occasionSubpagePlan.ts,
+// 4 Dec 2026): `heading`/`intro` label the subpage calculator; the rows below
+// only gate wizardConfigFor and mark `popular` top categories. They no longer
+// size the occasion pages or /events (they render OccasionWizard since 4 Dec 2026).
 export const housePartyCalcConfig: CalcConfig = {
   heading: 'House party drink calculator',
-  intro: 'Enter your guest count and how long the party runs. The estimate covers beer or cans, spirits for mixing cocktails, wine for anyone dining and water or mixers for everybody. The shares are independent — guests can enjoy more than one option — and the results are planning suggestions only.',
+  intro: 'Enter your guest count, how long the party runs and the pace. The numbers use the same math as our 7-step planner — one shared alcohol pool split across beer, spirits and wine, plus water and soft drinks for everybody. The results are planning suggestions only.',
   rows: [
     {
       id: 'beers',

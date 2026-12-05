@@ -11,10 +11,18 @@ const availability = (req, res) => res.json({ enabled: opay.enabled() });
 
 const initialize = asyncHandler(async (req, res) => {
   if (!opay.enabled()) return res.status(503).json({ success: false, message: 'OPay checkout is unavailable.' });
-  const { amount, email, metadata } = req.body;
+  const { amount, email, metadata, checkout } = req.body;
   if (typeof amount !== 'number' || !Number.isSafeInteger(Math.round(amount * 100)) || amount <= 0 ||
       typeof email !== 'string' || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return res.status(400).json({ success: false, message: 'A valid amount and email are required.' });
+  }
+  // Verify the checkout total against server-priced items BEFORE the charge
+  // is created — the gateway receipt must equal the total the order write
+  // will resolve, and this is the last point where a mismatch costs nothing.
+  if (checkout) {
+    await require('../services/checkoutAmountGuard').verifyCheckoutAmount({
+      ...checkout, amount, user: req.user || null, req,
+    });
   }
   const origin = req.get('Origin');
   const configuredOrigin = new URL(frontendBaseUrl()).origin;

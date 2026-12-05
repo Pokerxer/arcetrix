@@ -7,6 +7,14 @@ import { useCart, getEffectiveUnitPrice } from '@/context/CartContext';
 
 vi.mock('./useMerchandising', () => ({
   cardPrice: (p: { price?: number }) => p.price ?? null,
+  // Same precedence as cardPrice; test payloads carry no advertisedSize stamp.
+  cardAdvertisedPrice: (p: { price?: number; priceRange?: { min?: number; max?: number }; advertisedSize?: { sizeId?: string; sizeLabel?: string; isFrom?: boolean } }) => ({
+    price: p.price ?? p.priceRange?.min ?? null,
+    sizeLabel: p.advertisedSize?.sizeLabel ?? null,
+    sizeId: p.advertisedSize?.sizeId ?? null,
+    isFrom: !!p.advertisedSize?.isFrom ||
+      (typeof p.priceRange?.min === 'number' && typeof p.priceRange?.max === 'number' && p.priceRange.max > p.priceRange.min),
+  }),
   fireSponsoredClick: vi.fn(),
   useMerchandising: vi.fn(),
 }));

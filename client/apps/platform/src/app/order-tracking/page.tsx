@@ -7,10 +7,12 @@ import Image from 'next/image';
 import * as Icon from 'react-icons/pi';
 import { useAuth } from '@/context/AuthContext';
 import ShipmentProgress from '@/components/Orders/ShipmentProgress';
+import GuestTracking from '@/components/Orders/GuestTracking';
+import OrderProgress from '@/components/Orders/OrderProgress';
 import { API_URL } from '@/lib/api';
 import { fetchWithAuth } from '@/lib/fetchWithAuth';
 import TrackingLookup from '@/components/Orders/TrackingLookup';
-import { STEPS, fmt, fmtDate, getCfg } from '@/components/Orders/tracking-display';
+import { fmt, fmtDate, getCfg } from '@/components/Orders/tracking-display';
 import type { Order } from '@/components/Orders/tracking-types';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -22,9 +24,10 @@ import type { Order } from '@/components/Orders/tracking-types';
 function OrderTrackingContent() {
   const searchParams = useSearchParams();
   const {token,user}=useAuth();
+  const signedIn = !!(token && user);
   const generation=useRef(0);
   useEffect(()=>()=>{generation.current+=1;},[]);
-  const [orderNumber, setOrderNumber] = useState(searchParams.get('orderId') || '');
+  const [orderNumber, setOrderNumber] = useState(searchParams.get('orderId') || searchParams.get('ref') || '');
   const [order, setOrder]             = useState<Order | null>(null);
   const [loading, setLoading]         = useState(false);
   const [error, setError]             = useState('');
@@ -58,6 +61,16 @@ function OrderTrackingContent() {
 
   const handleSubmit = (e: React.FormEvent) => { e.preventDefault(); fetchOrder(orderNumber); };
 
+  // ── GUEST TRACKING (no account) ──────────────────────────────────────────
+  // Audit item 12: a guest who checked out must be able to track without
+  // signing in. The guest surface requires the order number AND the email or
+  // phone used at checkout; a `?ref=` deep link from the confirmation page
+  // prefills the reference only — the contact is never carried in the URL.
+
+  if (!signedIn) {
+    return <GuestTracking initialRef={searchParams.get('ref') || ''} />;
+  }
+
   // ── LOOKUP FORM ───────────────────────────────────────────────────────────
 
   if (!order) {
@@ -70,8 +83,6 @@ function OrderTrackingContent() {
   const cfg         = getCfg(order.status);
   const StatusIc    = cfg.icon;
   const isCancelled = statusLo === 'cancelled' || statusLo === 'refunded';
-  const currentIdx  = STEPS.findIndex(s => s.key === statusLo);
-  const idx         = currentIdx >= 0 ? currentIdx : 0;
 
   return (
     <div className="min-h-screen bg-stone-50">
@@ -117,43 +128,7 @@ function OrderTrackingContent() {
         {/* Progress tracker */}
         {statusLo === 'partially_shipped' && <p className="rounded-xl border border-stone-200 bg-white p-5">Some items have shipped. See the shipment groups below for each quantity.</p>}
         {!isCancelled && statusLo !== 'partially_shipped' && (
-          <div className="bg-white rounded-2xl border border-stone-200 shadow-sm p-6">
-            <h2 className="text-sm font-black text-stone-900 mb-6 flex items-center gap-2">
-              <Icon.PiMapPinBold size={14} className="text-red-700" /> Delivery Progress
-            </h2>
-            <div className="flex items-start">
-              {STEPS.map(({ key, label, sub, icon: Ic }, i) => {
-                const done    = i <= idx;
-                const current = i === idx;
-                const isLast  = i === STEPS.length - 1;
-                return (
-                  <React.Fragment key={key}>
-                    <div className="flex flex-col items-center flex-1 min-w-0">
-                      <div className={`w-11 h-11 rounded-full flex items-center justify-center border-2 transition-all ${
-                        current ? 'bg-red-700 border-red-700 text-white shadow-lg shadow-red-200'
-                        : done   ? 'bg-red-50 border-red-300 text-red-500'
-                        :          'bg-stone-50 border-stone-200 text-stone-300'
-                      }`}>
-                        {done && !current ? <Icon.PiCheckBold size={17} /> : <Ic size={17} />}
-                      </div>
-                      <p className={`mt-2 text-[10px] font-bold text-center leading-tight ${
-                        current ? 'text-red-700' : done ? 'text-stone-700' : 'text-stone-300'
-                      }`}>{label}</p>
-                      <p className={`mt-0.5 text-[9px] text-center leading-tight hidden sm:block ${
-                        current ? 'text-red-500' : done ? 'text-stone-400' : 'text-stone-200'
-                      }`}>{sub}</p>
-                      {current && (
-                        <span className="mt-1.5 text-[9px] font-bold bg-red-100 text-red-600 px-2 py-0.5 rounded-full">Active</span>
-                      )}
-                    </div>
-                    {!isLast && (
-                      <div className={`flex-1 h-0.5 mt-5 mx-1 rounded-full ${i < idx ? 'bg-red-300' : 'bg-stone-200'}`} />
-                    )}
-                  </React.Fragment>
-                );
-              })}
-            </div>
-          </div>
+          <OrderProgress status={order.status} />
         )}
 
         <ShipmentProgress orderId={order._id} sessionKey={token && user ? `${user._id}:${token}` : null} />

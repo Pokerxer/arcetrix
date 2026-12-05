@@ -205,3 +205,11 @@ Tax follow-up type check: 11 errors in unrelated product pending-queue files;
 none in selected-transfers-report, export, or transfer-money. Full diagnostics:
 /Users/mac/Documents/Codex/2026-11-02/in/work/transfer-pdf/typecheck-tax.log.
 Scoped diff whitespace checks passed.
+
+## Warehouse profit analysis — 2026-12-05
+
+[Profit analysis](warehouse-transfer-sales.md) adds a POS-style Graph and Pivot
+within the warehouse analytics route. The report combines location-attributed
+customer sales and outgoing internal sales. It uses current receipt/return
+events and saved cost snapshots, with unavailable costs clearly indicated.
+Ordinary stock moves continue through the Transfers tab.

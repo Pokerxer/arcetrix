@@ -477,7 +477,13 @@ const orderSchema = new Schema(
       zone:         { type: String, default: null },
       zoneLabel:    { type: String, default: null },
       isFree:       { type: Boolean, default: false },
-      source:       { type: String, enum: ['google', 'zone'], default: null },
+      source:       { type: String, enum: ['google', 'zone', 'parcel'], default: null },
+      // The delivery option the customer chose at checkout ('doorstep' is the
+      // default; 'pickup' only ever reaches a paid order through the parcel
+      // path with confirmed carrier pickup points). pickupPoint is the point
+      // label the quote itself offered.
+      optionType:   { type: String, enum: ['doorstep', 'pickup'], default: null },
+      pickupPoint:  { type: String, default: null },
     },
 
     // ────────────────────────────────────────────────

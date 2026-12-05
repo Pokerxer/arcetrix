@@ -152,8 +152,11 @@ const createStockTransfer = asyncHandler(async (req, res) => {
     status,
     currency,
     deliveryCharge,
+    internalSale,
   } = req.body;
 
+  if (internalSale !== undefined && typeof internalSale !== 'boolean')
+    throw new ValidationError("Invalid internal sale option");
   if (!sourceWarehouse || !destinationWarehouse)
     throw new ValidationError("Source and destination warehouses are required");
   if (String(sourceWarehouse) === String(destinationWarehouse))
@@ -218,6 +221,7 @@ const createStockTransfer = asyncHandler(async (req, res) => {
     sourceWarehouse,
     destinationWarehouse,
     items: transferItems,
+    internalSale: internalSale === true,
     notes,
     scheduledDate,
     status: resolvedStatus,
@@ -283,6 +287,7 @@ const duplicateStockTransfer = asyncHandler(async (req, res) => {
     sourceWarehouse: transfer.sourceWarehouse,
     destinationWarehouse: transfer.destinationWarehouse,
     items,
+    internalSale: transfer.internalSale === true,
     notes: transfer.notes,
     scheduledDate: transfer.scheduledDate,
     status: "draft",
@@ -443,8 +448,13 @@ const updateStockTransfer = asyncHandler(async (req, res) => {
     scheduledDate,
     currency,
     deliveryCharge,
+    internalSale,
   } = req.body;
 
+  if (internalSale !== undefined) {
+    if (typeof internalSale !== 'boolean') throw new ValidationError("Invalid internal sale option");
+    transfer.internalSale = internalSale;
+  }
   if (sourceWarehouse) transfer.sourceWarehouse = sourceWarehouse;
   if (destinationWarehouse) transfer.destinationWarehouse = destinationWarehouse;
   if (notes !== undefined) transfer.notes = notes;

@@ -10,6 +10,9 @@ Date: 2026-10-28
      tile renderer already greys out and blocks selection on `comingSoon`, so no
      other change was needed. Default payment method remains `wallet`.
    - To re-enable: flip the entry back to `badge: null, comingSoon: false`.
+   - **2026-12-05 update:** checkout no longer renders uncompletable methods at all
+     (audit item 10). COD, Stripe card and Paystack tiles are removed from the render
+     list; the server paths still exist. See `docs/memory/checkout-reliability-audit-item-10.md`.
 
 2. **Wallet & gift-card payments for Nigeria run on Kora Pay** (Paystack is not connected).
    - This was already true server-side; the work here was removing stale "Paystack"

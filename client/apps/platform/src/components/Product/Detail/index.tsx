@@ -2,17 +2,19 @@
 
 import { AddToProcurement } from "@/components/Procurement/ProcurementActions";
 import PurchaseControls from './PurchaseControls';
+import TrustStrip from './TrustStrip';
 import ShoppingBenefits from './ShoppingBenefits';
 import ProductDescriptionAudio from './ProductDescriptionAudio';
 import SellerChoices from './SellerChoices';
 import SizeChoices from './SizeChoices';
+import DeliveryEstimate from '@/components/Checkout/DeliveryEstimate';
 import { resolveVariantGallery } from './variant-gallery';
 import type {VendorSize} from './detail-types';
-import {purchaseLimits,clampPurchaseQuantity} from './purchase-quantity';
+import {purchaseLimits,clampPurchaseQuantity,RETAIL_MAX_ORDER} from './purchase-quantity';
 import { resolveSellerChoice } from '@/utils/representativeOffer';
 import { resolveCatalogueHref } from '@/lib/catalogueLinks';
 import { useOfferImpression } from '@/components/Merchandising/useOfferImpression';
-import { cardPrice, fireSponsoredClick, useMerchandising, type MerchandisingProduct } from '@/components/Merchandising/useMerchandising';
+import { cardAdvertisedPrice, fireSponsoredClick, useMerchandising, type MerchandisingProduct } from '@/components/Merchandising/useMerchandising';
 import SponsoredBadge from '@/components/Merchandising/SponsoredBadge';
 import { purchasableOffers } from '@/components/Merchandising/offers';
 import { GiftOffer, PremiumOffer, SizeUpgrade } from '@/components/Merchandising/ProductOffers';
@@ -89,6 +91,12 @@ interface ProductDetailProps {
   relatedProducts?: ProductType[];
   purchaseBlocked?: boolean;
   marketplaceOffers?: boolean;
+  /** Deep-link pick: seller is optional — "?size=<id>" alone preselects the
+   *  bottle on the representative seller (audit 2026-12-04). Works on every
+   *  surface the PDP renders on — search rows and cards deep-link "?size=" on
+   *  tenant storefronts too (audit item 5 leftover, 2026-12-05);
+   *  marketplaceOffers keeps gating only the marketplace-only merchandising
+   *  blocks (seller pill, size upgrade, premium/gift offers). */
   preferredOffer?: { seller: string; size: string };
 }
 
@@ -139,9 +147,20 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ productData, relatedProdu
 
   const vendors = useMemo(() => productData?.availableAt || [], [productData]);
 
-  const linkedOffer = useMemo(() => marketplaceOffers && preferredOffer
-    ? purchasableOffers(productData).find(offer => offer.seller._id === preferredOffer.seller && offer.size._id === preferredOffer.size)
-    : undefined, [productData, preferredOffer, marketplaceOffers]);
+  // The ?size= deep link preselects on EVERY surface the PDP renders on, not
+  // just the marketplace: search rows deep-link "?size=" from tenant storefronts
+  // too, and the size-selection code path is shared (audit item 5 leftover,
+  // 2026-12-05). An empty `seller` means "no seller preference" (size-only
+  // deep link); on a tenant storefront the only seller is the tenant, so the
+  // size match alone resolves. The linked offer is looked up inside
+  // purchasableOffers — tenant-scoped payloads by construction, so no
+  // cross-tenant offer can leak in here.
+  const linkedOffer = useMemo(() => preferredOffer
+    ? purchasableOffers(productData).find(offer =>
+        // An empty `seller` means "no seller preference" (size-only deep link).
+        (!preferredOffer.seller || offer.seller._id === preferredOffer.seller) &&
+        offer.size._id === preferredOffer.size)
+    : undefined, [productData, preferredOffer]);
   const selectedVendor = useMemo(() => resolveSellerChoice<(typeof vendors)[number]>(
     vendors, explicitSeller.current ? activeVendor : null, linkedOffer?.seller._id || productData.shoppingOffer?.subProductId,
   ), [vendors, activeVendor, linkedOffer, productData.shoppingOffer]);
@@ -166,6 +185,9 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ productData, relatedProdu
       currencySymbol: s.pricing?.currencySymbol || '₦',
       discount: s.discount,
       volumeMl: resolveOfferVolume(s),
+      // The standard-default flag — read by pickDefaultSizeFrom when no
+      // deep-linked size applies (audit 2026-12-04).
+      isDefault: !!s.isDefault,
       minOrderQuantity: s.minOrderQuantity || 1,
       maxOrderQuantity: s.maxOrderQuantity,
       packUnitPrice: s.pricing?.packUnitPrice ?? null,
@@ -185,9 +207,8 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ productData, relatedProdu
     [vendorSizes, productData.shoppingOffer],
   );
 
-  // A user's explicit pick wins; otherwise fall back to the default. Switching
-  // vendors can strand activeSize on a size the new vendor doesn't carry, so
-  // the lookup below falls back rather than rendering a null selection.
+  // Only shopper interactions write activeSize. Resolve links and defaults
+  // from the current offers so hydration and refresh preserve their precedence.
   const selectedSizeData = useMemo(() => {
     if (!vendorSizes.length) return null;
     return (
@@ -284,16 +305,11 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ productData, relatedProdu
 
   const inStock = limits.canBuy;
   const isLowStock = (selectedSizeData?.stock ?? 0) > 0 && (selectedSizeData?.stock ?? 0) <= 5;
+  // Stock status surfaced in the primary purchase block (audit item 6) —
+  // previously it only lived in the product-meta card far below.
+  const stockLabel = !inStock ? 'Out of stock' : isLowStock ? `Only ${selectedSizeData?.stock} left` : 'In stock';
   const hasDiscount = showDetailDiscount;
   const isFixedDiscount = selectedSizeData?.discount?.type === 'fixed';
-
-  useEffect(() => {
-    if (productData?.availableAt?.length > 0 && !explicitSeller.current) {
-      const offer = productData.availableAt.find((v: { _id?: string }) => String(v._id) === productData.shoppingOffer?.subProductId) || productData.availableAt[0];
-      setActiveVendor(String(offer._id));
-      if (productData.shoppingOffer) setActiveSize(offer.sizes.find((size: { _id?: string }) => String(size._id) === productData.shoppingOffer.sizeId)?._id || '');
-    }
-  }, [productData, activeVendor]);
 
   useEffect(() => {
     if (toast.show) {
@@ -305,6 +321,13 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ productData, relatedProdu
   useEffect(() => {
     setLocalQuantity(previous => clampPurchaseQuantity(previous, purchaseLimits(selectedSizeData)));
   }, [selectedSizeData]);
+
+  /** Audit item 11 — the trust strip's verified-reviews line opens the reviews
+   *  tab and brings it into view instead of duplicating the reviews section. */
+  const viewReviews = useCallback(() => {
+    setActiveTab('reviews');
+    document.getElementById('product-reviews')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, []);
 
   const handleQuantityChange = useCallback((change: number) => {
     if (purchaseBlocked) return;
@@ -601,11 +624,6 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ productData, relatedProdu
                     {displayCurrencySymbol}{displayPrice.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
                   </span>
                 )}
-                {hasPackPricing && !packRateActive && (
-                  <span className="text-xs text-amber-500 font-medium ml-auto">
-                    from {displayCurrencySymbol}{(packPricing.packUnitPrice as number).toLocaleString('en-NG', { maximumFractionDigits: 0 })}/unit at {packPricing.packThreshold}+
-                  </span>
-                )}
               </div>
 
               {/* Short Description — keyword-bearing lede (SEO "3 Kings" — King 3) */}
@@ -613,55 +631,85 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ productData, relatedProdu
                 {buildProductIntro(productData)}
               </p>
 
-              {marketplaceOffers && preferredOffer && !linkedOffer && !explicitSeller.current && (
+              {/* Same availability notice on tenant storefronts: search rows
+                  deep-link "?size=" there too, so an out-of-stock or removed
+                  bottle must say why it wasn't preselected. */}
+              {preferredOffer && !linkedOffer && !explicitSeller.current && (
                 <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
                   The suggested seller or size is unavailable. Review the current options below.
                 </p>
               )}
+
+              {/* ── PRIMARY PURCHASE BLOCK (audit item 6) ───────────────────────
+                  Seller switcher, size chips, delivery estimate and the
+                  add-to-cart action — nothing else competes here. Every
+                  secondary option lives below this block. */}
               <SellerChoices sellers={vendors} selectedId={selectedVendor?._id}
                 nearestId={productData.shoppingOffer?.subProductId} locationOrder={!!productData.locationOrder}
                 onSelect={id => { explicitSeller.current = true; setActiveVendor(id); setActiveSize(''); }} />
               <SizeChoices sizes={vendorSizes} selected={selectedSizeData?._id || ''} onSelect={setActiveSize} />
 
-              {marketplaceOffers && selectedSizeData && !purchaseBlocked && inStock && (
-                <SizeUpgrade selected={selectedSizeData} sizes={vendorSizes} unitPrice={displayPrice} onSelect={setActiveSize} />
-              )}
-
-              {/* Pack Pricing Card */}
-              {hasPackPricing && (
-                <div ref={packImpressionRef}>
-                  <PackPricingCard
-                    sizeLabel={selectedSizeData?.displayName || selectedSizeData?.size}
-                    currencySymbol={displayCurrencySymbol}
-                    packUnitPrice={packPricing.packUnitPrice as number}
-                    packThreshold={packPricing.packThreshold as number}
-                    packSavingsPct={packPricing.packSavingsPct}
-                    normalPrice={displayPrice}
-                    quantity={localQuantity}
-                    packRateActive={packRateActive}
-                    packThresholdRemaining={packThresholdRemaining}
-                    onQuickAddPack={handleSetQuantityToPack}
-                  />
-                </div>
+              {/* Delivery estimate — compact destination picker feeding the
+                  public POST /api/shipping/estimate endpoint (audit item 2). */}
+              {selectedVendor && selectedSizeData && (
+                <DeliveryEstimate items={[{ subProductId: selectedVendor._id, sizeId: selectedSizeData._id, quantity: localQuantity }]} />
               )}
 
               <PurchaseControls quantity={localQuantity} limits={limits} blocked={purchaseBlocked}
                 adding={isAddingToCart} size={selectedSizeData?.displayName} seller={selectedVendor?.tenant.name}
-                currency={displayCurrencySymbol} total={effectiveTotal} onChange={handleQuantityChange} onAdd={() => void handleAddToCart()}>
-                  <OrderWhatsAppButton
-                    productName={productData.name || 'this product'}
-                    size={selectedSizeData?.displayName || effectiveSize}
-                    quantity={localQuantity}
-                    unitPrice={effectiveUnitPrice}
-                    total={effectiveTotal}
-                    currencySymbol={displayCurrencySymbol}
-                    seller={selectedVendor?.tenant.name}
-                    packRateActive={packRateActive}
-                    outOfStock={purchaseBlocked || !inStock}
-                    productPath={productData.slug ? `/product/${encodeURIComponent(productData.slug)}` : undefined}
-                    disabled={purchaseBlocked || !effectiveSize || !inStock}
-                  />
-              </PurchaseControls>
+                currency={displayCurrencySymbol} total={effectiveTotal} stockLabel={stockLabel}
+                onChange={handleQuantityChange} onAdd={() => void handleAddToCart()} />
+
+              {/* ── TRUST STRIP (audit item 11) — reassurance at the purchase
+                  decision: seller identification, authenticity guarantee,
+                  damage/wrong-item resolution, delivery commitment, real
+                  payment providers, WhatsApp support and the verified-purchase
+                  review count. Every claim links to an existing policy page. */}
+              <TrustStrip productId={productId} sellerName={selectedVendor?.tenant.name}
+                onViewReviews={viewReviews} />
+
+              {/* ── SECONDARY (audit item 6) — bulk & wholesale options ────────
+                  Pack rates and wholesale per-order caps collapsed behind
+                  "Buying in bulk?" so they stop competing with the retail
+                  purchase; the pack-rate impression fires once the section is
+                  actually opened. */}
+              {(hasPackPricing || limits.max > RETAIL_MAX_ORDER) && (
+                <div ref={packImpressionRef}>
+                  <details className="rounded-2xl border border-zinc-200 px-4 py-3">
+                    <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-zinc-800 [&::-webkit-details-marker]:hidden">
+                      <Icon.PiArchive size={16} className="text-amber-600" aria-hidden />
+                      Buying in bulk?
+                      <span className="ml-auto text-xs font-medium text-amber-700">See bulk rates</span>
+                    </summary>
+                    <div className="mt-3 space-y-3">
+                      {limits.max > RETAIL_MAX_ORDER && (
+                        <p className="text-xs text-zinc-600">
+                          Order up to {limits.max.toLocaleString('en-NG')} bottles of this size per order.
+                        </p>
+                      )}
+                      {hasPackPricing && (
+                        <PackPricingCard
+                          sizeLabel={selectedSizeData?.displayName || selectedSizeData?.size}
+                          currencySymbol={displayCurrencySymbol}
+                          packUnitPrice={packPricing.packUnitPrice as number}
+                          packThreshold={packPricing.packThreshold as number}
+                          packSavingsPct={packPricing.packSavingsPct}
+                          normalPrice={displayPrice}
+                          quantity={localQuantity}
+                          packRateActive={packRateActive}
+                          packThresholdRemaining={packThresholdRemaining}
+                          onQuickAddPack={handleSetQuantityToPack}
+                        />
+                      )}
+                    </div>
+                  </details>
+                </div>
+              )}
+
+              {marketplaceOffers && selectedSizeData && !purchaseBlocked && inStock && (
+                <SizeUpgrade selected={selectedSizeData} sizes={vendorSizes} unitPrice={displayPrice} onSelect={setActiveSize} />
+              )}
+
               <AddToProcurement line={{
                 product: productId, name: productData.name,
                 size: selectedSizeData?.displayName || effectiveSize || undefined,
@@ -675,6 +723,22 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ productData, relatedProdu
               {marketplaceOffers && selectedVendor && inStock && !productData.isGiftPackaging && (
                 <GiftOffer disabled={purchaseBlocked || isAddingToCart} onGift={() => void handleAddToCart(true)} />
               )}
+
+              {/* WhatsApp ordering stays available but out of the primary
+                  purchase block (audit item 6). */}
+              <OrderWhatsAppButton
+                productName={productData.name || 'this product'}
+                size={selectedSizeData?.displayName || effectiveSize}
+                quantity={localQuantity}
+                unitPrice={effectiveUnitPrice}
+                total={effectiveTotal}
+                currencySymbol={displayCurrencySymbol}
+                seller={selectedVendor?.tenant.name}
+                packRateActive={packRateActive}
+                outOfStock={purchaseBlocked || !inStock}
+                productPath={productData.slug ? `/product/${encodeURIComponent(productData.slug)}` : undefined}
+                disabled={purchaseBlocked || !effectiveSize || !inStock}
+              />
 
               {/* Action Buttons */}
               <div className="flex gap-3">
@@ -835,8 +899,9 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ productData, relatedProdu
         </div>
       </section>
 
-      {/* Tabs Section */}
-      <section className="py-12 bg-gray-50 border-t border-gray-200">
+      {/* Tabs Section — "product-reviews" is the scroll target for the PDP
+          trust strip's verified-purchase reviews line (audit item 11). */}
+      <section id="product-reviews" className="py-12 bg-gray-50 border-t border-gray-200">
         <div className="container mx-auto px-4">
           {/* Tab Navigation */}
           <div className="flex gap-2 mb-8 overflow-x-auto pb-2">
@@ -895,8 +960,25 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ productData, relatedProdu
         </div>
       </section>
 
-      {/* Bought-together bundle — hides itself when there is no data. */}
-      <BoughtTogether product={productData} />
+      {/* Bought-together bundle — hides itself when there is no data. The
+          selected size keeps the bundle's base line on the EXACT variant the
+          shopper picked (price + ids), not the card-advertised bottle. */}
+      <BoughtTogether
+        product={productData}
+        selectedSize={
+          selectedSizeData
+            ? {
+                size: selectedSizeData.size,
+                sizeId: selectedSizeData._id,
+                subProductId: selectedVendor?._id,
+                tenantId: selectedVendor?.tenant?._id,
+                vendorName: selectedVendor?.tenant?.name,
+                price: selectedSizeData.price,
+                label: selectedSizeData.displayName || selectedSizeData.size,
+              }
+            : null
+        }
+      />
 
       {/* Related Products — RelatedProducts owns the whole section (heading,
           "View All", arrows and slider). Wrapping it in another section with a
@@ -931,7 +1013,12 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ productData, relatedProdu
                     className="h-12 w-12 rounded-lg object-cover"
                   />
                   <Link
-                    href={`/product/${p.slug}`}
+                    href={(() => {
+                      // The advertised bottle preselected, so the price the
+                      // shopper clicked is the price the page shows.
+                      const sizeId = cardAdvertisedPrice(p).sizeId;
+                      return sizeId ? `/product/${p.slug}?size=${encodeURIComponent(sizeId)}` : `/product/${p.slug}`;
+                    })()}
                     onClick={() =>
                       // Paid placement: the CPC click is attributed before
                       // navigation — a failed call never blocks the click.
@@ -941,10 +1028,21 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ productData, relatedProdu
                   >
                     {p.name}
                   </Link>
-                  <span className="ml-auto text-sm font-semibold text-gray-900">
-                    {cardPrice(p) !== null
-                      ? `₦${(cardPrice(p) as number).toLocaleString('en-NG', { maximumFractionDigits: 0 })}`
-                      : ''}
+                  <span className="ml-auto text-sm font-semibold text-gray-900 text-right">
+                    {(() => {
+                      // The advertised price names its bottle (audit 2026-12-04).
+                      const adv = cardAdvertisedPrice(p);
+                      if (adv.price === null) return '';
+                      return (
+                        <>
+                          {adv.isFrom ? 'From ' : ''}
+                          ₦{(adv.price as number).toLocaleString('en-NG', { maximumFractionDigits: 0 })}
+                          {adv.sizeLabel && (
+                            <span className="ml-1 text-xs font-medium text-gray-500">· {adv.sizeLabel}</span>
+                          )}
+                        </>
+                      );
+                    })()}
                   </span>
                 </li>
               ))}

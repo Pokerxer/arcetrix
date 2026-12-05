@@ -41,6 +41,18 @@ interface CartState {
   cartArray: CartItem[];
 }
 
+/**
+ * Cart lifecycle, one direction: idle → loading → loaded.
+ *
+ * `loaded` is the ONLY state in which an empty cart is meaningful. The cart
+ * starts at `[]` and fills asynchronously (localStorage rehydration, or the
+ * server cart once auth resolves), so "0 items" before `loaded` means "we
+ * don't know yet" — surfaces must render a loading skeleton then, never the
+ * empty state, or shoppers see "Your cart is empty" flash before their saved
+ * lines appear.
+ */
+export type CartStatus = 'idle' | 'loading' | 'loaded';
+
 type CartAction =
   | { type: "ADD_TO_CART"; payload: { product: ProductType; size: string; color: string; vendor: string; vendorId: string; quantity?: number; sizeId?: string; subProductId?: string; sizeLabel?: string } }
   | { type: "REMOVE_FROM_CART"; payload: string }
@@ -57,6 +69,7 @@ type CartAction =
     }
   | { type: "UPDATE_QUANTITY"; payload: { cartItemId: string; quantity: number } }
   | { type: "LOAD_CART"; payload: CartItem[] }
+  | { type: "HYDRATE_CART"; payload: CartItem[] }
   | { type: "CLEAR_CART" };
 
 interface AddToCartResult {
@@ -114,6 +127,8 @@ export const getLineOriginPrice = (
 
 interface CartContextProps {
   cartState: CartState;
+  /** idle → loading → loaded. The empty state is only valid once `loaded`. */
+  cartStatus: CartStatus;
   addToCart: (product: ProductType, size?: string, color?: string, vendor?: string, vendorId?: string, quantity?: number, sizeId?: string, subProductId?: string, sizeLabel?: string) => AddToCartResult;
   removeFromCart: (cartItemId: string) => void;
   updateCart: (
@@ -356,6 +371,24 @@ const cartReducer = (state: CartState, action: CartAction): CartState => {
         ),
       };
     
+    case "HYDRATE_CART": {
+      // Hydration waits for auth to resolve (/api/users/me), which can take
+      // seconds. A shopper can add to cart in that window; those lines live
+      // only in memory. Replacing state with the stored cart silently dropped
+      // them — seen as "adding via quick view cleared my earlier item".
+      // Fold the in-memory adds onto the stored cart instead.
+      const offer = (i: CartItem) =>
+        i.selectedSubProductId && i.selectedSizeId ? `${i.selectedSubProductId}-${i.selectedSizeId}` : null;
+      const merged = [...action.payload];
+      for (const added of state.cartArray) {
+        const at = merged.findIndex(i =>
+          i.cartItemId === added.cartItemId || (offer(added) !== null && offer(i) === offer(added)));
+        if (at === -1) merged.push(added);
+        else merged[at] = { ...merged[at], quantity: (merged[at].quantity || 1) + (added.quantity || 1) };
+      }
+      return cartReducer(state, { type: "LOAD_CART", payload: merged });
+    }
+
     case "LOAD_CART": {
       // Collapse drift-duplicates already stored by the old identity scheme:
       // lines sharing an offer (selectedSubProductId+selectedSizeId) are ONE
@@ -455,10 +488,18 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
 }) => {
   const [cartState, dispatch] = useReducer(cartReducer, { cartArray: [] });
 
+  const [hydration, setHydration] = useState<{
+    key: string;
+    status: Exclude<CartStatus, 'idle'>;
+  } | null>(null);
+
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
   const userId = isAuthenticated ? (user?._id ?? null) : null;
 
   const storageKey = storageKeyFor(userId);
+  const cartStatus: CartStatus = authLoading || hydration?.key !== storageKey
+    ? 'idle'
+    : hydration.status;
   // Blocks the auto-save effect until this identity's cart has been loaded.
   // Without it the reducer's initial [] is saved over the stored cart on first paint.
   const hydratedForRef = React.useRef<string | null>(null);
@@ -474,58 +515,11 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
     localStorage.removeItem(LEGACY_STORAGE_KEY);
   }, []);
 
-  // Hydrate whenever the identity resolves or changes. Nothing reads or writes
-  // while auth is still resolving — a save fired then would clobber the DB cart.
-  useEffect(() => {
-    if (authLoading) return;
-    if (hydratedForRef.current === storageKey) return;
-
-    let cancelled = false;
-
-    const hydrate = async () => {
-      if (!userId) {
-        dispatch({ type: "LOAD_CART", payload: readStoredCart(storageKey) });
-        hydratedForRef.current = storageKey;
-        return;
-      }
-
-      const guestItems = readStoredCart(storageKeyFor(null));
-
-      try {
-        const res = guestItems.length > 0
-          ? await fetchWithAuth(`${API_URL}/api/cart/merge`, {
-              method: 'POST',
-              body: JSON.stringify({ items: toServerItems(guestItems) }),
-            })
-          : await fetchWithAuth(`${API_URL}/api/cart`);
-
-        const data = await res.json();
-        if (cancelled) return;
-
-        if (res.ok && data.success) {
-          const lines: CartItem[] = data.data?.cart?.items ?? [];
-          dispatch({ type: "LOAD_CART", payload: lines });
-          writeStoredCart(storageKey, lines);
-          // Guest cart is now folded in — drop it so it can't merge twice.
-          localStorage.removeItem(storageKeyFor(null));
-        } else {
-          dispatch({ type: "LOAD_CART", payload: readStoredCart(storageKey) });
-        }
-      } catch {
-        // Offline — fall back to this user's mirror. The guest cart is KEPT so
-        // nothing is lost; the next successful hydrate merges it.
-        if (!cancelled) dispatch({ type: "LOAD_CART", payload: readStoredCart(storageKey) });
-      } finally {
-        if (!cancelled) hydratedForRef.current = storageKey;
-      }
-    };
-
-    hydrate();
-    return () => { cancelled = true; };
-  }, [authLoading, storageKey, userId]);
-
   // Wipe in-memory state the instant the identity changes, so the previous
   // user's lines never flash on screen for the next person on a shared browser.
+  // Declared BEFORE the hydrate effect so a switching commit clears first and
+  // hydration then runs for the new identity — the other order swallowed the
+  // hydrate dispatch behind this CLEAR_CART.
   const previousUserIdRef = React.useRef<string | null | undefined>(undefined);
 
   useEffect(() => {
@@ -541,6 +535,62 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
     dispatch({ type: "CLEAR_CART" });
     hydratedForRef.current = null;   // force a re-hydrate for the new identity
   }, [userId, authLoading]);
+
+  // Hydrate whenever the identity resolves or changes. Nothing reads or writes
+  // while auth is still resolving — a save fired then would clobber the DB cart.
+  useEffect(() => {
+    if (authLoading) return;
+    if (hydratedForRef.current === storageKey) return;
+
+    let cancelled = false;
+    setHydration({ key: storageKey, status: 'loading' });
+
+    const hydrate = async () => {
+      // Everything — including the synchronous guest path — must funnel
+      // through the finally below; a return outside the try left cartStatus
+      // stuck at 'loading' (permanently showing the skeleton) for guests.
+      try {
+        if (!userId) {
+          dispatch({ type: "HYDRATE_CART", payload: readStoredCart(storageKey) });
+          return;
+        }
+
+        const guestItems = readStoredCart(storageKeyFor(null));
+
+        const res = guestItems.length > 0
+          ? await fetchWithAuth(`${API_URL}/api/cart/merge`, {
+              method: 'POST',
+              body: JSON.stringify({ items: toServerItems(guestItems) }),
+            })
+          : await fetchWithAuth(`${API_URL}/api/cart`);
+
+        const data = await res.json();
+        if (cancelled) return;
+
+        if (res.ok && data.success) {
+          const lines: CartItem[] = data.data?.cart?.items ?? [];
+          dispatch({ type: "HYDRATE_CART", payload: lines });
+          writeStoredCart(storageKey, lines);
+          // Guest cart is now folded in — drop it so it can't merge twice.
+          localStorage.removeItem(storageKeyFor(null));
+        } else {
+          dispatch({ type: "HYDRATE_CART", payload: readStoredCart(storageKey) });
+        }
+      } catch {
+        // Offline — fall back to this user's mirror. The guest cart is KEPT so
+        // nothing is lost; the next successful hydrate merges it.
+        if (!cancelled) dispatch({ type: "HYDRATE_CART", payload: readStoredCart(storageKey) });
+      } finally {
+        if (!cancelled) {
+          hydratedForRef.current = storageKey;
+          setHydration({ key: storageKey, status: 'loaded' });
+        }
+      }
+    };
+
+    hydrate();
+    return () => { cancelled = true; };
+  }, [authLoading, storageKey, userId]);
 
   // Cross-tab sync. Reads the ACTIVE identity's key and re-subscribes when the
   // identity changes. LOAD_CART already no-ops on an identical array, so the
@@ -832,6 +882,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
     <CartContext.Provider
       value={{
         cartState,
+        cartStatus,
         addToCart,
         removeFromCart,
         updateCart,

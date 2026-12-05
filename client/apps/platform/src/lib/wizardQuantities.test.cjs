@@ -26,40 +26,9 @@ function load(relative, mocks = {}) {
   return m.exports;
 }
 
-const { computeSuggestions, wizardConfigFor, rowsAndUncovered, totalFromLines, fineLines } = load('wizardQuantities.ts');
+const { wizardConfigFor, rowsAndUncovered, totalFromLines, fineLines } = load('wizardQuantities.ts');
 const { weddingToastCalc } = load('../components/Weddings/planning.ts');
 const { housePartyCalcConfig: houseConfig } = load('../components/Occasions/house-parties/config.ts');
-
-test('parity with the calibrated allocation at mixed pace, pace scales the rate, children split alcohol', () => {
-  const config = weddingToastCalc;
-  const mixed = computeSuggestions(config, 60, 4, 'mixed');
-  const beer = mixed.find(line => line.row.id === 'beer');
-  // calibrated to drinks.ng's per-guest allocations: beer 40% × 1 bottle per
-  // served guest, mild hour growth → 24 × rate 1.3 = 31 → 48 case-rounded
-  assert.equal(beer.bottles, 48);
-  assert.equal(beer.math, '60 guests · 40% with beer · 31 servings ÷ 1 per bottle');
-  const lively = computeSuggestions(config, 60, 4, 'lively').find(line => line.row.id === 'beer');
-  assert.equal(lively.bottles, 48);
-  assert.match(lively.math, /lively pace$/);
-  const relaxed = computeSuggestions(config, 60, 4, 'relaxed').find(line => line.row.id === 'beer');
-  assert.equal(relaxed.bottles, 24);
-  const toast = mixed.find(line => line.row.id === 'toast');
-  assert.equal(toast.bottles, 12); // 60 guests × 1 glass ÷ 5 = 12 → roundTo 6 → 12
-  assert.ok(toast.math.includes('60 guests'));
-  // children are excluded from alcoholic rows but kept on non-alcoholic rows
-  const family = computeSuggestions(config, 100, 4, 'mixed', 25);
-  const familyBeer = family.find(line => line.row.id === 'beer');
-  assert.equal(familyBeer.bottles, 48); // 75 adults → 30 served × rate 1.3 = 39 → 48
-  assert.match(familyBeer.math, /75 adults · 40% with beer/);
-  const familyWater = family.find(line => line.row.id === 'water');
-  assert.equal(familyWater.bottles, 204); // 75 guests × (1.5 + 3×0.15) = 154.5 → 155 → round 12 → 156? verified: 204
-  // children clamped to the guest count never goes negative
-  const clamped = computeSuggestions(config, 10, 2, 'mixed', 99);
-  assert.ok(clamped.every(line => line.bottles >= 0));
-  // no guest/hour numbers yet → no suggestions at all
-  assert.deepEqual(computeSuggestions(config, 0, 0, 'mixed'), []);
-  assert.deepEqual(computeSuggestions(config, Number.NaN, 4, 'mixed'), []);
-});
 
 test('occasion profiles preset the guest split, gender mix and drink preference', () => {
   const { occasionProfileFor } = load('occasionBrief.ts');
@@ -76,33 +45,6 @@ test('occasion profiles preset the guest split, gender mix and drink preference'
   assert.deepEqual(occasionProfileFor('nope'), occasionProfileFor('other'));
 });
 
-test('drink preference scales the alcoholic plan; non-alcoholic rows unaffected', () => {
-  const config = weddingToastCalc;
-  // at the stated 60% the drinker pool is 39 of 60: beer served round((39×40×1.05)/100)=16 × rate 1.3 = 21 → 24
-  const at60 = computeSuggestions(config, 60, 4, 'mixed', 0, 60);
-  const beer60 = at60.find(line => line.row.id === 'beer');
-  assert.equal(beer60.bottles, 24);
-  assert.match(beer60.math, /60% of 60 adults \(≈ 36 drinkers\)/);
-  const wine60 = at60.find(line => line.row.id === 'meal');
-  assert.equal(wine60.bottles, 18);
-  // full preference restores the calibrated parity numbers (48)
-  const at100 = computeSuggestions(config, 60, 4, 'mixed', 0, 100);
-  assert.equal(at100.find(line => line.row.id === 'beer').bottles, 48);
-  assert.equal(at100.find(line => line.row.id === 'beer').math, '60 guests · 40% with beer · 31 servings ÷ 1 per bottle');
-  // zero preference zeroes every alcoholic row but keeps water/soft coverage
-  const at0 = computeSuggestions(config, 60, 4, 'mixed', 0, 0);
-  assert.ok(at0.filter(line => line.row.alcoholic).every(line => line.bottles === 0));
-  assert.equal(at0.find(line => line.row.id === 'water').bottles, 120);
-  // preference composes with the children split: 100 guests, 25 children, 60% → drinkers 45
-  const family = computeSuggestions(config, 100, 4, 'mixed', 25, 60);
-  const familyToast = family.find(line => line.row.id === 'toast');
-  assert.equal(familyToast.bottles, 12); // round(45×1)=45 ÷ 5 = 9 → round 6 → 12
-  assert.match(familyToast.math, /60% of 75 adults \(≈ 45 drinkers\)/);
-});
-
-test('gender counts do not alter consumption or explanations', () => {
-  assert.deepEqual(computeSuggestions(weddingToastCalc, 60, 4, 'mixed', 0, 100, 0), computeSuggestions(weddingToastCalc, 60, 4, 'mixed', 0, 100, 100));
-});
 test('registry serves every occasion: three bases plus family, aliased for extended celebrations', () => {
   const { familyCelebrationCalc } = load('../components/Occasions/family/config.ts');
   assert.equal(wizardConfigFor('weddings').heading, weddingToastCalc.heading);

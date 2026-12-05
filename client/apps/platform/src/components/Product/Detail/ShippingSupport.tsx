@@ -1,4 +1,5 @@
 import React from 'react';
+import { DELIVERY_COPY } from '@/lib/deliveryCopy';
 
 interface ShippingItem {
   icon: string;
@@ -12,8 +13,8 @@ interface ShippingSupportProps {
 const defaultItems: ShippingItem[] = [
   {
     icon: 'icon-delivery-truck',
-    title: 'Free shipping',
-    description: 'Free shipping on orders over $75.',
+    title: 'Free delivery',
+    description: DELIVERY_COPY.compact,
   },
   {
     icon: 'icon-phone-call',

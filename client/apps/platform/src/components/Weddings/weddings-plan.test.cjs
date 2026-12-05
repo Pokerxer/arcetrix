@@ -51,45 +51,6 @@ test('wedding subpage docs are complete with unique slugs and honest Nigeria-sea
   }
 });
 
-test('calculator math turns guests, hours and shares into case-rounded bottle counts', async () => {
-  const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/occasions/weddings' });
-  const prior = { window: global.window, document: global.document, IS_REACT_ACT_ENVIRONMENT: global.IS_REACT_ACT_ENVIRONMENT };
-  Object.assign(global, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true });
-  const Calculator = load('components/Occasions/planning/GuestDrinkCalculator.tsx').default;
-  const config = load('components/Weddings/planning.ts').weddingToastCalc;
-  const added = [];
-  const { createRoot } = require('react-dom/client');
-  const root = createRoot(document.getElementById('root'));
-  function setInput(value, position) {
-    const input = document.querySelectorAll('input[type="number"]')[position];
-    Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set.call(input, value);
-    input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-  }
-  const suggested = () => [...document.querySelectorAll('tbody tr')].map(row => row.querySelector('td.text-right').textContent);
-  try {
-    await React.act(async () => root.render(React.createElement(Calculator, { config, onUse: choices => added.push(...choices) })));
-    assert.deepEqual(suggested(), ['12 bottles', '30 bottles', '48 bottles', '9 bottles', '120 bottles', '36 bottles'], '60 guests, 4 hours defaults (toast, wine, beer, spirits, water, soft drinks)');
-    assert.match(document.body.textContent, /60 servings ÷ 5 per bottle/, 'toast: one glass per guest');
-    assert.match(document.body.textContent, /126 servings ÷ 5 per bottle/, 'meal share math');
-    await React.act(async () => setInput('25', 0));
-    await React.act(async () => setInput('2', 1));
-    assert.deepEqual(suggested(), ['6 bottles', '12 bottles', '24 bottles', '3 bottles', '48 bottles', '12 bottles'], '25 guests, 2 hours, rounded to cases');
-    await React.act(async () => [...document.querySelectorAll('button')].find(button => button.textContent === 'Add all suggestions to your list').click());
-    assert.deepEqual(added, [
-      { name: 'Toast champagne or sparkling wine', suggestedQuantity: 6 },
-      { name: 'Reception wine', suggestedQuantity: 12 },
-      { name: 'Reception beer (bottles or cans)', suggestedQuantity: 24 },
-      { name: 'Reception spirits (whisky, gin or vodka)', suggestedQuantity: 3 },
-      { name: 'Bottled water (75cl)', suggestedQuantity: 48 },
-      { name: 'Soft drinks', suggestedQuantity: 12 },
-    ], 'all rows reach the bottle list as name + quantity only');
-  } finally {
-    await React.act(async () => root.unmount());
-    dom.window.close();
-    Object.assign(global, prior);
-  }
-});
-
 test('selected drink categories drive the calculator rows', async () => {
   const { rowsForSelection, uncoveredSelection, CATEGORY_TO_ROWS, OCCASION_DRINK_LABELS } = load('lib/occasions/categoryRows.ts');
   const full = load('components/Weddings/planning.ts').weddingToastCalc;
@@ -114,52 +75,14 @@ test('selected drink categories drive the calculator rows', async () => {
   assert.equal(uncoveredCalc.rows.length, 0, 'selection with zero coverage shows the empty-table hint, not misleading full rows');
 });
 
-test('a selection-filtered calculator renders the honest uncovered note', async () => {
-  const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/occasions/weddings' });
-  const prior = { window: global.window, document: global.document, IS_REACT_ACT_ENVIRONMENT: global.IS_REACT_ACT_ENVIRONMENT };
-  Object.assign(global, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true });
-  const Calculator = load('components/Occasions/planning/GuestDrinkCalculator.tsx').default;
-  const { rowsForSelection, uncoveredSelection, CATEGORY_TO_ROWS, OCCASION_DRINK_LABELS } = load('lib/occasions/categoryRows.ts');
-  const houseConfig = load('components/Occasions/house-parties/config.ts').housePartyCalcConfig;
-  const { createRoot } = require('react-dom/client');
-  const root = createRoot(document.getElementById('root'));
-  try {
-    const selection = ['toast'];
-    const houseCovered = rowsForSelection(houseConfig, selection, CATEGORY_TO_ROWS['house-parties']);
-    const note = `No draft quantity rows for ${uncoveredSelection(selection, CATEGORY_TO_ROWS['house-parties']).map(id => OCCASION_DRINK_LABELS[id]).join(', ').toLowerCase()} yet — mention them in the brief below and our team will plan them.`;
-    await React.act(async () => root.render(React.createElement(Calculator, { config: houseCovered, onUse: () => {}, uncoveredNote: note })));
-    const section = document.querySelector('section[aria-label="House party drink calculator"]');
-    assert(section, 'calculator present');
-    assert.match(section.textContent, /No draft quantity rows for champagne & sparkling yet/);
-    assert.doesNotMatch(section.textContent, /Beers & cans/, 'uncovered-filtered rows are hidden, not shown as defaults');
-  } finally {
-    await React.act(async () => root.unmount());
-    dom.window.close();
-    Object.assign(global, prior);
-  }
-});
-
-test('planning output stays quantity-only with no price or currency strings', async () => {
-  const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/occasions/weddings' });
-  const prior = { window: global.window, document: global.document, IS_REACT_ACT_ENVIRONMENT: global.IS_REACT_ACT_ENVIRONMENT };
-  Object.assign(global, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true });
-  const Calculator = load('components/Occasions/planning/GuestDrinkCalculator.tsx').default;
-  const config = load('components/Weddings/planning.ts').weddingToastCalc;
-  const { createRoot } = require('react-dom/client');
-  const root = createRoot(document.getElementById('root'));
-  try {
-    await React.act(async () => root.render(React.createElement(Calculator, { config, onUse: () => {} })));
-    const section = document.querySelector('section[aria-label="Estimate your reception quantities"]');
-    assert(section, 'calculator section present');
-    const text = section.textContent;
-    assert.match(text, /bottles/);
-    assert.doesNotMatch(text, /₦|naira|price/i, 'no currency or price wording in planning output');
-    for (const row of config.rows) for (const key of Object.keys(row)) assert.doesNotMatch(String(row[key]), /price|₦|naira/i, `row ${row.id} ${key}`);
-  } finally {
-    await React.act(async () => root.unmount());
-    dom.window.close();
-    Object.assign(global, prior);
-  }
+test('checked drink categories become wizard types — nothing is left uncovered any more', () => {
+  const { subpagePlan, plannerHref } = load('lib/occasionSubpagePlan.ts');
+  // House parties had no champagne row; the planner plans the toast for every occasion.
+  const toast = subpagePlan({ occasion: 'house-parties', guests: 40, hours: 4, selection: ['toast'] });
+  assert.deepEqual(toast.lines.map(line => line.key), ['champagne', 'sparkling-wine', 'water'], 'champagne types + water, which is always planned');
+  assert.match(plannerHref({ occasion: 'weddings', guests: 40, hours: 4, selection: ['toast', 'wine'] }), /types=wine,sparkling/);
+  const wine = subpagePlan({ occasion: 'weddings', guests: 40, hours: 4, selection: ['wine'] });
+  assert.deepEqual(wine.lines.map(line => line.key), ['red-wine', 'white-wine', 'water']);
 });
 
 test('SubpageNav renders the wedding subpage links from the docs', () => {
@@ -183,17 +106,6 @@ test('SubpageNav renders the wedding subpage links from the docs', () => {
     assert.equal(nav.querySelector('[aria-current="page"]').getAttribute('href'), '/occasions/weddings/champagne');
     for (const link of nav.querySelectorAll('a')) assert.match(link.className, /min-h-10/, 'touch targets');
   } finally { dom.window.close(); }
-});
-
-test('wedding page renders SubpageNav tabs below the hero', async () => {
-  const { occasionPages } = load('lib/commercialPages.ts');
-  const { weddingsSubpages } = load('lib/occasions/weddings.ts');
-  const Page = load('components/Weddings/WeddingPage.tsx').default;
-  const page = occasionPages.find(entry => entry.slug === 'weddings');
-  const html = renderToStaticMarkup(React.createElement(Page, { page }));
-  assert.match(html, /aria-label="Weddings subpages"/, 'SubpageNav mounted');
-  for (const entry of weddingsSubpages) assert(html.includes(`href="/occasions/weddings/${entry.slug}"`), entry.slug);
-  assert.match(html, /Estimate how much to plan for\./, 'quantities section present');
 });
 
 test('champagne shelf falls back to honest copy when the catalogue fetch fails', async () => {

@@ -8,10 +8,12 @@ import { motion, AnimatePresence } from 'framer-motion';
 import * as Icon from 'react-icons/pi';
 import { useWishlist } from '@/context/WishlistContext';
 import { useCart } from '@/context/CartContext';
-import { resolveCartLine } from 'commerce-core';
+import { useModalCartContext } from '@/context/ModalCartContext';
+import { resolveCartLine, advertisedPriceOf, formatNaira } from 'commerce-core';
 
-const fmt = (n: number) =>
-  new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(n);
+// Shared NGN formatter (commerce-core) — one money style across wishlist,
+// cart, compare and order pages instead of a page-local Intl variant.
+const fmt = formatNaira;
 
 type SortKey = 'newest' | 'oldest' | 'price_asc' | 'price_desc' | 'name';
 
@@ -38,6 +40,9 @@ function resolveItem(serverItem: any) {
   const tenant = sp.tenant || {};
   const image = p.images?.[0]?.url || p.images?.[0] || null;
   const price = sp.baseSellingPrice || p.priceRange?.min || 0;
+  // The bottle the advertised price belongs to (audit 2026-12-04) — from the
+  // product's vendor sizes; null when the payload carries no priced sizes.
+  const advertised = advertisedPriceOf(p);
   return {
     productId: p._id || '',
     // Shaped like an /api/products* `availableAt` entry so resolveCartLine can
@@ -52,6 +57,9 @@ function resolveItem(serverItem: any) {
     abv: p.abv,
     price,
     priceMax: p.priceRange?.max || 0,
+    advertisedSize: advertised.sizeLabel,
+    advertisedIsFrom: advertised.isFrom,
+    advertisedSizeId: advertised.sizeId,
     vendor: tenant.name || '',
     vendorSlug: tenant.slug || '',
     vendorLogo: tenant.logo || null,
@@ -167,7 +175,7 @@ function WishlistCard({ item, onRemove, onAddToCart, loading }: {
         {/* Name */}
         <h3
           className="text-sm font-black text-stone-900 leading-snug line-clamp-2 cursor-pointer hover:text-red-700 transition-colors"
-          onClick={() => item.slug && router.push(`/product/${item.slug}`)}
+          onClick={() => item.slug && router.push(item.advertisedIsFrom && item.advertisedSizeId ? `/product/${item.slug}?size=${encodeURIComponent(item.advertisedSizeId)}` : `/product/${item.slug}`)}
         >
           {item.name}
         </h3>
@@ -186,11 +194,18 @@ function WishlistCard({ item, onRemove, onAddToCart, loading }: {
           </p>
         )}
 
-        {/* Price */}
+        {/* Price — always names its bottle (audit 2026-12-04) */}
         <div className="mt-auto pt-1.5 flex items-center justify-between gap-2">
           <div>
             {item.price > 0 ? (
-              <span className="font-black text-stone-900 text-sm">{fmt(item.price)}</span>
+              <>
+                <span className="font-black text-stone-900 text-sm">
+                  {item.advertisedIsFrom ? 'From ' : ''}{fmt(item.price)}
+                </span>
+                {item.advertisedSize && (
+                  <span className="text-[10px] font-medium text-stone-400 ml-1">· {item.advertisedSize}</span>
+                )}
+              </>
             ) : (
               <span className="text-xs font-semibold text-stone-400">Price on request</span>
             )}
@@ -212,8 +227,9 @@ function WishlistCard({ item, onRemove, onAddToCart, loading }: {
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function WishlistPage() {
-  const { wishlistState, removeFromWishlist, clearWishlist, serverItems, serverLoading, refreshServer } = useWishlist();
+  const { wishlistState, removeFromWishlist, clearWishlist, serverItems, serverLoading, serverError, refreshServer } = useWishlist();
   const { addToCart } = useCart();
+  const { openModalCart } = useModalCartContext();
 
   const [mounted, setMounted]   = useState(false);
   const [loadingId, setLoadingId] = useState<string | null>(null);
@@ -271,6 +287,9 @@ export default function WishlistPage() {
       } as any, line?.size || '', '', line?.vendorName || '', line?.tenantId || '', 1, line?.sizeId || '', line?.subProductId || '');
       removeFromWishlist(item.productId);
       showToast(`${item.name} added to cart!`);
+      // Canonical add-to-cart feedback (matches product cards, PDP, bundle and
+      // the wishlist drawer): the mini-cart opens on the added line.
+      openModalCart();
     } catch {}
     finally { setTimeout(() => setLoadingId(null), 600); }
   };
@@ -288,6 +307,7 @@ export default function WishlistPage() {
     }
     setAddingAll(false);
     showToast(`${resolvedItems.length} item${resolvedItems.length !== 1 ? 's' : ''} added to cart!`);
+    openModalCart();
   };
 
   const handleRemove = (item: ReturnType<typeof resolveItem>) => {
@@ -419,8 +439,37 @@ export default function WishlistPage() {
           </div>
         )}
 
+        {/* Server fetch failed — a retry, not a fake "empty" (audit item: failed
+            fetches must never read as "Your wishlist is empty"). Shown when the
+            signed-in wishlist load errored and nothing rendered from it. */}
+        {!loading && count === 0 && serverError && isAuthenticated && (
+          <div className="bg-white rounded-2xl border border-red-100 shadow-sm p-12 text-center">
+            <div className="w-16 h-16 bg-red-50 rounded-2xl flex items-center justify-center mx-auto mb-4">
+              <Icon.PiWarningCircleBold size={30} className="text-red-300" />
+            </div>
+            <h2 className="text-lg font-black text-stone-900 mb-1.5">Couldn&apos;t load your wishlist</h2>
+            <p className="text-sm text-stone-500 max-w-xs mx-auto mb-6">
+              We couldn&apos;t reach your saved items. Check your connection and try again.
+            </p>
+            <div className="flex items-center justify-center gap-3 flex-wrap">
+              <button
+                onClick={() => void refreshServer()}
+                className="inline-flex items-center gap-2 bg-gradient-to-br from-red-700 to-red-900 text-white px-6 py-2.5 rounded-xl font-bold text-sm hover:from-red-800 hover:to-red-950 transition-all shadow-md"
+              >
+                <Icon.PiArrowClockwiseBold size={14} /> Try Again
+              </button>
+              <Link
+                href="/shop"
+                className="inline-flex items-center gap-2 border border-stone-200 text-stone-600 px-6 py-2.5 rounded-xl font-semibold text-sm hover:border-red-200 hover:text-red-700 transition-all"
+              >
+                Browse Products
+              </Link>
+            </div>
+          </div>
+        )}
+
         {/* Empty state */}
-        {!loading && count === 0 && (
+        {!loading && count === 0 && !serverError && (
           <motion.div
             initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
             className="bg-white rounded-2xl border border-stone-100 shadow-sm p-16 text-center"
@@ -436,6 +485,16 @@ export default function WishlistPage() {
               className="inline-flex items-center gap-2 bg-gradient-to-br from-red-700 to-red-900 text-white px-7 py-3 rounded-xl font-bold text-sm hover:from-red-800 hover:to-red-950 transition-all shadow-md">
               <Icon.PiStorefrontBold size={16} /> Browse Products
             </Link>
+            <p className="text-sm text-stone-400 mt-4">
+              Looking for something specific?{' '}
+              <Link href="/categories/whiskey" className="font-semibold text-red-700 hover:underline">
+                Browse whiskies
+              </Link>
+              {' · '}
+              <Link href="/categories/wine" className="font-semibold text-red-700 hover:underline">
+                browse wine
+              </Link>
+            </p>
           </motion.div>
         )}
 

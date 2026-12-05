@@ -45,6 +45,8 @@ export type GroupByKey =
   | 'subcategory'
   | 'brand'
   | 'warehouse'
+  | 'report_source'
+  | 'report_destination'
   | 'order_day'
   | 'order_week'
   | 'order_month'
@@ -78,7 +80,7 @@ export const MEASURES: { key: Measure; label: string; separator?: boolean }[] = 
   { key: 'gross', label: 'Gross Sales' },
   { key: 'total_refunds', label: 'Returns & Refunds' },
   { key: 'total_discount', label: 'Discount Given' },
-  { key: 'tax', label: 'Tax Collected' },
+  { key: 'tax', label: 'Tax' },
   { key: 'tips', label: 'Gratuities' },
   { key: 'count', label: 'Orders', separator: true },
   { key: 'avg_price', label: 'Avg Order Value' },
@@ -113,6 +115,7 @@ export const METHOD_LABEL: Record<string, string> = {
   split: 'Split',
   wallet: 'Wallet',
   other: 'Other',
+  internal_transfer: 'Internal transfer',
 };
 
 export type ProdMeta = Record<
@@ -133,6 +136,10 @@ export interface LineEconomics {
 
 export function lineEconomics(item: ReportOrderItem): LineEconomics {
   const revenue = lineNetSales(item);
+  if (item.reportCost !== undefined) {
+    const cost = item.reportCost;
+    return { revenue, cost: cost ?? 0, profit: cost === null ? 0 : revenue - cost, costed: cost !== null };
+  }
   const unitCost = lineCost(item);
   const qty = netQuantity(item);
   if (unitCost <= 0) {
@@ -214,7 +221,7 @@ function scopeRevenue(scope: MeasureScope): number {
  */
 function distinctOrderCount(orders: ScopeOrder[]): number {
   const seen = new Set<string>();
-  orders.forEach((o, index) => seen.add(o._id ?? `#${index}`));
+  orders.forEach((o, index) => { if (!o.analysisReturn) seen.add(o._id ?? `#${index}`); });
   return seen.size;
 }
 
@@ -267,12 +274,12 @@ export function applyMeasure(measure: Measure, scope: MeasureScope): number {
       return scope.isItemGroup ? 0 : orders.reduce((s, o) => s + tipAmount(o), 0);
 
     case 'count':
-      return scope.isItemGroup ? distinctOrderCount(orders) : orders.length;
+      return scope.isItemGroup ? distinctOrderCount(orders) : orders.filter(o => !o.analysisReturn).length;
 
     case 'avg_price': {
       const count = scope.isItemGroup
         ? distinctOrderCount(orders)
-        : orders.length;
+        : orders.filter(o => !o.analysisReturn).length;
       return count > 0 ? scopeRevenue(scope) / count : 0;
     }
 
@@ -297,6 +304,7 @@ export function applyMeasure(measure: Measure, scope: MeasureScope): number {
       // poison the average for the whole period.
       const delays = orders
         .map((o) => {
+          if (o.analysisDelayMinutes !== undefined) return o.analysisDelayMinutes;
           const created = new Date(o.createdAt || o.placedAt || '').getTime();
           const placed = new Date(o.placedAt || o.createdAt || '').getTime();
           if (Number.isNaN(created) || Number.isNaN(placed)) return null;
@@ -319,6 +327,7 @@ export function applyMeasure(measure: Measure, scope: MeasureScope): number {
  * matching the weight the server pro-rates an order over.
  */
 function returnedValue(item: ReportOrderItem): number {
+  if (item.reportReturnValue !== undefined) return item.reportReturnValue;
   const returned = item.returnedQuantity ?? 0;
   const sold = item.quantity ?? 0;
   if (returned <= 0 || sold <= 0) return 0;
@@ -378,6 +387,11 @@ export function paymentAttribution(order: PaymentMethodOrder): PaymentAttributio
  * and all three need to bucket identically.
  */
 export interface DimOrder {
+  analysisDay?: string;
+  analysisReturn?: boolean;
+  analysisDelayMinutes?: number | null;
+  analysisSource?: string;
+  analysisDestination?: string;
   placedAt?: string;
   createdAt?: string;
   paymentMethod?: string;
@@ -407,17 +421,19 @@ export function getQuarter(d: Date): number {
 }
 
 export function getOrderDimKey(o: DimOrder, dim: GroupByKey): string {
+  if (dim === 'report_source') return o.analysisSource || 'Unknown';
+  if (dim === 'report_destination') return o.analysisDestination || 'No destination';
   if (dim === 'cashier') {
     const s = o.posStaff;
     return s ? s.posName || `${s.firstName ?? ''} ${s.lastName ?? ''}`.trim() || 'Unknown' : 'Unknown';
   }
   if (dim === 'terminal') {
-    const t = o.session?.terminalType || 'retail';
+    const t = o.session?.terminalType || (o.analysisSource ? 'No POS register' : 'retail');
     return t.charAt(0).toUpperCase() + t.slice(1);
   }
   if (dim === 'payment_method')
     return METHOD_LABEL[paymentAttribution(o).method] || paymentAttribution(o).method || 'Other';
-  const d = new Date(o.placedAt || o.createdAt || '');
+  const d = new Date(o.analysisDay ? `${o.analysisDay}T12:00:00` : o.placedAt || o.createdAt || '');
   // Local calendar keys throughout. The page used toISOString() for the day but
   // local getters for week/month/quarter/year, so a late-evening sale could land
   // in a different day bucket than the week that contains it.
@@ -478,11 +494,12 @@ export function computeKpis(orders: ScopeOrder[]): AnalysisKpis {
 
   const totalRevenue = active.reduce((s, o) => s + netSales(o), 0);
   const grossRevenue = active.reduce((s, o) => s + (o.grossRevenue ?? o.subtotal ?? o.total), 0);
-  const totalOrders = active.length;
+  const booked = active.filter(o => !o.analysisReturn);
+  const totalOrders = booked.length;
   const discounts = active.reduce((s, o) => s + totalDiscount(o), 0);
   const tax = active.reduce((s, o) => s + taxCollected(o), 0);
   const lines = sumLines(active.flatMap((o) => o.items || []));
-  const customers = countCustomers(active);
+  const customers = countCustomers(booked.filter(o => o.analysisSource !== 'Warehouse transfers'));
   const totalRefunds = active.reduce((s, o) => s + returnDeduction(o), 0);
 
   return {

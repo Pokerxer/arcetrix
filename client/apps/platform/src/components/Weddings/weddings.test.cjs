@@ -31,22 +31,27 @@ function load(relative) {
   return read(path.join(sourceRoot, relative));
 }
 
-test('wedding route renders a dedicated shortlist, useful guide links and its existing SEO identity', async () => {
+test('every occasion route renders hero + the /occasions calculator + guide text only', async () => {
   const route = load('app/occasions/[occasion]/page.tsx');
-  const props = { params: Promise.resolve({ occasion: 'weddings' }) };
-  const html = renderToStaticMarkup(await route.default(props));
-  const dom = new JSDOM(html);
-  assert.equal(dom.window.document.querySelectorAll('h1').length, 1);
-  assert.equal(dom.window.document.querySelectorAll('input[type="checkbox"]').length, 6);
-  for (const href of ['/occasions', '/shop?category=wine', '/shop?category=champagne', '/shop?category=non-alcoholic', '/bulk-drinks', '/shipping-info', '/contact']) assert(html.includes(`href="${href}"`), href);
-  assert.match(html, /Separate the toast from the meal/);
-  assert.match(html, /href="https:\/\/wa.me\//);
-  const meta = await route.generateMetadata(props);
-  assert(String(meta.alternates.canonical).endsWith('/occasions/weddings'));
-  const schemas = [...html.matchAll(/<script[^>]*>(.*?)<\/script>/g)].map(match=>JSON.parse(match[1]));
-  assert(schemas.some(schema=>schema['@type']==='BreadcrumbList'));
-  await assert.rejects(()=>route.default({params:Promise.resolve({occasion:'unknown'})}), /NOT_FOUND/);
-  dom.window.close();
+  for (const [occasion, guideHeading] of [['weddings', 'Separate the toast from the meal'], ['corporate', 'Write a purchasing brief'], ['house-parties', 'Choose a simple serving plan'], ['gifting', 'Plan the handover']]) {
+    const props = { params: Promise.resolve({ occasion }) };
+    const html = renderToStaticMarkup(await route.default(props));
+    const dom = new JSDOM(html);
+    const doc = dom.window.document;
+    assert.equal(doc.querySelectorAll('h1').length, 1, occasion);
+    assert.equal(doc.querySelectorAll('#occasion-planner').length, 1, `${occasion}: one calculator`);
+    assert(html.includes(guideHeading), `${occasion}: guide text`);
+    assert(html.includes('href="/occasions"'), `${occasion}: breadcrumb`);
+    // stripped: per-page shelves, chat planner and WhatsApp/CTA bands
+    assert(!html.includes('href="https://wa.me/'), `${occasion}: no WhatsApp band`);
+    assert(!doc.querySelector('#occasion-chat'), `${occasion}: no chat planner`);
+    const meta = await route.generateMetadata(props);
+    assert(String(meta.alternates.canonical).endsWith(`/occasions/${occasion}`));
+    const schemas = [...html.matchAll(/<script[^>]*>(.*?)<\/script>/g)].map(match => JSON.parse(match[1]));
+    assert(schemas.some(schema => schema['@type'] === 'BreadcrumbList'), `${occasion}: breadcrumb schema`);
+    dom.window.close();
+  }
+  await assert.rejects(() => route.default({ params: Promise.resolve({ occasion: 'unknown' }) }), /NOT_FOUND/);
 });
 
 test('catalogue search ignores stale responses and offers recovery after errors and empty results',async()=>{

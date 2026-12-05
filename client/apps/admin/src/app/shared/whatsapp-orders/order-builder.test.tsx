@@ -61,6 +61,46 @@ it('saves a named quotation without registering a customer or creating an order'
   expect(createOrder).not.toHaveBeenCalled();
 });
 
+it('prints and saves a quotation for an out-of-stock line while Create order stays blocked', async () => {
+  sessionStorage.setItem('dh:wa-builder-draft-v2', JSON.stringify({
+    customer: { firstName: '', lastName: '', email: '', phone: '' },
+    delivery: { address: '', state: '', lga: '', zipCode: '', country: 'Nigeria' },
+    lines: [{
+      key: 'line', lineType: 'product', productName: 'Woodford Reserve',
+      subProductId: 'listing', sizeId: 'size', quantity: 4, unitPrice: 29000, availableStock: 0,
+    }],
+  }));
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    const { pathname } = new URL(url);
+    const data = pathname.endsWith('/validate')
+      ? { items: [{ subProductId: 'listing', sizeId: 'size', status: 'out_of_stock', maxQuantity: 0 }] }
+      : { customers: [] };
+    return new Response(JSON.stringify({ success: true, data }));
+  }));
+  const printModule = await import('@/utils/print/whatsapp-order-print');
+  const print = vi.spyOn(printModule, 'printWhatsappQuotation').mockImplementation(() => undefined as never);
+  const save = vi.spyOn(whatsappOrderService, 'saveQuotation').mockImplementation(async (_token, id, draft) => ({
+    quote: { ...draft, _id: id, createdAt: new Date().toISOString(), subtotal: 116000, total: 116000 },
+  }));
+  render(<OrderBuilder />);
+
+  expect(await screen.findByRole('alert')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText(/customer name for quotation/i), { target: { value: 'Ada Okafor' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Quotation' }));
+  const printAction = await screen.findByRole<HTMLButtonElement>('menuitem', { name: 'Print quotation' });
+  await waitFor(() => expect(printAction.disabled).toBe(false));
+  fireEvent.click(printAction);
+  expect(print).toHaveBeenCalledWith(expect.objectContaining({
+    lines: [expect.objectContaining({ productName: 'Woodford Reserve', quantity: 4, unitPrice: 29000 })],
+  }));
+  fireEvent.click(screen.getByRole('button', { name: 'Quotation' }));
+  const saveAction = await screen.findByRole<HTMLButtonElement>('menuitem', { name: 'Save quotation' });
+  await waitFor(() => expect(saveAction.disabled).toBe(false));
+  fireEvent.click(saveAction);
+  await waitFor(() => expect(save).toHaveBeenCalled());
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Create order' }).disabled).toBe(true);
+});
+
 it('labels the intake as a business order in business mode', () => {
   render(<OrderBuilder business />);
   expect(screen.getByRole('heading', { name: 'New business order' })).toBeTruthy();

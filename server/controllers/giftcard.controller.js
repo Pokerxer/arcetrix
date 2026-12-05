@@ -309,6 +309,13 @@ const redeemMyGiftCard = asyncHandler(async (req, res) => {
 
 // POST /api/gift-cards/pay-checkout — spend a gift card at checkout (any bearer with the code)
 const payWithGiftCard = asyncHandler(async (req, res) => {
+  // Verify the checkout total against server-priced items BEFORE the gift
+  // card is debited — the debit must equal the total the order write resolves.
+  if (req.body.checkout) {
+    await require('../services/checkoutAmountGuard').verifyCheckoutAmount({
+      ...req.body.checkout, amount: req.body.amount, user: req.user, req,
+    });
+  }
   const result = await require('../services/checkoutDebit').pay('gift_card', req.user._id, req.body.amount, req.body.code, req.get('Idempotency-Key'));
   return successResponse(res, result, 'Gift card payment successful');
 });

@@ -4,27 +4,15 @@ const naija        = require('naija-state-local-government');
 const { listDeliveryLgas } = require('../data/nigeriaDeliveryAreas');
 const {
   calculateShipping,
-  calculateShippingByDistance,
   FREE_THRESHOLD,
   FREE_THRESHOLD_OUTSIDE,
   getFreeThreshold,
   STATE_ZONES,
 } = require('../data/shipping-zones');
-const { getRoadDistanceKm, getRouteDistanceKm, WAREHOUSE } = require('../services/ors.service');
-const { resolveFirstOrderPerk } = require('../services/firstOrderPerk.service');
+const { WAREHOUSE } = require('../services/ors.service');
+const { getDistanceShippingQuote } = require('../services/delivery/distanceShippingQuote');
+const { isPerkEnabled, resolveFirstOrderPerk } = require('../services/firstOrderPerk.service');
 const { FIRST_ORDER_PERK } = require('../services/firstOrderPerk.helpers');
-
-// Lazy-load Tenant to avoid circular deps at module init time
-const getTenant = () => require('../models/Tenant');
-
-// ── State normalisation helpers ───────────────────────────────────────────────
-
-function normaliseStateName(state) {
-  if (!state) return '';
-  const s = state.trim();
-  if (/federal capital territory|fct/i.test(s) || /abuja/i.test(s)) return 'FCT - Abuja';
-  return s;
-}
 
 /**
  * Fold the first-purchase delivery waiver into a quote.
@@ -49,6 +37,7 @@ async function applyFirstOrderPerk(result, { user, subtotal, state }) {
     firstOrderPerk: {
       eligible:     perk.eligible,
       waivedAmount: perk.waivedAmount,
+      payableFee:   perk.payableFee,
       reason:       perk.reason,
       minSubtotal:  perk.minSubtotal,
       maxWaiver:    perk.maxWaiver,
@@ -83,74 +72,27 @@ const getShippingRate = asyncHandler(async (req, res) => {
     vendors = '',
   } = req.query;
 
-  const sub         = parseFloat(subtotal) || 0;
-  const customerLat = parseFloat(lat);
-  const customerLon = parseFloat(lon);
-  const hasCoords   = !isNaN(customerLat) && !isNaN(customerLon);
-  const hasKey      = !!process.env.GOOGLE_PLACES_API_KEY;
-
-  if (hasCoords && hasKey) {
-    try {
-      let distanceKm, stops = 0, routeType = 'direct';
-
-      // ── Multi-vendor route ──────────────────────────────────────────────────
-      const vendorIds = vendors
-        ? vendors.split(',').map(v => v.trim()).filter(Boolean)
-        : [];
-
-      if (vendorIds.length >= 2) {
-        const Tenant = getTenant();
-        const customerNormState = normaliseStateName(state);
-
-        // Fetch only same-state vendors that have coordinates — single DB query
-        const tenants = await Tenant.find(
-          {
-            _id:             { $in: vendorIds },
-            normalizedState: customerNormState,
-            'location.lat':  { $ne: null },
-            'location.lon':  { $ne: null },
-          },
-          { 'location.lat': 1, 'location.lon': 1 },
-        ).lean();
-
-        const vendorLocations = tenants
-          .map(t => t.location)
-          .filter(l => l?.lat && l?.lon);
-
-        if (vendorLocations.length >= 1) {
-          const route = await getRouteDistanceKm(vendorLocations, customerLat, customerLon);
-          distanceKm = route.distanceKm;
-          stops      = route.stops;
-          routeType  = stops >= 2 ? 'multi-vendor' : stops === 1 ? 'single-vendor' : 'direct';
-        }
-      }
-
-      // ── Single / fallback direct distance ─────────────────────────────────
-      if (distanceKm == null) {
-        distanceKm = await getRoadDistanceKm(customerLat, customerLon);
-      }
-
-      const result = await applyFirstOrderPerk(
-        calculateShippingByDistance(distanceKm, sub, state),
-        { user: req.user, subtotal: sub, state },
-      );
+  const sub = parseFloat(subtotal) || 0;
+  try {
+    const distanceQuote = await getDistanceShippingQuote({
+      state, subtotal: sub, latitude: lat, longitude: lon,
+      vendorIds: typeof vendors === 'string' ? vendors.split(',').map(id => id.trim()).filter(Boolean) : [],
+    });
+    if (distanceQuote) {
+      const result = await applyFirstOrderPerk(distanceQuote, { user: req.user, subtotal: sub, state });
       const threshold = getFreeThreshold(state);
-
       return res.json({
         success: true,
         data: {
           ...result,
           freeThreshold: threshold,
-          remaining:  result.isFree ? 0 : Math.max(0, threshold - sub),
-          source:     'google',
-          routeType,
-          stops,
-          warehouse:  { lat: WAREHOUSE.lat, lon: WAREHOUSE.lon },
+          remaining: result.isFree ? 0 : Math.max(0, threshold - sub),
+          warehouse: WAREHOUSE,
         },
       });
-    } catch (err) {
-      console.warn('[Shipping] Google distance error, falling back to zone pricing:', err.message);
     }
+  } catch (err) {
+    console.warn('[Shipping] Google distance error, falling back to zone pricing:', err.message);
   }
 
   // ── Zone / LGA fallback ───────────────────────────────────────────────────
@@ -209,15 +151,25 @@ const getFirstOrderPerk = asyncHandler(async (req, res) => {
     state:    state || FIRST_ORDER_PERK.states[0],
     baseFee:  null,
   });
+  const reason = !req.user && !(await isPerkEnabled()) ? 'disabled' : perk.reason;
 
   res.json({
     success: true,
     data: {
       ...perk,
+      reason,
       signedIn:        !!req.user,
       subtotalApplied: subtotal !== undefined,
+      // Audit item 3: publish the standing free-delivery thresholds alongside
+      // the perk so storefront promo copy reads them from the server instead
+      // of hard-coded amounts. Public-safe constants (data/shipping-zones);
+      // additive — existing consumers ignore unknown fields.
+      standingFreeDelivery: {
+        fctThreshold:       FREE_THRESHOLD,
+        elsewhereThreshold: FREE_THRESHOLD_OUTSIDE,
+      },
     },
   });
 });
 
-module.exports = { getShippingRate, getLGAs, getStates, getZones, getFirstOrderPerk };
+module.exports = { getShippingRate, getLGAs, getStates, getZones, getFirstOrderPerk, applyFirstOrderPerk };

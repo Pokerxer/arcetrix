@@ -11,6 +11,12 @@ import PaginationSection from './PaginationSection';
 import OnSaleHighlight from './OnSaleHighlight';
 import RecentlyViewed from './RecentlyViewed';
 import { readShopFilters, readCatalogFacets } from './filterQuery';
+import {
+  buildFacetTaxonomy,
+  foldCounts,
+  foldFacetValues,
+  type FacetTaxonomy,
+} from './filters/filterTaxonomy';
 import { ShopTasteChips, ShopPlannerBanner, ShopBottleRequest, ShopRecentBar } from './ShopEngagement';
 import { splitForPlanner } from './shop-engagement';
 
@@ -24,6 +30,41 @@ const FILTER_URL_KEYS: Partial<Record<keyof FilterState, string>> = {
   sortOption: 'sort',
   minRating: 'minRating',
 };
+
+// Facet keys whose values may be deduped aliases of one another (audit item 8):
+// state holds the canonical value, the URL carries every member slug.
+const FACET_KEYS = new Set<keyof FilterState>([
+  'categoryType', 'subCategoryType', 'brand', 'originCountry', 'flavorCategory',
+]);
+
+function foldOne(value: string | string[] | null, fold: Record<string, string>): string | string[] | null {
+  if (value == null) return null;
+  if (Array.isArray(value)) return foldFacetValues(value, fold);
+  return fold[value] ?? value;
+}
+
+// Canonical (display) values → the member slugs the server matches exactly.
+function expandOne(value: string | string[] | null, aliases: Record<string, string[]>): string[] | null {
+  if (value == null) return null;
+  const list = Array.isArray(value) ? value : [value];
+  const out = new Set<string>();
+  for (const item of list) {
+    for (const member of aliases[item] ?? [item]) out.add(member);
+  }
+  return out.size ? [...out] : null;
+}
+
+function foldFilterState(state: FilterState, fold: Record<string, string> | undefined): FilterState {
+  if (!fold) return state;
+  return {
+    ...state,
+    brand: foldOne(state.brand, fold) as FilterState['brand'],
+    originCountry: foldOne(state.originCountry, fold) as FilterState['originCountry'],
+    categoryType: foldOne(state.categoryType, fold) as FilterState['categoryType'],
+    subCategoryType: foldOne(state.subCategoryType, fold) as FilterState['subCategoryType'],
+    flavorCategory: foldOne(state.flavorCategory, fold) as FilterState['flavorCategory'],
+  };
+}
 
 const SORT_OPTIONS: SortOption[] = [
   { value: '', label: 'Recommended' },
@@ -60,6 +101,7 @@ function createDefaultFilters(priceRange: FilterOptions['priceRange']): FilterSt
     minRating: null,
     abvRange: null,
     volumeRange: null,
+    inStockOnly: true,
   };
 }
 
@@ -113,22 +155,20 @@ function validateFilters(filters: FilterState): FilterState {
 
 function buildFilterUrlParams(filters: FilterState, filterOptions: FilterOptions): string {
   const params = new URLSearchParams();
+  const aliases = filterOptions.facetTaxonomy?.aliases ?? {};
 
-  const addArrayParam = (paramName: string, value: string | string[] | null) => {
-    if (value) {
-      if (Array.isArray(value) && value.length > 0) {
-        params.set(paramName, value.join(','));
-      } else if (!Array.isArray(value) && value) {
-        params.set(paramName, value as string);
-      }
+  const addFacetParam = (paramName: string, value: string | string[] | null) => {
+    const expanded = expandOne(value, aliases);
+    if (expanded && expanded.length > 0) {
+      params.set(paramName, expanded.join(','));
     }
   };
 
-  addArrayParam('category', filters.categoryType);
-  addArrayParam('subcategory', filters.subCategoryType);
-  addArrayParam('brand', filters.brand);
-  addArrayParam('origin', filters.originCountry);
-  addArrayParam('flavor', filters.flavorCategory);
+  addFacetParam('category', filters.categoryType);
+  addFacetParam('subcategory', filters.subCategoryType);
+  addFacetParam('brand', filters.brand);
+  addFacetParam('origin', filters.originCountry);
+  addFacetParam('flavor', filters.flavorCategory);
 
   if (filters.sortOption) {
     params.set('sort', filters.sortOption);
@@ -140,6 +180,11 @@ function buildFilterUrlParams(filters: FilterState, filterOptions: FilterOptions
 
   if (filters.minRating) {
     params.set('minRating', filters.minRating.toString());
+  }
+
+  // In-stock-only is the default; only the "include out of stock" state is a URL pin.
+  if (filters.inStockOnly === false) {
+    params.set('inStock', 'false');
   }
 
   if (filters.priceRange) {
@@ -315,20 +360,27 @@ const Shop: React.FC<Props> = ({
     if (initialFilters && initialFilters !== initialFiltersRef.current) {
       initialFiltersRef.current = initialFilters;
       setFilters(prev => {
-        const merged = { ...prev, ...initialFilters };
+        // Deduped facets: URL members fold back to the canonical value the
+        // sidebar renders (see filterTaxonomy.ts).
+        const folded = foldFilterState(initialFilters as FilterState, filterOptions.facetTaxonomy?.fold);
+        const merged = { ...prev, ...folded };
         if (!merged.priceRange || typeof merged.priceRange.min !== 'number') {
           merged.priceRange = filterOptions.priceRange;
         }
         return merged;
       });
     }
-  }, [initialFilters, filterOptions.priceRange]);
+  }, [initialFilters, filterOptions.priceRange, filterOptions.facetTaxonomy]);
 
   // Sync URL-driven filter state on navigation. Without this, a stale
   // selection (e.g. brand "The Macallan") survives a navigation to
   // ?brand=Ardbeg and client-side filtering zeroes out the results.
   useEffect(() => {
-    const fromUrl = readShopFilters(new URLSearchParams(searchParams.toString()), filterOptions.priceRange);
+    const fromUrl = readShopFilters(
+      new URLSearchParams(searchParams.toString()),
+      filterOptions.priceRange,
+      { fold: filterOptions.facetTaxonomy?.fold },
+    );
 
     setFilters(prev => {
       const changed = (Object.keys(fromUrl) as (keyof FilterState)[]).some(
@@ -338,7 +390,7 @@ const Shop: React.FC<Props> = ({
       urlStateRef.current = { ...urlStateRef.current, ...fromUrl };
       return { ...prev, ...fromUrl };
     });
-  }, [searchParams, filterOptions.priceRange]);
+  }, [searchParams, filterOptions.priceRange, filterOptions.facetTaxonomy]);
 
   const offset = currentPage * productPerPage;
 
@@ -404,31 +456,61 @@ const Shop: React.FC<Props> = ({
   useEffect(() => {
     let alive = true;
     const base = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
+    interface RawBrand { name: string; slug?: string }
+    interface RawCategory { name?: string; slug: string; type?: string | null }
+    interface RawSubCategory { name?: string; slug: string; parent?: { slug?: string | null; name?: string | null } | null }
+    interface RawFacets {
+      brands?: RawBrand[];
+      origins?: string[];
+      countries?: string[];
+      categories?: RawCategory[];
+      subCategories?: RawSubCategory[];
+      flavors?: Array<{ category?: string }>;
+      priceRange?: { min?: number; max?: number };
+    }
     fetch(`${base}/api/products/filter-options`)
       .then((r) => r.json())
-      .then((json) => {
+      .then((json: { success?: boolean; data?: RawFacets }) => {
         if (!alive || !json?.success) return;
         const d = json.data || {};
         const catalogFacets = readCatalogFacets(d);
-        setFilterOptions((prev: any) => ({
+        // The taxonomy layer normalizes once: human labels, duplicate collapse,
+        // beverage-only parent groups, A–Z brands (see filterTaxonomy.ts).
+        const taxonomy: FacetTaxonomy = buildFacetTaxonomy(
+          (d.categories ?? []).filter((c): c is RawCategory => Boolean(c?.slug)),
+          (d.subCategories ?? []).filter((s): s is RawSubCategory => Boolean(s?.slug)),
+          (d.brands ?? []).filter((b): b is RawBrand => Boolean(b?.name)),
+        );
+        setFilterOptions((prev) => ({
           ...prev,
-          ...(d.brands?.length ? { brand: d.brands.map((b: any) => b.name) } : {}),
+          ...(d.brands?.length
+            ? { brand: taxonomy.brandGroups.flatMap((g) => g.options.map((o) => o.value)) }
+            : {}),
           ...(catalogFacets.originCountry.length ? { originCountry: catalogFacets.originCountry } : {}),
           ...(catalogFacets.flavorCategory.length ? { flavorCategory: catalogFacets.flavorCategory } : {}),
-          ...(d.categories?.length ? { categoryType: d.categories.map((c: any) => c.slug) } : {}),
-          ...(d.subCategories?.length ? { subCategoryType: d.subCategories.map((s: any) => s.slug) } : {}),
-          ...(d.priceRange?.max > 0 ? { priceRange: d.priceRange } : {}),
+          ...(d.categories?.length
+            ? { categoryType: taxonomy.groups.flatMap((g) => g.categories.map((c) => c.value)) }
+            : {}),
+          ...(d.subCategories?.length
+            ? { subCategoryType: taxonomy.groups.flatMap((g) => g.subFamilies.flatMap((f) => f.options.map((o) => o.value))) }
+            : {}),
+          ...(d.priceRange?.max != null && d.priceRange.max > 0
+            ? { priceRange: { min: d.priceRange.min ?? 0, max: d.priceRange.max } }
+            : {}),
+          facetTaxonomy: taxonomy,
         }));
         // Widen the active price filter to the catalog bounds so client-side
         // filtering never hides products the server returned. Skip when the
         // URL already pins an explicit price range.
         const hasUrlPrice = searchParams.get('minPrice') || searchParams.get('maxPrice');
-        if (d.priceRange?.max > 0 && !hasUrlPrice) {
-          setFilters((prev: any) => ({
+        const catalogMin = d.priceRange?.min ?? 0;
+        const catalogMax = d.priceRange?.max ?? 0;
+        if (catalogMax > 0 && !hasUrlPrice) {
+          setFilters((prev) => ({
             ...prev,
             priceRange: {
-              min: Math.min(prev.priceRange?.min ?? d.priceRange.min, d.priceRange.min),
-              max: Math.max(prev.priceRange?.max ?? d.priceRange.max, d.priceRange.max),
+              min: Math.min(prev.priceRange?.min ?? catalogMin, catalogMin),
+              max: Math.max(prev.priceRange?.max ?? catalogMax, catalogMax),
             },
           }));
         }
@@ -628,10 +710,16 @@ const Shop: React.FC<Props> = ({
   // API's `filters.counts`, computed over the entire match (see
   // getSearchFilters). The local derivation stays for the deals view, which
   // genuinely does hold everything it is counting.
+  //
+  // Both branches fold counts through the facet taxonomy so collapsed
+  // duplicates ("…scotch" / "…scotch-1") sum into the one canonical value the
+  // sidebar renders.
+  const facetFold = filterOptions.facetTaxonomy?.fold;
   const filterCounts = useMemo(() => {
     if (serverPaged) {
       const c = serverFacetCounts;
-      const toMap = (o?: Record<string, number>) => new Map(Object.entries(o ?? {}));
+      const toMap = (o?: Record<string, number>) =>
+        new Map(Object.entries(foldCounts(o ?? {}, facetFold ?? {})));
       return {
         brands: toMap(c?.brands),
         origins: toMap(c?.origins),
@@ -646,20 +734,30 @@ const Shop: React.FC<Props> = ({
     const categories = new Map<string, number>();
     const subcategories = new Map<string, number>();
     const flavors = new Map<string, number>();
+    const canonical = (value: string) => (facetFold?.[value] ?? value);
 
     if (data) {
       for (const item of data) {
         const brandName = item.brand?.name;
-        if (brandName) brands.set(brandName, (brands.get(brandName) || 0) + 1);
+        if (brandName) {
+          const key = canonical(brandName);
+          brands.set(key, (brands.get(key) || 0) + 1);
+        }
 
         const origin = item.originCountry;
         if (origin) origins.set(origin, (origins.get(origin) || 0) + 1);
 
         const catSlug = item.category?.slug;
-        if (catSlug) categories.set(catSlug, (categories.get(catSlug) || 0) + 1);
+        if (catSlug) {
+          const key = canonical(catSlug);
+          categories.set(key, (categories.get(key) || 0) + 1);
+        }
 
         const subSlug = item.subCategory?.slug;
-        if (subSlug) subcategories.set(subSlug, (subcategories.get(subSlug) || 0) + 1);
+        if (subSlug) {
+          const key = canonical(subSlug);
+          subcategories.set(key, (subcategories.get(key) || 0) + 1);
+        }
 
         const productFlavors = item.flavors || [];
         for (const f of productFlavors) {
@@ -670,7 +768,7 @@ const Shop: React.FC<Props> = ({
     }
 
     return { brands, origins, categories, subcategories, flavors };
-  }, [data, serverPaged, serverFacetCounts]);
+  }, [data, serverPaged, serverFacetCounts, facetFold]);
 
   const getCountByBrand = useCallback(
     (brand: string) => filterCounts.brands.get(brand) || 0,
@@ -698,6 +796,11 @@ const Shop: React.FC<Props> = ({
   // ref that tracks filter state for the URL-building closure so updateFilter
   // doesn't need [filters] as a dependency (stabilizes the callback ref)
   const urlStateRef = useRef(filters);
+  // Dedupe aliases for the URL-writing closure, same stabilization pattern.
+  const urlStateFacets = useRef<FacetTaxonomy | null>(null);
+  useEffect(() => {
+    urlStateFacets.current = filterOptions.facetTaxonomy ?? null;
+  }, [filterOptions.facetTaxonomy]);
 
 
   const updateFilter = useCallback(<K extends keyof FilterState>(key: K, value: FilterState[K]) => {
@@ -713,8 +816,16 @@ const Shop: React.FC<Props> = ({
     // meaningless against the new one, and often past its end.
     params.delete('page');
 
+    const aliases = urlStateFacets.current?.aliases;
     const urlKey = FILTER_URL_KEYS[key];
-    if (urlKey) {
+    if (urlKey && FACET_KEYS.has(key)) {
+      // Deduped facet value → every member slug, so the server's exact
+      // category/brand matching still sees each collapsed variant.
+      const expanded = expandOne(value as string | string[] | null, aliases ?? {});
+      const joined = expanded ? expanded.filter(Boolean).join(',') : '';
+      if (joined) params.set(urlKey, joined);
+      else params.delete(urlKey);
+    } else if (urlKey) {
       const joined = Array.isArray(value)
         ? (value as string[]).filter(Boolean).join(',')
         : value
@@ -748,6 +859,10 @@ const Shop: React.FC<Props> = ({
         params.delete('minABV');
         params.delete('maxABV');
       }
+    } else if (key === 'inStockOnly') {
+      // In stock only is the default — only "include out of stock" is a pin.
+      if (value === false) params.set('inStock', 'false');
+      else params.delete('inStock');
     }
     // `color` has no catalog data behind it and no server-side equivalent.
 
@@ -825,6 +940,7 @@ const Shop: React.FC<Props> = ({
                 isLoading
                 onClearAllFilters={handleClearAll}
                 defaultPriceRange={filterOptions.priceRange}
+                facetLabels={filterOptions.facetTaxonomy?.labels}
                 searchQuery={searchQuery}
                 onClearSearch={handleClearSearch}
                 sourcingEnabled={showOutOfStock}
@@ -850,6 +966,7 @@ const Shop: React.FC<Props> = ({
                 totalProducts={headerTotal}
                 onClearAllFilters={handleClearAll}
                 defaultPriceRange={filterOptions.priceRange}
+                facetLabels={filterOptions.facetTaxonomy?.labels}
                 searchQuery={searchQuery}
                 onClearSearch={handleClearSearch}
                 sourcingEnabled={showOutOfStock}

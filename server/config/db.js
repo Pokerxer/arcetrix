@@ -128,6 +128,8 @@ async function connectDB() {
 
   if (cached.conn) {
     if (isLive(cached.conn)) {
+      // A failed reconnect can leave sessions on a dead client — see utils/mongoSession.
+      require('../utils/mongoSession').alignSessionClient(cached.conn.connection);
       return cached.conn;
     }
     // Stale handle — fall through and reconnect. The promise has to go too:

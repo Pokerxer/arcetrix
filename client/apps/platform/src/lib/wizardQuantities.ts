@@ -7,7 +7,7 @@ import { categoryMappingFor, OCCASION_DRINK_LABELS, occasionBase, rowsForSelecti
 import { FINE_CATEGORIES, fineToGroup, type FineCategoryId } from './occasionCategories';
 import type { CalcConfig, CalcRow } from './occasions/types';
 import type { OccasionId } from './occasionBrief';
-import { PACE_MULTIPLIERS, WIZARD_PACE_LABELS, type WizardPace } from './wizardState';
+import type { WizardPace } from './wizardState';
 
 /**
  * Base occasion calculator configs. Every extended celebration (traditional
@@ -30,36 +30,6 @@ export function wizardConfigFor(occasion: string): CalcConfig | null {
 }
 
 export type SuggestedLine = { row: CalcRow; bottles: number; math: string };
-
-/**
- * Deterministic serving math with a transparent pace multiplier. At "mixed" pace,
- * no children and full preference the numbers match GuestDrinkCalculator exactly.
- * Alcoholic rows are planned against the drinker pool — adults scaled by the
- * stated drink preference; children count towards the non-alcoholic rows (they
- * drink, just not alcohol).
- */
-export function computeSuggestions(config: CalcConfig, guests: number, hours: number, pace: WizardPace, children = 0, alcoholPct = 100, menPct = 50): SuggestedLine[] {
-  if (!Number.isSafeInteger(guests) || guests < 1 || !Number.isSafeInteger(hours) || hours < 1) return [];
-  const adults = Math.max(0, guests - Math.max(0, Math.min(children, guests)));
-  const multiplier = PACE_MULTIPLIERS[pace];
-  const preference = Math.min(100, Math.max(0, Math.round(alcoholPct)));
-  return config.rows.map(row => {
-    const share = Math.min(100, Math.max(0, Number.isFinite(row.sharePercent) ? row.sharePercent : 0));
-    const drinkers = row.alcoholic ? adults * (preference / 100) : guests;
-    const served = Math.round((drinkers * share) / 100);
-    const rate = (row.drinksPerGuest + Math.max(0, hours - 1) * (row.drinksPerExtraHour ?? 1)) * multiplier;
-    const drinks = Math.round(served * rate);
-    let bottles = drinks > 0 ? Math.ceil(drinks / row.servingsPerBottle) : 0;
-    if (row.roundTo && row.roundTo > 1 && bottles > 0) bottles = Math.ceil(bottles / row.roundTo) * row.roundTo;
-    const paceNote = pace === 'mixed' ? '' : ` · ${WIZARD_PACE_LABELS[pace].toLowerCase()} pace`;
-    let baseNote: string;
-    if (row.alcoholic && preference < 100) baseNote = `${preference}% of ${adults.toLocaleString('en-NG')} adults (≈ ${Math.round(drinkers).toLocaleString('en-NG')} drinkers)`;
-    else if (row.alcoholic && children > 0) baseNote = `${adults.toLocaleString('en-NG')} adults`;
-    else baseNote = `${drinkers.toLocaleString('en-NG')} guests`;
-    const math = `${baseNote} · ${Math.round(share)}% with ${row.category.toLowerCase()} · ${drinks.toLocaleString('en-NG')} servings ÷ ${row.servingsPerBottle} per bottle${paceNote}`;
-    return { row, bottles, math };
-  });
-}
 
 /** "Let our team decide" applies the same drinks catalog on every occasion, except opt-in energy drinks —
  * the whole non-alcoholic set included. Deterministic, never AI. */

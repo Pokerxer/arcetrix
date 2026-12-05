@@ -1,0 +1,149 @@
+/* Site chrome — header, footer, 404. Owned by the chrome agent (tasks/ceo-design-briefs/chrome.md).
+   Rules: context/theme.md — tokens only, no new colours outside the fixed palette, AA contrast,
+   44px targets, 180ms transitions with --ease, reduced-motion fallbacks. This file loads after
+   globals.css, so its rules win ties; the globals mobile `nav` rules also serve other pages
+   (CorePage jump nav, OfferingPage switcher) and are intentionally left untouched. */
+
+/* --- Header --- */
+.site-header .site-nav {
+  justify-content: center;
+  gap: clamp(12px, 2vw, 32px);
+}
+.site-header .site-nav a { color: #fee2e2; white-space: nowrap; }
+.site-header .site-nav a:is(:hover, [aria-current]) { color: #fff; }
+.site-header .site-nav a[aria-current] { font-weight: 650; }
+/* Active/hover indicator: a 2px underline that slides in, so current isn't colour alone (theme.md).
+   Globals only draw this ::after on [aria-current]; declaring it here lets every link carry it. */
+.site-header .site-nav a::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 8px;
+  height: 2px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--dur) var(--ease);
+}
+.site-header .site-nav a:is(:hover, [aria-current])::after { transform: scaleX(1); }
+.site-header .header-action { white-space: nowrap; font-weight: 600; }
+.site-header .header-action:hover { background: rgba(255, 255, 255, .08); }
+
+/* Two rows below 900px: brand + contact action on row one, nav spread on row two.
+   The old breakpoint (760px) sat inside the width range where the single row overflowed
+   (~761–800px: brand + nowrap labels + action exceeded the shell) and clipped under
+   body{overflow-x:clip}. 96px = 52px brand row + 44px nav row; anchors offset by --header-h. */
+@media (max-width: 900px) {
+  :root { --header-h: 96px; }
+  .site-header {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-rows: 52px 44px;
+    height: var(--header-h);
+    padding: 0;
+    row-gap: 0;
+  }
+  .site-header .site-nav {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: space-between;
+    gap: 7px;
+    width: 100%;
+  }
+  /* theme.md floor: nothing readable below 12px (the old clamp reached 11.4px at 375px). */
+  .site-header .site-nav a { font-size: clamp(.75rem, 2.7vw, .88rem); min-height: 44px; }
+  .site-header .site-nav a::after { bottom: 6px; }
+  .site-header .header-action {
+    display: inline-flex;
+    grid-column: 2;
+    grid-row: 1;
+    gap: 8px;
+    min-height: 44px;
+    font-size: .86rem;
+    padding-inline: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .site-header .site-nav a::after { transition: none; }
+  .site-header .header-action { transition: none; }
+}
+
+/* --- Footer --- */
+.site-footer {
+  display: block;
+  height: auto;
+  padding: clamp(28px, 5vw, 68px) 0 18px;
+}
+.site-footer-grid {
+  display: grid;
+  grid-template-columns: minmax(190px, 1.4fr) repeat(3, minmax(0, 1fr));
+  gap: 22px clamp(15px, 3vw, 60px);
+}
+.site-footer-company { display: flex; align-items: flex-start; flex-direction: column; gap: 2px; }
+.site-footer-tagline {
+  margin: 2px 0 4px;
+  color: var(--muted);
+  font-size: .92rem;
+  line-height: 1.5;
+  max-width: 32ch;
+}
+.site-footer-company a:not(.brand), .site-footer-grid li a, .site-footer-bottom a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: .94rem;
+  overflow-wrap: anywhere;
+}
+/* Group headings as mono kickers, matching .tag / .label (accent-text is AA on paper). */
+.site-footer-grid h2 {
+  font: 500 12px/1.4 ui-monospace, "Courier New", monospace;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+  color: var(--accent-text);
+  margin: 10px 0 4px;
+}
+.site-footer-grid ul { list-style: none; margin: 0; padding: 0; }
+.site-footer-bottom {
+  border-top: 1px solid var(--line);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 24px;
+  font-size: .875rem;
+}
+body > .skip {
+  position: fixed;
+  z-index: 100;
+  color: #5e0101;
+  font-weight: 650;
+  border: 1px solid #b20202;
+}
+@media (max-width: 760px) {
+  .site-footer-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .site-footer-company { grid-column: 1 / -1; }
+}
+@media (max-width: 470px) {
+  .site-footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* --- 404 (src/app/not-found.tsx) — own classes, no checkout.module.css dependency.
+   Sits on a .band hero like the policy pages; .actions/.primary/.simple come from globals. */
+.nf-hero { padding: clamp(34px, 6vw, 96px) 0; }
+.nf-hero h1 {
+  max-width: 15ch;
+  margin: 0;
+  font-size: clamp(2.7rem, 7vw, 7rem);
+  font-weight: 520;
+  line-height: .98;
+  letter-spacing: -.078em;
+}
+.nf-hero p:not(.label) {
+  max-width: 54ch;
+  margin-top: 22px;
+  color: var(--muted);
+  font-size: 1.12rem;
+  line-height: 1.6;
+}
+.nf-hero .label { margin: 0; }

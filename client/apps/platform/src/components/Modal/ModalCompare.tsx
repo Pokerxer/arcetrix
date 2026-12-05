@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { motion, AnimatePresence, Variants } from "framer-motion";
@@ -9,6 +9,8 @@ import { useModalCompareContext } from "@/context/ModalCompareContext";
 import { useCompare } from "@/context/CompareContext";
 import { ProductType } from "@/types/product.types";
 import { resolveProductPrice, resolveProductOriginPrice } from "@/utils/product.utils";
+import { advertisedPriceOf } from "commerce-core";
+import AdvertisedPrice from "@/components/beverage/AdvertisedPrice";
 
 /**
  * First usable image, falling back to `primaryImage`. The product-detail
@@ -56,11 +58,6 @@ const ModalCompare = () => {
     clearCompare();
   };
 
-  const formatPrice = (price: number | undefined | null, currencySymbol: string = "₦") => {
-    if (price == null || isNaN(price)) return `${currencySymbol}0`;
-    return `${currencySymbol}${price.toLocaleString()}`;
-  };
-
   // Get product badge (sale, new, featured)
   const getProductBadge = (product: ProductType) => {
     // Resolve rather than reading `product.price` — an item added from the
@@ -80,13 +77,6 @@ const ModalCompare = () => {
     }
     return null;
   };
-
-  const getCurrencySymbol = useMemo(() => {
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem('currency_symbol') || '₦';
-    }
-    return '₦';
-  }, []);
 
   // Animation variants for content only
   const containerVariants: Variants = {
@@ -242,6 +232,21 @@ const ModalCompare = () => {
                     >
                       Continue Shopping
                     </motion.button>
+                    <motion.div
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      transition={{ delay: 0.5 }}
+                      className="text-sm text-gray-400"
+                    >
+                      or{' '}
+                      <Link
+                        href="/categories/whiskey"
+                        onClick={closeModalCompare}
+                        className="font-semibold text-gray-700 hover:text-gray-900 hover:underline"
+                      >
+                        browse whiskies
+                      </Link>
+                    </motion.div>
                   </motion.div>
                 ) : (
                   /* Product Items */
@@ -311,25 +316,15 @@ const ModalCompare = () => {
                                 {product.name}
                               </div>
                               <div className="flex items-center gap-2 mt-1">
-                                {(() => {
-                                  // Resolve from priceRange / availableAt.websitePrice so
-                                  // items added from the detail page (no top-level price)
-                                  // don't render ₦0. Mirrors the /compare page.
-                                  const price = resolveProductPrice(product);
-                                  const originPrice = resolveProductOriginPrice(product);
-                                  return (
-                                    <>
-                                      <div className="product-price text-title font-bold text-gray-900">
-                                        {formatPrice(price, getCurrencySymbol)}
-                                      </div>
-                                      {originPrice && originPrice > price && (
-                                        <div className="product-origin-price text-xs text-gray-400 line-through">
-                                          {formatPrice(originPrice, getCurrencySymbol)}
-                                        </div>
-                                      )}
-                                    </>
-                                  );
-                                })()}
+                                {/* Advertised price (audit 2026-12-04): the
+                                    tray shows the lowest purchasable price
+                                    beside its bottle, so an ₦8,200 hit never
+                                    reads as a 70cl price. Mirrors /compare. */}
+                                <AdvertisedPrice
+                                  offer={advertisedPriceOf(product)}
+                                  className="product-price text-title font-bold text-gray-900"
+                                  originalClassName="text-xs text-gray-400 line-through"
+                                />
                               </div>
                               {/* Rating */}
                               {(((product as any).averageRating ?? product.rating) || 0) > 0 && (

@@ -81,7 +81,9 @@ async function setup() {
       isAlcoholic: abv != null,
       // New-arrivals window: getNewArrivals matches publishedAt within the
       // last `days` (30 default), so absence = dropped from that strip too.
-      publishedAt: new Date('2026-11-04'),
+      // Relative, never a fixed date: a hard-coded '2026-11-04' silently aged
+      // out of the window on 2026-12-04 and failed this test.
+      publishedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000),
       createdAt: new Date('2026-01-01'),
       updatedAt: new Date('2026-11-01'),
     };
@@ -417,7 +419,7 @@ test('legacy retail TYPE mapping gates detail too (catalogKindForType path)', as
   await Product.collection.insertOne({
     _id, name: 'Gate Legacy Top', slug: 'gate-legacy-top', type: 'fashion_top',
     description: 'legacy doc', status: 'approved', isPublished: true,
-    createdAt: new Date('2026-01-01'), publishedAt: new Date('2026-11-04'),
+    createdAt: new Date('2026-01-01'), publishedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000),
   });
   const sub = oid(); const size = oid();
   await SubProduct.collection.insertOne({

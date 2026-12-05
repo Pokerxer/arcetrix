@@ -10,6 +10,11 @@ export interface ReportLineNetTotals {
 
 export interface ReportOrderItem extends ReportLineNetTotals {
   name: string;
+  sku?: string;
+  reportCost?: number | null;
+  reportReturnValue?: number;
+  reportTips?: number;
+  reportCashRefund?: number;
   variant?: string;
   quantity: number;
   priceAtPurchase: number;
@@ -48,6 +53,14 @@ export interface ReportOrderRefund {
 
 export interface ReportOrder {
   _id: string;
+  analysisDay?: string;
+  analysisHour?: number;
+  analysisReturn?: boolean;
+  analysisInvoice?: boolean;
+  analysisDelayMinutes?: number | null;
+  analysisSource?: string;
+  analysisDestination?: string;
+  analysisUrl?: string;
   orderNumber?: string;
   receiptNumber?: string;
 
@@ -97,7 +110,7 @@ export interface ReportOrder {
     customerId?: string | null;
   } | null;
   session?: { _id: string; terminalType?: string; openedAt?: string } | null;
-  paymentDetails?: { splitPayments?: { method: string; amount: number }[] };
+  paymentDetails?: { change?: number; splitPayments?: { method: string; amount: number }[] };
   items?: ReportOrderItem[];
   refunds?: ReportOrderRefund[];
 }

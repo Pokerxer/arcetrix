@@ -11,15 +11,17 @@ import { validateEmail } from 'commerce-core';
 function ForgotPasswordContent() {
   const redirect = accountReturnPath(useSearchParams().get('redirect'));
   const [email, setEmail] = useState('');
+  const [emailError, setEmailError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [sent, setSent] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const emailError = validateEmail(email);
-    if (emailError) {
-      setMessage({ type: 'error', text: emailError });
+    const error = validateEmail(email);
+    if (error) {
+      setEmailError(error);
+      document.getElementById('email')?.focus();
       return;
     }
     setIsLoading(true);
@@ -101,7 +103,7 @@ function ForgotPasswordContent() {
           </div>
 
           {message?.type === 'error' && (
-            <div className="mb-5 flex items-start gap-3 p-4 rounded-xl bg-red-50 border border-red-200">
+            <div role="alert" className="mb-5 flex items-start gap-3 p-4 rounded-xl bg-red-50 border border-red-200">
               <Icon.PiWarningCircleFill size={18} className="text-red-500 flex-shrink-0 mt-0.5" />
               <span className="text-sm text-red-700">{message.text}</span>
             </div>
@@ -116,13 +118,28 @@ function ForgotPasswordContent() {
                 id="email"
                 name="email"
                 type="email"
+                inputMode="email"
                 autoComplete="email"
                 required
                 value={email}
-                onChange={(e) => { setEmail(e.target.value); setMessage(null); }}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  setMessage(null);
+                  // Clear the inline error the moment the email becomes valid.
+                  if (emailError && !validateEmail(e.target.value)) setEmailError('');
+                }}
+                onBlur={() => {
+                  // Inline check on blur, only once something was typed.
+                  if (!email.trim()) return;
+                  const error = validateEmail(email);
+                  if (error) setEmailError(error);
+                }}
+                aria-invalid={emailError ? true : undefined}
+                aria-describedby={emailError ? 'email-error' : undefined}
                 className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl outline-none focus:border-[#b20202] transition-all placeholder:text-gray-400 text-sm"
                 placeholder="you@example.com"
               />
+              {emailError && <p id="email-error" role="alert" className="mt-1 text-xs text-red-500">{emailError}</p>}
             </div>
 
             <button

@@ -2,6 +2,8 @@ const mongoose = require('mongoose');
 const StockTransfer = require('../models/StockTransfer');
 const Warehouse = require('../models/Warehouse');
 const { receiveStockTransferLines } = require('./stockTransferReceive');
+const { computeTransferMoney } = require('./stockTransfer.money');
+const { allocatedMinor } = require('../utils/allocatedMinor');
 const { ConflictError, NotFoundError, ValidationError } = require('../utils/errors');
 
 function receiptLines(input) {
@@ -28,7 +30,7 @@ async function postTransferReceipt({ id, tenantId, userId, lines, requestId, aut
   }
 
   return mongoose.connection.transaction(async session => {
-    const transfer = await StockTransfer.findOne({ _id: id, tenant: tenantId }).session(session);
+    const transfer = await StockTransfer.findOne({ _id: id, tenant: tenantId }).select('+profitReceipts').session(session);
     if (!transfer) throw new NotFoundError('Stock transfer not found');
     await authorize(transfer);
     const existing = requestId && transfer.receipts.find(receipt => receipt.requestId === requestId);
@@ -45,15 +47,24 @@ async function postTransferReceipt({ id, tenantId, userId, lines, requestId, aut
       _id: { $in: [transfer.sourceWarehouse, transfer.destinationWarehouse] }, tenant: tenantId,
     }).session(session);
     if (warehouseCount !== 2) throw new NotFoundError('Transfer warehouses not found in this tenant');
-    await receiveStockTransferLines({ transfer, tenantId, userId, lines: normalized, session });
+    const costLines = await receiveStockTransferLines({ transfer, tenantId, userId, lines: normalized, session });
 
-    for (const { itemIndex, quantity } of normalized) {
+    const terms = computeTransferMoney(transfer.items).lines;
+    const postedLines = normalized.map(line => {
+      const { itemIndex, quantity } = line;
       const item = transfer.items[itemIndex];
-      item.receivedQty = (item.receivedQty || 0) + quantity;
+      const previousQty = item.receivedQty || 0;
+      item.receivedQty = previousQty + quantity;
       item.transferredQty = item.receivedQty;
-    }
-    transfer.receipts.push({ requestId, receivedBy: userId, receivedAt: new Date(), lines: normalized });
+      const lineTax = Math.max(0, Math.round(terms[itemIndex].tax * 100));
+      return { ...line, taxMinor: allocatedMinor(lineTax, item.quantity, previousQty, item.receivedQty) };
+    });
+    transfer.receipts.push({ requestId, receivedBy: userId, receivedAt: new Date(), lines: postedLines });
     const complete = transfer.items.every(item => (item.receivedQty || 0) >= (item.quantity || 0));
+    if (costLines.length) {
+      transfer.profitReceipts ??= [];
+      transfer.profitReceipts.push({ receiptId: transfer.receipts.at(-1)._id, lines: costLines });
+    }
     transfer.status = complete ? 'completed' : 'partially_received';
     if (complete) {
       transfer.completedDate = new Date();

@@ -106,4 +106,37 @@ describe('BuilderCatalogCard', () => {
     expect(button.disabled).toBe(true);
     expect(onAdd).not.toHaveBeenCalled();
   });
+
+  it('keeps an out-of-stock offer selectable with a warning', () => {
+    const row: BuilderCatalogRow = {
+      _id: 'sp3',
+      product: { _id: 'woodford', name: 'Woodford Reserve' },
+      offers: [
+        {
+          productId: 'woodford',
+          subProductId: 'sp3',
+          tenantId: 't1',
+          tenantName: 'Wyn City',
+          sizes: [
+            {
+              sizeId: 's1',
+              displayName: '70cl',
+              marketplacePrice: 29000,
+              availableStock: 0,
+            },
+          ],
+        },
+      ],
+    };
+    const onAdd = vi.fn();
+    render(<BuilderCatalogCard row={row} onAdd={onAdd} />);
+    expect(screen.getByText('Out of stock')).toBeTruthy();
+    expect(screen.getByRole('note').textContent).toMatch(/quote only/i);
+    const button = screen.getByRole('button', {
+      name: /add to order/i,
+    }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+    expect(onAdd).toHaveBeenCalledWith(row);
+  });
 });
