@@ -1,3 +1,4 @@
+import { MIN_TENANT_LABEL_SCORE } from '@/utils/name-similarity';
 import { z } from 'zod';
 import { resolveSubProductPricing } from '@/utils/sub-product-pricing';
 
@@ -213,6 +214,11 @@ const subProductDataSchema = z.object({
   embeddingOverride: z.array(z.number()).default([]),
   tenantNotes: z.string().max(1000).optional(),
   tenantLabel: z.string().max(200).nullable().optional(),
+  tenantLabelStale: z.boolean().optional(),
+  tenantLabelKeep: z.boolean().optional(),
+  // Client-only: name-match score of a new listing name (TenantListingLabel);
+  // null when the name is not being scored. Never sent to the API.
+  tenantLabelScore: z.number().nullable().optional(),
   
   // Sizes
   sizes: z.array(sizeOptionSchema).default([]),
@@ -348,6 +354,16 @@ export const subProductFormSchema = z.object({
   subProductData: subProductDataSchema,
 }).superRefine((data, ctx) => {
   const sp = data.subProductData;
+
+  // A listing name under the minimum name-match score is rejected by the server
+  // (updateSubProduct); stop the save here with the same rule (2026-12-07).
+  if (typeof sp.tenantLabelScore === 'number' && sp.tenantLabelScore < MIN_TENANT_LABEL_SCORE) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['subProductData', 'tenantLabel'],
+      message: `Your name is a ${sp.tenantLabelScore}% match for the product name. It must name the same product (at least ${MIN_TENANT_LABEL_SCORE}% match).`,
+    });
+  }
   const isCreatingNewProduct = sp.createNewProduct;
 
   // Either a parent product must be selected, or createNewProduct must be true

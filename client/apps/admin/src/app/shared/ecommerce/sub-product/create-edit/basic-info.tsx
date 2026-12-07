@@ -46,10 +46,13 @@ import { useTenant } from '@/context/TenantContext';
 import { resolveTenantIndustries, industriesForProductType } from '@/utils/industries';
 import { productTypes as catalogueTypes } from '@/app/shared/ecommerce/product/create-edit/form-utils';
 import { inheritedProductImages } from '../image-utils';
+import SelectedProductName from './selected-product-name';
 
 interface SubProductBasicInfoProps {
   onProductSelect?: (productId: string, productName?: string) => void;
   onNewProductCreate?: (productData: NewProductFormData) => void;
+  /** Edit mode: the tenant may rename the product for themselves (tenantLabel). */
+  renameable?: boolean;
 }
 
 const defaultNewProductData: NewProductFormData = {
@@ -86,6 +89,7 @@ const currencies = [
 export default function SubProductBasicInfo({
   onProductSelect,
   onNewProductCreate,
+  renameable = false,
 }: SubProductBasicInfoProps) {
   const { data: session } = useSession();
   const methods = useFormContext();
@@ -704,7 +708,7 @@ export default function SubProductBasicInfo({
                         className="overflow-hidden"
                       >
                         <div className="rounded-lg border border-green-200 bg-green-50 p-4">
-                          <div className="flex items-center gap-3">
+                          <div className="flex items-start gap-3">
                             <div className="flex h-14 w-14 flex-shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white">
                               {selectedProduct.primaryImage?.url ||
                               selectedProduct.images?.[0]?.url ? (
@@ -724,9 +728,16 @@ export default function SubProductBasicInfo({
                               )}
                             </div>
                             <div className="min-w-0 flex-1">
-                              <Text className="truncate text-sm font-semibold text-green-900">
-                                {selectedProduct.name}
-                              </Text>
+                              {renameable ? (
+                                <SelectedProductName
+                                  platformName={selectedProduct.name}
+                                  brandName={typeof selectedProduct.brand === 'string' ? undefined : selectedProduct.brand?.name}
+                                />
+                              ) : (
+                                <Text className="truncate text-sm font-semibold text-green-900">
+                                  {selectedProduct.name}
+                                </Text>
+                              )}
                               <Text className="text-xs text-green-700">
                                 {selectedProduct.type &&
                                   `${selectedProduct.type}`}

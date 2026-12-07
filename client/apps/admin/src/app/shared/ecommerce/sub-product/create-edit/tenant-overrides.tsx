@@ -12,6 +12,8 @@ import {
 } from 'react-icons/pi';
 import SubProductImageOverrides from './product-media';
 import { fieldStaggerVariants, containerVariants, itemVariants } from './animations';
+import { tenantLabelScore, tenantLabelScoreMessage } from './tenant-label-score';
+import { MIN_TENANT_LABEL_SCORE } from '@/utils/name-similarity';
 
 const KEYWORD_PRESETS = [
   'premium', 'organic', 'imported', 'craft', 'local', 'limited-edition',
@@ -20,17 +22,39 @@ const KEYWORD_PRESETS = [
 
 // Shared with the live Product step; the legacy overrides panel is not mounted
 // by the current form. Keep the label editor independent of its other controls.
-export function TenantListingLabel({ platformName }: { platformName?: string }) {
-  const { watch, setValue } = useFormContext();
+export function TenantListingLabel({ platformName, brandName }: { platformName?: string; brandName?: string }) {
+  const { watch, setValue, formState } = useFormContext();
   const inputId = useId();
   const newProductName = watch('subProductData.newProductData.name') || '';
   const canonicalName = watch('subProductData.createNewProduct')
     ? newProductName
     : platformName || newProductName;
-  const setLabel = (value: string) => setValue('subProductData.tenantLabel', value, {
-    shouldDirty: true,
-    shouldValidate: true,
-  });
+  const setLabel = (value: string) => {
+    setValue('subProductData.tenantLabel', value, { shouldDirty: true, shouldValidate: true });
+    // Typing a new name or dropping it settles a stale label as well.
+    setValue('subProductData.tenantLabelStale', false);
+  };
+  const keepLabel = () => {
+    setValue('subProductData.tenantLabelKeep', true, { shouldDirty: true });
+    setValue('subProductData.tenantLabelStale', false);
+  };
+  const stale = Boolean(watch('subProductData.tenantLabelStale'));
+  // Name-match score (2026-12-07): a new name, or keeping a stale one, must be
+  // at least MIN_TENANT_LABEL_SCORE% like the product. Creation is not scored.
+  const label = watch('subProductData.tenantLabel') || '';
+  const keep = Boolean(watch('subProductData.tenantLabelKeep'));
+  const creating = Boolean(watch('subProductData.createNewProduct'));
+  const initialLabel = formState.defaultValues?.subProductData?.tenantLabel || '';
+  const { score, blocked } = useMemo(
+    () => (creating
+      ? { score: null, blocked: false }
+      : tenantLabelScore({ label, initialLabel, keep, candidates: [platformName, brandName] })),
+    [creating, label, initialLabel, keep, platformName, brandName]
+  );
+  useEffect(() => {
+    if (watch('subProductData.tenantLabelScore') === score) return;
+    setValue('subProductData.tenantLabelScore', score, { shouldValidate: score !== null });
+  }, [score]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="rounded-xl border border-gray-200 bg-white p-4">
@@ -41,6 +65,23 @@ export function TenantListingLabel({ platformName }: { platformName?: string }) 
         Shown in your catalog and POS. Leave empty to follow the platform&apos;s
         product name — including any future platform renames.
       </Text>
+      {stale && (
+        <div role="alert" className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+          Your name &ldquo;{watch('subProductData.tenantLabel')}&rdquo; was written for a different
+          product. This listing is now linked to{' '}
+          <strong>{platformName || 'another catalogue product'}</strong>, so the platform name is shown
+          until you decide.
+          <div className="mt-2 flex gap-3">
+            <button type="button" onClick={keepLabel} className="font-semibold underline">
+              Keep my name
+            </button>
+            <button type="button" onClick={() => setLabel('')} className="font-semibold underline">
+              Use platform name
+            </button>
+          </div>
+          <p className="mt-1 text-amber-700">Save the listing to apply your choice.</p>
+        </div>
+      )}
       <input
         id={inputId}
         type="text"
@@ -48,8 +89,23 @@ export function TenantListingLabel({ platformName }: { platformName?: string }) 
         value={watch('subProductData.tenantLabel') || ''}
         onChange={(event) => setLabel(event.target.value)}
         placeholder={canonicalName || 'Platform product name'}
-        className="mt-2 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-gray-400 focus:outline-none"
+        aria-invalid={blocked || undefined}
+        aria-describedby={score !== null ? `${inputId}-score` : undefined}
+        className={`mt-2 w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
+          blocked ? 'border-red-400 focus:border-red-500' : 'border-gray-200 focus:border-gray-400'
+        }`}
       />
+      {score !== null && (
+        <p
+          id={`${inputId}-score`}
+          role={blocked ? 'alert' : undefined}
+          className={`mt-1.5 text-xs ${blocked ? 'font-medium text-red-600' : 'text-gray-500'}`}
+        >
+          {blocked
+            ? `${tenantLabelScoreMessage(score, platformName || 'the product')} Save is blocked until you change it.`
+            : `Name match: ${score}% (at least ${MIN_TENANT_LABEL_SCORE}% needed).`}
+        </p>
+      )}
       {canonicalName && (
         <button
           type="button"

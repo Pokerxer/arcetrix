@@ -4,7 +4,7 @@
 import CatalogStatusBadge from '@/app/shared/ecommerce/catalog-status-badge';
 import { routes } from '@/config/routes';
 import { SubProductListItem, SizeVariant } from './table';
-import { displayLabel } from './filtering';
+import { activeTenantLabel, displayLabel, isTenantLabelStale } from './filtering';
 import {
   TENANT_PRIVATE_IDENTITY_LABEL,
   TENANT_PRIVATE_IDENTITY_NOTE,
@@ -315,21 +315,48 @@ export const subProductListColumns = [
             <Text className="whitespace-normal text-sm font-semibold leading-snug text-gray-800">
               {displayLabel(row.original) || 'Unknown'}
             </Text>
-            {row.original.tenantLabel?.trim() &&
+            {activeTenantLabel(row.original) &&
               product?.name &&
-              row.original.tenantLabel.trim().toLowerCase() !== product.name.toLowerCase() && (
+              activeTenantLabel(row.original).toLowerCase() !== product.name.toLowerCase() && (
                 <Text className="truncate text-[11px] text-gray-400">
                   Platform name: {product.name}
                 </Text>
               )}
+            {isTenantLabelStale(row.original) && (
+              <div className="mt-0.5 rounded-md bg-amber-50 px-1.5 py-1 text-[10px] leading-snug text-amber-800">
+                Your name &ldquo;{row.original.tenantLabel?.trim()}&rdquo; was for a different product.
+                <span className="mt-0.5 flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void table.options.meta?.handleKeepTenantLabel?.(row.original);
+                    }}
+                    className="font-medium underline hover:text-amber-950"
+                  >
+                    Keep my name
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void table.options.meta?.handleUsePlatformName?.(row.original);
+                    }}
+                    className="font-medium underline hover:text-amber-950"
+                  >
+                    Use platform name
+                  </button>
+                </span>
+              </div>
+            )}
             {product?.brand?.name && (
               <Text className="truncate text-[11px] text-gray-400">
                 {product.brand.name}
               </Text>
             )}
-            {row.original.tenantLabel?.trim() &&
+            {activeTenantLabel(row.original) &&
               product?.name &&
-              row.original.tenantLabel.trim().toLowerCase() !== product.name.toLowerCase() && (
+              activeTenantLabel(row.original).toLowerCase() !== product.name.toLowerCase() && (
                 <button
                   type="button"
                   onClick={(event) => {
