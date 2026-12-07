@@ -758,6 +758,14 @@ exports.createOrder = asyncHandler(async (req, res) => {
  * @route   GET /api/orders
  * @access  Private (admin/super_admin)
  */
+// Merchant order views show the tenant's own listing name (orderAccess.project,
+// tenant scope). Only merchant staff need the label fields populated; platform
+// and customer responses keep exactly the fields they had.
+const { TENANT_LABEL_SUBPRODUCT_FIELDS } = require('../utils/tenantLabel');
+function withTenantLabelFields(fields, user) {
+  return orderAccess.staff(user) ? `${fields} ${TENANT_LABEL_SUBPRODUCT_FIELDS}` : fields;
+}
+
 exports.getAllOrders = asyncHandler(async (req, res) => {
   orderAccess.permit(req.user, 'orders:read');
   await orderAccess.audit(null, req.user, 'order_list');
@@ -853,6 +861,7 @@ exports.getAllOrders = asyncHandler(async (req, res) => {
       .limit(pageSize)
       .populate('user', 'firstName lastName email')
       .populate('items.product', 'name images')
+      .populate('items.subproduct', withTenantLabelFields('name sku', req.user))
       .populate('items.tenant', 'name')
       .lean(),
     Order.countDocuments(filter),
@@ -895,7 +904,7 @@ exports.getAllOrders = asyncHandler(async (req, res) => {
 exports.getOrder = asyncHandler(async (req, res) => {
   const order = await Order.findById(req.params.id)
     .populate('items.product', 'name slug images type')
-    .populate('items.subproduct', 'name sku imagesOverride baseSellingPrice')
+    .populate('items.subproduct', withTenantLabelFields('name sku imagesOverride baseSellingPrice', req.user))
     .populate('items.size', orderAccess.platform(req.user)
       ? 'displayName size sellingPrice wholesalePrice currency tenant subproduct'
       : 'displayName size sellingPrice')
@@ -932,7 +941,7 @@ exports.getOrderByNumber = asyncHandler(async (req, res) => {
 
   const order = await Order.findOne({ orderNumber })
     .populate('items.product', 'name slug images')
-    .populate('items.subproduct', 'name sku images')
+    .populate('items.subproduct', withTenantLabelFields('name sku images', req.user))
     // Size has no `name` field — it exposes `size` ("75cl") and `displayName`
     .populate('items.size', 'displayName size')
     .populate('items.tenant', 'name');
@@ -970,7 +979,7 @@ exports.getOrderByReceipt = asyncHandler(async (req, res) => {
 
   const order = await Order.findOne(filter)
     .populate('items.product', 'name slug images type')
-    .populate('items.subproduct', 'name sku imagesOverride baseSellingPrice')
+    .populate('items.subproduct', withTenantLabelFields('name sku imagesOverride baseSellingPrice', req.user))
     .populate('items.size', 'displayName size sellingPrice')
     .populate('items.tenant', 'name')
     .populate('posStaff', 'firstName lastName posName email');

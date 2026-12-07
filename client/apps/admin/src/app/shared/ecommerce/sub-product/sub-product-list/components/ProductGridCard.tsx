@@ -15,7 +15,7 @@ import {
 } from 'react-icons/pi';
 import type { SubProductListItem, SizeVariant } from '../table';
 import SubProductImage from './SubProductImage';
-import { displayLabel } from '../filtering';
+import { activeTenantLabel, displayLabel, isTenantLabelStale } from '../filtering';
 import { resolveSizePrices } from '@/utils/sub-product-pricing';
 
 export interface ProductGridCardProps {
@@ -163,9 +163,14 @@ export default function ProductGridCard({
         <p className="line-clamp-2 text-sm font-semibold leading-tight text-gray-900">
           {displayLabel(product) || 'Unknown Product'}
         </p>
-        {product.tenantLabel?.trim() &&
+        {isTenantLabelStale(product) && (
+          <p className="text-[10px] leading-snug text-amber-700">
+            Your name &ldquo;{product.tenantLabel?.trim()}&rdquo; was for a different product — review
+          </p>
+        )}
+        {activeTenantLabel(product) &&
           product.product?.name &&
-          product.tenantLabel.trim().toLowerCase() !== product.product.name.toLowerCase() && (
+          activeTenantLabel(product).toLowerCase() !== product.product.name.toLowerCase() && (
             <p className="text-[10px] leading-none text-gray-400">
               Platform name: {product.product.name}
             </p>

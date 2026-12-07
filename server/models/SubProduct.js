@@ -209,6 +209,16 @@ const subProductSchema = new Schema(
       maxlength: [200, 'Listing label cannot exceed 200 characters'],
       default: null,
     },
+    // The Product the tenantLabel was written for. If the listing is later
+    // moved to a different Product (duplicate merge, relink), the label no
+    // longer describes what is sold: tenant surfaces then show the platform
+    // name and ask the tenant to keep or drop their label. null with a label
+    // set = legacy label, treated as written for the current product.
+    tenantLabelProduct: {
+      type: ObjectId,
+      ref: 'Product',
+      default: null,
+    },
 
     // ════════════════════════════════════════════════════════════
     // VARIANT / SIZE LINKING

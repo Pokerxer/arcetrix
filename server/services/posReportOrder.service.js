@@ -7,6 +7,7 @@
 // tip/rounding fields — so the same receipt reported different numbers on two
 // screens. One mapper, imported everywhere.
 const { orderReturnTotals } = require('./posReturnTotals.service');
+const { tenantItemName } = require('../utils/tenantLabel');
 
 const money = (n) => Math.round(n * 100) / 100;
 
@@ -43,7 +44,8 @@ const REPORT_ORDER_FIELDS =
 function mapReportLine(item, netTotals) {
   return {
     ...netTotals,
-    name:          item._name || item.product?.name || 'Product',
+    // POS reports are tenant-only: the tenant's own current listing name.
+    name:          item._name || tenantItemName(item) || 'Product',
     // New sales carry the till-snapped `_variant`; legacy/foreign-sourced
     // orders fall back to the composed Size label (see sizeVariantLabel).
     variant:       orderLineVariant(item),

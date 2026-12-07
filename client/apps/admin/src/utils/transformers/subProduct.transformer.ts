@@ -97,6 +97,10 @@ export interface SubProductFormData {
   embeddingOverride?: number[];
   tenantNotes?: string;
   tenantLabel?: string | null;
+  /** UI-only: the stored label was written for a different product. */
+  tenantLabelStale?: boolean;
+  /** Re-confirm an unchanged label for the current product. */
+  tenantLabelKeep?: boolean;
   sizes: SizeFormData[];
   sellWithoutSizeVariants?: boolean;
   defaultSize?: string;
@@ -284,6 +288,14 @@ const transformNewProductData = (
   };
 };
 
+
+/** Mirrors sub-product-list/filtering isTenantLabelStale for raw API listings. */
+function isLabelForOtherProduct(sp: any): boolean {
+  const id = (ref: any) => (ref && typeof ref === 'object' ? String(ref._id ?? '') : String(ref ?? ''));
+  if (!sp?.tenantLabel?.trim?.() || !sp.tenantLabelProduct || !sp.product) return false;
+  return id(sp.tenantLabelProduct) !== id(sp.product);
+}
+
 export const transformFormData = (data: SubProductFormInput) => {
   // Direct access to subProductData - form structure is { subProductData: { ... } }
   const sp = data.subProductData || {};
@@ -334,6 +346,7 @@ export const transformFormData = (data: SubProductFormInput) => {
     embeddingOverride: sp.embeddingOverride || [],
     tenantNotes: sp.tenantNotes || '',
     tenantLabel: (sp.tenantLabel || '').trim() || null,
+    ...(sp.tenantLabelKeep ? { tenantLabelKeep: true } : {}),
     sizes: (sp.sizes || []).map(transformSize),
     sellWithoutSizeVariants: sp.sellWithoutSizeVariants ?? false,
     defaultSize: sp.defaultSize || '',
@@ -575,6 +588,8 @@ export const transformBackendToForm = (
       embeddingOverride: sp.embeddingOverride || [],
       tenantNotes: sp.tenantNotes || '',
       tenantLabel: sp.tenantLabel ?? null,
+      tenantLabelStale: isLabelForOtherProduct(sp),
+      tenantLabelKeep: false,
       sizes: transformedSizes,
       sellWithoutSizeVariants: sp.sellWithoutSizeVariants ?? false,
       defaultSize: sp.defaultSize?._id || sp.defaultSize || '',

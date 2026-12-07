@@ -29,7 +29,6 @@ import {
   PiTrolley,
 } from 'react-icons/pi';
 import ProductStep from './product-step';
-import { TenantListingLabel } from './tenant-overrides';
 import { resolveSubProductPricing, resolveToolbarPrice } from '@/utils/sub-product-pricing';
 import { clearSubProductDraft } from './draft-cleanup';
 import { requestDuplicate } from './duplicate-intent';
@@ -1342,10 +1341,8 @@ function SubProductForm({
                             onProductSelect={(_, name) => {
                               if (name) setLinkedProductName(name);
                             }}
+                            renameable={isEditMode}
                           />
-                          {isEditMode && (
-                            <TenantListingLabel platformName={linkedProductName} />
-                          )}
                         </div>
                       );
                     }

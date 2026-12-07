@@ -81,6 +81,8 @@ export interface SubProductData {
   tenantNotes?: string;
   /** The tenant's own display label; null follows Product.name. */
   tenantLabel?: string | null;
+  /** Re-confirm an unchanged label for the listing's current product. */
+  tenantLabelKeep?: boolean;
   sizes?: SizeData[];
   sellWithoutSizeVariants?: boolean;
   defaultSize?: string;

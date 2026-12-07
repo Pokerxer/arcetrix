@@ -2,6 +2,7 @@
 const { normalizeTenantId: id } = require('../utils/tenantContext');
 const { effectivePermissions } = require('./effectivePermissions.service');
 const { NotFoundError, ForbiddenError, ConflictError } = require('../utils/errors');
+const { tenantItemName } = require('../utils/tenantLabel');
 const platform = actor => ['admin', 'super_admin'].includes(actor?.role);
 const staff = actor => ['tenant_owner', 'tenant_admin', 'tenant_staff'].includes(actor?.role);
 function permit(actor, action) {
@@ -36,6 +37,14 @@ const pick = (value, keys) => Object.fromEntries(keys.filter(k => value?.[k] !==
 function identity(value, fields) {
   return value && typeof value === 'object' && value._id ? pick(value, ['_id', ...fields]) : value;
 }
+// A merchant sees their own listing name on their orders (spec 2026-11-17,
+// 2026-12-07); the canonical name stays as platformName. Never for customers.
+function tenantProduct(i) {
+  const product = identity(i.product, ['name', 'slug', 'images', 'type']);
+  if (!product || typeof product !== 'object') return product;
+  const name = tenantItemName(i);
+  return name && name !== product.name ? { ...product, name, platformName: product.name } : product;
+}
 function project(order, actor) {
   const scope = access(order, actor);
   const raw = order.toObject ? order.toObject() : order;
@@ -45,7 +54,7 @@ function project(order, actor) {
     'subtotal', 'discountTotal', 'taxAmount', 'shippingFee', 'totalAmount', 'source', 'salesChannel']);
   view.items = (raw.items || []).filter(i => scope !== 'tenant' || id(i.tenant) === id(actor.tenant)).map(i => ({
     ...pick(i, ['_id', 'quantity', 'priceAtPurchase', 'itemSubtotal', 'discountAmount', 'productName', 'name', 'sku', 'sizeName']),
-    product: identity(i.product, ['name', 'slug', 'images', 'type']),
+    product: scope === 'tenant' ? tenantProduct(i) : identity(i.product, ['name', 'slug', 'images', 'type']),
     subproduct: identity(i.subproduct, ['name', 'sku', 'imagesOverride']),
     size: identity(i.size, ['displayName', 'size']), tenant: identity(i.tenant, ['name']),
   }));
@@ -97,4 +106,4 @@ async function audit(order, actor, action) {
   await require('../models/AuditLog').create({ actorUserId: actor._id, actorRole: actor.role, action, actionCategory: 'auth', targetType: 'Order', targetId: order?._id,
     justification: 'Authorized platform order operation' });
 }
-module.exports = { access, project, assertMutation, assertSingleTenant, platform, permit, audit, merchantSummary };
+module.exports = { access, project, assertMutation, assertSingleTenant, platform, staff, permit, audit, merchantSummary };

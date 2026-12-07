@@ -533,3 +533,160 @@ No listed path is included in this documentation commit. To regenerate:
 ?? server/services/whatsappInvoiceBalance.js
 ?? server/services/whatsappQuotationPayment.js
 ```
+
+## Re-verification 2026-12-07
+
+Feature is fully committed on `main` (backlog commits `483fc5bb`, `26fb3a5f`).
+- Feature tests: server 8 files 38/38, admin 3 files 69/69.
+- Local end-to-end on a THROWAWAY replica set (127.0.0.1:27035, started with
+  `watch-store/e2e/core/start-mongo.sh`, `WATCH_E2E_MONGO_PORT=27035`), real
+  services, no mocks: `node server/scripts/check-tenant-label-e2e.local.js` —
+  12/12: tenant A submits "Henkessy" → label + submittedName saved, pending;
+  admin renames to "Hennessy VSOP 70cl" + approves → alias kept; A's list still
+  shows "Henkessy"; tenant B typing "Henkessy" links to the SAME product (1 product
+  total); clearing the label sets null. The script drops its DB and refuses any
+  host but :27035. A libc++ "mutex lock failed" abort at exit is teardown noise.
+- Not checked: the admin UI in a browser (rendering covered by admin tests only).
+- Known scope gap: POS still shows the platform name, not tenantLabel (design
+  said "dashboard/POS"; implementation narrowed to listing pages).
+
+## Relink guard — 2026-12-07 (UNCOMMITTED)
+
+User decision: a tenant's name belongs to the product it was written for. If a
+listing is moved to a different Product (duplicate merge / relink — no in-app
+move tool exists; user chose "just guard the name"), PAUSE the label and ask.
+- `SubProduct.tenantLabelProduct` (ObjectId, null): set at creation and whenever
+  the label TEXT changes or `tenantLabelKeep: true` is sent; cleared with the label.
+  The edit form re-sends the label on every save, so an unchanged label never
+  re-confirms itself. null + label = legacy, treated as current (no backfill).
+- Admin `isTenantLabelStale` / `activeTenantLabel` (sub-product-list/filtering.ts):
+  stale label is NOT displayed (platform name shown). List row shows an amber
+  notice with "Keep my name" / "Use platform name"; grid cards show a notice;
+  edit page `TenantListingLabel` shows the same choice (applies on save);
+  details page + CSV export use the active label.
+- Files: server/models/SubProduct.js, server/services/subproduct.service.js,
+  admin filtering.ts, columns.tsx, table.tsx, ProductGridCard(.Compact).tsx,
+  product-details.tsx, create-edit/tenant-overrides.tsx,
+  utils/transformers/subProduct.transformer.ts, validators/sub-product.schema.ts,
+  services/subproduct.service.ts; tests in subproductTenantLabel(.Update).test.js
+  and filtering.test.ts; check script server/scripts/check-tenant-label-e2e.local.js.
+- Verified: server feature tests 43/43; admin filtering 47/47; admin tsc clean on
+  changed files; local real-service check 15/15 incl. relink. Full admin vitest:
+  58 failures in 16 accounting/inventory/warehouse files (undefined localStorage),
+  none touched here. Not browser-checked.
+- POS (2026-12-07, user asked): server `utils/tenantLabel.js`
+  (`activeTenantLabel`, `withTenantProductName`, same stale rule). `GET /api/pos/products`
+  rewrites `product.name` to the tenant's active label and keeps
+  `product.platformName`; till search matches both. POS order receipt lines
+  (`_name`) use the label too. TENANT-ONLY: never apply to storefront responses.
+  Offline cache picks it up via `product.name`. Saved order items carry no name
+  snapshot, so later order-history views still resolve the platform name.
+  Tests: tenantLabelDisplay.test.js 5/5, POS controller files 73/73, local check 17/17.
+
+## Order names + rename score — 2026-12-07 (DONE, UNCOMMITTED)
+
+### Saved orders show the tenant's own name
+Orders keep NO item-name snapshot (`_name`/`_variant` are dropped by the strict
+order item schema), so names resolve on read. Tenant read paths now use
+`tenantItemName(item)` (server/utils/tenantLabel.js) = active label of the
+populated `items.subproduct` (needs `TENANT_LABEL_SUBPRODUCT_FIELDS` =
+`tenantLabel tenantLabelProduct product`) || `product.name`. Because it is
+resolved on read, orders saved before a rename show the tenant's CURRENT name
+(user's ask). Stale labels (relinked product) are hidden like elsewhere.
+- CHANGED: `services/orderAccess.js` `project()` tenant scope → `product.name` =
+  tenant name, `product.platformName` = canonical (label fields never leave the
+  server); used by `getAllOrders`, `getOrder`, `getOrderByNumber`,
+  `getOrderByReceipt` in `controllers/order.controller.js`, which populate the
+  label fields ONLY for merchant staff (`withTenantLabelFields`, `orderAccess.staff`).
+- CHANGED: POS report lines `services/posReportOrder.service.js` (order list,
+  session orders, order analysis via `reportOrderQuery` in pos.controller.js) and
+  the Z-report breakdown `buildProductBreakdown` + its three populates in
+  `controllers/pos.report.controller.js` (session/daily/summary reports).
+- LEFT (deliberately): customer views (`getMyOrders`, customer/guest scope of
+  `project`) and platform-admin scope — Product.name is canonical there;
+  storefront; refund error text in pos.controller.js (`orderItem.product?.name`,
+  one-line message); invoices/PDF snapshots (immutable documents); the till
+  receipt itself already used the label (`_name`, earlier work).
+
+### Name-match score on a listing rename
+- `server/utils/nameSimilarity.js` + identical `client/apps/admin/src/utils/name-similarity.ts`
+  (`nameMatchScore`, `MIN_TENANT_LABEL_SCORE = 40`). "Smart match" (user, 12-07:
+  "Jameson shouldn't be a match at all for Hennessy VSOP 70cl"). The score asks
+  whether the name identifies the SAME product:
+  - normalise (lowercase, strip accents, drop `.`/`'`, other punctuation → space);
+  - words are filler (`my`, `the`… ignored), descriptor (sizes `70cl`/`12yo`,
+    grades `vsop`/`xo`, drink types `whisky`/`wine`, `special`/`reserve`… —
+    EXACT match only, weight 0.3) or identity (brand/product words — fuzzy:
+    Levenshtein ratio, abbreviation prefix ≥3 chars = 0.9, shared prefix ≥4 =
+    lcp/len for nicknames; anything under 0.7 counts as 0, weight 1);
+  - no identity word matching the product → 0; else weighted mean × 100.
+    A product named only in generic words matches on those words instead.
+  - Vectors (both suites): Henkessy 88, Hennessy 100, Henny 80, Hennesy Special 67,
+    Hennessy XO 77, Jameson / Jameson 70cl / Jameson VSOP / VSOP 70cl / Henkell = 0.
+  - Messages: score 0 → `"X" does not match "P" (0% match)…`; else `only a N% match`.
+- Server: `updateSubProduct` → `assertTenantLabelMatchesProduct` (candidates
+  Product.name, brand name, submittedName, nameAliases). Scored when the label
+  TEXT changes or `tenantLabelKeep: true`; not on creation, clearing or an
+  unchanged re-save. 400 ValidationError: `"X" is only a N% match for "P"…`.
+- Admin: `create-edit/tenant-label-score.ts` (when to score) +
+  `TenantListingLabel` live "Name match: N%" line; under 40% a red alert and the
+  form schema (`tenantLabelScore`, client-only, never sent) blocks Save. Client
+  candidates = product name + brand only (aliases/submittedName are not sent to
+  tenants), so the client can be slightly stricter than the server.
+  List "Keep my name" already toasts the server's message (service passes it through).
+- NOTE: the relink "Keep my name" for an UNRELATED product is now rejected by the
+  score (e2e proves it); the tenant must type a related name or use the platform name.
+
+### Verified
+- Server: nameSimilarity 13/13, subproductTenantLabelUpdate 15/15, new
+  tenantLabelOrderHistory 5/5; 54 related server files 398/398 (before the smart
+  match rework; feature files re-run after it 36/36).
+- Admin: name-similarity + tenant-label-score 20/20; sub-product folder 42 files
+  228/228; tsc clean on changed files.
+- Local real-service check `server/scripts/check-tenant-label-e2e.local.js` 24/24
+  on a throwaway replica set :27035 (started with
+  `TMPDIR=<own dir> WATCH_E2E_MONGO_PORT=27035 sh ~/Documents/watch-store/e2e/core/start-mongo.sh`
+  — the default TMPDIR data folder may be locked by another session's :27031 mongod).
+  Covers low rename rejected, close rename accepted, order saved before the
+  rename shows the new name in tenant detail + list, customer still platform name.
+- Not checked: the admin form and order screens in a browser.
+
+### Placement fix — 2026-12-07 (UNCOMMITTED)
+User: "the changes aren't working on the subproduct page" (screenshot: edit page,
+Product step, no listing-name box). `TenantListingLabel` was mounted AFTER the
+whole two-column ProductStep, i.e. at the very bottom below Sizes. Now passed as
+`ProductStep listingLabel` and rendered inside the Product Info card right under
+the selected catalogue product (edit mode only). Test: product-step.test.tsx
+"listing name placement". Admin sub-product folder 41 files 216/216; tsc clean.
+Not browser-checked. All of this is uncommitted, so a deployed (Vercel) admin
+shows none of it until committed + deployed.
+
+### Rename on the selected-product card — 2026-12-07 (UNCOMMITTED, replaces the placement fix)
+User: rename should live on the green selected-product card and the score show
+only while editing that name. New `create-edit/selected-product-name.tsx`
+(tests selected-product-name.test.tsx 7/7) replaces the card title in
+`basic-info.tsx` when `renameable` (= edit mode, via `ProductStep renameable`):
+- view: tenant name (or catalogue name) + pencil "Rename"; "Catalogue name: …"
+  under a tenant name; stale label → amber Keep my name / Use catalogue name.
+- edit: inline input (Enter = Done, Esc = Cancel), live match meter (red <40
+  "No match", amber <70 "Weak", green), red alert + Done disabled under 40;
+  Cancel restores the previous name; typing the catalogue name or "Use catalogue
+  name" clears the label. Form schema still blocks Save via tenantLabelScore.
+- index.tsx no longer mounts `TenantListingLabel` (left in tenant-overrides.tsx
+  for the unmounted legacy panel); brand name now comes from the selected product.
+Admin sub-product folder + name-similarity 43 files 237/237; tsc clean on
+changed files. Not browser-checked (local dev needs the user's sign-in).
+- Follow-up (user): the editor must be a MODAL, not open inside/below the card.
+  The pencil now opens a `rizzui/modal` "Rename for your store" (catalogue
+  product reference, name input, match meter, Use catalogue name / Cancel /
+  Apply name). Closing animates, so tests wait for the dialog to leave.
+  Tests 8/8; admin sub-product + name-similarity 43 files 238/238; tsc clean.
+  Not browser-checked.
+- Follow-up (user): the card must not change while typing. The modal now edits
+  a local draft (own match meter); the form + card change only on Apply name;
+  Cancel/Esc/✕ just close. The name box gets focus + selection on open (the
+  dialog otherwise focuses ✕ first). Tests 10/10; folder 43 files 239/239; tsc
+  clean. BROWSER-CHECKED on local admin :3001 (Wild Turkey American Honey):
+  modal opens from the pencil, typing replaces the name, Jameson 0% blocked,
+  "Wild Turky Honey" 94%, card unchanged while typing, Esc leaves "All changes
+  saved". Nothing applied/saved (local API = live Atlas).

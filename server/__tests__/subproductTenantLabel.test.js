@@ -99,3 +99,11 @@ test('creation stores the typed name as tenantLabel on the SubProduct', async (t
   assert.equal(subPayload.tenantLabel, 'Adaeze Palm Wine');
   assert.equal(String(subPayload.tenant), tenantId);
 });
+
+test('creation records which product the tenant label was written for', async (t) => {
+  const captured = await capturePayloads(t);
+  assert.equal(captured.thrown, SENTINEL);
+  const subPayload = captured.subPayloads[0];
+  assert.ok(subPayload.tenantLabelProduct, 'tenantLabelProduct set');
+  assert.equal(String(subPayload.tenantLabelProduct), String(subPayload.product));
+});

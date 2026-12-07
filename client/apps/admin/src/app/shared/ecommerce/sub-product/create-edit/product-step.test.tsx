@@ -12,7 +12,9 @@ import type { SubProductInput } from '@/validators/sub-product.schema';
 import { sizeOptionSchema } from '@/validators/sub-product.schema';
 import ProductStep from './product-step';
 
-vi.mock('./basic-info', () => ({ default: () => <p>Catalog selection</p> }));
+vi.mock('./basic-info', () => ({
+  default: ({ renameable }: { renameable?: boolean }) => <p>Catalog selection{renameable ? ' (renameable)' : ''}</p>,
+}));
 vi.mock('./sizes', () => ({ default: () => <p>Variant editor</p> }));
 vi.mock('./pricing', () => ({
   default: () => (
@@ -24,7 +26,7 @@ vi.mock('./pricing', () => ({
 }));
 afterEach(cleanup);
 
-function setup({ single = false, selected = true } = {}) {
+function setup({ single = false, selected = true, renameable = false } = {}) {
   let methods: UseFormReturn<SubProductInput>;
   function Harness() {
     methods = useForm<SubProductInput>({
@@ -37,7 +39,7 @@ function setup({ single = false, selected = true } = {}) {
     });
     return (
       <FormProvider {...methods}>
-        <ProductStep />
+        <ProductStep renameable={renameable} />
       </FormProvider>
     );
   }
@@ -93,5 +95,16 @@ describe('conditional Product step pricing', () => {
       })
     );
     expect(screen.getByRole('textbox', { name: 'Base cost' })).toBeDefined();
+  });
+});
+
+describe('listing name rename', () => {
+  it('passes edit mode to the selected-product card so it can be renamed there', () => {
+    setup({ renameable: true });
+    expect(screen.getByText('Catalog selection (renameable)')).toBeTruthy();
+  });
+  it('is not renameable when creating', () => {
+    setup();
+    expect(screen.getByText('Catalog selection')).toBeTruthy();
   });
 });

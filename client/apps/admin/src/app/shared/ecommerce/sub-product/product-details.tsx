@@ -19,6 +19,7 @@ import {
 } from '@/services/subproduct.service';
 import { PiSpinner, PiMagnifyingGlassBold } from 'react-icons/pi';
 import { resolveSizePrices } from '@/utils/sub-product-pricing';
+import { activeTenantLabel } from './sub-product-list/filtering';
 
 type DisplayReference = string | { name?: string; slug?: string };
 type CatalogueProduct = Record<string, unknown> & {
@@ -54,6 +55,7 @@ type ListingSize = ListingOption & {
 type Listing = Omit<SubProductData, 'product' | 'tenant' | 'sizes'> & {
   _id: string;
   product?: CatalogueProduct | null;
+  tenantLabelProduct?: string | { _id: string } | null;
   tenant?: Tenant | null;
   sizes?: ListingSize[];
   barcode?: string;
@@ -206,10 +208,16 @@ export default function SubProductDetails() {
   const images = subProduct.imagesOverride?.some((image) => image?.url)
     ? subProduct.imagesOverride
     : product.images || [];
+  // A label written for a different product (after a relink) is not shown.
+  const ownLabel = activeTenantLabel({
+    tenantLabel: subProduct.tenantLabel,
+    tenantLabelProduct: subProduct.tenantLabelProduct,
+    product: subProduct.product ? { _id: String(subProduct.product._id), name: product.name || '', slug: '' } : undefined,
+  });
   const viewModel: ListingSummary = {
     id: subProduct._id,
-    name: subProduct.tenantLabel?.trim() || product.name || 'Sub-product',
-    tenantLabel: subProduct.tenantLabel ?? null,
+    name: ownLabel || product.name || 'Sub-product',
+    tenantLabel: ownLabel || null,
     platformName: product.name,
     type: product.type,
     subType: product.subType,

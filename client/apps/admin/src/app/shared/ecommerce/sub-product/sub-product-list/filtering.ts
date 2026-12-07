@@ -62,6 +62,8 @@ export interface SubProductListItem {
   descriptionOverride?: string;
   /** Tenant's own label; null/absent follows product.name. */
   tenantLabel?: string | null;
+  /** Product the label was written for; differs from product._id after a relink. */
+  tenantLabelProduct?: string | { _id: string } | null;
   imagesOverride?: Array<{ url: string }>;
   totalSold?: number;
   totalRevenue?: number;
@@ -273,9 +275,30 @@ function triState(value: boolean | null, actual: unknown): boolean {
   return value ? Boolean(actual) : !actual;
 }
 
+type LabelFields = Pick<SubProductListItem, 'tenantLabel' | 'tenantLabelProduct' | 'product'>;
+
+const refId = (ref: unknown): string =>
+  ref && typeof ref === 'object' ? String((ref as { _id?: unknown })._id ?? '') : String(ref ?? '');
+
+/**
+ * A label was written for one product. If the listing now points at another
+ * (duplicate merge / relink), the label may name the wrong drink — it is stale
+ * until the tenant keeps or drops it. Legacy labels (no recorded product) are
+ * treated as written for the current product.
+ */
+export function isTenantLabelStale(p: LabelFields): boolean {
+  if (!p.tenantLabel?.trim() || !p.tenantLabelProduct || !p.product) return false;
+  return refId(p.tenantLabelProduct) !== refId(p.product);
+}
+
+/** The tenant label to show, or '' when there is none or it is stale. */
+export function activeTenantLabel(p: LabelFields): string {
+  return isTenantLabelStale(p) ? '' : p.tenantLabel?.trim() || '';
+}
+
 /** The tenant label wins; the canonical product name is the fallback. */
-export function displayLabel(p: Pick<SubProductListItem, 'tenantLabel' | 'product'>): string {
-  return p.tenantLabel?.trim() || p.product?.name || '';
+export function displayLabel(p: LabelFields): string {
+  return activeTenantLabel(p) || p.product?.name || '';
 }
 
 function matchesSearchQuery(p: SubProductListItem, query: string): boolean {

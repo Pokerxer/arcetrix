@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import {
   filterSubProducts,
   displayLabel,
+  activeTenantLabel,
+  isTenantLabelStale,
   sortSubProducts,
   groupSubProducts,
   computeStats,
@@ -511,5 +513,24 @@ describe('archived listings', () => {
       total: 1, active: 1, lowStock: 1, outOfStock: 0,
       published: 1, draft: 0, archived: 2, discontinued: 0,
     });
+  });
+});
+
+describe('tenant label relink guard (2026-12-07)', () => {
+  const product = { _id: 'p2', name: 'Jameson 70cl', slug: 'p2' };
+  it('a label written for another product is stale and not displayed', () => {
+    const sp = item({ tenantLabel: 'Henkessy', tenantLabelProduct: 'p1', product });
+    expect(isTenantLabelStale(sp)).toBe(true);
+    expect(activeTenantLabel(sp)).toBe('');
+    expect(displayLabel(sp)).toBe('Jameson 70cl');
+  });
+  it('a label written for the current product (id or populated) stays', () => {
+    expect(displayLabel(item({ tenantLabel: 'My J', tenantLabelProduct: 'p2', product }))).toBe('My J');
+    expect(displayLabel(item({ tenantLabel: 'My J', tenantLabelProduct: { _id: 'p2' }, product }))).toBe('My J');
+  });
+  it('a legacy label with no recorded product stays', () => {
+    const sp = item({ tenantLabel: 'Old', tenantLabelProduct: null, product });
+    expect(isTenantLabelStale(sp)).toBe(false);
+    expect(displayLabel(sp)).toBe('Old');
   });
 });

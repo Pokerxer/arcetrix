@@ -55,8 +55,11 @@ function ProductSection({
 
 export default function ProductStep({
   onProductSelect,
+  renameable = false,
 }: {
   onProductSelect?: (id: string, name?: string) => void;
+  /** Edit mode: rename the product for this tenant on the selected-product card. */
+  renameable?: boolean;
 }) {
   const {
     control,
@@ -118,7 +121,7 @@ export default function ProductStep({
             section={sections[0]}
             description="Select or create a catalog product, then set your SKU and currency."
           >
-            <SubProductBasicInfo onProductSelect={onProductSelect} />
+            <SubProductBasicInfo onProductSelect={onProductSelect} renameable={renameable} />
           </ProductSection>
           <ProductSection
             section={pricingSection}

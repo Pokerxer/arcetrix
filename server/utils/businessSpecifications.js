@@ -1,7 +1,16 @@
 const registry = require('../constants/businessSpecifications.json');
+// Per-product-type overrides (e.g. watches inside the fashion industry). A
+// listed type uses ONLY its own list; unlisted types use their industry list.
+const typeRegistry = require('../constants/businessTypeSpecifications.json');
 const { industriesForProductType } = require('../constants/industries');
-const allFields = [...new Set(Object.values(registry).flat())];
+const allFields = [...new Set([
+  ...Object.values(registry).flat(),
+  ...Object.values(typeRegistry).flat(),
+])];
 function fieldsFor(type) {
+  if (typeof type === 'string' && Object.prototype.hasOwnProperty.call(typeRegistry, type)) {
+    return typeRegistry[type];
+  }
   return registry[industriesForProductType(type)?.[0]] || [];
 }
 function cleanSpecifications(value, type) {

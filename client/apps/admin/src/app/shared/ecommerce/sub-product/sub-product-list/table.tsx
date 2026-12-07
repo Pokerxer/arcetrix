@@ -68,6 +68,7 @@ import {
 import {
   activeFilterCount,
   computeStats,
+  displayLabel,
   filterSubProducts,
   includesArchivedListings,
   groupSubProducts,
@@ -497,6 +498,20 @@ export default function SubProductsTable({
             toast.error(err instanceof Error ? err.message : 'Failed to update');
           }
         },
+        handleKeepTenantLabel: async (row: SubProductListItem) => {
+          if (!session?.user?.token || !row.tenantLabel?.trim()) return;
+          try {
+            await subproductService.updateSubProduct(
+              row._id || row.id,
+              { tenantLabel: row.tenantLabel.trim(), tenantLabelKeep: true },
+              session.user.token
+            );
+            refresh();
+            toast.success('Your name is kept for this product');
+          } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : 'Failed to update');
+          }
+        },
         handleMultipleDelete: async (rows: SubProductListItem[]) => {
           if (!session?.user?.token) return;
           const token = session.user.token;
@@ -577,7 +592,7 @@ export default function SubProductsTable({
     const exportFields = dataToExport.map((sp) => ({
       ID: sp._id || sp.id,
       SKU: sp.sku,
-      Product: sp.tenantLabel?.trim() || sp.product?.name || 'N/A',
+      Product: displayLabel(sp) || 'N/A',
       Price: sp.baseSellingPrice,
       Cost: sp.costPrice,
       Currency: sp.currency,
