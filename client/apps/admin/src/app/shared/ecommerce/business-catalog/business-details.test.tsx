@@ -45,6 +45,17 @@ describe('business detail sections', () => {
     expect(html).toContain('Not recorded');
     expect(html).not.toContain('ABV');
   });
+
+  it('renders watch specifications instead of clothing fields', () => {
+    const html = renderToStaticMarkup(
+      <BusinessDetails
+        product={{ type: 'fashion_watch', specifications: { movement: 'Automatic', boxAndPapers: 'Full set', fit: 'Slim' } }}
+      />
+    );
+    expect(html).toContain('Automatic');
+    expect(html).toContain('Box &amp; papers');
+    expect(html).not.toContain('Slim');
+  });
 });
 
 it('shows recorded bottle volume, case quantity and venue serving units', () => {

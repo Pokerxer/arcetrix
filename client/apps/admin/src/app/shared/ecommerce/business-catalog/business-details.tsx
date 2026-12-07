@@ -1,4 +1,4 @@
-import registry from '@/utils/business-specifications.json';
+import { specificationFieldsFor, specificationLabel } from '@/utils/specification-fields';
 import {
   businessFacts,
   businessPresentation,
@@ -27,10 +27,12 @@ export default function BusinessDetails({
   const specifications = product.specifications as
     | Record<string, unknown>
     | undefined;
-  for (const field of (registry as Record<string, string[]>)[business] || []) {
+  for (const field of specificationFieldsFor(
+    typeof product.type === 'string' ? product.type : undefined
+  )) {
     const value = specifications?.[field];
     if (typeof value === 'string' && value.trim())
-      facts.push([field.replace(/([A-Z])/g, ' $1'), value]);
+      facts.push([specificationLabel(field), value]);
   }
   // Central options are a catalog summary. The linked listing table owns
   // seller-specific identity, pricing and stock.

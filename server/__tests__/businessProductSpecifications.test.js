@@ -30,3 +30,7 @@ test('research discards specifications without actual search sources', async () 
   assert.equal(brief.found,false);
   assert.equal(brief.facts.specifications,undefined);
 });
+
+test('client and server type specification registries stay identical', () => {
+  assert.deepEqual(require('../constants/businessTypeSpecifications.json'), require('../../client/apps/admin/src/utils/business-type-specifications.json'));
+});

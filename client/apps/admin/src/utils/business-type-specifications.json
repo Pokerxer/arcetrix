@@ -1,0 +1,20 @@
+{
+  "fashion_watch": [
+    "reference",
+    "movement",
+    "caliber",
+    "caseSize",
+    "caseMaterial",
+    "caseThickness",
+    "dialColor",
+    "crystal",
+    "waterResistance",
+    "strapMaterial",
+    "claspType",
+    "powerReserve",
+    "functions",
+    "warranty",
+    "boxAndPapers",
+    "condition"
+  ]
+}
