@@ -10,6 +10,10 @@ function Form({ type, onSave }: { type: string; onSave: (value: unknown) => void
   const methods = useForm({ defaultValues: { type, specifications: { material: 'Oak' } } });
   return <FormProvider {...methods}><form onSubmit={methods.handleSubmit(onSave)}><BusinessSpecifications /><button type="submit">Save</button></form></FormProvider>;
 }
+function FormWith({ type, specifications, onSave }: { type: string; specifications: Record<string, string>; onSave: (value: unknown) => void }) {
+  const methods = useForm({ defaultValues: { type, specifications } });
+  return <FormProvider {...methods}><form onSubmit={methods.handleSubmit(onSave)}><BusinessSpecifications /><button type="submit">Save</button></form></FormProvider>;
+}
 it('existing form reviews and edits generated specifications', async () => {
   let saved: unknown;
   render(<Form type="home_furniture" onSave={value => { saved = value; }} />);
@@ -42,4 +46,12 @@ it('watches show watch fields with movement and condition choices', async () => 
   fireEvent.change(screen.getByLabelText('Case size'), { target: { value: '41 mm' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(saved).toMatchObject({ specifications: { movement: 'Automatic', caseSize: '41 mm' } }));
+});
+it('keeps a saved movement that is not in the dropdown list', async () => {
+  let saved: unknown;
+  render(<FormWith type="fashion_watch" specifications={{ movement: 'Hand-wound' }} onSave={value => { saved = value; }} />);
+  const movement = screen.getByLabelText('Movement') as HTMLSelectElement;
+  expect(movement.value).toBe('Hand-wound');
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(saved).toMatchObject({ specifications: { movement: 'Hand-wound' } }));
 });
