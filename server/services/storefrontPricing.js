@@ -1,6 +1,7 @@
 'use strict';
 const { ValidationError } = require('../utils/errors');
 const { applyDiscount } = require('../utils/pricing');
+const { cleanSpecifications } = require('../utils/businessSpecifications');
 const id = value => String(value?._id ?? value ?? '');
 const money = value => Math.round(value * 100) / 100;
 const objectId = value => typeof value === 'string' && /^[a-f\d]{24}$/i.test(value);
@@ -51,7 +52,10 @@ function publicProduct(sp, sizes = []) {
     categoryId: id(product.category), beverageType: product.type, alcoholic: product.isAlcoholic === true,
     ageVerificationRequired: product.isAlcoholic === true, abv: product.abv ?? 0, volume: product.volumeMl,
     origin: product.originCountry || '', flavorNotes: product.flavorProfile || [],
-    shelfLife: product.shelfLife || '', barcode: product.barcode || '', currency: 'NGN', sellingPrice, baseSellingPrice: basePrice,
+    shelfLife: product.shelfLife || '', barcode: product.barcode || '',
+    // Re-cleaned on read: only the type's public spec keys ever leave the API.
+    specifications: cleanSpecifications(product.specifications, product.type),
+    currency: 'NGN', sellingPrice, baseSellingPrice: basePrice,
     availableStock: sp.availableStock || 0, availability: (sp.availableStock || 0) > 0 && (basePrice != null || variants.some(v => v.availableStock > 0)),
     variants, requiresVariant: !sp.sellWithoutSizeVariants };
 }

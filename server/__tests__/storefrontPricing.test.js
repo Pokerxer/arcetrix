@@ -53,3 +53,14 @@ test('case variants of ObjectIds combine as the same cart line', () => {
   const rows = normalizeCart({ items: [{ subProductId: lower, quantity: 1 }, { subProductId: lower.toUpperCase(), quantity: 1 }] });
   assert.equal(rows.length, 1); assert.equal(rows[0].quantity, 2);
 });
+test('public catalogue returns cleaned watch specifications', () => {
+  const watch = { ...sp, product: { _id: 'w', name: 'Diver 41', type: 'fashion_watch', isAlcoholic: false,
+    specifications: { movement: 'Automatic', caseSize: '41 mm', internalNote: 'cost 10', fit: 'Slim' } } };
+  const result = publicProduct(watch, [{ _id: 'size', sellingPrice: 900000, availableStock: 1 }]);
+  assert.deepEqual(result.specifications, { movement: 'Automatic', caseSize: '41 mm' });
+  assert.equal(result.ageVerificationRequired, false);
+});
+
+test('products without specifications return an empty object', () => {
+  assert.deepEqual(publicProduct(sp, []).specifications, {});
+});

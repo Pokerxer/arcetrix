@@ -117,6 +117,14 @@ List filters: `q` (literal name search, max 100 characters), `type` (central
 Product type), `category` (central category ID), `page` (positive integer) and
 `limit` (1–100, default 20). Results sort by product name then offer ID.
 
+Each product includes `specifications`, an object of strings (empty when none
+are recorded). The keys depend on the product type: watches (`fashion_watch`)
+use `reference`, `movement`, `caliber`, `caseSize`, `caseMaterial`,
+`caseThickness`, `dialColor`, `crystal`, `waterResistance`, `strapMaterial`,
+`claspType`, `powerReserve`, `functions`, `warranty`, `boxAndPapers` and
+`condition`; other non-drinks types use their industry's fields. Only these
+public keys are returned.
+
 An offer's `id` is the tenant **SubProduct** ID, not its central `productId`.
 Send the offer ID as `subProductId`. Its `variants[].id` is a **Size** ID and is
 sent as `sizeId`. If `requiresVariant` is true, choosing a listed variant is
