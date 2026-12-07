@@ -162,7 +162,7 @@ export default function CheckoutPage() {
   const router = useRouter();
   const { isMainSite } = useTenant();
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
-  const { cartState, clearCartEverywhere, syncCartToServer, validateCartItems, applyValidationUpdates } = useCart();
+  const { cartState, cartStatus, clearCartEverywhere, syncCartToServer, validateCartItems, applyValidationUpdates } = useCart();
 
   const [mounted,         setMounted]         = useState(false);
   const [isLoading,       setIsLoading]       = useState(false);
@@ -524,9 +524,10 @@ export default function CheckoutPage() {
     option: deliveryOption,
   }) : '';
   const quoteKey = `${shippingQuery}|${vendorKey}|${parcelQuoteBody}|${isAuthenticated}|${shippingQuoteAttempt}`;
+  const canQuoteDelivery = cartStatus === 'loaded' && cartState.cartArray.length > 0 && Boolean(form.state && form.lga);
 
   useEffect(() => {
-    if (!form.state || (useParcelQuote && !form.lga)) {
+    if (!canQuoteDelivery) {
       setShippingLoading(false);
       setShippingQuoteFailed(false);
       return;
@@ -574,10 +575,10 @@ export default function CheckoutPage() {
         .finally(() => { if (!controller.signal.aborted) setShippingLoading(false); });
     }, 350);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [form.state, form.lga, parcelQuoteBody, quoteKey, shippingQuery, shippingQuoteAttempt, useParcelQuote, deliveryOption]);
+  }, [canQuoteDelivery, parcelQuoteBody, quoteKey, shippingQuery, useParcelQuote, deliveryOption]);
 
   // ── Derived totals ────────────────────────────────────────────────────────
-  const hasCurrentShippingQuote = !shippingQuoteFailed && shippingQuoteKey === quoteKey;
+  const hasCurrentShippingQuote = canQuoteDelivery && !shippingQuoteFailed && shippingQuoteKey === quoteKey;
   // The pay button stays locked until the server-confirmed delivery fee is in
   // hand and the displayed total is final — the customer may never pay a
   // total that predates the delivery quote (audit item 10). The server
@@ -1145,7 +1146,7 @@ export default function CheckoutPage() {
   };
 
   // ── Loading / empty states ────────────────────────────────────────────────
-  if (!mounted) return (
+  if (!mounted || cartStatus !== 'loaded') return (
     <div className="min-h-[60vh] flex items-center justify-center bg-gray-50">
       <div className="w-10 h-10 border-4 border-red-100 border-t-red-700 rounded-full animate-spin" />
     </div>
@@ -1470,7 +1471,7 @@ export default function CheckoutPage() {
                                 : 'bg-blue-50 border-blue-200'
                           }`}
                         >
-                          {useParcelQuote && !form.lga ? (
+                          {!form.lga ? (
                             <span className="text-blue-800">Select your LGA to see the delivery fee and estimated arrival.</span>
                           ) : shippingLoading ? (
                             <>
@@ -1500,9 +1501,6 @@ export default function CheckoutPage() {
                                     </>
                                   ) : (
                                     shippingRate.isFree ? 'Free Delivery' : fmt(shippingRate.fee)
-                                  )}
-                                  {!shippingRate.isFree && !perkApplied && !form.lga && (
-                                    <span className="text-xs font-normal text-blue-500 ml-1.5">(select LGA for exact rate)</span>
                                   )}
                                 </p>
                                 {perkLine && (

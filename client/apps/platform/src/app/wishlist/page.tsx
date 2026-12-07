@@ -39,12 +39,12 @@ function resolveItem(serverItem: any) {
   const sp = serverItem.addedFromSubproduct || {};
   const tenant = sp.tenant || {};
   const image = p.images?.[0]?.url || p.images?.[0] || null;
-  const price = sp.baseSellingPrice || p.priceRange?.min || 0;
   // The bottle the advertised price belongs to (audit 2026-12-04) — from the
   // product's vendor sizes; null when the payload carries no priced sizes.
   const advertised = advertisedPriceOf(p);
+  const price = advertised.price ?? (sp.baseSellingPrice || p.priceRange?.min || p.price || 0);
   return {
-    productId: p._id || '',
+    productId: p._id || p.id || '',
     // Shaped like an /api/products* `availableAt` entry so resolveCartLine can
     // read the SubProduct/Size/Tenant ids off it. Server wishlist rows carry
     // the subproduct the item was saved from; local rows carry the raw product.
@@ -101,6 +101,9 @@ function WishlistCard({ item, onRemove, onAddToCart, loading }: {
 }) {
   const router = useRouter();
   const pcfg = PRIORITY_CFG[item.priority];
+  const productHref = item.advertisedSizeId
+    ? `/product/${item.slug}?size=${encodeURIComponent(item.advertisedSizeId)}`
+    : `/product/${item.slug}`;
 
   return (
     <motion.div
@@ -114,7 +117,7 @@ function WishlistCard({ item, onRemove, onAddToCart, loading }: {
       <div
         className="relative bg-stone-50 overflow-hidden cursor-pointer flex-shrink-0"
         style={{ paddingBottom: '120%' }}
-        onClick={() => item.slug && router.push(`/product/${item.slug}`)}
+        onClick={() => item.slug && router.push(productHref)}
       >
         {item.image ? (
           <Image src={item.image} alt={item.name} fill className="object-contain p-3 group-hover:scale-105 transition-transform duration-500" />
@@ -175,9 +178,8 @@ function WishlistCard({ item, onRemove, onAddToCart, loading }: {
         {/* Name */}
         <h3
           className="text-sm font-black text-stone-900 leading-snug line-clamp-2 cursor-pointer hover:text-red-700 transition-colors"
-          onClick={() => item.slug && router.push(item.advertisedIsFrom && item.advertisedSizeId ? `/product/${item.slug}?size=${encodeURIComponent(item.advertisedSizeId)}` : `/product/${item.slug}`)}
         >
-          {item.name}
+          {item.slug ? <Link href={productHref}>{item.name}</Link> : item.name}
         </h3>
 
         {/* Vendor */}
@@ -250,7 +252,7 @@ export default function WishlistPage() {
   const resolvedItems = useMemo(() => {
     if (isAuthenticated && serverItems.length >= 0) return serverItems.map(resolveItem);
     return wishlistState.wishlistArray.map(i => resolveItem({
-      product: { _id: (i as any)._id || i.id, name: i.name, slug: (i as any).slug, images: (i as any).images, abv: (i as any).abv, brand: (i as any).brand, category: (i as any).category, priceRange: (i as any).priceRange, availableAt: (i as any).availableAt },
+      product: i,
       addedAt: i.addedAt,
       note: i.note,
       priority: i.priority || 'medium',

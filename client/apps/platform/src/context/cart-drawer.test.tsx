@@ -99,6 +99,32 @@ describe('cart drawer', () => {
     expect((screen.getByRole('button', { name: 'Resolve 1 issue first' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('allows checkout after removing the unavailable line from a mixed cart', async () => {
+    const stockedItem = {
+      ...item, name: 'Stocked bottle', cartItemId: 'p2-70cl-V', selectedSubProductId: 'stocked-listing',
+    };
+    auth.isLoading = false;
+    localStorage.setItem('drinksharbour_cart:guest', JSON.stringify({
+      cartArray: [item, stockedItem], savedAt: Date.now(), expiryDays: 7,
+    }));
+    request.mockResolvedValue({ json: async () => ({ success: true, data: { items: [
+      { subProductId: 'listing', sizeId: 'size', status: 'out_of_stock', available: false },
+      { subProductId: 'stocked-listing', sizeId: 'size', status: 'ok', available: true },
+    ] } }) });
+    render(storefront());
+    openCart();
+
+    const blocked = await screen.findByRole('button', { name: 'Resolve 1 issue first' });
+    expect((blocked as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove unavailable' }));
+
+    expect(screen.getByText(stockedItem.name)).toBeTruthy();
+    const proceed = await screen.findByRole('button', { name: 'Proceed to Checkout' });
+    expect((proceed as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(proceed);
+    expect(push).toHaveBeenCalledWith('/checkout');
+  });
+
   it('wraps reverse Tab from the dialog itself and restores focus on Escape', () => {
     auth.isLoading = false;
     render(storefront());

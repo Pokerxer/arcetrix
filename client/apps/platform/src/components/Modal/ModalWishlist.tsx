@@ -7,12 +7,18 @@ import { useRouter } from 'next/navigation';
 import * as Icon from 'react-icons/pi';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useModalWishlistContext } from '@/context/ModalWishlistContext';
-import { useWishlist } from '@/context/WishlistContext';
+import { useWishlist, type WishlistItem } from '@/context/WishlistContext';
 import { useCart } from '@/context/CartContext';
 import { useModalCartContext } from '@/context/ModalCartContext';
 import { resolveCartLine, advertisedPriceOf, formatNaira, type AdvertisedOffer } from 'commerce-core';
 
 const formatPrice = (price: number) => formatNaira(price);
+
+type SavedWishlistItem = WishlistItem & {
+  minWebsitePrice?: number;
+  originalMinPrice?: number;
+  priceRange?: WishlistItem['priceRange'] & { originalMin?: number };
+};
 
 const ModalWishlist = () => {
   const { isModalOpen, closeModalWishlist } = useModalWishlistContext();
@@ -52,19 +58,6 @@ const ModalWishlist = () => {
     const imgUrl = getImageUrl(product.images?.[0]);
     if (imgUrl) return imgUrl;
     return '/images/images/product/1000x1000.png';
-  };
-
-  // Resolve the best available price from multiple possible shapes.
-  // When variants differ in price, the advertised price is the LOWEST
-  // purchasable one and the qualifier names its bottle (audit 2026-12-04).
-  const getPrice = (product: any): number => {
-    const advertised = advertisedPriceOf(product);
-    if (advertised.price !== null) return advertised.price;
-    return product.price || product.priceRange?.min || product.minWebsitePrice || 0;
-  };
-
-  const getOriginalPrice = (product: any): number => {
-    return product.originPrice || product.originalMinPrice || product.priceRange?.originalMin || 0;
   };
 
   const handleRemove = async (productId: string) => {
@@ -168,15 +161,14 @@ const ModalWishlist = () => {
               ) : (
                 <div className="divide-y divide-gray-100">
                   <AnimatePresence mode="popLayout">
-                    {wishlistState.wishlistArray.map((product, index) => {
-                      const price = getPrice(product);
-                      const originalPrice = getOriginalPrice(product);
+                    {wishlistState.wishlistArray.map((product: SavedWishlistItem, index) => {
                       // The bottle the advertised price belongs to, plus the
                       // "From" flag when variants differ in price.
                       const advertised: AdvertisedOffer = advertisedPriceOf(product);
-                      const productHref = advertised.isFrom && advertised.sizeId
-                        ? `/product/${product.slug}?size=${encodeURIComponent(advertised.sizeId)}`
-                        : `/product/${product.slug}`;
+                      const price = advertised.price ?? (product.price || product.priceRange?.min || product.minWebsitePrice || 0);
+                      const originalPrice = advertised.price !== null
+                        ? advertised.originalPrice ?? 0
+                        : product.originPrice || product.originalMinPrice || product.priceRange?.originalMin || 0;
                       const hasSaving = originalPrice > 0 && originalPrice > price;
                       const savingPct = hasSaving ? Math.round((1 - price / originalPrice) * 100) : 0;
                       const isRemoving = removingId === (product.id || (product as any)._id);

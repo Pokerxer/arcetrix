@@ -91,24 +91,17 @@ const ModalCart = () => {
     }
   }, [isModalOpen, clearConfirmOpen, hasItems]);
 
-  // How many items have validation issues
-  const issueCount = useMemo(() => {
-    return Object.values(validationMap).filter(v => v.status !== 'ok').length;
-  }, [validationMap]);
-
-  const outOfStockCount = useMemo(() => {
-    return Object.values(validationMap).filter(v => !v.available).length;
-  }, [validationMap]);
-
-  const priceChangedCount = useMemo(() => {
-    return Object.values(validationMap).filter(v => v.status === 'price_changed').length;
-  }, [validationMap]);
-
   // Get validation info for a single item
   const getValidation = (item: CartItem): CartItemValidation | null => {
     const key = `${item.selectedSubProductId}-${item.selectedSizeId ?? ''}`;
     return validationMap[key] ?? null;
   };
+
+  // Validation can outlive a removed line. Only current lines can block checkout.
+  const currentValidations = cartState.cartArray.map(getValidation);
+  const issueCount = currentValidations.filter(v => v && v.status !== 'ok').length;
+  const outOfStockCount = currentValidations.filter(v => v && !v.available).length;
+  const priceChangedCount = currentValidations.filter(v => v?.status === 'price_changed').length;
 
   // What the cart is saving the customer against the pre-discount prices. Only
   // counts lines the server confirms are discounted, so it can never advertise

@@ -26,6 +26,11 @@ import {
 
 const getProductId = (p: ProductType): string => p._id || p.id || '';
 
+const getProductHref = (product: ProductType, sizeId = advertisedPriceOf(product).sizeId): string => {
+  const base = `/product/${product.slug || getProductId(product)}`;
+  return sizeId ? `${base}?size=${encodeURIComponent(sizeId)}` : base;
+};
+
 const getImageUrl = (p: ProductType): string | null => {
   const first = p.images?.[0];
   if (!first) return p.primaryImage?.url || null;
@@ -475,7 +480,7 @@ const ComparePage = () => {
                     )}
                   </div>
 
-                  <Link href={`/product/${product.slug || getProductId(product)}`}>
+                  <Link href={getProductHref(product)}>
                     <h3 className="font-bold text-gray-900 mb-1 line-clamp-2 hover:text-amber-600 transition-colors">
                       {product.name}
                     </h3>
@@ -565,7 +570,7 @@ const ComparePage = () => {
                       </div>
                     )}
                   </div>
-                  <Link href={`/product/${product.slug || getProductId(product)}`}>
+                  <Link href={getProductHref(product)}>
                     <h3 className="line-clamp-2 text-sm font-bold text-gray-900">{product.name}</h3>
                   </Link>
                   {/* Advertised price (audit 2026-12-04): the mobile card also
@@ -764,9 +769,7 @@ function SimilarToCompare({ productId, excludeIds, onAdd }: {
           // platform pricing, so `advertisedPriceOf` resolves the advertised
           // bottle here and the link preselects it (?size=) on the product page.
           const offer = advertisedPriceOf(p);
-          const href = offer.isFrom && offer.sizeId
-            ? `/product/${p.slug || getProductId(p)}?size=${encodeURIComponent(offer.sizeId)}`
-            : `/product/${p.slug || getProductId(p)}`;
+          const href = getProductHref(p, offer.sizeId);
           return (
             <li key={getProductId(p)} className="flex flex-col rounded-2xl bg-white p-3 shadow-sm">
               <Link href={href} className="block">

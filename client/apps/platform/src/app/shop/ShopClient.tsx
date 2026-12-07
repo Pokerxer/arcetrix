@@ -20,7 +20,7 @@ import ShopHeroBanner from '@/components/Shop/ShopHeroBanner';
 import ShopHeroCarousel from '@/components/Shop/ShopHeroCarousel';
 import * as Icon from 'react-icons/pi';
 import RecommendedForYou from '@/components/Shop/RecommendedForYou';
-import { formatNaira } from 'commerce-core';
+import { advertisedPriceOf, formatNaira } from 'commerce-core';
 import { viewItemListEvent, type GTagItem } from '@/lib/gtag';
 import {
   buildShopBrowseRequest,
@@ -391,7 +391,11 @@ function ShopPageContent({
   }), [saleProducts]);
 
   // Top deals for the highlight row (top 4 by discount %)
-  const hotDeals = useMemo(() => saleProducts.slice(0, 4), [saleProducts]);
+  const hotDeals = useMemo(() => saleProducts.flatMap((product) => {
+    const offer = advertisedPriceOf(product);
+    if (offer.price === null || offer.originalPrice === null) return [];
+    return [{ product, offer, pct: Math.round((1 - offer.price / offer.originalPrice) * 100) }];
+  }).sort((a, b) => b.pct - a.pct).slice(0, 4), [saleProducts]);
 
   // Products shown to the Shop grid — all when no sale, filtered subset when sale active
   const visibleProducts = useMemo(() => {
@@ -688,21 +692,15 @@ function ShopPageContent({
                   <span className="text-xs text-gray-400 ml-1">— sorted by discount</span>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {hotDeals.map((p: any) => {
-                    const pct = getProductDiscountPct(p);
-                    const vendor = p.availableAt?.find((at: any) => isSaleActive(at));
-                    const size = vendor?.sizes?.[0];
-                    const price = size?.pricing?.websitePrice ?? p.priceRange?.min ?? 0;
-                    const orig  = size?.pricing?.originalWebsitePrice ?? 0;
+                  {hotDeals.map(({ product: p, offer, pct }) => {
                     const image = p.images?.[0]?.url || p.thumbnail || p.featuredImage;
-                    // The discounted price and the bottle it belongs to are the
-                    // same row's data — always render them together
-                    // (audit 2026-12-04: no bare prices on ad surfaces).
-                    const sizeLabel = size?.size ?? size?.displayName ?? null;
+                    const href = offer.sizeId
+                      ? `/product/${p.slug}?size=${encodeURIComponent(offer.sizeId)}`
+                      : `/product/${p.slug}`;
                     return (
                       <a
                         key={p._id}
-                        href={`/product/${p.slug}`}
+                        href={href}
                         className="group flex items-center gap-2 bg-white rounded-xl p-2 border border-red-100 hover:border-red-300 hover:shadow-md transition-all"
                       >
                         {image && (
@@ -718,15 +716,15 @@ function ShopPageContent({
                                 -{pct}%
                               </span>
                             )}
-                            {price > 0 && (
-                              <span className="text-[10px] font-bold text-gray-900">{formatNaira(price)}</span>
+                            {offer.price !== null && (
+                              <span className="text-[10px] font-bold text-gray-900">{offer.isFrom ? 'From ' : ''}{formatNaira(offer.price)}</span>
                             )}
-                            {sizeLabel && (
-                              <span className="text-[9px] text-gray-500 font-medium">· {sizeLabel}</span>
+                            {offer.sizeLabel && (
+                              <span className="text-[9px] text-gray-500 font-medium">· {offer.sizeLabel}</span>
                             )}
                           </div>
-                          {orig > price && (
-                            <span className="text-[9px] text-gray-400 line-through">{formatNaira(orig)}</span>
+                          {offer.originalPrice !== null && (
+                            <span className="text-[9px] text-gray-400 line-through">{formatNaira(offer.originalPrice)}</span>
                           )}
                         </div>
                       </a>

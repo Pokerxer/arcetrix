@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ModalSearchUIProvider, useModalSearchUIContext } from '@/context/ModalSearchContext';
 import type { ModalSearchDataValue } from '@/context/ModalSearchContext';
@@ -163,16 +163,11 @@ it('rows show essentials (size, price, availability) and omit producer, cask and
   expect(screen.queryByLabelText(/Listen to/)).toBeNull();
 });
 
-it('restores the dialog with the query when the user navigates Back', () => {
-  // Simulate the post-Back URL goProduct prepared.
+it('restores the dialog when mounted on a marked history entry', () => {
   window.history.replaceState({}, '', '/?q=jameson');
   const setSearchQuery = vi.fn();
-  fixture.current = searchState({ searchQuery: '', setSearchQuery });
+  fixture.current = searchState({ searchQuery: '', searchResults: null, setSearchQuery });
   renderModalClosed();
-
-  act(() => {
-    window.dispatchEvent(new PopStateEvent('popstate'));
-  });
 
   expect(screen.getByRole('dialog')).toBeTruthy();
   expect(setSearchQuery).toHaveBeenCalledWith('jameson');
@@ -212,18 +207,46 @@ it('still navigates via the product id when the slug is missing', () => {
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
-it('waits for the dialog to close before Back can reopen it (goProduct then Back)', async () => {
+async function traverseHistory(direction: 'back' | 'forward') {
+  await act(async () => {
+    await new Promise<void>((resolve) => {
+      window.addEventListener('popstate', () => resolve(), { once: true });
+      window.history[direction]();
+    });
+  });
+}
+
+it('restores the query on Back and closes the restored dialog on Forward', async () => {
   const state = searchState();
   fixture.current = state;
+  push.mockImplementationOnce((href) => window.history.pushState({}, '', href));
   renderModalOpen();
 
   fireEvent.click(screen.getByRole('option', { name: /Jameson/ }));
   expect(screen.queryByRole('dialog')).toBeNull();
 
-  // Back fires popstate on the marked entry → dialog returns with the query.
-  await waitFor(() => {
-    act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
-    return expect(screen.getByRole('dialog')).toBeTruthy();
-  });
+  await traverseHistory('back');
+  expect(window.location.search).toBe('?q=jameson');
+  expect(screen.getByRole('dialog')).toBeTruthy();
   expect(state.setSearchQuery).toHaveBeenCalledWith('jameson');
+
+  await traverseHistory('forward');
+  expect(window.location.pathname).toBe('/product/jameson-irish-whiskey-700ml');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(document.body.style.overflow).toBe('');
+});
+
+it('restores the marked query on Back even when the dialog is already open', async () => {
+  window.history.replaceState({}, '', '/?q=jameson');
+  window.history.pushState({}, '', '/product/jameson-irish-whiskey-700ml');
+  const state = searchState({ searchQuery: 'maltina', searchResults: null });
+  fixture.current = state;
+  renderModalOpen();
+
+  await traverseHistory('back');
+  expect(state.setSearchQuery).toHaveBeenCalledWith('jameson');
+  expect(screen.getByRole('dialog')).toBeTruthy();
+
+  fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' });
+  expect(document.body.style.overflow).toBe('');
 });

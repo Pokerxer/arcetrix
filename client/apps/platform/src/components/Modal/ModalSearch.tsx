@@ -106,8 +106,7 @@ const ModalSearch: React.FC = () => {
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const submittedTerm = useRef('');
 
-  // Mirror for the popstate handler below — it must read "is the dialog open"
-  // without re-subscribing to state (see the Back-restore effect).
+  // Keep the history listener stable when the dialog opens or closes.
   const isModalOpenRef = useRef(false);
   useEffect(() => { isModalOpenRef.current = isModalOpen; }, [isModalOpen]);
 
@@ -140,25 +139,24 @@ const ModalSearch: React.FC = () => {
     }
   }, [isModalOpen]);
 
-  // ── Back restores the search dialog ────────────────────────────────────────
-  // goProduct writes the live query onto the current history entry as ?q=, so
-  // browser Back from a product re-enters a URL that carries it. popstate then
-  // reopens the dialog with that query — results return from the in-memory
-  // cache. Deliberately NOT subscribed to isModalOpen state: reading the ref
-  // keeps the listener from re-firing right after goProduct closes the dialog
-  // with the marker still fresh in the URL.
+  // ── Restore the search dialog from browser history ─────────────────────────
+  // goProduct marks the source entry with ?q=. Back restores that query and
+  // Forward to the unmarked product entry closes the restored dialog.
   useEffect(() => {
-    const restore = () => {
-      if (isModalOpenRef.current) return;
+    const restoreQuery = () => {
       const q = new URLSearchParams(window.location.search).get('q')?.trim();
-      if (!q) return;
+      if (!q) return false;
       setSearchQuery(q);
-      openModalSearch();
+      if (!isModalOpenRef.current) openModalSearch();
+      return true;
     };
-    restore();
-    window.addEventListener('popstate', restore);
-    return () => window.removeEventListener('popstate', restore);
-  }, [setSearchQuery, openModalSearch]);
+    const onPopState = () => {
+      if (!restoreQuery() && isModalOpenRef.current) closeModalSearch();
+    };
+    restoreQuery();
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [setSearchQuery, openModalSearch, closeModalSearch]);
 
   /**
    * The Back marker: the live modal query written onto the CURRENT history
