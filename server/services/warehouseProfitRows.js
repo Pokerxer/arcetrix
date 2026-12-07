@@ -3,14 +3,15 @@ const { settled } = require('./posSessionTotals.service');
 const { id } = require('./linkedReturns.helpers');
 const { computeTransferMoney } = require('./stockTransfer.money');
 const { allocatedMinor } = require('../utils/allocatedMinor');
+const { costLayersWithFallback, needsSourceCost, positiveCost } = require('./transferSourceCost');
 
 const minor = value => Math.round((Number(value) || 0) * 100);
-const positiveCost = value => Number.isFinite(value) && value > 0;
 const byDate = (a, b) => new Date(a.date) - new Date(b.date);
 
 function productFields(item) {
   return {
-    productId: id(item.subProductId || item.subproduct || item.product),
+    productId: id(item.product),
+    subproductId: id(item.subProductId || item.subproduct),
     sizeId: id(item.sizeId || item.size),
     product: item.subProductName || item._name || item.productName || item.name || item.product?.name || 'Product',
     variant: item.sizeName || item._variant || item.size?.displayName || item.size?.size || '',
@@ -20,7 +21,8 @@ function productFields(item) {
 
 function layerCost(layers, start, quantity) {
   let covered = 0;
-  let amount = 0;
+  let costBefore = 0;
+  let costAfter = 0;
   let offset = 0;
   const end = start + quantity;
   for (const layer of layers || []) {
@@ -28,15 +30,15 @@ function layerCost(layers, start, quantity) {
     const used = Math.max(0, Math.min(next, end) - Math.max(offset, start));
     if (positiveCost(layer.unitCost)) {
       covered += used;
-      amount += minor(layer.unitCost * Math.max(0, Math.min(layer.quantity, end - offset))) -
-        minor(layer.unitCost * Math.max(0, Math.min(layer.quantity, start - offset)));
+      costBefore += layer.unitCost * Math.max(0, Math.min(layer.quantity, start - offset));
+      costAfter += layer.unitCost * Math.max(0, Math.min(layer.quantity, end - offset));
     }
     offset = next;
   }
-  return covered >= quantity - 1e-8 ? amount : null;
+  return covered >= quantity - 1e-8 ? minor(costAfter) - minor(costBefore) : null;
 }
 
-function transferProfitRows(transfer, destination = '') {
+function transferProfitRows(transfer, destination = '', historicalCost) {
   if (transfer.internalSale === false) return [];
   const rows = [];
   const slots = new Map();
@@ -47,7 +49,7 @@ function transferProfitRows(transfer, destination = '') {
     reference: transfer.transferNumber, currency: transfer.currency || 'NGN', destination,
     destinationId: id(transfer.destinationWarehouse), validatedFrom: transfer.dispatchedAt,
   };
-  const post = (line, date, layers, eventId) => {
+  const post = (line, date, savedLayers = [], eventId) => {
     const item = transfer.items[line.itemIndex];
     if (!item || (item.lineType && item.lineType !== 'product') || !(line.quantity > 0) || !date) return;
     if (transfer.internalSale !== true && !(item.costPrice > 0)) return;
@@ -56,10 +58,14 @@ function transferProfitRows(transfer, destination = '') {
     const unitValue = Math.max(0, terms[line.itemIndex].net) / item.quantity;
     const prorate = unit => minor(unit * (previous + line.quantity)) - minor(unit * previous);
     const revenue = prorate(unitValue);
+    const fallback = historicalCost && common.currency === 'NGN' && needsSourceCost(savedLayers, line.quantity)
+      ? historicalCost(item, date) : undefined;
+    const layers = costLayersWithFallback(savedLayers, line.quantity, fallback);
+    const cost = layerCost(layers, 0, line.quantity);
     const row = {
       ...common, ...productFields(item), date, eventId, quantity: line.quantity, revenue,
       gross: prorate(item.costPrice || 0), tax: line.taxMinor ?? allocatedMinor(Math.max(0, minor(terms[line.itemIndex].tax)), item.quantity, previous, previous + line.quantity),
-      cost: layerCost(layers, 0, line.quantity),
+      cost, ...(cost !== null && layers.some(layer => layer.estimated) ? { costEstimated: true } : {}),
     };
     rows.push(row);
     prior.push({ ...row, layers, reversed: 0 });
@@ -133,7 +139,8 @@ function posProfitRows(order, tenantId, warehouseId) {
   const taxTotal = items.reduce((sum, item) => sum + minor(item.taxAmount), 0);
   const merchandiseOrder = {
     ...order,
-    totalAmount: (minor(order.totalAmount) - taxTotal) / 100,
+    totalAmount: (minor(order.totalAmount) - taxTotal - minor(order.roundingAmount)) / 100,
+    roundingAmount: 0,
     items: items.map(item => ({ ...item, taxAmount: 0 })),
   };
   const totals = refunds => orderLineNetTotals({ ...merchandiseOrder, refunds });

@@ -12,8 +12,32 @@ const {
   reverseVendorReturnStock,
 } = require('../services/vendorReturn.stock');
 
-function makeEnv({ lots = {}, log = true } = {}) {
-  const calls = { saves: [], movements: [], ledger: [], recalcs: [] };
+function makeEnv({ lots = {}, log = true, batches = [], po = null } = {}) {
+  const calls = { saves: [], movements: [], ledger: [], recalcs: [], batchUpdates: [] };
+  const matchLot = (b, q) => Object.entries(q).every(([k, v]) => {
+    if (v && typeof v === 'object' && '$gt' in v) return (b[k] || 0) > v.$gt;
+    if (v && typeof v === 'object' && '$gte' in v) return (b[k] || 0) >= v.$gte;
+    if (v && typeof v === 'object' && '$ne' in v) return b[k] !== v.$ne;
+    return String(b[k]) === String(v);
+  });
+  const FakeWarehouseBatch = {
+    find: (q) => ({ lean: async () => batches.filter((b) => matchLot(b, q)).map((b) => ({ ...b })) }),
+    findOne: async (q) => {
+      const b = batches.find((x) => matchLot(x, q));
+      return b ? { ...b } : null;
+    },
+    updateOne: async (q, update) => {
+      calls.batchUpdates.push({ q, update });
+      const b = batches.find((x) => matchLot(x, q));
+      if (!b) return { modifiedCount: 0 };
+      for (const [k, v] of Object.entries(update.$inc || {})) b[k] = (b[k] || 0) + v;
+      Object.assign(b, update.$set || {});
+      return { modifiedCount: 1 };
+    },
+  };
+  const FakePurchaseOrder = {
+    findOne: (q) => ({ select: () => ({ lean: async () => (po && String(po._id) === String(q._id) ? po : null) }) }),
+  };
   class FakeWarehouseStock {
     constructor(init) {
       Object.assign(this, { currentQuantity: 0 }, init);
@@ -40,8 +64,10 @@ function makeEnv({ lots = {}, log = true } = {}) {
     WarehouseMovement: { create: async (...d) => calls.movements.push(...d.flat()) },
     InventoryMovement: { create: async (...d) => calls.ledger.push(...d.flat()) },
     recalcSubProductStock: async (id) => calls.recalcs.push(String(id)),
+    WarehouseBatch: FakeWarehouseBatch,
+    PurchaseOrder: FakePurchaseOrder,
   };
-  return { deps, calls };
+  return { deps, calls, batches };
 }
 
 function vendorReturn(overrides = {}) {
@@ -210,4 +236,118 @@ test('vendor return ledger rows satisfy the real movement schema', async () => {
   const row = { ...calls.ledger[0] };
   for (const field of ['tenant', 'subProduct', 'size', 'warehouse', 'relatedPurchaseOrder', 'supplier', 'performedBy']) row[field] = new mongoose.Types.ObjectId();
   assert.equal(new Movement(row).validateSync(), undefined);
+});
+
+// ---------------------------------------------------------------------------
+// Lots (WarehouseBatch): the returned purchase leaves its lot and stops
+// holding its cost (user decision 2026-12-07).
+// ---------------------------------------------------------------------------
+
+// MIX: 10 units @1000 from an older PO, then po1 received 10 @1200 into the
+// same batch number → blended 1100. FE expires sooner but is not po1's lot.
+function lotScenario({ mixQuarantined = false, mixQty = 20 } = {}) {
+  return {
+    batches: [
+      { _id: 'FE', tenant: 't1', warehouse: 'wh1', subProduct: 'sp1', size: 'sz1', batchNumber: 'FE', sourcePO: 'po0',
+        quantity: 10, unitCost: 900, expiryDate: new Date('2027-01-01') },
+      { _id: 'MIX', tenant: 't1', warehouse: 'wh1', subProduct: 'sp1', size: 'sz1', batchNumber: 'MIX', sourcePO: 'po0',
+        quantity: mixQty, unitCost: 1100, expiryDate: new Date('2028-01-01'), quarantined: mixQuarantined },
+      { _id: 'OTHER-WH', tenant: 't1', warehouse: 'wh2', subProduct: 'sp1', size: 'sz1', batchNumber: 'MIX', sourcePO: 'po1',
+        quantity: 50, unitCost: 1200, expiryDate: null },
+    ],
+    po: { _id: 'po1', poNumber: 'PO-1', items: [
+      { subProductId: 'sp1', sizeId: 'sz1', quantity: 10, receivedQty: 10, unitCost: 1200, receivedBatchNumber: 'MIX' },
+    ] },
+  };
+}
+const oneLine = (extra = {}) => vendorReturn({ items: [{ subProductId: 'sp1', sizeId: 'sz1', quantity: 4, unitPrice: 1200 }], ...extra });
+const lot = (batches, id) => batches.find((b) => b._id === id);
+
+test('vendor return takes units from the PO lot and unblends the PO cost', async () => {
+  const { deps, batches } = makeEnv({ lots: { wh1: { currentQuantity: 30 } }, ...lotScenario() });
+  const vr = oneLine();
+  const res = await applyVendorReturnStock(vr, { tenantId: 't1', userId: 'u1' }, deps);
+  assert.equal(res.lots, 1);
+  // (20×1100 − 4×1200) / 16 = 1075; FEFO-earlier lot FE untouched.
+  assert.deepEqual([lot(batches, 'MIX').quantity, lot(batches, 'MIX').unitCost], [16, 1075]);
+  assert.deepEqual([lot(batches, 'FE').quantity, lot(batches, 'FE').unitCost], [10, 900]);
+  assert.equal(lot(batches, 'OTHER-WH').quantity, 50, 'other warehouse never touched');
+  assert.equal(vr.batchAllocations.length, 1);
+  assert.equal(vr.batchAllocations[0].removedUnitCost, 1200);
+});
+
+test('cancelling the return restores the lot quantity and its exact blended cost', async () => {
+  const { deps, batches } = makeEnv({ lots: { wh1: { currentQuantity: 30 } }, ...lotScenario() });
+  const vr = oneLine();
+  await applyVendorReturnStock(vr, { tenantId: 't1', userId: 'u1' }, deps);
+  const res = await reverseVendorReturnStock(vr, { tenantId: 't1', userId: 'u1' }, deps);
+  assert.equal(res.lots, 1);
+  assert.deepEqual([lot(batches, 'MIX').quantity, lot(batches, 'MIX').unitCost], [20, 1100]);
+  assert.deepEqual(vr.batchAllocations, []);
+});
+
+test('cancelling after the lot moved on re-blends the PO cost back in', async () => {
+  const { deps, batches } = makeEnv({ lots: { wh1: { currentQuantity: 30 } }, ...lotScenario() });
+  const vr = oneLine();
+  await applyVendorReturnStock(vr, { tenantId: 't1', userId: 'u1' }, deps);
+  lot(batches, 'MIX').quantity = 6; // 10 sold since at 1075
+  await reverseVendorReturnStock(vr, { tenantId: 't1', userId: 'u1' }, deps);
+  // (6×1075 + 4×1200) / 10 = 1125
+  assert.deepEqual([lot(batches, 'MIX').quantity, lot(batches, 'MIX').unitCost], [10, 1125]);
+});
+
+test('quarantined lots are skipped; fallback FEFO lots keep their own cost', async () => {
+  const { deps, batches } = makeEnv({ lots: { wh1: { currentQuantity: 30 } }, ...lotScenario({ mixQuarantined: true }) });
+  const vr = oneLine();
+  await applyVendorReturnStock(vr, { tenantId: 't1', userId: 'u1' }, deps);
+  assert.equal(lot(batches, 'MIX').quantity, 20, 'quarantined lot untouched');
+  assert.deepEqual([lot(batches, 'FE').quantity, lot(batches, 'FE').unitCost], [6, 900]);
+  assert.equal(vr.batchAllocations[0].removedUnitCost, 0);
+});
+
+test('insufficient lot quantity depletes what exists and still deducts stock in full', async () => {
+  const scenario = lotScenario({ mixQty: 2 });
+  scenario.batches = scenario.batches.filter((b) => b._id !== 'FE');
+  const { deps, calls, batches } = makeEnv({ lots: { wh1: { currentQuantity: 30 } }, ...scenario });
+  const vr = oneLine();
+  await applyVendorReturnStock(vr, { tenantId: 't1', userId: 'u1' }, deps);
+  assert.equal(lot(batches, 'MIX').quantity, 0, 'never negative');
+  assert.equal(lot(batches, 'MIX').unitCost, 1100, 'whole lot gone → cost kept, not distorted');
+  assert.equal(calls.saves.find((s) => s.subProduct === 'sp1').currentQuantity, 26);
+  assert.equal(vr.batchAllocations[0].quantity, 2);
+  assert.equal(vr.stockAdjusted, true);
+});
+
+test('a lot drained by a concurrent sale is left as slack instead of failing half-way', async () => {
+  const { deps, calls, batches } = makeEnv({ lots: { wh1: { currentQuantity: 30 } }, ...lotScenario() });
+  const realUpdate = deps.WarehouseBatch.updateOne;
+  deps.WarehouseBatch.updateOne = async (q, u) => { lot(batches, 'MIX').quantity = 1; return realUpdate(q, u); };
+  const vr = oneLine();
+  await applyVendorReturnStock(vr, { tenantId: 't1', userId: 'u1' }, deps);
+  assert.deepEqual(vr.batchAllocations, []);
+  assert.equal(calls.saves.find((s) => s.subProduct === 'sp1').currentQuantity, 26);
+});
+
+test('legacy returns without recorded allocations never touch lots on cancel', async () => {
+  const { deps, calls } = makeEnv({ lots: { wh1: { currentQuantity: 30 } }, ...lotScenario() });
+  await reverseVendorReturnStock(oneLine({ stockAdjusted: true }), { tenantId: 't1', userId: 'u1' }, deps);
+  assert.equal(calls.batchUpdates.length, 0);
+});
+
+test('PO cost falls back to the return line price when the PO line has none', async () => {
+  const scenario = lotScenario();
+  scenario.po.items[0].unitCost = 0;
+  const { deps, batches } = makeEnv({ lots: { wh1: { currentQuantity: 30 } }, ...scenario });
+  await applyVendorReturnStock(oneLine(), { tenantId: 't1', userId: 'u1' }, deps);
+  assert.equal(lot(batches, 'MIX').unitCost, 1075);
+});
+
+test('planLotDepletion prefers the PO lot by sourcePO even when another lot expires first', () => {
+  const { planLotDepletion } = require('../services/vendorReturn.stock');
+  const { allocations, remainder } = planLotDepletion([
+    { _id: 'a', batchNumber: 'A', quantity: 5, expiryDate: new Date('2027-01-01') },
+    { _id: 'b', batchNumber: 'B', quantity: 3, sourcePO: 'po1', expiryDate: new Date('2029-01-01') },
+  ], 4, { poId: 'po1' });
+  assert.deepEqual(allocations.map((a) => [a.batch, a.quantity, a.fromPO]), [['b', 3, true], ['a', 1, false]]);
+  assert.equal(remainder, 0);
 });

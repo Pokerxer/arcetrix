@@ -23,13 +23,13 @@
 // Request context (sent by the checkout page alongside the amount):
 //   items        [{ subProductId, sizeId, quantity, price }]
 //   couponCode   applied coupon code, or null
-//   shipping     { state, lga }
+//   shipping     { state, lga, coordinates? } — coordinates for distance quotes
 //   shippingFee  the displayed (post-waiver) delivery fee
 //   shippingInfo { baseFee, ... } — the pre-waiver fee the order write
 //                recomputes the waiver against
 
 const { ValidationError } = require('../utils/errors');
-const { PARCEL_QUOTE_SOURCE, isTenantScopedRequest } = require('./delivery/parcelFlow');
+const { isParcelCheckoutRequest } = require('./delivery/parcelFlow');
 
 const minor = (n) => Math.round(Number(n) * 100);
 const deliveryFeeError = () => new ValidationError(
@@ -87,12 +87,12 @@ async function resolveExpectedTotal({ items, couponCode, shipping, shippingFee, 
       !Number.isSafeInteger(quotedBaseFee) || quotedBaseFee < 0) {
     throw deliveryFeeError();
   }
-  // The parcel path is marketplace-scoped (services/delivery/parcelFlow.js):
-  // a tenant-storefront request keeps the legacy zone pricing even when the
-  // body declares the parcel source. This gate must match the order write's
-  // exactly — a divergent gate would pass the charge on one pipeline and fail
-  // the order on the other, after the money moved.
-  if (shippingInfo?.source === PARCEL_QUOTE_SOURCE && !isTenantScopedRequest(req)) {
+  // Match the order write's parcel scope and delivery-option contract.
+  const parcelFlow = isParcelCheckoutRequest(shippingInfo, req);
+  if (shippingInfo?.option && !parcelFlow) {
+    throw new ValidationError('Choose doorstep delivery to continue this checkout.');
+  }
+  if (parcelFlow) {
     await require('./delivery/checkoutParcel.service').verifyParcelCheckoutRate({
       items: lines, state: deliveryState, lga: deliveryLga, subtotal, quotedBaseFee,
       option: shippingInfo?.option, pickupPoint: shippingInfo?.pickupPoint,

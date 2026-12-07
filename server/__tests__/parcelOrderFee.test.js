@@ -6,8 +6,7 @@
 // floor) is the single pricing function shared by the estimate response, the
 // guard and the order write, so all three agree by construction.
 //
-// Also pins the delivery-option contract (doorstep default, data-gated park
-// pickup) and the marketplace flow scoping of the parcel pricing path.
+// Also pins the delivery-option contract and marketplace scope.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -94,6 +93,55 @@ test('a paid park-pickup order is rejected while pickup is unconfirmed', async t
     getParcelCheckoutRate({ ...CART, option: 'pickup' }),
     /Park collection is not available/,
   );
+});
+
+test('checkout option fees and ETAs cover the full cart when a local seller is first', async t => {
+  const localLine = { subProductId: 'sp2', sizeId: 's2', quantity: 1 };
+  t.mock.method(SubProduct, 'find', () => chain([
+    { _id: 'sp1', tenant: 't1' }, { _id: 'sp2', tenant: 't2' },
+  ]));
+  t.mock.method(Size, 'find', () => chain([
+    { _id: 's1', tenant: 't1', subproduct: 'sp1', size: '70cl' },
+    { _id: 's2', tenant: 't2', subproduct: 'sp2', size: '70cl' },
+  ]));
+  t.mock.method(Tenant, 'find', () => chain([
+    { _id: 't1', normalizedState: 'FCT - Abuja' }, { _id: 't2', normalizedState: 'Lagos' },
+  ]));
+
+  const cart = { ...CART, items: [localLine, ...CART.items], subtotal: 78_000 };
+  const rate = await getParcelCheckoutRate(cart);
+  assert.equal(rate.fee, 9_500);
+  assert.deepEqual([rate.deliveryDaysMin, rate.deliveryDaysMax], [3, 5]);
+  const [doorstep, pickup] = rate.options;
+  assert.equal(doorstep.fee, 9_500);
+  assert.equal(doorstep.eta, '3–5 days');
+  assert.equal(pickup.fee, 3_500);
+  assert.equal(pickup.eta, '2–3 days');
+  assert.equal(pickup.checkoutAvailable, false);
+  assert.deepEqual((await getParcelCheckoutRate({ ...cart, items: [...cart.items].reverse() })).options, rate.options);
+});
+
+test('a pricing flag alone cannot make park collection payable', async t => {
+  mockParcelCatalog(t);
+  const rates = require('../data/interstate-rates');
+  const quoteInterstate = rates.quoteInterstate;
+  t.mock.method(rates, 'quoteInterstate', input => {
+    const quote = quoteInterstate(input);
+    return { ...quote, pickup: { ...quote.pickup, checkoutAvailable: true } };
+  });
+  // Load the real service with the simulated rate-table flag. No fulfillment is configured.
+  const servicePath = require.resolve('../services/delivery/checkoutParcel.service');
+  const originalModule = require.cache[servicePath];
+  delete require.cache[servicePath];
+  t.after(() => { require.cache[servicePath] = originalModule; });
+  const parcel = require(servicePath);
+
+  await assert.rejects(
+    parcel.verifyParcelCheckoutRate({ ...CART, option: 'pickup', quotedBaseFee: 2_500 }),
+    { statusCode: 400, message: /Park collection is not available/ },
+  );
+  const rate = await parcel.getParcelCheckoutRate(CART);
+  assert.equal(rate.options.find(option => option.type === 'pickup').checkoutAvailable, false);
 });
 
 test('delivery option values are normalised and validated', () => {

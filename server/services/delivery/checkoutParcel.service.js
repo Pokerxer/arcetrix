@@ -12,10 +12,8 @@
 // authoritative, with the legacy zone floor kept as a MINIMUM where it is
 // higher — floor 0 when the standing free-delivery threshold is met, else
 // min(zone fee, DISTANCE_MIN_FEE) = the ₦2,500 semantics the legacy order
-// write enforces. Delivery option (doorstep default / park pickup) is
-// selected by the caller; pickup is data-gated on confirmed carrier pickup
-// locations (interstate-rates pickup.checkoutAvailable) and can never be
-// charged while unconfirmed.
+// write enforces. Park collection rates are estimates. Paid collection also
+// requires a marketplace fulfillment workflow for every seller's parcel.
 
 const SubProduct = require('../../models/SubProduct');
 const Size = require('../../models/Size');
@@ -23,7 +21,7 @@ const Tenant = require('../../models/Tenant');
 const { publicListingMatch } = require('../../constants/whatsappCatalogue');
 const { retailSizeWhereClause } = require('../../constants/sizeChannels');
 const { calculateShipping, DISTANCE_MIN_FEE, getFreeThreshold } = require('../../data/shipping-zones');
-const { normaliseState, quoteInterstate } = require('../../data/interstate-rates');
+const { normaliseState, quoteInterstate, etaLabel } = require('../../data/interstate-rates');
 const { ValidationError } = require('../../utils/errors');
 const { cartWeightKg } = require('./parcelWeight');
 
@@ -77,6 +75,11 @@ async function getParcelCheckoutRate({ items, state, lga, subtotal, option }) {
     throw new ValidationError('Add an item and select a delivery state to get a quote');
   }
   const optionType = normaliseDeliveryOption(option);
+  // The marketplace has no park-collection fulfillment path. A configured
+  // rate or pickup point alone cannot make this option payable.
+  if (optionType === 'pickup') {
+    throw new ValidationError('Park collection is not available for paid checkout yet. Choose doorstep delivery to continue.');
+  }
   const [listings, sizes] = await Promise.all([
     SubProduct.find({ ...publicListingMatch(), _id: { $in: items.map(line => line.subProductId) } })
       .select('_id tenant sellWithoutSizeVariants').lean(),
@@ -111,48 +114,40 @@ async function getParcelCheckoutRate({ items, state, lga, subtotal, option }) {
     destinationLga: lga,
     weightKg: cartWeightKg(lines).chargeableGrams / 1000,
   }));
-  const quotes = groupQuotes.map(group => group[optionType]);
-
-  // Park pickup is only payable once the rate table carries confirmed carrier
-  // pickup locations — an unconfirmed option is an estimate, never a charge.
-  if (optionType === 'pickup' && !quotes.some(quote => quote.checkoutAvailable)) {
-    throw new ValidationError('Park collection is not available for paid checkout yet. Choose doorstep delivery to continue.');
-  }
-  const points = [...new Set(quotes.flatMap(quote => (quote.points || []).map(point => String(point.name || point))))];
-
   const freeThreshold = getFreeThreshold(destinationState);
-  const fee = applyLegacyZoneFloor(
-    subtotal >= freeThreshold ? 0 : quotes.reduce((total, quote) => total + quote.fee, 0),
-    { state, lga, subtotal },
-  );
-
   const isFreeCart = subtotal >= freeThreshold;
-  const optionSummary = (type, label, quote) => ({
-    type,
-    label,
-    currency: 'NGN',
-    fee: isFreeCart ? 0 : applyLegacyZoneFloor(quote.fee, { state, lga, subtotal }),
-    daysMin: quote.daysMin,
-    daysMax: quote.daysMax,
-    eta: quote.eta,
-    checkoutAvailable: quote.checkoutAvailable !== false,
-    points: (quote.points || []).map(point => String(point.name || point)),
-  });
+  const optionSummary = (type, label) => {
+    const quotes = groupQuotes.map(group => group[type]);
+    const totalFee = quotes.reduce((total, quote) => total + quote.fee, 0);
+    const daysMin = Math.max(...quotes.map(quote => quote.daysMin));
+    const daysMax = Math.max(...quotes.map(quote => quote.daysMax));
+    return {
+      type,
+      label,
+      currency: 'NGN',
+      fee: isFreeCart ? 0 : applyLegacyZoneFloor(totalFee, { state, lga, subtotal }),
+      daysMin,
+      daysMax,
+      eta: etaLabel(daysMin, daysMax),
+      checkoutAvailable: type === 'doorstep',
+      points: [],
+    };
+  };
+  const doorstep = optionSummary('doorstep', 'Doorstep delivery');
 
   return {
-    fee,
-    isFree: fee === 0,
+    fee: doorstep.fee,
+    isFree: doorstep.fee === 0,
     remaining: Math.max(0, freeThreshold - subtotal),
     freeThreshold,
-    zone: quotes[0].zone,
-    label: optionType === 'pickup' ? 'Park collection' : 'Doorstep delivery',
-    deliveryDaysMin: Math.max(...quotes.map(quote => quote.daysMin)),
-    deliveryDaysMax: Math.max(...quotes.map(quote => quote.daysMax)),
+    zone: groupQuotes[0].doorstep.zone,
+    label: doorstep.label,
+    deliveryDaysMin: doorstep.daysMin,
+    deliveryDaysMax: doorstep.daysMax,
     optionType,
-    ...(optionType === 'pickup' ? { points } : {}),
     options: [
-      optionSummary('doorstep', 'Doorstep delivery', groupQuotes[0].doorstep),
-      optionSummary('pickup', 'Park collection', groupQuotes[0].pickup),
+      doorstep,
+      optionSummary('pickup', 'Park collection'),
     ],
     source: 'parcel',
   };
@@ -164,15 +159,10 @@ async function getParcelCheckoutRate({ items, state, lga, subtotal, option }) {
  * charge; returns the rate when the amount is sound.
  */
 async function verifyParcelCheckoutRate({ quotedBaseFee, option, pickupPoint, ...input }) {
-  const optionType = normaliseDeliveryOption(option);
-  const point = sanitisePickupPoint(pickupPoint);
-  const rate = await getParcelCheckoutRate({ ...input, option: optionType });
+  sanitisePickupPoint(pickupPoint);
+  const rate = await getParcelCheckoutRate({ ...input, option });
   if (rate.fee !== quotedBaseFee) {
     throw new ValidationError('Delivery fee could not be verified. Please refresh your delivery address and try again.');
-  }
-  // A paid collection must be at a point the quote itself offered.
-  if (optionType === 'pickup' && rate.points.length && !rate.points.includes(point)) {
-    throw new ValidationError('Choose a pickup point from the list');
   }
   return rate;
 }

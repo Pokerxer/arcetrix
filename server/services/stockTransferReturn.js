@@ -178,10 +178,12 @@ async function returnTransferStock(ctx, { quantity, tenantId, userId, note, sess
   recv.currentQuantity += qty;
   await recv.save(session ? { session } : undefined);
 
-  // Batches travel back at the value they were written at on the way out
-  // (module transfers revalue the destination lot; lightweight transfers keep
-  // the source lot cost, so no revalue is passed there).
-  const destUnitCost =
+  // A returned transfer must not keep its price anywhere (user decision
+  // 2026-12-07). Module transfers blended their landed cost into the holding
+  // lot on arrival: take it back out (removedUnitCost). The origin lot keeps
+  // its own cost — no revalue — so the goods go home at what they cost there.
+  // Lightweight transfers moved at the source lot cost, so nothing to undo.
+  const arrivalUnitCost =
     ctx.kind === "module"
       ? effectiveUnitCost(ctx.transfer, ctx.itemIndex)
       : null;
@@ -192,7 +194,7 @@ async function returnTransferStock(ctx, { quantity, tenantId, userId, note, sess
     fromWarehouse: holding,
     toWarehouse: other,
     quantity: qty,
-    ...(typeof destUnitCost === "number" ? { destUnitCost } : {}),
+    ...(typeof arrivalUnitCost === "number" ? { removedUnitCost: arrivalUnitCost } : {}),
   }, session);
 
   const ref = `Return of ${

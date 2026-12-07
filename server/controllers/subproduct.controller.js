@@ -874,7 +874,13 @@ const adminSetStatus = asyncHandler(async (req, res) => {
  */
 const getStockByWarehouse = asyncHandler(async (req, res) => {
   const tenantId = getTenantId(req);
-  const data = await warehouseService.getStockByWarehouse(req.params.id, tenantId);
+  const Tenant = require('../models/Tenant');
+  const tenant = await Tenant.findById(tenantId).select('warehouseSettings').lean();
+  const data = await warehouseService.getStockByWarehouse(
+    req.params.id,
+    tenantId,
+    tenant?.warehouseSettings || {},
+  );
   res.json({ success: true, data });
 });
 

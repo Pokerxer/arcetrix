@@ -48,6 +48,22 @@ const VendorReturnSchema = new Schema(
       type: Boolean,
       default: false,
     },
+    // WarehouseBatch lots the confirmation took units out of, with the cost
+    // each lot held before/after the PO cost was unblended. Cancelling the
+    // return restores exactly these (vendorReturn.stock.js). Empty on returns
+    // confirmed before 2026-12-07 — those never depleted a lot.
+    batchAllocations: [{
+      _id: false,
+      subProductId: ObjectId,
+      sizeId: ObjectId,
+      batch: { type: ObjectId, ref: 'WarehouseBatch' },
+      batchNumber: String,
+      quantity: Number,
+      removedUnitCost: Number,
+      unitCostBefore: Number,
+      unitCostAfter: Number,
+      quantityAfter: Number,
+    }],
     // Vendor Bill for refund reference
     vendorBill: {
       type: ObjectId,

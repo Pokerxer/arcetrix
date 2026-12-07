@@ -9,6 +9,7 @@
 
 const { ValidationError } = require('../utils/errors');
 const { computeTransferMoney } = require('./stockTransfer.money');
+const { costLayersWithFallback, needsSourceCost, receiptFallbackCost } = require('./transferSourceCost');
 
 async function receiveStockTransferLines(
   { transfer, tenantId, userId, lines, session },
@@ -42,6 +43,11 @@ async function receiveStockTransferLines(
     }
 
     const eff = money.lines[i].effectiveUnitCost;
+    // What the destination paid per unit, recorded on its arrival so a later
+    // onward transfer or sale from there has a real cost. NGN only: movements
+    // carry no currency and the report reads them as NGN.
+    const arrivalCost = (!transfer.currency || transfer.currency === 'NGN') && eff > 0 ? eff : null;
+    const arrivalPriced = arrivalCost === null ? {} : { unitCost: arrivalCost, totalCost: Math.round(arrivalCost * qty * 100) / 100 };
     const srcQ = { tenant: tenantId, warehouse: transfer.sourceWarehouse, subProduct: item.subProductId };
     if (item.sizeId) srcQ.size = item.sizeId;
     const src = await inSession(WarehouseStock.findOne(srcQ));
@@ -54,10 +60,13 @@ async function receiveStockTransferLines(
       quantity: qty, destUnitCost: eff,
       ...(transfer.internalSale !== false ? { captureSourceCost: true } : {}),
     }, session);
-    if (transfer.internalSale !== false) costLines.push({
-      itemIndex: i,
-      layers: (allocations || []).map(({ quantity, unitCost }) => ({ quantity, unitCost })),
-    });
+    if (transfer.internalSale !== false) {
+      const layers = (allocations || []).map(({ quantity, unitCost }) => ({ quantity, unitCost }));
+      const scope = { ...srcQ, size: item.sizeId || src.size };
+      const fallback = (!transfer.currency || transfer.currency === 'NGN') && needsSourceCost(layers, qty)
+        ? await receiptFallbackCost(scope, session, deps) : undefined;
+      costLines.push({ itemIndex: i, layers: costLayersWithFallback(layers, qty, fallback) });
+    }
     src.currentQuantity -= qty;
     // Dispatched lines were held at the source (stockTransferHold.js); the
     // units now leave for real, so the matching part of the hold goes too.
@@ -86,7 +95,7 @@ async function receiveStockTransferLines(
         reference: `Transfer ${transfer.transferNumber}`, performedBy: userId },
       { tenant: tenantId, warehouse: transfer.destinationWarehouse, subProduct: item.subProductId,
         size: dst.size, type: 'transfer_in', quantity: qty,
-        balanceAfter: dst.currentQuantity,
+        balanceAfter: dst.currentQuantity, ...(arrivalCost === null ? {} : { unitCost: arrivalCost }),
         reference: `Transfer ${transfer.transferNumber}`, performedBy: userId },
     ], writeOptions);
 
@@ -124,6 +133,7 @@ async function receiveStockTransferLines(
           quantity: qty,
           quantityBefore: dst.currentQuantity - qty,
           quantityAfter: dst.currentQuantity,
+          ...arrivalPriced,
         },
       ], writeOptions);
     } catch (err) {

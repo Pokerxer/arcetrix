@@ -200,7 +200,8 @@ test('reverses stock and records a transfer_out/returned movement pair', async (
   assert.equal(holdSave.currentQuantity, 19);
   assert.equal(recvSave.currentQuantity, 6);
 
-  // Stock moved at the exact value written on receipt.
+  // The arrival price comes back out of the holding lot; the origin lot is
+  // not revalued, so the goods go home at their own cost.
   assert.deepEqual(calls.moved[0], {
     tenantId: 't1',
     subProduct: 'sp1',
@@ -208,7 +209,7 @@ test('reverses stock and records a transfer_out/returned movement pair', async (
     fromWarehouse: 'dstW',
     toWarehouse: 'srcW',
     quantity: 6,
-    destUnitCost: 1000,
+    removedUnitCost: 1000,
   });
 
   assert.equal(calls.movements.length, 2);
@@ -241,6 +242,7 @@ test('allows returning a lightweight transfer without a unit cost', async () => 
   assert.equal(move.fromWarehouse, 'dstW');
   assert.equal(move.toWarehouse, 'srcW');
   assert.equal('destUnitCost' in move, false);
+  assert.equal('removedUnitCost' in move, false);
 });
 
 test('rejects returning more than the holding warehouse has', async () => {

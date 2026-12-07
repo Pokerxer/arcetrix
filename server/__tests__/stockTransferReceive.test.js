@@ -63,6 +63,30 @@ function makeDeps() {
   };
 }
 
+test('captures the configured source cost for units without a costed batch', async () => {
+  const { deps } = makeDeps();
+  deps.batchService.transferBatchesFefo = async () => [
+    { quantity: 1, unitCost: 700 }, { quantity: 1, unitCost: 0 },
+  ];
+  const query = value => ({ sort() { return this; }, select() { return this; }, populate() { return this; }, async lean() { return value; } });
+  deps.InventoryMovement.find = filter => {
+    assert.equal(filter.warehouse, 'srcW');
+    return query([{ unitCost: 750, relatedPurchaseOrder: { currency: 'USD' } }]);
+  };
+  deps.Size = { findOne: filter => {
+    assert.deepEqual(filter, { _id: 'sz1', tenant: 't1', subproduct: 'sp1' });
+    return query({ costPrice: 800 });
+  } };
+  const costLines = await receiveStockTransferLines({
+    transfer: baseTransfer(), tenantId: 't1', userId: 'u1', lines: [{ itemIndex: 0, quantity: 3 }],
+  }, deps);
+  assert.deepEqual(costLines[0].layers, [
+    { quantity: 1, unitCost: 700 },
+    { quantity: 1, unitCost: 800, estimated: true },
+    { quantity: 1, unitCost: 800, estimated: true },
+  ]);
+});
+
 const baseTransfer = () => ({
   transferNumber: 'TRF-2026-000001',
   sourceWarehouse: 'srcW',
@@ -109,6 +133,13 @@ test('moves batches at each line’s effective unit cost and records movements',
   assert.equal(inLedger.quantityBefore, 0);
   assert.equal(inLedger.quantityAfter, 6);
   assert.equal(inLedger.warehouse, 'dstW');
+  // The arrival is priced at what the destination paid, so an onward transfer
+  // or sale from there has a real cost; the departure stays unpriced.
+  assert.equal(calls.movements[1].unitCost, 1010);
+  assert.equal(calls.movements[0].unitCost, undefined);
+  assert.equal(inLedger.unitCost, 1010);
+  assert.equal(inLedger.totalCost, 6060);
+  assert.equal(outLedger.unitCost, undefined);
   for (const l of [outLedger, inLedger]) {
     assert.equal(l.reference, 'Transfer TRF-2026-000001');
     assert.equal(l.referenceType, 'transfer');
@@ -157,4 +188,14 @@ test('receiving a held (dispatched) line consumes the source hold with the stock
   assert.equal(source.currentQuantity, 993);
   assert.equal(source.reservedQuantity, 6);
   assert.equal(transfer.items[0].heldQty, 4);
+});
+
+test('a foreign-currency transfer arrival is left unpriced', async () => {
+  const { deps, calls } = makeDeps();
+  await receiveStockTransferLines({
+    transfer: { ...baseTransfer(), currency: 'USD' }, tenantId: 't1', userId: 'u1',
+    lines: [{ itemIndex: 0, quantity: 2 }],
+  }, deps);
+  assert.equal(calls.movements[1].unitCost, undefined);
+  assert.equal(calls.invMovements[1].unitCost, undefined);
 });

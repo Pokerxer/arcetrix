@@ -12,6 +12,8 @@ const { recalcSubProductStock, computeStockFlags } = require('./warehouseStock.h
 const { valuationCost } = require('./batch.helpers');
 const { stockValuation } = require('./stockValuation');
 const batchService = require('./batch.service');
+const { openLotCost } = require('./warehouseLotCost');
+const { lastCostsByLine } = require('./warehouseLastPrices');
 const { NotFoundError, ValidationError } = require('../utils/errors');
 const { issuePredicate, protectDocument } = require('./stockProtection');
 
@@ -112,7 +114,7 @@ async function deleteWarehouse(id, tenantId) {
 // ── Stock ───────────────────────────────────────────────────
 async function getWarehouseStock(warehouseId, tenantId, settings = null) {
   const WarehouseBatch = require('../models/WarehouseBatch');
-  const [rows, batches] = await Promise.all([
+  const [rows, batches, lastCosts] = await Promise.all([
     WarehouseStock.find({ tenant: tenantId, warehouse: warehouseId })
       .select('+automaticMinimum')
       .populate({
@@ -132,17 +134,26 @@ async function getWarehouseStock(warehouseId, tenantId, settings = null) {
       })
       .sort({ updatedAt: -1 })
       .lean(),
-    WarehouseBatch.find({
-      tenant: tenantId, warehouse: warehouseId, quantity: { $gt: 0 }, expiryDate: { $ne: null }, quarantined: { $ne: true },
-    })
-      .select('subProduct size expiryDate')
+    // All open lots: expiry (non-quarantined only) + this warehouse's cost.
+    WarehouseBatch.find({ tenant: tenantId, warehouse: warehouseId, quantity: { $gt: 0 } })
+      .select('subProduct size expiryDate quarantined quantity unitCost')
       .lean(),
+    // This warehouse's LAST priced arrival per line (one aggregate, all lines).
+    lastCostsByLine(tenantId, warehouseId),
   ]);
+
+  // Lots per line → warehouse unit cost (weighted by units still on hand).
+  const lotsByLine = new Map();
+  for (const b of batches) {
+    const key = `${b.subProduct}|${b.size}`;
+    if (!lotsByLine.has(key)) lotsByLine.set(key, []);
+    lotsByLine.get(key).push(b);
+  }
 
   // Earliest (most-urgent) expiry per (subProduct, size) line in this warehouse.
   const expMap = new Map();
   for (const b of batches) {
-    if (!b.expiryDate) continue;
+    if (!b.expiryDate || b.quarantined) continue;
     const key = `${b.subProduct}|${b.size}`;
     const t = new Date(b.expiryDate).getTime();
     const cur = expMap.get(key);
@@ -160,6 +171,8 @@ async function getWarehouseStock(warehouseId, tenantId, settings = null) {
       ...publicStock,
       ...stockMinimumFields(r, now),
       earliestExpiry,
+      warehouseUnitCost: openLotCost(lotsByLine.get(`${spId}|${szId}`) || []).averageCost,
+      lastCost: lastCosts.get(`${spId}|${szId}`) || null,
       flags: computeStockFlags({ ...r, earliestExpiry }, settings || {}, now),
     };
   });
@@ -625,7 +638,7 @@ async function getAllStock(tenantId, settings = null, { includeUnstocked = false
     : stockRows;
 }
 
-async function getStockByWarehouse(subProductId, tenantId) {
+async function getStockByWarehouse(subProductId, tenantId, settings = null) {
   // Prices + product identity included so product-level inventory views can
   // show names, last/standard cost and stock value without extra round-trips.
   const rows = await WarehouseStock.find({ tenant: tenantId, subProduct: subProductId })
@@ -643,11 +656,31 @@ async function getStockByWarehouse(subProductId, tenantId) {
     // rows keep their exact shape.
     .populate('size', 'size colorName colorHexCode optionName costPrice sellingPrice')
     .lean();
+  // Carrying value per line, valued exactly like getAllStock (the Inventory
+  // pages and stock analysis), so the product page shows the same figure.
+  const WarehouseBatch = require('../models/WarehouseBatch');
+  const batches = await WarehouseBatch.find({ tenant: tenantId, subProduct: subProductId, quantity: { $gt: 0 } })
+    .select('warehouse size quantity unitCost receivedDate quarantined')
+    .lean();
+  const lotsMap = new Map();
+  for (const b of batches) {
+    const key = `${b.warehouse}|${b.size}`;
+    if (!lotsMap.has(key)) lotsMap.set(key, []);
+    lotsMap.get(key).push(b);
+  }
+  const valuationMethod = (settings && settings.valuationMethod) || 'fifo';
   const now = new Date();
-  return rows.filter((row) => row.subProduct).map(({ automaticMinimum, ...row }) => ({
-    ...row,
-    ...stockMinimumFields({ ...row, automaticMinimum }, now),
-  }));
+  return rows.filter((row) => row.subProduct).map(({ automaticMinimum, ...row }) => {
+    const sp = row.subProduct || {};
+    const sz = row.size || {};
+    const standardCost = (sz.costPrice > 0 ? sz.costPrice : null) ?? sp.costPrice ?? 0;
+    const lots = lotsMap.get(`${String(row.warehouse?._id || row.warehouse)}|${String(sz._id || row.size)}`) || [];
+    return {
+      ...row,
+      ...stockValuation(lots, valuationMethod, row.currentQuantity, standardCost),
+      ...stockMinimumFields({ ...row, automaticMinimum }, now),
+    };
+  });
 }
 
 /**

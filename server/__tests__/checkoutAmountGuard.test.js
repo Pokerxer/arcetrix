@@ -2,12 +2,9 @@
 //
 // Tests for services/checkoutAmountGuard.js — the pre-charge total check.
 //
-// The guard re-resolves the checkout total from server-priced data before a
-// payment is initialised, so the gateway receipt can never diverge from the
-// total the order write computes (which would strand a captured charge with
-// no order). These tests pin the arithmetic and the rejection paths; the
-// downstream services are mocked because the guard must reuse exactly the
-// services the order write uses, not re-implement them.
+// The guard resolves the current checkout total before payment starts. These
+// tests cover the fee inputs, payment entry points and legacy request shape
+// with fixture data and mocked payment side effects.
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -114,17 +111,54 @@ test('rejects a stale paid distance quote after the cart qualifies for free deli
   }), /Delivery fee could not be verified/);
 });
 
-test('accepts the existing paid distance quote when it clears the zone floor', async (t) => {
+test('recomputes the paid distance quote using coordinates and the current listing sellers', async (t) => {
   mockHappyPath(t);
-  // The paid distance path needs its quote to resolve — without coordinates
-  // or a Google key the service returns null, so pin the quote the checkout
-  // would have displayed.
-  t.mock.method(require('../services/delivery/distanceShippingQuote'), 'getCheckoutDistanceShippingQuote',
-    async () => ({ fee: 3500, source: 'google' }));
-  const totals = await guard.verifyCheckoutAmount({
-    ...CONTEXT, shippingInfo: { source: 'google', baseFee: 3500 }, shippingFee: 3500, amount: 5500,
+  const key = process.env.GOOGLE_PLACES_API_KEY;
+  process.env.GOOGLE_PLACES_API_KEY = 'fixture-key';
+  t.after(() => {
+    if (key === undefined) delete process.env.GOOGLE_PLACES_API_KEY;
+    else process.env.GOOGLE_PLACES_API_KEY = key;
   });
-  assert.equal(totals.shippingFee, 3500);
+  t.mock.method(require('../models/SubProduct'), 'find', ({ _id }) => {
+    assert.deepEqual(_id.$in, ['sp-1', 'sp-2']);
+    return { select: () => ({ lean: async () => [{ tenant: 'seller-1' }, { tenant: 'seller-2' }] }) };
+  });
+  t.mock.method(require('../models/Tenant'), 'find', (query) => {
+    assert.deepEqual(query._id.$in, ['seller-1', 'seller-2']);
+    assert.equal(query.normalizedState, 'FCT - Abuja');
+    return { lean: async () => [{ location: { lat: 9.06, lon: 7.48 } }, { location: { lat: 9.07, lon: 7.49 } }] };
+  });
+  const maps = t.mock.method(globalThis, 'fetch', async (url) => {
+    const request = new URL(url);
+    assert.equal(request.pathname, '/maps/api/directions/json');
+    assert.equal(request.searchParams.get('destination'), '9.08,7.5');
+    assert.equal(request.searchParams.get('waypoints'), 'optimize:true|9.06,7.48|9.07,7.49');
+    return { ok: true, json: async () => ({ status: 'OK', routes: [{ legs: [
+      { distance: { value: 2000 } }, { distance: { value: 2500 } }, { distance: { value: 3000 } },
+    ] }] }) };
+  });
+  const shipping = { ...CONTEXT.shipping, coordinates: { latitude: 9.08, longitude: 7.5 } };
+  const distance = {
+    ...CONTEXT, shipping, shippingInfo: { source: 'google', baseFee: 3500 }, shippingFee: 3500, amount: 5500,
+  };
+  assert.equal((await guard.verifyCheckoutAmount(distance)).shippingFee, 3500);
+  await assert.rejects(guard.verifyCheckoutAmount({
+    ...distance, shippingFee: 3600, shippingInfo: { ...distance.shippingInfo, baseFee: 3600 }, amount: 5600,
+  }), /Delivery fee could not be verified/);
+  await assert.rejects(guard.verifyCheckoutAmount({ ...distance, shipping: CONTEXT.shipping }), /Delivery fee could not be verified/);
+  assert.equal(maps.mock.callCount(), 2);
+});
+
+test('accepts a standing free-delivery quote without requesting a distance', async (t) => {
+  mockHappyPath(t);
+  zones.calculateShipping.mock.mockImplementation(() => ({ fee: 0, isFree: true }));
+  const distance = t.mock.method(require('../services/delivery/distanceShippingQuote'), 'getCheckoutDistanceShippingQuote',
+    async () => { throw new Error('A free quote does not need a route'); });
+  const totals = await guard.verifyCheckoutAmount({
+    ...CONTEXT, shippingInfo: { source: 'google', baseFee: 0 }, shippingFee: 0, amount: 2000,
+  });
+  assert.equal(totals.shippingFee, 0);
+  assert.equal(distance.mock.callCount(), 0);
 });
 
 test('recomputes a parcel quote before accepting the payment amount', async (t) => {
@@ -133,11 +167,12 @@ test('recomputes a parcel quote before accepting the payment amount', async (t) 
   const verify = t.mock.method(parcel, 'verifyParcelCheckoutRate', async (input) => {
     assert.equal(input.subtotal, 2000);
     assert.equal(input.state, 'Lagos');
+    assert.equal(input.option, 'doorstep');
     if (input.quotedBaseFee !== 7000) throw new Error('Delivery fee could not be verified.');
   });
   const context = {
     ...CONTEXT, shipping: { state: 'Lagos', lga: 'Ikeja' },
-    shippingFee: 7000, shippingInfo: { baseFee: 7000, source: 'parcel' },
+    shippingFee: 7000, shippingInfo: { baseFee: 7000, source: 'parcel', option: 'doorstep' },
   };
   assert.equal((await guard.verifyCheckoutAmount({ ...context, amount: 9000 })).shippingFee, 7000);
   await assert.rejects(guard.verifyCheckoutAmount({
@@ -161,6 +196,13 @@ test('a tenant-storefront request keeps the legacy zone pricing even when it dec
     shippingFee: 7000, shippingInfo: { baseFee: 7000, source: 'parcel' },
     amount: 9000, req: tenantReq,
   }), /Delivery fee could not be verified/);
+  const scoped = { ...CONTEXT, req: tenantReq, amount: 4500 };
+  assert.equal((await guard.verifyCheckoutAmount({
+    ...scoped, shippingInfo: { source: 'parcel', baseFee: 2500 },
+  })).shippingFee, 2500);
+  await assert.rejects(guard.verifyCheckoutAmount({
+    ...scoped, shippingInfo: { source: 'parcel', baseFee: 2500, option: 'doorstep' },
+  }), /Choose doorstep delivery/);
   // The parcel verifier must never run for a tenant-scoped request — the fee
   // was priced on the zone pipeline and refused there.
   assert.equal(verify.mock.callCount(), 0);
@@ -274,34 +316,78 @@ test('an empty item list cannot fund a charge', async (t) => {
   );
 });
 
-const checkoutHandlers = [
-  ['Korapay', '../controllers/payment.controller', 'initializeKorapayPayment'],
-  ['OPay', '../controllers/opayCheckout.controller', 'initialize'],
-  ['wallet', '../controllers/wallet.controller', 'payWithWallet'],
-  ['gift card', '../controllers/giftcard.controller', 'payWithGiftCard'],
-];
-
-for (const [method, controller, handler] of checkoutHandlers) {
-  test(`${method} only starts payment after a current delivery quote and matching amount`, async (t) => {
-    mockHappyPath(t);
-    t.mock.method(require('../services/opayCashier'), 'enabled', () => true);
-    const start = t.mock.method(require('../services/marketplacePaymentTrust'), 'initialize', async () => ({}));
-    const debit = t.mock.method(require('../services/checkoutDebit'), 'pay', async () => ({}));
-    const user = { _id: '507f1f77bcf86cd799439011', email: 'buyer@example.test' };
-    let response;
-    const res = { status: () => res, json: body => { response = body; } };
-    const invoke = (checkout, amount) => require(controller)[handler]({
-      user, body: { checkout, amount, email: user.email, code: 'fixture' }, get: () => undefined,
-    }, res, error => { throw error; });
-    const current = { ...CONTEXT, shippingInfo: { source: 'zone', baseFee: 2500 } };
-    const stale = { ...current, shippingFee: 3500, shippingInfo: { source: 'zone', baseFee: 3500 } };
-
-    await assert.rejects(invoke(stale, 5500), /Delivery fee could not be verified/);
-    await assert.rejects(invoke(current, 4499), /order total has changed/);
-    assert.equal(start.mock.callCount() + debit.mock.callCount(), 0);
-
-    await invoke(current, 4500);
-    assert.equal(response.success, true);
-    assert.equal(start.mock.callCount() + debit.mock.callCount(), 1);
+test('storefront payment routes verify current quotes and accept legacy requests without checkout context', async (t) => {
+  const express = require('express');
+  const jwt = require('jsonwebtoken');
+  const { randomUUID } = require('node:crypto');
+  const user = { _id: '507f1f77bcf86cd799439011', email: 'buyer@example.test', role: 'customer', status: 'active' };
+  const previousSecret = process.env.JWT_SECRET;
+  process.env.JWT_SECRET = 'checkout-amount-test-fixture';
+  t.after(() => {
+    if (previousSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = previousSecret;
   });
-}
+  const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET);
+  t.mock.method(require('../models/User'), 'findById', () => ({ select: () => ({ lean: async () => ({ ...user }) }) }));
+  mockHappyPath(t);
+  t.mock.method(require('../services/opayCashier'), 'enabled', () => true);
+  const funded = [];
+  t.mock.method(require('../services/marketplacePaymentTrust'), 'initialize', async (method, actor, amount) => {
+    assert.ok(actor.guestCheckout);
+    funded.push([method, amount]);
+    return {};
+  });
+  t.mock.method(require('../services/checkoutDebit'), 'pay', async (method, userId, amount) => {
+    assert.equal(userId, user._id);
+    funded.push([method, amount]);
+    return {};
+  });
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/payments', require('../routes/payment.routes'));
+  app.use('/api/wallet', require('../routes/wallet.routes'));
+  app.use('/api/gift-cards', require('../routes/giftcard.routes'));
+  app.use((err, req, res, next) => res.status(err.statusCode || 500).json({ message: err.message }));
+  const server = await new Promise(resolve => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const routes = [
+    ['korapay', '/api/payments/korapay/initialize', true],
+    ['opay', '/api/payments/opay/initialize', true],
+    ['wallet', '/api/wallet/pay', false],
+    ['gift_card', '/api/gift-cards/pay-checkout', false],
+  ];
+  const current = { ...CONTEXT, shippingInfo: { source: 'zone', baseFee: 2500, option: null } };
+  const stale = { ...current, shippingFee: 3500, shippingInfo: { source: 'zone', baseFee: 3500 } };
+  const invalidOption = { ...current, shippingInfo: { ...current.shippingInfo, option: 'doorstep' } };
+  for (const [method, path, guest] of routes) {
+    await t.test(path, async () => {
+      funded.length = 0;
+      const invoke = async (checkout, amount, status) => {
+        const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json', 'Idempotency-Key': randomUUID(),
+            ...(guest ? {} : { Authorization: `Bearer ${token}` }),
+          },
+          body: JSON.stringify({ checkout, amount, email: user.email, code: 'fixture' }),
+        });
+        const body = await response.json();
+        assert.equal(response.status, status, JSON.stringify(body));
+        return body;
+      };
+
+      assert.match((await invoke(stale, 5500, 400)).message, /Delivery fee could not be verified/);
+      assert.match((await invoke(current, guest ? 4499.99 : 4499, 400)).message, /order total has changed/);
+      assert.match((await invoke(invalidOption, 4500, 400)).message, /Choose doorstep delivery/);
+      assert.deepEqual(funded, []);
+
+      assert.equal((await invoke(current, 4500, 200)).success, true);
+      assert.equal((await invoke(undefined, 4500, 200)).success, true);
+      assert.deepEqual(funded, [[method, 4500], [method, 4500]]);
+    });
+  }
+});

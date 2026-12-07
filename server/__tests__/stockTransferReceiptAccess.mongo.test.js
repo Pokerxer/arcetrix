@@ -75,6 +75,45 @@ test('transfer receipt rolls back the first line if a later line fails and makes
   assert.equal((await WarehouseStock.findOne({ tenant: tenantId, warehouse: destinationWarehouse })).currentQuantity, 4);
 });
 
+test('a receipt saves transfer profit for unbatched stock using the source purchase ledger', { skip: !uri }, async t => {
+  await connectVenueMongo(t, 'transfer_receipt_profit');
+  const { postTransferReceipt } = require('../services/postTransferReceipt');
+  const { getWarehouseProfitAnalysis } = require('../services/warehouseProfitAnalysis');
+  const id = () => new Types.ObjectId();
+  const tenant = id(), sourceWarehouse = id(), destinationWarehouse = id(), userId = id();
+  const subProduct = id(), size = id(), purchaseOrder = id();
+  await Warehouse.create([
+    { _id: sourceWarehouse, tenant, name: 'Source', code: 'SOURCE' },
+    { _id: destinationWarehouse, tenant, name: 'Destination', code: 'DEST' },
+  ]);
+  await WarehouseStock.create({ tenant, warehouse: sourceWarehouse, subProduct, size, currentQuantity: 1 });
+  await require('../models/PurchaseOrder').collection.insertOne({ _id: purchaseOrder, tenant, currency: 'NGN' });
+  const movement = await InventoryMovement.create({
+    tenant, warehouse: sourceWarehouse, subProduct, size, relatedPurchaseOrder: purchaseOrder,
+    referenceType: 'purchase_order', type: 'received', category: 'in', quantity: 1,
+    quantityBefore: 0, quantityAfter: 1, unitCost: 100000, performedBy: userId,
+  });
+  const transfer = await StockTransfer.create({
+    tenant, sourceWarehouse, destinationWarehouse, internalSale: true,
+    transferNumber: 'TRF-PROFIT', status: 'in_transit', createdBy: userId,
+    items: [{ subProductId: subProduct, sizeId: size, subProductName: 'Wine', quantity: 1, costPrice: 115000, taxRate: 7.5 }],
+  });
+  const { transfer: posted } = await postTransferReceipt({
+    id: transfer._id, tenantId: tenant, userId, authorize: async () => {},
+    lines: [{ itemIndex: 0, quantity: 1 }], requestId: 'receive-profit',
+  });
+  assert.equal(posted.profitReceipts[0].lines[0].layers[0].unitCost, 100000);
+  assert.equal(posted.profitReceipts[0].lines[0].layers[0].estimated, true);
+  await InventoryMovement.updateOne({ _id: movement._id, tenant }, { $set: { unitCost: 120000 } });
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(posted.receipts[0].receivedAt);
+  const filters = { start: day, end: day, channel: 'transfer' };
+  const report = await getWarehouseProfitAnalysis(tenant, sourceWarehouse, filters);
+  assert.equal(report.transfers.profit, 1500000);
+  assert.equal(report.transfers.tax, 862500);
+  assert.equal(report.rows[0].costEstimated, true);
+  assert.equal((await getWarehouseProfitAnalysis(tenant, destinationWarehouse, filters)).count, 0);
+});
+
 test('staff see authorized transfers and dispatch and receive from their assigned side', { skip: !uri }, async t => {
   await connectVenueMongo(t, 'staff_transfer_access');
   const id = () => new Types.ObjectId();

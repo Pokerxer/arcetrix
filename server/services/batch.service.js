@@ -87,6 +87,24 @@ async function receiveBatch(
 }
 
 /**
+ * Undo mergedUnitCost: take `outQty` units valued at `outCost` back out of a
+ * lot of `qty` units at `cost`. Used when a transfer is returned, so the
+ * transfer's price stops counting in the lot it was blended into (user
+ * decision 2026-12-07: a returned transfer or purchase must not hold its cost).
+ * Keeps the current cost when nothing would remain or the result is not a
+ * positive price (the lot has moved on too far to separate the two).
+ */
+function unblendedUnitCost(qty, cost, outQty, outCost) {
+  const q = Number(qty) || 0;
+  const c = Number(cost) || 0;
+  const oq = Number(outQty) || 0;
+  const oc = Number(outCost);
+  if (oq <= 0 || !(oc > 0) || q - oq <= 0) return round2(c);
+  const next = (q * c - oq * oc) / (q - oq);
+  return Number.isFinite(next) && next > 0 ? round2(next) : round2(c);
+}
+
+/**
  * Deplete `quantity` from a (wh, sub, size)'s open batches. Returns the
  * allocations actually drawn from batches (caller persists them on the order
  * line). Any remainder is silently left to untracked slack — WarehouseStock is
@@ -156,7 +174,7 @@ async function restoreBatches(allocations, session = null) {
  * source lot's cost over (no extra destination lookup).
  */
 async function transferBatchesFefo(
-  { tenantId, subProduct, size, fromWarehouse, toWarehouse, quantity, order = 'fefo', destUnitCost, captureSourceCost = false }, session = null
+  { tenantId, subProduct, size, fromWarehouse, toWarehouse, quantity, order = 'fefo', destUnitCost, removedUnitCost, captureSourceCost = false }, session = null
 ) {
   let query = WarehouseBatch.find({
     tenant: tenantId, warehouse: fromWarehouse, subProduct, size, quantity: { $gt: 0 }, quarantined: { $ne: true },
@@ -186,7 +204,14 @@ async function transferBatchesFefo(
       ? mergedUnitCost(existing.quantity, existing.unitCost, a.quantity, incomingCost)
       : incomingCost;
 
-    const dec = WarehouseBatch.updateOne({ _id: a.batch }, { $inc: { quantity: -a.quantity } });
+    // removedUnitCost: the units leaving were blended in at this price (a
+    // transfer being returned) — take it back out of the source lot's cost.
+    const decUpdate = { $inc: { quantity: -a.quantity } };
+    if (typeof removedUnitCost === 'number' && src) {
+      const unblended = unblendedUnitCost(src.quantity, src.unitCost, a.quantity, removedUnitCost);
+      if (unblended !== round2(Number(src.unitCost) || 0)) decUpdate.$set = { unitCost: unblended };
+    }
+    const dec = WarehouseBatch.updateOne({ _id: a.batch }, decUpdate);
     if (session) dec.session(session);
     await dec;
 
@@ -250,5 +275,5 @@ async function quarantineExpiredBatches({ tenantId, now = new Date() }) {
 
 module.exports = {
   generateBatchNumber, receiveBatch, depleteBatchesFefo, restoreBatches, transferBatchesFefo,
-  expiredQuantity, quarantineExpiredBatches, mergedUnitCost,
+  expiredQuantity, quarantineExpiredBatches, mergedUnitCost, unblendedUnitCost,
 };

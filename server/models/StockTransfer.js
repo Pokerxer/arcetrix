@@ -132,7 +132,7 @@ const StockTransferSchema = new Schema(
         receiptId: ObjectId,
         lines: [{
           itemIndex: Number,
-          layers: [{ quantity: Number, unitCost: Number, _id: false }],
+          layers: [{ quantity: Number, unitCost: Number, estimated: Boolean, _id: false }],
           _id: false,
         }],
         _id: false,

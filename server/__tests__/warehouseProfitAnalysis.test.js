@@ -41,6 +41,128 @@ test('POS sales attribute discounts and returns to the stock location on each li
   assert.equal(posProfitRows({ ...order, isVoided: true }, 'tenant', 'here').length, 0);
 });
 
+test('recovers a legacy transfer profit from the sending warehouse purchase cost as of receipt', async () => {
+  const { getWarehouseProfitAnalysis } = require('../services/warehouseProfitAnalysis');
+  const warehouse = '507f1f77bcf86cd799439011';
+  const tenant = '507f1f77bcf86cd799439012';
+  const subProduct = '507f1f77bcf86cd799439013';
+  const size = '507f1f77bcf86cd799439014';
+  const query = rows => ({ select() { return this; }, populate() { return this; }, async lean() { return rows; } });
+  const report = await getWarehouseProfitAnalysis(tenant, warehouse, {
+    start: '2026-12-01', end: '2026-12-06', channel: 'transfer',
+  }, {
+    Warehouse: { exists: async () => true },
+    StockTransfer: { find: () => query([{
+      _id: 'transfer', transferNumber: 'TRF-1', completedDate: '2026-12-02T10:00:00Z',
+      items: [{ subProductId: subProduct, sizeId: size, quantity: 2, transferredQty: 2, costPrice: 115000, taxRate: 7.5 }],
+      returns: [{ returnedAt: '2026-12-03T10:00:00Z', lines: [{ itemIndex: 0, quantity: 1 }] }],
+    }]) },
+    InventoryMovement: { find(filter) {
+      assert.equal(filter.tenant, tenant);
+      assert.equal(filter.warehouse, warehouse);
+      assert.deepEqual(filter.type, { $in: ['received', 'transfer_in'] });
+      return query([
+        { subProduct, size, unitCost: 95000, createdAt: '2026-11-01T09:00:00Z' },
+        { subProduct, size, unitCost: 100000, createdAt: '2026-12-02T09:00:00Z' },
+        { subProduct, size: 'other-size', unitCost: 50000, createdAt: '2026-12-02T09:30:00Z' },
+        { subProduct, size, unitCost: 900, relatedPurchaseOrder: { currency: 'USD' }, createdAt: '2026-12-02T09:45:00Z' },
+        { subProduct, size, unitCost: 110000, createdAt: '2026-12-02T11:00:00Z' },
+      ]);
+    } },
+    SubProduct: { find: () => query([]) },
+  });
+  assert.equal(report.transfers.cost, 10000000);
+  assert.equal(report.transfers.profit, 1500000);
+  assert.equal(report.transfers.tax, 862500);
+  assert.deepEqual(report.rows.map(row => [row.cost, row.costEstimated]), [[-10000000, true], [20000000, true]]);
+});
+
+test('a transfer with no priced arrival at the sender falls back to a transfer-in price, then the cost price', async () => {
+  const { getWarehouseProfitAnalysis } = require('../services/warehouseProfitAnalysis');
+  const warehouse = '507f1f77bcf86cd799439011';
+  const tenant = '507f1f77bcf86cd799439012';
+  const wine = '507f1f77bcf86cd799439013';
+  const wineSize = '507f1f77bcf86cd799439014';
+  const gin = '507f1f77bcf86cd799439015';
+  const ginSize = '507f1f77bcf86cd799439016';
+  const query = rows => ({ select() { return this; }, populate() { return this; }, async lean() { return rows; } });
+  const item = (subProductId, sizeId) => ({ subProductId, sizeId, quantity: 1, transferredQty: 1, costPrice: 10000 });
+  const sizeLookups = [];
+  const report = await getWarehouseProfitAnalysis(tenant, warehouse, {
+    start: '2026-12-01', end: '2026-12-06', channel: 'transfer',
+  }, {
+    Warehouse: { exists: async () => true },
+    StockTransfer: { find: () => query([{
+      _id: 'transfer', transferNumber: 'TRF-2', completedDate: '2026-12-02T10:00:00Z',
+      items: [item(wine, wineSize), item(gin, ginSize)],
+    }]) },
+    // The wine arrived here by an earlier priced transfer; the gin never had a priced arrival.
+    InventoryMovement: { find: () => query([
+      { subProduct: wine, size: wineSize, unitCost: 7000, createdAt: '2026-11-20T09:00:00Z' },
+    ]) },
+    Size: { find(filter) {
+      sizeLookups.push(filter._id.$in);
+      return query([{ _id: ginSize, subproduct: gin, costPrice: 6000 }]);
+    } },
+    SubProduct: { find: () => query([]) },
+  });
+  assert.deepEqual(sizeLookups, [[ginSize]]);
+  assert.equal(report.transfers.missingCost, 0);
+  assert.equal(report.transfers.cost, 1300000);
+  assert.ok(report.rows.every(row => row.costEstimated));
+});
+
+test('a transfer arrival that was returned in full does not replace the purchase cost', async () => {
+  const { getWarehouseProfitAnalysis } = require('../services/warehouseProfitAnalysis');
+  const warehouse = '507f1f77bcf86cd799439011';
+  const tenant = '507f1f77bcf86cd799439012';
+  const wine = '507f1f77bcf86cd799439013';
+  const size = '507f1f77bcf86cd799439014';
+  const query = rows => ({ select() { return this; }, populate() { return this; }, async lean() { return rows; } });
+  const report = await getWarehouseProfitAnalysis(tenant, warehouse, {
+    start: '2026-12-01', end: '2026-12-06', channel: 'transfer',
+  }, {
+    Warehouse: { exists: async () => true },
+    StockTransfer: { find(filter) {
+      if (filter.transferNumber) {
+        assert.deepEqual(filter, { tenant, destinationWarehouse: warehouse, transferNumber: { $in: ['TRF-16'] } });
+        return query([
+          { transferNumber: 'TRF-16', items: [{ subProductId: wine, sizeId: size, receivedQty: 6, returnedQty: 6 }] },
+          { transferNumber: 'TRF-17', items: [{ subProductId: wine, sizeId: size, receivedQty: 6, returnedQty: 2 }] },
+        ]);
+      }
+      return query([{
+        _id: 'out', transferNumber: 'TRF-30', completedDate: '2026-12-02T10:00:00Z',
+        items: [{ subProductId: wine, sizeId: size, quantity: 1, transferredQty: 1, costPrice: 17136 }],
+      }]);
+    } },
+    InventoryMovement: { find: () => query([
+      { type: 'received', subProduct: wine, size, unitCost: 9520, createdAt: '2026-08-23T09:00:00Z' },
+      { type: 'transfer_in', reference: 'Transfer TRF-16', subProduct: wine, size, unitCost: 18421.2, createdAt: '2026-10-01T09:00:00Z' },
+    ]) },
+    SubProduct: { find: () => query([]) },
+  });
+  assert.equal(report.transfers.cost, 952000);
+
+  // A partly returned arrival still sets the cost.
+  const partly = await getWarehouseProfitAnalysis(tenant, warehouse, {
+    start: '2026-12-01', end: '2026-12-06', channel: 'transfer',
+  }, {
+    Warehouse: { exists: async () => true },
+    StockTransfer: { find(filter) {
+      if (filter.transferNumber) return query([{ transferNumber: 'TRF-17', items: [{ subProductId: wine, sizeId: size, receivedQty: 6, returnedQty: 2 }] }]);
+      return query([{ _id: 'out', transferNumber: 'TRF-30', completedDate: '2026-12-02T10:00:00Z',
+        items: [{ subProductId: wine, sizeId: size, quantity: 1, transferredQty: 1, costPrice: 17136 }] }]);
+    } },
+    InventoryMovement: { find: () => query([
+      { type: 'received', subProduct: wine, size, unitCost: 9520, createdAt: '2026-08-23T09:00:00Z' },
+      { type: 'transfer_in', reference: 'Transfer TRF-17', subProduct: wine, size, unitCost: 18421.2, createdAt: '2026-10-01T09:00:00Z' },
+    ]) },
+    SubProduct: { find: () => query([]) },
+  });
+  assert.equal(partly.transfers.cost, 1842120);
+});
+
 test('warehouse checks tenant ownership before reading the report', async () => {
   const { getWarehouseProfitAnalysis } = require('../services/warehouseProfitAnalysis');
   const warehouse = '507f1f77bcf86cd799439011';
@@ -278,4 +400,75 @@ test('returning units from an incompletely costed transfer keeps unavailable pro
   const rows = transferProfitRows(transfer);
   assert.deepEqual(rows.map(row => row.cost), [null, null]);
   assert.equal(summarizeProfit(rows).profit, null);
+});
+
+test('fractional cost layers reconcile once on the receipt and exactly on full reversal', () => {
+  const rows = transferProfitRows({
+    internalSale: true,
+    items: [{ quantity: 2, costPrice: 115 }],
+    receipts: [{ _id: 'receipt', receivedAt: '2026-12-01', lines: [{ itemIndex: 0, quantity: 2 }] }],
+    profitReceipts: [{ receiptId: 'receipt', lines: [{ itemIndex: 0, layers: Array.from(
+      { length: 2 }, () => ({ quantity: 1, unitCost: 10.015 })
+    ) }] }],
+    returns: ['02', '03'].map(day => ({ returnedAt: `2026-12-${day}`, lines: [{ itemIndex: 0, quantity: 1 }] })),
+  });
+  assert.equal(rows[0].cost, 2003);
+  assert.equal(summarizeProfit(rows).cost, 0);
+  assert.equal(summarizeProfit(rows).profit, 0);
+});
+
+test('POS merchandise is independent of signed cash rounding and fully reversed fractional COGS', () => {
+  const order = {
+    paymentStatus: 'paid', totalAmount: 31, roundingAmount: -2, createdAt: '2026-12-01',
+    items: [{ tenant: 'tenant', warehouse: 'here', quantity: 3, itemSubtotal: 33, vendorPriceAtPurchase: 10.015 }],
+    refunds: ['02', '03', '04'].map(refundedAt => ({
+      refundedAt: `2026-12-${refundedAt}`, totalRefunded: 11, items: [{ orderItemIndex: 0, amount: 11, quantity: 1 }],
+    })),
+  };
+  const rows = posProfitRows(order, 'tenant', 'here');
+  assert.deepEqual(rows.map(row => row.revenue), [3300, -1100, -1100, -1100]);
+  assert.equal(summarizeProfit(rows).cost, 0);
+  assert.equal(summarizeProfit(rows).profit, 0);
+});
+
+test('workspace resolves archived listing taxonomy by tenant and product identity and applies search', async () => {
+  const { getWarehouseProfitAnalysis } = require('../services/warehouseProfitAnalysis');
+  const warehouse = '507f1f77bcf86cd799439011';
+  const whiskyListing = '507f191e810c19729de860ea';
+  const otherListing = '507f191e810c19729de860eb';
+  const whiskyProduct = '507f191e810c19729de860ec';
+  const otherProduct = '507f191e810c19729de860ed';
+  const date = '2026-12-01';
+  const stub = rows => ({
+    select() { return this; }, populate() { return this; }, async lean() { return rows; },
+  });
+  const makeTransfer = (_id, subProductId) => ({
+    _id, internalSale: true, items: [{ subProductId, subProductName: 'Reserve', quantity: 1, costPrice: 100 }],
+    receipts: [{ _id: `receipt-${_id}`, receivedAt: date, lines: [{ itemIndex: 0, quantity: 1 }] }],
+  });
+  const workspace = await getWarehouseProfitAnalysis('tenant', warehouse, {
+    start: date, end: date, channel: 'transfer', view: 'workspace', search: 'Scotch',
+  }, {
+    Warehouse: { exists: async () => true },
+    StockTransfer: { find: () => stub([makeTransfer('1', whiskyListing), makeTransfer('2', otherListing)]) },
+    SubProduct: { find: query => {
+      assert.deepEqual(query, { tenant: 'tenant', _id: { $in: [whiskyListing, otherListing] } });
+      return stub([{ _id: otherListing, product: otherProduct }, { _id: whiskyListing, product: whiskyProduct, status: 'archived' }]);
+    } },
+    Product: { find: query => {
+      assert.deepEqual(query, { _id: { $in: [whiskyProduct, otherProduct] } });
+      return stub([
+        { _id: otherProduct, category: { _id: 'other', name: 'Wine' } },
+        { _id: whiskyProduct, category: { _id: 'category', name: 'Spirit' },
+          subCategory: { _id: 'subcategory', name: 'Scotch' }, brand: { _id: 'brand', name: 'Macallan' } },
+      ]);
+    } },
+  });
+  assert.deepEqual(workspace.events.map(({ documentId, productId, subproductId, taxonomy }) =>
+    [documentId, productId, subproductId, taxonomy]), [[
+    '1', whiskyProduct, whiskyListing, {
+      categoryId: 'category', categoryName: 'Spirit', subcategoryId: 'subcategory',
+      subcategoryName: 'Scotch', brandId: 'brand', brandName: 'Macallan',
+    },
+  ]]);
 });

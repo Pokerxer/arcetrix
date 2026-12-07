@@ -15,6 +15,10 @@ router.get('/:id/history/products', tenantAdminOrSuperAdmin, require('../control
 
 router.get('/:id/profit-analysis', tenantAdminOrSuperAdmin, require('../controllers/warehouseProfitAnalysis.controller'));
 
+router.get('/:id/line-pricing', tenantAdminOrSuperAdmin, require('../controllers/warehouseLinePricing.controller'));
+
+router.get('/:id/last-sales', tenantAdminOrSuperAdmin, require('../controllers/warehouseLastSales.controller'));
+
 router.get('/:id/history', tenantAdminOrSuperAdmin, require('../controllers/warehouseHistory.controller'));
 
 router.post('/transfer', tenantAdminOrSuperAdmin, c.transferStock);

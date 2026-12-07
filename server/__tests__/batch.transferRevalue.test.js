@@ -52,3 +52,32 @@ test('transferBatchesFefo prices new lots at destUnitCost and reweights existing
   assert.equal(upserts[1].update.$setOnInsert.unitCost, 1200);
   assert.ok(!upserts[1].update.$set, 'fresh lot carries no $set revaluation');
 });
+
+test('unblendedUnitCost takes a returned arrival back out of the lot cost', () => {
+  const { unblendedUnitCost } = batchService;
+  // WH-002 case: 984 @ 6,000 + 12 @ 9,590 blended to 6,043.24; return the 12.
+  assert.equal(unblendedUnitCost(996, mergedUnitCost(984, 6000, 12, 9590), 12, 9590), 6000);
+  // Nothing left, no cost given, or an impossible result keep the current cost.
+  assert.equal(unblendedUnitCost(12, 9590, 12, 9590), 9590);
+  assert.equal(unblendedUnitCost(20, 700, 5, 0), 700);
+  assert.equal(unblendedUnitCost(10, 100, 5, 5000), 100);
+});
+
+test('transferBatchesFefo with removedUnitCost unblends the source lot and does not revalue the destination', async (t) => {
+  const src = [{ _id: 's1', batchNumber: 'A', expiryDate: null, quantity: 996, product: 'p1', unitCost: mergedUnitCost(984, 6000, 12, 9590) }];
+  t.mock.method(WarehouseBatch, 'find', () => ({ lean: async () => src }));
+  const decs = [];
+  t.mock.method(WarehouseBatch, 'updateOne', async (filter, update) => { decs.push({ filter, update }); return {}; });
+  const findOne = t.mock.method(WarehouseBatch, 'findOne', async () => null);
+  const upserts = [];
+  t.mock.method(WarehouseBatch, 'findOneAndUpdate', async (filter, update) => { upserts.push(update); return {}; });
+
+  await batchService.transferBatchesFefo({
+    tenantId: 't1', subProduct: 'sp1', size: 'sz1',
+    fromWarehouse: 'w2', toWarehouse: 'w1', quantity: 12, removedUnitCost: 9590,
+  });
+
+  assert.deepEqual(decs[0].update, { $inc: { quantity: -12 }, $set: { unitCost: 6000 } });
+  assert.equal(findOne.mock.callCount(), 0);
+  assert.equal(upserts[0].$set, undefined);
+});

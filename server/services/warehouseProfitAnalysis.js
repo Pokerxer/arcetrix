@@ -3,6 +3,8 @@ const { id } = require('./linkedReturns.helpers');
 const { transferProfitRows, posProfitRows } = require('./warehouseProfitRows');
 const { salesOrderProfitRows } = require('./warehouseProfitSales');
 const { dateLinkedPOSReturns } = require('./warehouseProfitReturnDates');
+const { withWarehouseProfitTaxonomy } = require('./warehouseProfitTaxonomy');
+const { historicalTransferCost } = require('./transferSourceCost');
 const { NotFoundError, ValidationError } = require('../utils/errors');
 
 const channels = ['all', 'sale', 'transfer'];
@@ -49,14 +51,27 @@ function summarizeProfit(rows) {
   };
 }
 
-function reportRows(rows, { start, end, channel, currency, search, group, page }) {
-  const matched = rows.filter(row => {
+function selectScope(rows, { start, end, channel, currency }) {
+  return rows.filter(row => {
     const date = new Date(row.date);
     return date >= start && date < end && row.currency === currency &&
-      (channel === 'all' || row.channel === channel) &&
-      (!search || [row.product, row.variant, row.sku, row.reference, row.destination]
-        .some(value => value?.toLowerCase().includes(search)));
+      (channel === 'all' || row.channel === channel);
   });
+}
+
+function applySearch(rows, search) {
+  if (!search) return rows;
+  return rows.filter(row => [
+    row.product, row.variant, row.sku, row.reference, row.destination,
+    row.taxonomy?.categoryName, row.taxonomy?.subcategoryName, row.taxonomy?.brandName,
+  ].some(value => typeof value === 'string' && value.toLowerCase().includes(search)));
+}
+
+function reportRows(rows, { start, end, channel, currency, search, group, page }) {
+  return paginateReportRows(applySearch(selectScope(rows, { start, end, channel, currency }), search), group, page);
+}
+
+function paginateReportRows(matched, group, page) {
   const byGroup = new Map();
   for (const row of matched) {
     let key = row.channel;
@@ -64,7 +79,7 @@ function reportRows(rows, { start, end, channel, currency, search, group, page }
     if (group === 'day') key = label = lagosDate.format(new Date(row.date));
     if (group === 'product') {
       label = [row.product, row.variant].filter(Boolean).join(' · ');
-      key = JSON.stringify([row.productId || row.product, row.sizeId || row.variant]);
+      key = JSON.stringify([row.productId || row.subproductId || row.product, row.sizeId || row.variant]);
     }
     if (group === 'destination') {
       label = row.destination || (row.channel === 'sale' ? 'Customer sales' : 'Warehouse unavailable');
@@ -113,15 +128,13 @@ async function getWarehouseProfitAnalysis(tenant, warehouse, params, deps = {}) 
     channel === 'transfer' ? [] : loadCustomerRows(tenant, warehouse, range, deps),
     channel === 'sale' ? [] : loadTransferRows(tenant, warehouse, range, deps),
   ]);
-  if (params.view === 'workspace') {
-    const events = [...sales, ...transfers].filter(row => {
-      const date = new Date(row.date);
-      return date >= start && date < end && row.currency === currency;
-    });
-    if (events.length > 100000) throw new ValidationError('This period contains more than 100,000 entries. Choose a shorter date range.');
-    return { events };
+  const scoped = selectScope([...sales, ...transfers], { start, end, channel, currency });
+  if (params.view === 'workspace' && scoped.length > 100000) {
+    throw new ValidationError('This period contains more than 100,000 entries. Choose a shorter date range.');
   }
-  return reportRows([...sales, ...transfers], { start, end, channel, group, currency, search: search.trim().toLowerCase(), page });
+  const events = applySearch(await withWarehouseProfitTaxonomy(scoped, tenant, deps), search.trim().toLowerCase());
+  if (params.view !== 'workspace') return paginateReportRows(events, group, page);
+  return { events };
 }
 
 async function loadTransferRows(tenant, warehouse, range, deps) {
@@ -131,7 +144,11 @@ async function loadTransferRows(tenant, warehouse, range, deps) {
     $or: [{ 'receipts.receivedAt': range }, { 'returns.returnedAt': range }, { completedDate: range }],
   }).select('transferNumber destinationWarehouse items receipts returns currency internalSale completedDate dispatchedAt profitReceipts')
     .populate({ path: 'destinationWarehouse', match: { tenant }, select: 'name' }).lean();
-  return docs.flatMap(doc => transferProfitRows(doc, doc.destinationWarehouse?.name));
+  const rows = docs.flatMap(doc => transferProfitRows(doc, doc.destinationWarehouse?.name));
+  const historicalCost = await historicalTransferCost(rows, tenant, warehouse, deps);
+  return historicalCost
+    ? docs.flatMap(doc => transferProfitRows(doc, doc.destinationWarehouse?.name, historicalCost))
+    : rows;
 }
 
 async function loadCustomerRows(tenant, warehouse, range, deps) {
@@ -152,7 +169,9 @@ async function loadCustomerRows(tenant, warehouse, range, deps) {
     .populate({ path: 'posStaff', match: { tenant }, select: 'firstName lastName posName' })
     .populate({ path: 'posSessionId', match: { tenant }, select: 'terminalType openedAt' })
     .populate('items.product', 'name').populate('items.size', 'displayName size sku')
-    .populate({ path: 'items.subproduct', match: { tenant }, select: 'sku' }).lean();
+    // Retain the recorded listing ID even when the listing cannot be populated.
+    // Linked returns use this ID before the event taxonomy adds scoped names.
+    .lean();
   const [orders, returned, manual] = await Promise.all([
     loadPOS(locationScope, { $or: [
       { placedAt: range }, { createdAt: range }, { 'refunds.refundedAt': range },
