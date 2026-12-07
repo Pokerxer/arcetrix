@@ -4,6 +4,7 @@ const { variantIdentity, variantColorFields, variantImageFields } = require('../
 const mongoose = require('mongoose');
 const SubProduct = require('../models/SubProduct');
 const Product = require('../models/Product');
+const { nameMatchScore, MIN_TENANT_LABEL_SCORE } = require('../utils/nameSimilarity');
 const Size = require('../models/Size');
 const Tenant = require('../models/Tenant');
 const Shipping = require('../models/Shipping');
@@ -302,7 +303,7 @@ const getMySubProducts = async (tenantId, options) => {
     SubProduct.countDocuments(query),
     SubProduct.find(query)
       .populate(populateOptions)
-      .select(listView ? `${SUBPRODUCT_LIST_FIELDS} tenantLabel` : '-embeddingOverride')
+      .select(listView ? `${SUBPRODUCT_LIST_FIELDS} tenantLabel tenantLabelProduct` : '-embeddingOverride')
       .sort(sortOptions)
       .skip(skip)
       .limit(limitNum)
@@ -978,6 +979,8 @@ const createSubProductCore = async (data, tenantId, user, session = null) => {
     // Only set when the form carried a typed name (newProductData present) —
     // linking to an existing product keeps the label empty (= canonical name).
     tenantLabel: newProductData ? String(newProductData.name || '').trim() : null,
+    tenantLabelProduct:
+      newProductData && String(newProductData.name || '').trim() ? productObjectId : null,
     // Status & visibility
     status: isPublished ? 'active' : status,
     isFeaturedByTenant,
@@ -1535,6 +1538,31 @@ const preserveEffectivePlatformMarkupOnCostChange = (sizeLean, product, tenant, 
  * Update SubProduct
  * Handles all updatable fields including pricing, inventory, shipping, warehouse, sizes, etc.
  */
+/**
+ * Rejects a tenant listing name that scores under MIN_TENANT_LABEL_SCORE against
+ * the product's names (Product.name, brand, nameAliases, submittedName).
+ * Same algorithm as admin utils/name-similarity.ts, which warns before save.
+ */
+const assertTenantLabelMatchesProduct = async (label, productRef) => {
+  const productId = productRef?._id || productRef;
+  if (!productId) return;
+  const product = await Product.findById(productId)
+    .select('name nameAliases submittedName brand')
+    .populate('brand', 'name')
+    .lean();
+  if (!product) return;
+  const candidates = [product.name, product.brand?.name, product.submittedName, ...(product.nameAliases || [])];
+  const score = nameMatchScore(label, candidates);
+  if (score < MIN_TENANT_LABEL_SCORE) {
+    throw new ValidationError(
+      (score === 0
+        ? `"${label}" does not match "${product.name}" (0% match). `
+        : `"${label}" is only a ${score}% match for "${product.name}". `) +
+      `Your listing name must name the same product (at least ${MIN_TENANT_LABEL_SCORE}% match).`
+    );
+  }
+};
+
 const updateSubProduct = async (subProductId, updateData, tenantId, user = null) => {
   if (!/^[0-9a-fA-F]{24}$/.test(subProductId)) {
     throw new ValidationError('Invalid SubProduct ID');
@@ -1780,12 +1808,29 @@ const updateSubProduct = async (subProductId, updateData, tenantId, user = null)
   if (data.tenantLabel !== undefined) {
     if (data.tenantLabel === null) {
       subProduct.tenantLabel = null;
+      subProduct.tenantLabelProduct = null;
     } else if (typeof data.tenantLabel === 'string') {
       const trimmed = data.tenantLabel.trim();
       if (trimmed.length > 200) {
         throw new ValidationError('Listing label cannot exceed 200 characters');
       }
+      const previous = subProduct.tenantLabel || null;
+      // Name-match score (2026-12-07): a new name, or re-confirming a stale one
+      // for a new product ("Keep my name"), must be at least 40% related to the
+      // product. Clearing and unchanged re-saves are not scored.
+      if (trimmed && (trimmed !== previous || data.tenantLabelKeep === true)) {
+        await assertTenantLabelMatchesProduct(trimmed, subProduct.product);
+      }
       subProduct.tenantLabel = trimmed || null;
+      // A label belongs to the product it was written for. The edit form
+      // re-sends the stored label on every save, so an UNCHANGED label must not
+      // silently re-confirm itself after a relink — only new text or the
+      // explicit "Keep my name" action (tenantLabelKeep) does.
+      if (!subProduct.tenantLabel) {
+        subProduct.tenantLabelProduct = null;
+      } else if (subProduct.tenantLabel !== previous || data.tenantLabelKeep === true) {
+        subProduct.tenantLabelProduct = subProduct.product?._id || subProduct.product;
+      }
     }
   }
 

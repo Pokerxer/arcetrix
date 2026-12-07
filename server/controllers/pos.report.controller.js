@@ -11,6 +11,7 @@ const mongoose     = require('mongoose');
 // Same per-line variant authority the order-list/report mapper uses, so the
 // breakdown labels always read `name · variant` like the other report surfaces.
 const { orderLineVariant } = require('../services/posReportOrder.service');
+const { tenantItemName, TENANT_LABEL_SUBPRODUCT_FIELDS } = require('../utils/tenantLabel');
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -35,7 +36,7 @@ function buildProductBreakdown(orders) {
       // orderItemSchema like `_variant`, so the populated product name is the
       // durable label source for persisted receipts.
       const variant = orderLineVariant(item);
-      const name = item._name || item.name || item.product?.name || 'Unknown';
+      const name = item._name || item.name || tenantItemName(item) || 'Unknown';
       const productId = item.product?._id ?? item.product;
       const key = `${productId?.toString() || item.name || 'unknown'}||${variant}`;
       if (!map[key]) map[key] = { name: variant ? `${name} · ${variant}` : name, qty: 0, gross: 0, discounts: 0, net: 0 };
@@ -83,6 +84,7 @@ exports.getSessionReport = asyncHandler(async (req, res) => {
   // identity in the breakdown. `items.product` stays an ObjectId — the row key.
   const orders          = await Order.find({ posSessionId: id, ...shopFilter(req), $or: [{ tenant: tenantId }, { 'items.tenant': tenantId }] })
     .populate('items.product', 'name')
+    .populate('items.subproduct', TENANT_LABEL_SUBPRODUCT_FIELDS)
     .populate('items.size', 'displayName colorName optionName')
     .lean();
   const completedOrders = orders.filter(settled);
@@ -189,6 +191,7 @@ exports.getDailyReport = asyncHandler(async (req, res) => {
   const sessionIds = sessions.map((s) => s._id);
   const orders     = await Order.find({ posSessionId: { $in: sessionIds }, ...shopFilter(req), $or: [{ tenant: tenantId }, { 'items.tenant': tenantId }] })
       .populate('items.product', 'name')
+    .populate('items.subproduct', TENANT_LABEL_SUBPRODUCT_FIELDS)
     .populate('items.size', 'displayName colorName optionName')
     .lean();
 
@@ -270,6 +273,7 @@ exports.getReportSummary = asyncHandler(async (req, res) => {
   const sessionIds = sessions.map((s) => s._id);
   const orders     = await Order.find({ posSessionId: { $in: sessionIds }, ...shopFilter(req), ...location.orders, $or: [{ tenant: tenantId }, { 'items.tenant': tenantId }] })
       .populate('items.product', 'name')
+    .populate('items.subproduct', TENANT_LABEL_SUBPRODUCT_FIELDS)
     .populate('items.size', 'displayName colorName optionName')
     .lean();
 

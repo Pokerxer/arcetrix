@@ -27,6 +27,7 @@ const Warehouse       = require('../models/Warehouse');
 const WarehouseStock  = require('../models/WarehouseStock');
 const { sellStock, returnStock, resolveShopWarehouse } = require('../services/warehouse.service');
 const { requirePOSLocation } = require('../services/posLocation.service');
+const { withTenantProductName, activeTenantLabel } = require('../utils/tenantLabel');
 const { getTenantWarehouseSettings } = require('./warehouse.controller');
 const InventoryMovement = require('../models/InventoryMovement');
 const SalesOrder = require('../models/SalesOrder');
@@ -1560,6 +1561,8 @@ exports.getPOSProducts = asyncHandler(async (req, res) => {
       'availableStock', 'totalStock', 'stockStatus', 'status',
       'sellWithoutSizeVariants', 'defaultSize', 'sizes',
       'visibleInPOS', 'isFeaturedByTenant',
+      // Tenant's own name for the listing (shown at the till, see utils/tenantLabel).
+      'tenantLabel', 'tenantLabelProduct',
     ].join(' '))
     .populate({
       path:     'product',
@@ -1683,7 +1686,8 @@ exports.getPOSProducts = asyncHandler(async (req, res) => {
       .sort((a, b) => (b.discount || 0) - (a.discount || 0));
 
     return {
-      ...sp,
+      // The till shows the tenant's own name; product.platformName keeps the canonical one.
+      ...withTenantProductName(sp),
       baseSellingPrice: basePrice,
       originalPrice:    basePricing.isOnSale ? originalPrice : null,
       isOnSale:         basePricing.isOnSale,
@@ -1701,6 +1705,7 @@ exports.getPOSProducts = asyncHandler(async (req, res) => {
       const q = search.toLowerCase();
       return (
         sp.product?.name?.toLowerCase().includes(q) ||
+        sp.product?.platformName?.toLowerCase().includes(q) ||
         sp.sku?.toLowerCase().includes(q) ||
         sp.product?.brand?.name?.toLowerCase().includes(q) ||
         sp.sizes?.some((s) => s.displayName?.toLowerCase().includes(q))
@@ -1998,7 +2003,7 @@ exports.createPOSOrder = asyncHandler(async (req, res) => {
 
       // Fetch subproduct for price resolution and order line data
       const sp = await SubProduct.findOne({ _id: subProductId, tenant: tenantId, visibleInPOS: true, status: { $nin: ['discontinued', 'hidden', 'archived'] } })
-        .select('product sku baseSellingPrice costPrice isOnSale saleType saleStartDate saleEndDate saleDiscountValue flashSale bundleDeals defaultSize sizes')
+        .select('product sku baseSellingPrice costPrice isOnSale saleType saleStartDate saleEndDate saleDiscountValue flashSale bundleDeals defaultSize sizes tenantLabel tenantLabelProduct')
         .populate('product', 'name images platformMarkup platformDiscount tracksBatch')
         .populate('sizes', 'wholesalePrice isDefault unitsPerPack')
         .lean();
@@ -2185,7 +2190,8 @@ exports.createPOSOrder = asyncHandler(async (req, res) => {
         tenantRevenueModel:    sizePricing.revenueModel,
         revenueRateAtPurchase: posSplit.revenueRateAtPurchase,
         tenant:                tenantId,
-        _name:    sp?.product?.name || 'Product',
+        // Receipt shows the tenant's own name (same rule as the till catalogue).
+        _name:    activeTenantLabel(sp) || sp?.product?.name || 'Product',
         _variant: item.variant || '',
         _sku:     item.sku || sp?.sku || '',
         _soPriced: soUnitPrice != null,
@@ -3802,7 +3808,7 @@ function reportOrderQuery(filter) {
     // snapshot) still compose their colour/option identity in reports — see
     // sizeVariantLabel in services/posReportOrder.service.js.
     .populate('items.size', 'displayName colorName optionName costPrice')
-    .populate('items.subproduct', 'costPrice')
+    .populate('items.subproduct', 'costPrice tenantLabel tenantLabelProduct product')
     .populate('items.warehouse', 'name code')
     .populate({ path: 'refunds.refundedBy', select: 'firstName lastName posName', strictPopulate: false });
 }
