@@ -3,9 +3,15 @@
 See [resume](../superpowers/specs/RESUME-per-warehouse-analysis.md).
 
 The warehouse detail's Analysis action opens `/warehouses/[id]/analysis` with
-stock, purchases, transfers and stock movement history. Warehouse scope is an
-immutable source constraint, not a removable filter. Global stock analysis is
-still available. Store saved favorites separately for each warehouse.
+four tabs: Stock & profit, Purchases, Transfers, and Stock history. Stock &
+profit opens with the period-based Profit & tax report and has a keyboard-accessible
+selector for the Current stock snapshot. The selected report takes the full
+workspace width. Reports load on first selection and retain their filters,
+charts, and pivot settings across switches. The `#stock-analysis` and
+`#profit-analysis` links open the corresponding report and support history
+navigation. Warehouse verification applies to the current warehouse and
+sign-in before either report mounts. Store saved favorites separately for each
+warehouse. Global stock analysis is available at `/warehouses/analysis`.
 
 Use `/api/warehouses/:id/history` for paginated histories: kind purchases,
 transfers, movements or transfer_movements. All queries and counts are scoped
@@ -213,3 +219,73 @@ within the warehouse analytics route. The report combines location-attributed
 customer sales and outgoing internal sales. It uses current receipt/return
 events and saved cost snapshots, with unavailable costs clearly indicated.
 Ordinary stock moves continue through the Transfers tab.
+
+## 2026-12-06 — Default measure is Net Revenue (uncommitted)
+User request: the warehouse Profit analysis (embedded `pos-order-analysis.tsx`) now opens on
+**Net Revenue** (`total_price`), the same as the standalone POS analysis. It previously defaulted to
+Gross Profit when `embedded`. A saved favourite still restores its own measure.
+`profit-analysis.test.tsx` headings/measure button updated to "Net Revenue …". That file's 11 failures
+pre-date this change (no `localStorage` in the test env + an unfinished "Sales source" filter button).
+Browser-checked on Cloud Bay WH-003: Measure = Net Revenue, chart "Net Revenue by Day".
+
+## 2026-12-06 — Why "Source cost missing on 14 lines" (Cloud Bay WH-003) — diagnosis, no fix yet
+Read-only check (past year): 14 uncosted transfer lines = 10 Portuguese wines on TRF-2026-000034/35/39.
+None of them was ever *purchased into* Cloud Bay: each arrived by a `transfer_in` movement with **no
+unitCost**, then went out again by `transfer_out`. `historicalTransferCost` (services/transferSourceCost.js)
+only looks at priced `received` purchase movements at the source, so it finds nothing. Every one HAS a
+`Size.costPrice` (₦6,000–9,520) — the dispatch-time `receiptFallbackCost` would use it, the report
+fallback does not. Also: 372 of 386 transfer lines are already "estimated" (no saved cost layers).
+Proposed: (1) report fallback → priced transfer_in, then Size/SubProduct costPrice (estimated);
+(2) record unit cost on transfer_in movements/batches going forward. **DONE same day — see below.**
+
+## 2026-12-06 — Source-cost fix (1)+(2) DONE (uncommitted)
+1. `services/transferSourceCost.js`: priced arrivals = `received` **or `transfer_in`** (`purchaseCostFilter`,
+   also used by dispatch-time `receiptFallbackCost`). `historicalTransferCost` then falls back to
+   `Size.costPrice` → `SubProduct.costPrice` (`listedCosts`, queried only for lines nothing else covers).
+   All fallbacks are marked `costEstimated`.
+2. `services/stockTransferReceive.js`: NGN transfer arrivals now record `unitCost` = effectiveUnitCost
+   (landed, incl. delivery share/tax) on the `transfer_in` WarehouseMovement and InventoryMovement
+   (+`totalCost`). Foreign-currency arrivals stay unpriced (movements have no currency). Older arrivals are
+   NOT backfilled (option 3, needs approval). The plain `warehouse.service` move path is unchanged.
+Tests: +1 in warehouseProfitAnalysis.test.js, +1 and extra asserts in stockTransferReceive.test.js; those 3
+suites 45/45. Full server 5384 pass / 94 fail — all 94 are `.mongo` tests (no local replicas), baseline.
+Read-only Cloud Bay past year: uncosted 14 → 0; transfer profit −₦210,287.16 → **+₦1,829,235.28** (0.7%);
+browser shows the same with no "Source cost missing". All 386 transfer lines are still *estimated*.
+
+## 2026-12-07 — Backfill of past transfer-arrival costs: PREVIEWED, NOT APPLIED
+User decision: destination cost = transfer price **incl. tax** (= effectiveUnitCost). Script
+`server/scripts/backfill-transfer-arrival-costs.js` (dry run default; `--apply` writes; `--csv <file>`).
+Preview 2026-12-07: 39 transfers, 490 lines → 459 InventoryMovement + 490 WarehouseMovement `transfer_in`
+records to price, ≈₦396.2M of stock; 0 skipped; 0 zero-cost batches at receivers (batches already priced).
+31 old lines exist only in WarehouseMovement. Full list: docs/transfer-arrival-cost-preview-2026-12-07.csv.
+**APPLIED 2026-12-07 with user approval: 949 records updated; re-run preview shows 0 left.**
+Cloud Bay WH-003 past year after apply: transfer revenue ₦259,342,138.56, cost ₦259,589,580.80,
+profit **−₦247,442.24**, 0 missing (was +₦1.83M on cost-price estimates). It passes stock on at about what it
+paid, and its cost includes the 7.5% tax it paid while its revenue is net of tax.
+
+## 2026-12-07 — Returned transfer arrivals no longer set cost (uncommitted)
+Bug after the backfill: WH-002 Poliphonia Family Blend (bought 3,456 @ ₦9,520 on PO-000001) was costed at
+₦18,421.20 on every transfer after 1 Oct, because 6 bottles came back in on TRF-2026-000016 (later returned
+in full) and "latest priced arrival wins". User rule: a return undoes the price change. Fix:
+`dropReturnedArrivals` in transferSourceCost.js — a `transfer_in` whose transfer item has
+returnedQty >= received is ignored (report fallback AND dispatch-time `receiptFallbackCost`); partial
+returns still count. Test added; 3 suites 46/46. Read-only live past year: WH-002 transfer profit
+₦24,084,114.30 (Poliphonia at ₦9,520), 0 missing; WH-003 unchanged at −₦247,442.24 (it really
+received Poliphonia at ₦17,136 + 7.5% tax).
+
+## 2026-12-07 — Saved-cost backfill (A) + returned-arrival un-pricing (B): PREVIEWED, awaiting apply
+Script `server/scripts/backfill-transfer-saved-costs.js` (dry run default, `--apply`). `transferSourceCost.js`
+now exports `dropReturnedArrivals` + `purchaseCostFilter` for it.
+Preview: B = 57 fully returned arrival lines (114 records) on TRF-2026-000016 (WH-001→WH-002) and
+TRF-2026-000031 (WH-003→WH-001) lose their price. A = 39 transfers / 39 receipts / 490 lines get a saved
+source cost, ALL from a priced arrival (0 cost-price estimates, 0 missing): sender WH-002 ₦58,315,830.98
+(matches the report), WH-001 ₦15,886,760.86, WH-003 ₦304,403,939.40. Receipts already saved: 0.
+**APPLIED 2026-12-07 with user approval:** B cleared 114 records; A saved costs on 39 receipts (490 lines).
+Re-run preview: 0 left for both. Report totals unchanged (WH-002 ₦24,084,114.30, WH-003 −₦247,442.24).
+
+
+Data representation rules (carrying value, id keys, natural order, pivot layout): see [warehouse-stock-analysis-representation](./warehouse-stock-analysis-representation.md) (2026-12-07).
+
+Per-product warehouse cost & selling price (card line + drawer section + cost history): see [warehouse-line-pricing](./warehouse-line-pricing.md) (2026-12-07).
+
+Warehouse detail search chips (Enter = add product), status filter, 50/page pagination: see [warehouse-detail-search-pagination](./warehouse-detail-search-pagination.md) (2026-12-07).

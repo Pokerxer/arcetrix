@@ -356,6 +356,7 @@ Server untouched (all occasion routes auth-gated + rate-limited).
 
 ## Known follow-ups
 
+- The [continued browser baseline](../superpowers/specs/RESUME-cx-conversion-followups.md#continued-audit-browser-baseline) records a 360px artwork crop and an overlapping automatic AI invitation for the homepage and floating-support issue owners.
 - Collection-point checkout needs confirmed fulfilment locations and an order workflow for park collection.
 - Home1 legacy cards (NewArrivals/BestSellers/Trending/TabFeatures) are unrendered
   legacy code, untouched.
