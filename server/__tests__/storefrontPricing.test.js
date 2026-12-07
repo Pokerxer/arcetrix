@@ -61,6 +61,12 @@ test('public catalogue returns cleaned watch specifications', () => {
   assert.equal(result.ageVerificationRequired, false);
 });
 
+test('types without an override keep their industry specification keys', () => {
+  const dress = { ...sp, product: { _id: 'd', name: 'Wrap dress', type: 'fashion_dress', isAlcoholic: false,
+    specifications: { fit: 'Relaxed', movement: 'Automatic' } } };
+  assert.deepEqual(publicProduct(dress, []).specifications, { fit: 'Relaxed' });
+});
+
 test('products without specifications return an empty object', () => {
   assert.deepEqual(publicProduct(sp, []).specifications, {});
 });
