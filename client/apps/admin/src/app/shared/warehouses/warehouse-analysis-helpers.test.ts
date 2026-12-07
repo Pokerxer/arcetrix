@@ -87,9 +87,12 @@ describe('applyFilters', () => {
   };
 
   it('stock states match alternatives within the same facet', () => {
-    expect(applyFilters(rows, ['in_stock'], {})).toHaveLength(2);
+    // 'c' (2 on hand, min 4) is Low Stock, so In Stock matches only 'a' —
+    // the same split the Stock Status grouping shows.
+    expect(applyFilters(rows, ['in_stock'], {}).map((r) => r._id)).toEqual(['a']);
     expect(applyFilters(rows, ['out_of_stock'], {}).map((r) => r._id)).toEqual(['b']);
-    expect(applyFilters(rows, ['in_stock', 'out_of_stock'], {})).toHaveLength(3);
+    expect(applyFilters(rows, ['in_stock', 'out_of_stock'], {})).toHaveLength(2);
+    expect(applyFilters(rows, ['in_stock', 'low_stock', 'out_of_stock'], {})).toHaveLength(3);
   });
 
   it('search filters match product name or SKU case-insensitively', () => {
@@ -108,9 +111,9 @@ describe('applyFilters', () => {
 describe('computeGroupData / computeKpis', () => {
   it('aggregates stock value per warehouse and sorts desc by default stack', () => {
     const rows = [
-      row({ warehouseName: 'A', currentQuantity: 1, costPrice: 100 }),
-      row({ warehouseName: 'B', currentQuantity: 2, costPrice: 500 }),
-      row({ warehouseName: 'A', currentQuantity: 3, costPrice: 100 }),
+      row({ warehouseId: 'wA', warehouseName: 'A', currentQuantity: 1, costPrice: 100 }),
+      row({ warehouseId: 'wB', warehouseName: 'B', currentQuantity: 2, costPrice: 500 }),
+      row({ warehouseId: 'wA', warehouseName: 'A', currentQuantity: 3, costPrice: 100 }),
     ];
     const out = computeGroupData(rows, 'warehouse', 'stock_value', {}, identity, [
       { field: 'value', dir: 'desc' },
@@ -154,8 +157,8 @@ describe('CSV export', () => {
   it('builds rank/share/cumulative columns matching the on-screen table', () => {
     const data = computeGroupData(
       [
-        row({ warehouseName: 'A', currentQuantity: 1, costPrice: 300 }),
-        row({ warehouseName: 'B', currentQuantity: 1, costPrice: 100 }),
+        row({ warehouseId: 'wA', warehouseName: 'A', currentQuantity: 1, costPrice: 300 }),
+        row({ warehouseId: 'wB', warehouseName: 'B', currentQuantity: 1, costPrice: 100 }),
       ],
       'warehouse',
       'stock_value',

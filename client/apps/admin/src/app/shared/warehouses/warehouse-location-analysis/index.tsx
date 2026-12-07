@@ -1,12 +1,11 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { routes } from '@/config/routes';
 import { warehouseService, type Warehouse } from '@/services/warehouse.service';
-import WarehouseAnalysis from '../warehouse-analysis';
 import HistoryPanel from './history-panel';
-import ProfitAnalysis from './profit-analysis';
+import StockProfitWorkspace from './stock-profit-workspace';
 import { fraunces } from '../../purchases/purchases-fonts';
 import {
   PiChartBarBold,
@@ -16,54 +15,54 @@ import {
   PiWarehouseBold,
   PiArrowLeftBold,
   PiMapPinBold,
-  PiTrendUpBold,
 } from 'react-icons/pi';
 
-type Tab = 'stock' | 'purchases' | 'transfers' | 'profit' | 'movements';
-const tabs: { id: Tab; label: string }[] = [
-  { id: 'stock', label: 'Stock analysis' },
-  { id: 'purchases', label: 'Purchases' },
-  { id: 'transfers', label: 'Transfers' },
-  { id: 'profit', label: 'Profit analysis' },
-  { id: 'movements', label: 'Stock history' },
-];
+const tabs = [
+  { id: 'stock-profit', label: 'Stock & profit', Icon: PiChartBarBold },
+  { id: 'purchases', label: 'Purchases', Icon: PiShoppingCartBold },
+  { id: 'transfers', label: 'Transfers', Icon: PiArrowsLeftRightBold },
+  { id: 'movements', label: 'Stock history', Icon: PiClockCounterClockwiseBold },
+] as const;
+type Tab = (typeof tabs)[number]['id'];
+
 export default function LocationAnalysis({ warehouseId }: { warehouseId: string }) {
   const { data: session, status } = useSession();
   const token = (session?.user as { token?: string })?.token || '';
-  const [warehouse, setWarehouse] = useState<Warehouse | null>(null);
-  const [error, setError] = useState('');
-  const [tab, setTab] = useState<Tab>('stock');
-  const [visited, setVisited] = useState<Tab[]>(['stock']);
+  const [retry, setRetry] = useState(0);
+  const request = useMemo(() => ({ warehouseId, token, retry }), [warehouseId, token, retry]);
+  const [result, setResult] = useState<{
+    request: typeof request;
+    warehouse?: Warehouse;
+    error?: string;
+  }>();
+  const [tab, setTab] = useState<Tab>('stock-profit');
+  const [visited, setVisited] = useState<Tab[]>(['stock-profit']);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const selectTab = (id: Tab) => {
     setTab(id);
     setVisited((value) => (value.includes(id) ? value : [...value, id]));
   };
-  const icons = [
-    PiChartBarBold,
-    PiShoppingCartBold,
-    PiArrowsLeftRightBold,
-    PiTrendUpBold,
-    PiClockCounterClockwiseBold,
-  ];
-  const [retry, setRetry] = useState(0);
   useEffect(() => {
+    if (!request.token) return;
     let active = true;
-    setWarehouse(null);
-    setError('');
-    if (!token) return;
     warehouseService
-      .getWarehouseById(warehouseId, token)
-      .then((result) => {
-        if (active) setWarehouse((result as { data: Warehouse }).data);
+      .getWarehouseById(request.warehouseId, request.token)
+      .then(({ data }) => {
+        if (active) setResult({ request, warehouse: data });
       })
       .catch((reason) => {
-        if (active) setError(reason instanceof Error ? reason.message : 'Unable to load warehouse');
+        if (active) {
+          setResult({
+            request,
+            error: reason instanceof Error ? reason.message : 'Unable to load warehouse',
+          });
+        }
       });
     return () => {
       active = false;
     };
-  }, [warehouseId, token, retry]);
+  }, [request]);
+  const { warehouse, error } = result?.request === request ? result : {};
   if (error)
     return (
       <div role="alert" className="rounded-xl border p-6">
@@ -117,17 +116,14 @@ export default function LocationAnalysis({ warehouseId }: { warehouseId: string 
             </div>
           </div>
         </div>
-        <p className="max-w-xs text-sm leading-relaxed text-gray-500">
-          Review stock, purchases, transfers and profit for this warehouse.
-        </p>
       </header>
       <div
         role="tablist"
         aria-label="Warehouse analysis"
-        className="grid grid-cols-2 gap-2 rounded-xl border border-[#ece4d6] bg-[#f6f3ed] p-1.5 lg:grid-cols-5"
+        className="grid grid-cols-2 gap-2 rounded-xl border border-[#ece4d6] bg-[#f6f3ed] p-1.5 lg:grid-cols-4"
       >
         {tabs.map((item, index) => {
-          const Icon = icons[index];
+          const { Icon } = item;
           return (
             <button
               key={item.id}
@@ -173,10 +169,14 @@ export default function LocationAnalysis({ warehouseId }: { warehouseId: string 
           hidden={tab !== id}
           aria-labelledby={`tab-${id}`}
         >
-          {id === 'stock' ? (
-            <WarehouseAnalysis key={warehouseId} warehouseId={warehouseId} />
-          ) : id === 'profit' ? (
-            <ProfitAnalysis key={warehouseId} warehouseId={warehouseId} warehouseName={warehouse.name} token={token} />
+          {id === 'stock-profit' ? (
+            <StockProfitWorkspace
+              key={warehouseId}
+              warehouseId={warehouseId}
+              warehouseName={warehouse.name}
+              token={token}
+              active={tab === id}
+            />
           ) : (
             <HistoryPanel warehouseId={warehouseId} token={token} tab={id} />
           )}

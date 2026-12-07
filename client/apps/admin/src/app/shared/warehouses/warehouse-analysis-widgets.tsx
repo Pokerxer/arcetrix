@@ -7,6 +7,8 @@ import {
   fmtCount,
   PALETTE,
   EXPIRY_LABEL,
+  EXPIRY_COLOR,
+  STATUS_COLOR,
   EXPIRY_ORDER,
   STOCK_STATUS_LABEL,
   type GroupRow,
@@ -135,12 +137,6 @@ function ByWarehouseCard({ rows }: { rows: GroupRow[] }) {
 }
 
 // ── Stock Status (in / low / out) ─────────────────────────────────────────────
-const STATUS_COLOR: Record<string, string> = {
-  [STOCK_STATUS_LABEL.in]: '#3d6b5c',
-  [STOCK_STATUS_LABEL.low]: '#c8932c',
-  [STOCK_STATUS_LABEL.out]: '#b20202',
-};
-
 function StatusBreakdownCard({ rows }: { rows: GroupRow[] }) {
   const ordered = [
     STOCK_STATUS_LABEL.in,
@@ -211,14 +207,6 @@ function StatusBreakdownCard({ rows }: { rows: GroupRow[] }) {
 }
 
 // ── Expiry buckets (by stock value) ───────────────────────────────────────────
-const EXPIRY_COLOR: Record<string, string> = {
-  [EXPIRY_LABEL.expired]: '#b20202',
-  [EXPIRY_LABEL.d30]: '#a8512e',
-  [EXPIRY_LABEL.d90]: '#c8932c',
-  [EXPIRY_LABEL.later]: '#3d6b5c',
-  [EXPIRY_LABEL.none]: '#a39e95',
-};
-
 function ExpiryBreakdownCard({ rows }: { rows: GroupRow[] }) {
   const ordered = EXPIRY_ORDER.map((b) => {
     const label = EXPIRY_LABEL[b];

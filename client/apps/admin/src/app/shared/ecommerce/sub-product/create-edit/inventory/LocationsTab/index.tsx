@@ -19,11 +19,16 @@ import WarehouseTransferDrawer from '@/app/shared/warehouses/warehouse-transfer-
 import {
   refIdOf,
   warehouseNameOf,
-  warehouseCodeOf,
   sizeLabelOf,
 } from '@/app/shared/warehouses/warehouse-ref-helpers';
 import { routes } from '@/config/routes';
 import { csvEscapeField } from '@/app/shared/warehouses/warehouse-analysis-helpers';
+import {
+  groupProductStock,
+  lineAvailable,
+  lineUnitCost,
+  lineValue,
+} from '@/app/shared/warehouses/product-stock-helpers';
 
 interface LocationsTabProps {
   subProductId?: string;
@@ -37,6 +42,8 @@ interface LocationsTabProps {
   onCustomAdjust?: (row: WarehouseStockRow, type: AdjustType) => void;
   /** Case-insensitive filter over warehouse name/code and size label. */
   filterText?: string;
+  /** Bump to make the tab reload (e.g. after the host's adjust modal saves). */
+  refreshKey?: number;
 }
 
 // ── helpers ───────────────────────────────────────────────────────────────────
@@ -46,19 +53,8 @@ interface LocationsTabProps {
 // used to send it down the "populated" branch and throw during render.
 const idOf = refIdOf;
 const whName = warehouseNameOf;
-const whCode = warehouseCodeOf;
 const sizeName = sizeLabelOf;
-const available = (r: WarehouseStockRow) =>
-  Math.max(0, (r.currentQuantity || 0) - (r.reservedQuantity || 0));
-
-interface Group {
-  warehouseId: string;
-  name: string;
-  code: string;
-  rows: WarehouseStockRow[];
-  onHand: number;
-  reserved: number;
-}
+const available = lineAvailable;
 
 // ── component ───────────────────────────────────────────────────────────────────
 
@@ -68,6 +64,7 @@ export function LocationsTab({
   onRefresh,
   onCustomAdjust,
   filterText = '',
+  refreshKey = 0,
 }: LocationsTabProps) {
   const [rows, setRows] = useState<WarehouseStockRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -93,57 +90,18 @@ export function LocationsTab({
 
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, refreshKey]);
 
-  const groups: Group[] = useMemo(() => {
-    const q = filterText.trim().toLowerCase();
-    const visible = q
-      ? rows.filter((r) =>
-          `${whName(r)} ${whCode(r)} ${sizeName(r)}`.toLowerCase().includes(q)
-        )
-      : rows;
-    const map = new Map<string, Group>();
-    for (const r of visible) {
-      const id = String(idOf(r.warehouse));
-      let g = map.get(id);
-      if (!g) {
-        g = {
-          warehouseId: id,
-          name: whName(r) || 'Unknown warehouse',
-          code: whCode(r),
-          rows: [],
-          onHand: 0,
-          reserved: 0,
-        };
-        map.set(id, g);
-      }
-      g.rows.push(r);
-      g.onHand += r.currentQuantity || 0;
-      g.reserved += r.reservedQuantity || 0;
-    }
-    return Array.from(map.values()).sort((a, b) =>
-      a.name.localeCompare(b.name)
-    );
-  }, [rows]);
-
-  const grandTotal = useMemo(
-    () => rows.reduce((s, r) => s + (r.currentQuantity || 0), 0),
-    [rows]
+  // Groups keyed by warehouse id; totals follow the filter (filterText was
+  // missing from the old memo deps, so typing never filtered anything).
+  const { groups, visibleUnits, totalUnits } = useMemo(
+    () => groupProductStock(rows, filterText),
+    [rows, filterText]
   );
 
-  // Standard cost basis per line: size-level wins over sub-product level.
-  // Rows carry prices since the endpoint populates them; older caches may not.
-  const costOf = useCallback((r: WarehouseStockRow): number | null => {
-    const sz = r.size && typeof r.size === 'object' ? r.size : null;
-    const sp = r.subProduct && typeof r.subProduct === 'object' ? r.subProduct : null;
-    const c =
-      sz?.costPrice && sz.costPrice > 0
-        ? sz.costPrice
-        : sp?.costPrice && sp.costPrice > 0
-          ? sp.costPrice
-          : null;
-    return c ?? null;
-  }, []);
+  // Unit cost / value shown per line: the server's carrying value (same as
+  // Inventory and stock analysis), standard cost only as a fallback.
+  const costOf = lineUnitCost;
 
   const currencyOf = useCallback(
     (r: WarehouseStockRow) =>
@@ -153,7 +111,12 @@ export function LocationsTab({
     []
   );
 
-  const showCosts = useMemo(() => rows.some((r) => costOf(r) !== null), [rows, costOf]);
+  const money = (r: WarehouseStockRow, v: number, digits = 0) =>
+    `${currencyOf(r) === 'NGN' ? '₦' : currencyOf(r) + ' '}${v.toLocaleString(undefined, {
+      maximumFractionDigits: digits,
+    })}`;
+
+  const showCosts = useMemo(() => rows.some((r) => lineValue(r) !== null), [rows]);
 
   const downloadCsv = useCallback(() => {
     const esc = csvEscapeField;
@@ -163,6 +126,7 @@ export function LocationsTab({
         .join(','),
       ...rows.map((r) => {
         const c = costOf(r);
+        const v = lineValue(r);
         const qty = r.currentQuantity || 0;
         return [
           whName(r),
@@ -171,7 +135,7 @@ export function LocationsTab({
           r.reservedQuantity || 0,
           available(r),
           c ?? '',
-          c !== null ? qty * c : '',
+          v ?? '',
         ]
           .map(esc)
           .join(',');
@@ -188,7 +152,7 @@ export function LocationsTab({
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-  }, [rows, costOf]);
+  }, [rows]);
 
   const adjust = async (row: WarehouseStockRow, type: AdjustType) => {
     if (onCustomAdjust) {
@@ -236,7 +200,9 @@ export function LocationsTab({
             {groups.length}
           </span>
           <span className="text-xs text-gray-400">
-            {grandTotal} units total
+            {filterText.trim() && visibleUnits !== totalUnits
+              ? `${visibleUnits.toLocaleString()} of ${totalUnits.toLocaleString()} units`
+              : `${totalUnits.toLocaleString()} units total`}
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -324,18 +290,26 @@ export function LocationsTab({
               <div className="flex items-center gap-4 text-[10px] text-gray-400">
                 <span>
                   On hand{' '}
-                  <span className="font-bold text-gray-700">{g.onHand}</span>
+                  <span className="font-bold text-gray-700">{g.onHand.toLocaleString()}</span>
                 </span>
                 <span>
                   Reserved{' '}
-                  <span className="font-bold text-amber-600">{g.reserved}</span>
+                  <span className="font-bold text-amber-600">{g.reserved.toLocaleString()}</span>
                 </span>
                 <span>
                   Available{' '}
                   <span className="font-bold text-green-600">
-                    {Math.max(0, g.onHand - g.reserved)}
+                    {g.available.toLocaleString()}
                   </span>
                 </span>
+                {showCosts && g.value !== null && (
+                  <span>
+                    Value{' '}
+                    <span className="font-bold text-gray-700">
+                      {money(g.rows[0], g.value)}
+                    </span>
+                  </span>
+                )}
               </div>
             </div>
             <div className="overflow-x-auto">
@@ -376,25 +350,21 @@ export function LocationsTab({
                         {sizeName(r) || 'Unknown size'}
                       </td>
                       <td className="px-4 py-3 text-right font-semibold tabular-nums text-gray-800">
-                        {r.currentQuantity}
+                        {(r.currentQuantity || 0).toLocaleString()}
                       </td>
                       <td className="px-4 py-3 text-right tabular-nums text-amber-600">
-                        {r.reservedQuantity}
+                        {(r.reservedQuantity || 0).toLocaleString()}
                       </td>
                       <td className="px-4 py-3 text-right font-semibold tabular-nums text-green-600">
-                        {available(r)}
+                        {available(r).toLocaleString()}
                       </td>
                       {showCosts && (
                         <>
                           <td className="px-4 py-3 text-right tabular-nums text-gray-500">
-                            {costOf(r) !== null
-                              ? `${currencyOf(r) === 'NGN' ? '₦' : currencyOf(r) + ' '}${(costOf(r) as number).toLocaleString()}`
-                              : '—'}
+                            {costOf(r) !== null ? money(r, costOf(r) as number, 2) : '—'}
                           </td>
                           <td className="px-4 py-3 text-right font-semibold tabular-nums text-gray-800">
-                            {costOf(r) !== null
-                              ? `${currencyOf(r) === 'NGN' ? '₦' : currencyOf(r) + ' '}${((costOf(r) as number) * (r.currentQuantity || 0)).toLocaleString(undefined, { maximumFractionDigits: 0 })}`
-                              : '—'}
+                            {lineValue(r) !== null ? money(r, lineValue(r) as number) : '—'}
                           </td>
                         </>
                       )}

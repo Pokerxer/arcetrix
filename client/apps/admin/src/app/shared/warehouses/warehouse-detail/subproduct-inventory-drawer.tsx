@@ -43,6 +43,13 @@ import {
 import { availOf, belowReorderOf, statusOf } from './row-utils';
 import { StatusBadge, ReorderBadge } from './badges';
 import TransferReturnModal from './transfer-return-modal';
+import LinePricingSection from './line-pricing-section';
+import CostHistoryList from './cost-history-list';
+import { packsOf } from './pack-qty';
+import {
+  getWarehouseLinePricing,
+  type WarehouseLinePricing,
+} from '@/services/warehouseLinePricing.service';
 
 // Pricing derivation mirrors the server's stock/all flattening
 // (server/services/warehouse.service.js → getAllStock): size-level prices win
@@ -69,23 +76,6 @@ export const lineSellOf = (r: WarehouseStockRow): number => {
     : typeof r.subProduct === 'object' && r.subProduct
       ? (r.subProduct.baseSellingPrice ?? 0)
       : 0;
-};
-
-const fmtMoney = (v: number, currency = 'NGN'): string => {
-  const symbol =
-    currency === 'NGN'
-      ? '₦'
-      : currency === 'USD'
-        ? '$'
-        : currency === 'EUR'
-          ? '€'
-          : currency === 'GBP'
-            ? '£'
-            : `${currency} `;
-  return `${symbol}${v.toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
 };
 
 const MOVEMENT_META: Record<
@@ -208,6 +198,10 @@ export default function SubProductInventoryDrawer({
   const [historyLimit, setHistoryLimit] = useState(50);
   const [returnMovement, setReturnMovement] =
     useState<WarehouseMovement | null>(null);
+  const [pricing, setPricing] = useState<WarehouseLinePricing | null>(null);
+  const [pricingState, setPricingState] = useState<
+    'loading' | 'ready' | 'failed'
+  >('loading');
 
   const name = nameOf(row) || skuOf(row) || 'Unnamed product';
   const subProductId = subProductIdOf(row);
@@ -243,6 +237,19 @@ export default function SubProductInventoryDrawer({
         })
         .then((res) => alive && setMovements(res.data ?? []))
         .catch(() => alive && setMovements([])),
+      // Warehouse cost needs a size: lots and receipts are size-level.
+      sizeId
+        ? getWarehouseLinePricing(warehouseId, token, {
+            subProduct: subProductId as string,
+            size: sizeId as string,
+          })
+            .then((data) => {
+              if (!alive) return;
+              setPricing(data);
+              setPricingState('ready');
+            })
+            .catch(() => alive && setPricingState('failed'))
+        : Promise.resolve(setPricingState('failed')),
     ]);
   }, [token, warehouseId, subProductId, sizeId, historyLimit]);
 
@@ -260,13 +267,12 @@ export default function SubProductInventoryDrawer({
 
   const cost = lineCostOf(row);
   const sell = lineSellOf(row);
-  const margin = sell - cost;
-  const marginPct = cost > 0 ? (margin / cost) * 100 : null;
+  const unitsPerPack =
+    typeof row.size === 'object' && row.size ? row.size.unitsPerPack : undefined;
   const currency =
     typeof row.subProduct === 'object' && row.subProduct
       ? (row.subProduct.currency ?? 'NGN')
       : 'NGN';
-  const stockValue = row.currentQuantity * cost;
   const loc = [row.zone, row.aisle, row.shelf, row.bin].filter(Boolean);
 
   return (
@@ -361,71 +367,33 @@ export default function SubProductInventoryDrawer({
                   <Kpi
                     label="On hand"
                     value={row.currentQuantity.toLocaleString()}
+                    packs={packsOf(row.currentQuantity, unitsPerPack)}
                     tone="strong"
                   />
                   <Kpi
                     label="Reserved"
                     value={row.reservedQuantity.toLocaleString()}
+                    packs={packsOf(row.reservedQuantity, unitsPerPack)}
                   />
                   <Kpi
                     label="Available"
                     value={availOf(row).toLocaleString()}
+                    packs={packsOf(availOf(row), unitsPerPack)}
                     tone="accent"
                   />
                 </div>
               </section>
 
-              {/* Pricing */}
-              <section>
-                <SectionTitle>Pricing & value</SectionTitle>
-                <div className="space-y-2 rounded-xl border border-gray-100 p-4">
-                  <PriceRow
-                    label="Cost price"
-                    value={fmtMoney(cost, currency)}
-                    hint={
-                      typeof row.size === 'object' && row.size?.costPrice
-                        ? 'Size-level cost'
-                        : 'Sub-product cost'
-                    }
-                  />
-                  <PriceRow
-                    label="Selling price"
-                    value={fmtMoney(sell, currency)}
-                    hint={
-                      typeof row.size === 'object' && row.size?.sellingPrice
-                        ? 'Size-level price'
-                        : 'Base selling price'
-                    }
-                  />
-                  <div className="flex items-center justify-between border-t border-gray-100 pt-2">
-                    <span className="text-xs text-gray-500">
-                      Margin{' '}
-                      {marginPct !== null && (
-                        <span
-                          className={`ml-1 font-semibold ${margin >= 0 ? 'text-green-600' : 'text-red-500'}`}
-                        >
-                          ({margin >= 0 ? '+' : ''}
-                          {marginPct.toFixed(1)}%)
-                        </span>
-                      )}
-                    </span>
-                    <b
-                      className={`tabular-nums ${margin >= 0 ? 'text-green-700' : 'text-red-600'}`}
-                    >
-                      {fmtMoney(margin, currency)}
-                    </b>
-                  </div>
-                  <div className="flex items-center justify-between border-t border-gray-100 pt-2">
-                    <span className="text-xs text-gray-500">
-                      Stock value{' '}
-                      <span className="text-gray-300">(on hand × cost)</span>
-                    </span>
-                    <b className="tabular-nums text-gray-900">
-                      {fmtMoney(stockValue, currency)}
-                    </b>
-                  </div>
-                </div>
-              </section>
+              <LinePricingSection
+                pricing={pricing}
+                loading={pricingState === 'loading'}
+                failed={pricingState === 'failed'}
+                listCost={cost}
+                listPrice={sell}
+                onHand={row.currentQuantity}
+                unitsPerPack={unitsPerPack}
+                currency={currency}
+              />
 
               {/* Location */}
               <section>
@@ -472,6 +440,9 @@ export default function SubProductInventoryDrawer({
                     </span>
                     <span className="tabular-nums text-gray-500">
                       {b.quantity} units
+                      {packsOf(b.quantity, unitsPerPack)
+                        ? ` (${packsOf(b.quantity, unitsPerPack)})`
+                        : ''}
                     </span>
                     {b.expiryDate && (
                       <span
@@ -493,6 +464,14 @@ export default function SubProductInventoryDrawer({
                 ))}
               </div>
             ))}
+
+          {tab === 'history' && (
+            <CostHistoryList
+              pricing={pricing}
+              currency={currency}
+              unitsPerPack={unitsPerPack}
+            />
+          )}
 
           {tab === 'history' &&
             (movements === null ? (
@@ -528,6 +507,12 @@ export default function SubProductInventoryDrawer({
                             @ ₦{m.unitCost.toLocaleString()}
                           </span>
                         )}
+                        {meta.signed !== '=' &&
+                          packsOf(m.quantity, unitsPerPack) && (
+                            <span className="text-[11px] tabular-nums text-gray-500">
+                              ({packsOf(m.quantity, unitsPerPack)})
+                            </span>
+                          )}
                         <span className="text-xs text-gray-400">
                           bal. {m.balanceAfter}
                         </span>
@@ -647,10 +632,13 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 function Kpi({
   label,
   value,
+  packs,
   tone = 'plain',
 }: {
   label: string;
   value: string;
+  /** "44 packs" / "1 pack + 6"; null when the size has no pack or < 1 pack. */
+  packs?: string | null;
   tone?: 'plain' | 'strong' | 'accent';
 }) {
   const cls =
@@ -665,26 +653,9 @@ function Kpi({
         {label}
       </p>
       <p className={`mt-0.5 text-lg tabular-nums ${cls}`}>{value}</p>
-    </div>
-  );
-}
-
-function PriceRow({
-  label,
-  value,
-  hint,
-}: {
-  label: string;
-  value: string;
-  hint?: string;
-}) {
-  return (
-    <div className="flex items-center justify-between">
-      <span className="text-xs text-gray-500">
-        {label}
-        {hint && <span className="ml-1 text-gray-300">· {hint}</span>}
-      </span>
-      <b className="tabular-nums text-gray-900">{value}</b>
+      {packs && (
+        <p className="text-[11px] tabular-nums text-gray-500">{packs}</p>
+      )}
     </div>
   );
 }

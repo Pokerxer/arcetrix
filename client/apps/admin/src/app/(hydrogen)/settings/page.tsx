@@ -18,6 +18,7 @@ import {
 import SettingsWarehouseCards, {
   WarehouseSettingsSkeleton,
 } from '@/app/shared/warehouses/settings-warehouse-cards';
+import SettingsWarehouseManagers from '@/app/shared/warehouses/settings-warehouse-managers';
 import { purchaseOrderService } from '@/services/purchaseOrder.service';
 import type { PurchaseSettings } from '@/services/purchaseOrder.service';
 import toast from 'react-hot-toast';
@@ -905,6 +906,7 @@ const WAREHOUSE_ANCHORS = [
     label: 'Batches & Expiry',
     icon: <PiWarning size={12} />,
   },
+  { id: 'wh_managers', label: 'Managers', icon: <PiUser size={12} /> },
 ];
 
 const D_WH: WarehouseSettings = {
@@ -1755,6 +1757,11 @@ export default function SettingsPage() {
                   wh={wh}
                   setWhField={setWhField}
                   warehouses={warehouses}
+                  query={search}
+                />
+                <SettingsWarehouseManagers
+                  warehouses={warehouses}
+                  token={token}
                   query={search}
                 />
               </div>

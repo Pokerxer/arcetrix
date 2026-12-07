@@ -27,6 +27,7 @@ import {
   type SortField,
   type SavedSearch,
   computeHierarchicalPivot,
+  OTHERS_SERIES,
 } from '../warehouse-analysis-helpers';
 import { MainChart, StackedChart } from '../warehouse-analysis-charts';
 import { PivotView } from '../warehouse-analysis-pivot';
@@ -163,8 +164,9 @@ export default function WarehouseAnalysis({ warehouseId }: { warehouseId?: strin
       measure,
       prodMeta,
       toBase,
+      sortStack,
     );
-  }, [viewMode, filtered, pivotRowDims, pivotColDims, measure, prodMeta, toBase]);
+  }, [viewMode, filtered, pivotRowDims, pivotColDims, measure, prodMeta, toBase, sortStack]);
 
   // Widget rollups
   const widgetRollups = useMemo(
@@ -258,14 +260,14 @@ export default function WarehouseAnalysis({ warehouseId }: { warehouseId?: strin
     const stack: GroupByKey[] = [];
     if (s.groupBy) stack.push(s.groupBy);
     if (s.groupBy2) stack.push(s.groupBy2);
-    setGroupByStack(stack.length > 0 ? stack : ['warehouse']);
+    setGroupByStack(stack.length > 0 ? stack : [warehouseId ? 'product' : 'warehouse']);
     setMeasure(s.measure);
     // v2 fields restore the whole view; older saves fall back to defaults.
     setSortStack(s.sortStack ?? []);
     if (s.viewMode) setViewMode(s.viewMode);
     if (s.chartType) setChartType(s.chartType);
     setAppliedSearchId(s.id);
-  }, []);
+  }, [warehouseId]);
 
   const deleteSavedSearch = useCallback(
     (id: string) => {
@@ -299,9 +301,11 @@ export default function WarehouseAnalysis({ warehouseId }: { warehouseId?: strin
     // Series keys for the size dimension are exact Size IDs (DRI-17); present
     // them through the computed full identity label. Legacy keys (stored
     // size names) resolve to themselves, byte-identical to before.
-    const seriesPrefix = seriesKey
-      ? ` · ${groupLabel2}: ${multiSeries?.seriesLabels?.[seriesKey] || seriesKey || '—'}`
-      : '';
+    const seriesName =
+      seriesKey === OTHERS_SERIES
+        ? 'Other values'
+        : multiSeries?.seriesLabels?.[seriesKey ?? ''] || seriesKey || '—';
+    const seriesPrefix = seriesKey ? ` · ${groupLabel2}: ${seriesName}` : '';
     const title = `${groupLabel}: ${label}${seriesPrefix}`;
     setDrillData({ rows: list, title });
   }
@@ -334,7 +338,7 @@ export default function WarehouseAnalysis({ warehouseId }: { warehouseId?: strin
   }
 
   return (
-    <div className='mx-8'>
+    <div className={warehouseId ? undefined : 'mx-8'}>
       <AnalysisHeader loading={false} onRefresh={reload} scoped={!!warehouseId} />
 
       <KpiCards kpis={kpis} />
@@ -437,6 +441,7 @@ export default function WarehouseAnalysis({ warehouseId }: { warehouseId?: strin
           setExpandedRows={setExpandedRows}
           setExpandedCols={setExpandedCols}
           onCellClick={(rows, title) => setDrillData({ rows, title })}
+          fallbackRowDim={warehouseId ? 'product' : 'warehouse'}
         />
       ) : (
         <div className="overflow-hidden rounded-2xl border border-[#ece4d6] bg-white shadow-sm">

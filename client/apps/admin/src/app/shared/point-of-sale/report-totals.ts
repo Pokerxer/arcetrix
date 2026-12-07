@@ -11,7 +11,15 @@ export interface ReportLineNetTotals {
 export interface ReportOrderItem extends ReportLineNetTotals {
   name: string;
   sku?: string;
+  productId?: string;
+  analysisProductLabel?: string;
+  subProductId?: string;
+  sizeId?: string;
+  categoryId?: string;
+  subcategoryId?: string;
+  brandId?: string;
   reportCost?: number | null;
+  reportCostEstimated?: boolean;
   reportReturnValue?: number;
   reportTips?: number;
   reportCashRefund?: number;
@@ -60,6 +68,7 @@ export interface ReportOrder {
   analysisDelayMinutes?: number | null;
   analysisSource?: string;
   analysisDestination?: string;
+  analysisDestinationId?: string;
   analysisUrl?: string;
   orderNumber?: string;
   receiptNumber?: string;

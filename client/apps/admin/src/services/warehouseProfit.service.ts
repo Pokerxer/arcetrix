@@ -4,19 +4,38 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
 
 export type ProfitCurrency = 'NGN' | 'USD' | 'EUR' | 'GBP';
 
+export interface WarehouseProfitScope {
+  start: string;
+  end: string;
+  currency: ProfitCurrency;
+}
+
 export interface WarehouseProfitEvent {
   channel: 'sale' | 'transfer';
   documentType: 'pos' | 'salesOrder' | 'transfer';
   documentId: string;
   reference: string;
   destination?: string;
+  destinationId?: string;
   product: string;
+  productId?: string;
+  subproductId?: string;
+  sizeId?: string;
+  taxonomy?: {
+    categoryId?: string;
+    categoryName?: string;
+    subcategoryId?: string;
+    subcategoryName?: string;
+    brandId?: string;
+    brandName?: string;
+  };
   variant: string;
   sku: string;
   date: string;
   quantity: number;
   revenue: number;
   cost: number | null;
+  costEstimated?: boolean;
   eventId?: string;
   invoiced?: boolean;
   gross?: number;
@@ -41,9 +60,9 @@ export interface WarehouseProfitEvent {
 export async function getWarehouseProfitEvents(
   warehouseId: string,
   token: string,
-  scope: { start: string; end: string; currency: ProfitCurrency },
+  scope: WarehouseProfitScope,
   signal?: AbortSignal
-) {
+): Promise<{ events: WarehouseProfitEvent[] }> {
   const params = new URLSearchParams({ ...scope, view: 'workspace' });
   const data = await readWarehouseData<{
     events: (WarehouseProfitEvent & { currency: ProfitCurrency })[];

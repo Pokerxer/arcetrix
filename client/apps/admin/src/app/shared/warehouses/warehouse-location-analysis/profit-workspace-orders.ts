@@ -1,5 +1,6 @@
 import { routes } from '@/config/routes';
 import type { WarehouseProfitEvent } from '@/services/warehouseProfit.service';
+import { warehouseProductIdentity } from '../../point-of-sale/analysis/warehouse-scope';
 import type { ReportOrder } from '../../point-of-sale/report-totals';
 
 const lagosDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' });
@@ -21,11 +22,24 @@ function documentUrl(event: WarehouseProfitEvent) {
   return routes.eCommerce.orderDetails(event.documentId);
 }
 
+function productLabels(events: WarehouseProfitEvent[]) {
+  const labels = new Map<string, { date: number; label: string }>();
+  for (const row of events) {
+    const key = warehouseProductIdentity({ ...row, subProductId: row.subproductId });
+    if (!key) continue;
+    const date = Date.parse(row.date);
+    if (date < (labels.get(key)?.date ?? -Infinity)) continue;
+    labels.set(key, { date, label: [row.product, row.variant].filter(Boolean).join(' · ') });
+  }
+  return labels;
+}
+
 export function toWarehouseAnalysisOrders(
   events: WarehouseProfitEvent[],
   warehouse: { id: string; name?: string }
 ): ReportOrder[] {
   const orders = new Map<string, ReportOrder>();
+  const labels = productLabels(events);
   for (const row of events) {
     const returned =
       row.returnedValue !== undefined || row.quantity < 0 || row.revenue < 0;
@@ -60,6 +74,7 @@ export function toWarehouseAnalysisOrders(
           (row.channel === 'sale'
             ? 'Customer sales'
             : 'Destination unavailable'),
+        analysisDestinationId: row.destinationId || undefined,
         analysisUrl: documentUrl(row),
         total: 0,
         netSales: 0,
@@ -96,8 +111,19 @@ export function toWarehouseAnalysisOrders(
       ? (row.returnedValue ?? Math.max(0, -row.revenue))
       : 0;
     const discountMinor = returned ? 0 : Math.max(0, grossMinor - row.revenue);
+    const productIdentity = warehouseProductIdentity({ ...row, subProductId: row.subproductId });
     order.items!.push({
       name: row.product,
+      productId: row.productId || undefined,
+      analysisProductLabel: productIdentity ? labels.get(productIdentity)?.label : undefined,
+      subProductId: row.subproductId || undefined,
+      sizeId: row.sizeId || undefined,
+      categoryId: row.taxonomy?.categoryId,
+      category: row.taxonomy?.categoryName,
+      subcategoryId: row.taxonomy?.subcategoryId,
+      subcategory: row.taxonomy?.subcategoryName,
+      brandId: row.taxonomy?.brandId,
+      brand: row.taxonomy?.brandName,
       sku: row.sku,
       variant: row.variant,
       quantity: row.quantity,
@@ -107,6 +133,7 @@ export function toWarehouseAnalysisOrders(
       itemSubtotal: revenue,
       grossSubtotal: grossMinor / 100,
       reportCost: row.cost === null ? null : row.cost / 100,
+      reportCostEstimated: row.costEstimated,
       reportReturnValue: returnedMinor / 100,
       reportTips: (row.tips || 0) / 100,
       reportCashRefund: (row.cashRefund || 0) / 100,

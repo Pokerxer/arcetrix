@@ -157,6 +157,16 @@ export function availableQty(r: StockRow): number {
   return Math.max(0, (r.currentQuantity || 0) - (r.reservedQuantity || 0));
 }
 
+/**
+ * Carrying value of a stock line: the server's batch-based `stockValue`
+ * (same figure the Inventory pages show), falling back to on-hand × the next
+ * issue cost only for payloads that predate it.
+ */
+export function rowStockValue(r: StockRow): number {
+  if (typeof r.stockValue === 'number' && Number.isFinite(r.stockValue)) return r.stockValue;
+  return (r.currentQuantity || 0) * (r.costPrice || 0);
+}
+
 export type StockStatus = 'in' | 'low' | 'out';
 
 export function stockStatus(r: StockRow): StockStatus {
@@ -187,6 +197,20 @@ export const EXPIRY_LABEL: Record<ExpiryBucket, string> = {
   none: 'No Expiry',
 };
 
+/** One colour per status/expiry bucket everywhere (charts, pivot, widgets). */
+export const STATUS_COLOR: Record<string, string> = {
+  [STOCK_STATUS_LABEL.in]: '#3d6b5c',
+  [STOCK_STATUS_LABEL.low]: '#c8932c',
+  [STOCK_STATUS_LABEL.out]: '#b20202',
+};
+export const EXPIRY_COLOR: Record<string, string> = {
+  [EXPIRY_LABEL.expired]: '#b20202',
+  [EXPIRY_LABEL.d30]: '#a8512e',
+  [EXPIRY_LABEL.d90]: '#c8932c',
+  [EXPIRY_LABEL.later]: '#3d6b5c',
+  [EXPIRY_LABEL.none]: '#a39e95',
+};
+
 // Ordering used wherever expiry buckets are displayed in a fixed sequence.
 export const EXPIRY_ORDER: ExpiryBucket[] = ['expired', 'd30', 'd90', 'later', 'none'];
 
@@ -207,29 +231,56 @@ export function fmtNaira(v: number): string {
   return `₦${v.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+const SHORT_UNITS: [number, string][] = [
+  [1e12, 'T'],
+  [1e9, 'B'],
+  [1e6, 'M'],
+  [1e3, 'K'],
+];
+
+/** Up to three significant digits, trailing zeros trimmed. */
+function sig3(n: number): string {
+  const digits = n >= 100 ? 0 : n >= 10 ? 1 : 2;
+  return String(Number(n.toFixed(digits)));
+}
+
+/**
+ * Compact magnitude for chart axes, data labels and KPI tiles: 1.22B, 93.1M,
+ * 1.5K, 250. One scale everywhere so a bar label never reads "1220.0M" while
+ * the KPI reads "2.5B", and 1,500 never rounds to "2K".
+ */
+export function fmtShort(v: number): string {
+  if (!Number.isFinite(v) || v === 0) return '0';
+  const sign = v < 0 ? '-' : '';
+  const a = Math.abs(v);
+  // SHORT_UNITS is largest-first; -1 means below 1,000.
+  let i = SHORT_UNITS.findIndex(([div]) => a >= div);
+  if (i === -1) {
+    const small = Number(a.toFixed(a >= 100 ? 0 : 2));
+    if (small < 1000) return `${sign}${small}`;
+    i = SHORT_UNITS.length - 1; // 999.6 rounds up to "1K"
+  }
+  let text = sig3(a / SHORT_UNITS[i][0]);
+  // 999,999 would read "1000K": roll over to the next unit ("1M").
+  if (Number(text) >= 1000 && i > 0) {
+    i -= 1;
+    text = sig3(a / SHORT_UNITS[i][0]);
+  }
+  return `${sign}${text}${SHORT_UNITS[i][1]}`;
+}
+
 export function fmtCompact(v: number): string {
-  if (v >= 1_000_000_000) return `₦${(v / 1_000_000_000).toFixed(1)}B`;
-  if (v >= 1_000_000) return `₦${(v / 1_000_000).toFixed(v >= 10_000_000 ? 1 : 2)}M`;
-  if (v >= 1_000) return `₦${(v / 1_000).toFixed(1)}K`;
-  return `₦${Math.round(v).toLocaleString()}`;
+  const s = fmtShort(v);
+  return s.startsWith('-') ? `-₦${s.slice(1)}` : `₦${s}`;
 }
 
 /** Compact non-currency formatter for unit counts. */
 export function fmtCount(v: number): string {
-  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
-  if (v >= 1_000) return `${(v / 1_000).toFixed(1)}K`;
-  return Math.round(v).toLocaleString();
+  return fmtShort(v);
 }
 
 export function fmtAxisVal(v: number, measure: Measure): string {
-  const sym = CURRENCY_SYMBOLS['NGN'];
-  if (IS_CURRENCY[measure]) {
-    if (v >= 1_000_000) return `${sym}${(v / 1_000_000).toFixed(1)}M`;
-    if (v >= 1_000) return `${sym}${Math.round(v / 1_000)}K`;
-    return `${sym}${v}`;
-  }
-  if (v >= 1_000) return `${Math.round(v / 1_000)}K`;
-  return String(v);
+  return IS_CURRENCY[measure] ? fmtCompact(v) : fmtShort(v);
 }
 
 export function fmtMeasureVal(v: number, measure: Measure): string {
@@ -239,17 +290,9 @@ export function fmtMeasureVal(v: number, measure: Measure): string {
 
 /** Compact data label — guards against NaN reaching a Recharts <LabelList>. */
 export function fmtDataLabel(v: number, measure: Measure): string {
-  if (Number.isNaN(v)) return '';
-  if (!IS_CURRENCY[measure]) {
-    if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
-    if (v >= 1_000) return `${Math.round(v / 1_000)}K`;
-    return String(Math.round(v));
-  }
-  if (v >= 1_000_000) {
-    const sym = CURRENCY_SYMBOLS['NGN'];
-    return `${sym}${(v / 1_000_000).toFixed(v >= 10_000_000 ? 1 : 2)}M`;
-  }
-  return fmtNaira(v);
+  if (!Number.isFinite(v)) return '';
+  if (!IS_CURRENCY[measure]) return fmtShort(v);
+  return Math.abs(v) >= 1_000_000 ? fmtCompact(v) : fmtNaira(v);
 }
 
 export function computeAvg(rows: { value: number }[]): number {
@@ -306,10 +349,13 @@ export function getRowKey(
 ): string {
   const meta = prodMeta[String(r.subProductId)];
   switch (dim) {
+    // Identity is the record id; same-named records must never merge.
     case 'warehouse':
-      return r.warehouseName || 'Unknown Warehouse';
+      return r.warehouseId ? String(r.warehouseId) : r.warehouseName || 'Unknown Warehouse';
     case 'product':
-      return r.productName || r.sku || 'Unknown Product';
+      return r.subProductId
+        ? String(r.subProductId)
+        : r.productName || r.sku || 'Unknown Product';
     case 'product_category':
       return meta?.catName || 'Uncategorized';
     case 'subcategory':
@@ -338,7 +384,63 @@ export function getRowLabel(
   prodMeta: Record<string, ProdMeta>,
 ): string {
   if (dim === 'size') return sizeRowLabel(r);
+  if (dim === 'warehouse') return r.warehouseName || 'Unknown Warehouse';
+  if (dim === 'product') return r.productName || r.sku || 'Unknown Product';
   return getRowKey(r, dim, prodMeta);
+}
+
+/** Extra text that tells two same-named buckets apart (SKU, short id). */
+function labelHint(r: StockRow, dim: GroupByKey, key: string): string {
+  if (dim === 'product' && r.sku) return r.sku;
+  return `#${key.slice(-4)}`;
+}
+
+/**
+ * Display labels for one dimension's keys. Unique names stay as-is; names
+ * shared by different keys get a distinguishing suffix so chart categories,
+ * legends and pivot headers never show two identical entries.
+ */
+export function distinctLabels(
+  firstRows: Map<string, StockRow>,
+  dim: GroupByKey,
+  prodMeta: Record<string, ProdMeta>,
+): Record<string, string> {
+  const base = new Map<string, string>();
+  const counts = new Map<string, number>();
+  firstRows.forEach((r, key) => {
+    const label = getRowLabel(r, dim, prodMeta);
+    base.set(key, label);
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  });
+  const out: Record<string, string> = {};
+  base.forEach((label, key) => {
+    out[key] =
+      (counts.get(label) ?? 0) > 1 ? `${label} · ${labelHint(firstRows.get(key)!, dim, key)}` : label;
+  });
+  return out;
+}
+
+// ── Natural order for ordinal dimensions ──────────────────────────────────────
+
+const NATURAL_ORDER: Partial<Record<GroupByKey, string[]>> = {
+  stock_status: ['in', 'low', 'out'].map((k) => STOCK_STATUS_LABEL[k as StockStatus]),
+  expiry: EXPIRY_ORDER.map((k) => EXPIRY_LABEL[k]),
+};
+
+/** True for dimensions whose buckets have an inherent order (status, expiry). */
+export function isOrdinalDim(dim: GroupByKey): boolean {
+  return dim in NATURAL_ORDER;
+}
+
+/**
+ * Orders bucket keys for display: ordinal dimensions keep their natural
+ * sequence (Expired → No Expiry, In → Out); every other dimension is largest
+ * value first.
+ */
+export function orderKeys(keys: string[], dim: GroupByKey, valueOf: (k: string) => number): string[] {
+  const natural = NATURAL_ORDER[dim];
+  if (natural) return [...keys].sort((a, b) => natural.indexOf(a) - natural.indexOf(b));
+  return [...keys].sort((a, b) => valueOf(b) - valueOf(a));
 }
 
 // ── Filtering ──────────────────────────────────────────────────────────────────
@@ -356,7 +458,7 @@ export function applyFilters(
     r = r.filter((row) =>
       states.some((key) =>
         key === 'in_stock'
-          ? (row.currentQuantity || 0) > 0
+          ? stockStatus(row) === 'in'
           : key === 'low_stock'
             ? stockStatus(row) === 'low'
             : stockStatus(row) === 'out',
@@ -435,10 +537,7 @@ export function aggregateMeasure(
 ): number {
   switch (measure) {
     case 'stock_value':
-      return rows.reduce(
-        (s, r) => s + toBase((r.currentQuantity || 0) * (r.costPrice || 0), BASE_CURRENCY),
-        0,
-      );
+      return rows.reduce((s, r) => s + toBase(rowStockValue(r), BASE_CURRENCY), 0);
     case 'on_hand_qty':
       return rows.reduce((s, r) => s + (r.currentQuantity || 0), 0);
     case 'available_qty':
@@ -493,24 +592,42 @@ export function computeGroupData(
   toBase: (amount: number, currency: string) => number,
   sortStack: SortCriterion[],
 ): GroupRow[] {
-  const groups: Record<string, StockRow[]> = {};
+  const groups = new Map<string, StockRow[]>();
   rows.forEach((r) => {
     const key = getRowKey(r, groupBy, prodMeta);
-    (groups[key] ||= []).push(r);
+    const list = groups.get(key);
+    if (list) list.push(r);
+    else groups.set(key, [r]);
   });
+  const firstRows = new Map(Array.from(groups, ([k, list]) => [k, list[0]]));
+  const labels = distinctLabels(firstRows, groupBy, prodMeta);
 
-  const out: GroupRow[] = Object.entries(groups).map(([key, list]) => ({
-    label: getRowLabel(list[0], groupBy, prodMeta),
+  const out: GroupRow[] = Array.from(groups, ([key, list]) => ({
+    label: labels[key],
     isoKey: key,
     value: aggregateMeasure(list, measure, toBase),
     orders: list.length,
     orderList: list,
   }));
 
+  if (sortStack.length === 0 && isOrdinalDim(groupBy)) {
+    const byKey = new Map(out.map((g) => [g.isoKey, g]));
+    return orderKeys(Array.from(byKey.keys()), groupBy, (k) => byKey.get(k)!.value).map(
+      (k) => byKey.get(k)!,
+    );
+  }
   return applySortStack(out, sortStack, (r) => r.value);
 }
 
 // ── Two-level grouping ───────────────────────────────────────────────────────
+
+export interface MultiSeriesResult {
+  rows: GroupRow2[];
+  series: string[];
+  /** Series-key → display label (size keys are Size IDs; labels are full). */
+  seriesLabels: Record<string, string>;
+  orderMap: Record<string, Record<string, StockRow[]>>;
+}
 
 export function computeMultiSeries(
   rows: StockRow[],
@@ -520,35 +637,31 @@ export function computeMultiSeries(
   prodMeta: Record<string, ProdMeta>,
   toBase: (amount: number, currency: string) => number,
   sortStack: SortCriterion[],
-): {
-  rows: GroupRow2[];
-  series: string[];
-  /** Series-key → display label (size keys are Size IDs; labels are full). */
-  seriesLabels: Record<string, string>;
-  orderMap: Record<string, Record<string, StockRow[]>>;
-} {
+): MultiSeriesResult {
   const orderMap: Record<string, Record<string, StockRow[]>> = {};
-  const seriesSet = new Set<string>();
-  const seriesLabels: Record<string, string> = {};
-  const g1Order: string[] = [];
+  const g1First = new Map<string, StockRow>();
+  const g2First = new Map<string, StockRow>();
+  const g2Rows = new Map<string, StockRow[]>();
 
   rows.forEach((r) => {
     const g1 = getRowKey(r, groupBy, prodMeta);
     const g2 = getRowKey(r, groupBy2, prodMeta);
-    seriesSet.add(g2);
-    if (!seriesLabels[g2]) seriesLabels[g2] = getRowLabel(r, groupBy2, prodMeta);
-    if (!orderMap[g1]) {
-      orderMap[g1] = {};
-      g1Order.push(g1);
-    }
-    (orderMap[g1][g2] ||= []).push(r);
+    if (!g1First.has(g1)) g1First.set(g1, r);
+    if (!g2First.has(g2)) g2First.set(g2, r);
+    (g2Rows.get(g2) ?? g2Rows.set(g2, []).get(g2)!).push(r);
+    ((orderMap[g1] ||= {})[g2] ||= []).push(r);
   });
 
-  const series = Array.from(seriesSet).sort();
+  const rowLabels = distinctLabels(g1First, groupBy, prodMeta);
+  const seriesLabels = distinctLabels(g2First, groupBy2, prodMeta);
+  const seriesTotals = new Map(
+    Array.from(g2Rows, ([k, list]) => [k, aggregateMeasure(list, measure, toBase)]),
+  );
+  const series = orderKeys(Array.from(g2Rows.keys()), groupBy2, (k) => seriesTotals.get(k) ?? 0);
 
-  const outRows: GroupRow2[] = g1Order.map((g1) => {
+  const outRows: GroupRow2[] = Array.from(g1First.keys()).map((g1) => {
     const row: GroupRow2 = {
-      label: getLabelForFirstRow(orderMap[g1], groupBy, prodMeta),
+      label: rowLabels[g1],
       isoKey: g1,
       __total__: 0,
       orders: 0,
@@ -559,25 +672,66 @@ export function computeMultiSeries(
       row.orderList.push(...list);
       const val = aggregateMeasure(list, measure, toBase);
       row[s] = val;
-      row.__total__ += val;
     });
+    // Total over the whole bucket: non-additive measures (SKU count) must not
+    // be the sum of their series.
+    row.__total__ = aggregateMeasure(row.orderList, measure, toBase);
     row.orders = row.orderList.length;
     return row;
   });
 
-  const sortedRows = applySortStack(outRows, sortStack, (r) => r.__total__);
+  let sortedRows: GroupRow2[];
+  if (sortStack.length === 0 && isOrdinalDim(groupBy)) {
+    const byKey = new Map(outRows.map((r) => [r.isoKey, r]));
+    sortedRows = orderKeys(Array.from(byKey.keys()), groupBy, () => 0).map((k) => byKey.get(k)!);
+  } else {
+    sortedRows = applySortStack(outRows, sortStack, (r) => r.__total__);
+  }
   return { rows: sortedRows, series, seriesLabels, orderMap };
 }
 
-/** Display label for the first row of a bucket's rows (labels are consistent
- *  within an identity bucket — same Size ID ⇒ same identity fields). */
-function getLabelForFirstRow(
-  buckets: Record<string, StockRow[]>,
-  dim: GroupByKey,
-  prodMeta: Record<string, ProdMeta>,
-): string {
-  const first = Object.values(buckets).find((list) => list.length > 0)?.[0];
-  return first ? getRowLabel(first, dim, prodMeta) : 'Unknown';
+export const OTHERS_SERIES = '__others__';
+
+/**
+ * Colour for a chart bucket/series: status and expiry buckets keep their
+ * meaning colour (green = in stock, red = out/expired); the folded "others"
+ * series is neutral grey; everything else cycles the palette by position.
+ */
+export function bucketColor(key: string, index: number): string {
+  if (key === OTHERS_SERIES || key === '__others__') return '#b8b0a4';
+  return STATUS_COLOR[key] ?? EXPIRY_COLOR[key] ?? PALETTE[index % PALETTE.length];
+}
+
+/**
+ * Caps the number of series a chart draws: the `max - 1` largest series stay,
+ * the rest fold into one "N others" series (values, drill rows and labels all
+ * merged) so stacked bars and legends stay readable. Tables use the full set.
+ */
+export function limitSeries(multi: MultiSeriesResult, max: number): MultiSeriesResult {
+  if (multi.series.length <= max) return multi;
+  const keep = multi.series.slice(0, max - 1);
+  const folded = multi.series.slice(max - 1);
+  const orderMap: MultiSeriesResult['orderMap'] = {};
+  const rows = multi.rows.map((r) => {
+    const next: GroupRow2 = { ...r };
+    const buckets = multi.orderMap[r.isoKey] ?? {};
+    const merged: StockRow[] = [];
+    let othersValue = 0;
+    folded.forEach((s) => {
+      othersValue += (r[s] as number) ?? 0;
+      merged.push(...(buckets[s] ?? []));
+      delete next[s];
+    });
+    next[OTHERS_SERIES] = othersValue;
+    orderMap[r.isoKey] = { ...buckets, [OTHERS_SERIES]: merged };
+    return next;
+  });
+  return {
+    rows,
+    series: [...keep, OTHERS_SERIES],
+    seriesLabels: { ...multi.seriesLabels, [OTHERS_SERIES]: `${folded.length} others` },
+    orderMap,
+  };
 }
 
 // ── Hierarchical pivot (Odoo-style) ─────────────────────────────────────────────
@@ -587,8 +741,13 @@ export interface HierPivotResult {
   colVals0: string[];
   /** Pivot-value key → display label ('size' keys are Size IDs; labels full). */
   keyLabels: Record<string, string>;
+  /** Level-1 children of each top row/column key (kept for older callers). */
   subRowValsMap: Record<string, string[]>;
   subColValsMap: Record<string, string[]>;
+  /** Ordered child keys under a row path, at any depth ([] at the leaves). */
+  rowChildren: (path: string[]) => string[];
+  /** Ordered child keys under a column path, at any depth. */
+  colChildren: (path: string[]) => string[];
   getValue: (rowPath: string[], colPath: string[]) => number;
   getOrderCount: (rowPath: string[], colPath: string[]) => number;
   getOrders: (rowPath: string[], colPath: string[]) => StockRow[];
@@ -605,119 +764,113 @@ export function computeHierarchicalPivot(
   measure: Measure,
   prodMeta: Record<string, ProdMeta>,
   toBase: (amount: number, currency: string) => number,
+  /** The chart Sort menu; orders pivot ROWS at every level (columns keep the default). */
+  sortStack: SortCriterion[] = [],
 ): HierPivotResult | null {
   if (rowDims.length === 0) return null;
 
   // Each cache cell holds the deduped set of rows whose key paths cover it.
   const cache = new Map<string, Map<string, StockRow>>();
   const numCache = new Map<string, number>();
-  const keyLabels: Record<string, string> = {};
+  const pathKey = (path: string[]) => path.join('\x00');
+  const cacheKey = (rPath: string[], cPath: string[]) => pathKey(rPath) + '\x01' + pathKey(cPath);
 
-  const cacheKey = (rPath: string[], cPath: string[]) =>
-    rPath.join('\x00') + '\x01' + cPath.join('\x00');
+  // Children per path prefix, in first-seen order (ordered below).
+  const rowKids = new Map<string, Set<string>>();
+  const colKids = new Map<string, Set<string>>();
+  // First row per (dimension, key) for labelling.
+  const firstByDim = new Map<GroupByKey, Map<string, StockRow>>();
 
-  const addToCache = (rPath: string[], cPath: string[], r: StockRow) => {
-    const k = cacheKey(rPath, cPath);
-    let e = cache.get(k);
-    if (!e) {
-      e = new Map();
-      cache.set(k, e);
-    }
-    e.set(r._id, r);
+  const note = (dim: GroupByKey, key: string, r: StockRow) => {
+    const m = firstByDim.get(dim) ?? firstByDim.set(dim, new Map()).get(dim)!;
+    if (!m.has(key)) m.set(key, r);
   };
-
-  const rValSets: Set<string>[] = rowDims.map(() => new Set<string>());
-  const cValSets: Set<string>[] = colDims.map(() => new Set<string>());
-  const subRVals = new Map<string, Set<string>>();
-  const subCVals = new Map<string, Set<string>>();
+  const addChildren = (kids: Map<string, Set<string>>, keys: string[]) => {
+    for (let i = 0; i < keys.length; i++) {
+      const parent = pathKey(keys.slice(0, i));
+      (kids.get(parent) ?? kids.set(parent, new Set()).get(parent)!).add(keys[i]);
+    }
+  };
 
   rows.forEach((r) => {
     const rKeys = rowDims.map((d) => getRowKey(r, d, prodMeta));
     const cKeys = colDims.map((d) => getRowKey(r, d, prodMeta));
-    const rLbls = rowDims.map((d) => getRowLabel(r, d, prodMeta));
-    const cLbls = colDims.map((d) => getRowLabel(r, d, prodMeta));
-
-    rKeys.forEach((k, i) => {
-      rValSets[i]?.add(k);
-      if (keyLabels[k] == null) keyLabels[k] = rLbls[i];
-    });
-    cKeys.forEach((k, i) => {
-      cValSets[i]?.add(k);
-      if (keyLabels[k] == null) keyLabels[k] = cLbls[i];
-    });
-    if (rKeys.length >= 2) {
-      if (!subRVals.has(rKeys[0])) subRVals.set(rKeys[0], new Set());
-      subRVals.get(rKeys[0])!.add(rKeys[1]);
-    }
-    if (cKeys.length >= 2) {
-      if (!subCVals.has(cKeys[0])) subCVals.set(cKeys[0], new Set());
-      subCVals.get(cKeys[0])!.add(cKeys[1]);
-    }
-
+    rKeys.forEach((k, i) => note(rowDims[i], k, r));
+    cKeys.forEach((k, i) => note(colDims[i], k, r));
+    addChildren(rowKids, rKeys);
+    addChildren(colKids, cKeys);
     for (let ri = 0; ri <= rKeys.length; ri++) {
       for (let ci = 0; ci <= cKeys.length; ci++) {
-        addToCache(rKeys.slice(0, ri), cKeys.slice(0, ci), r);
+        const k = cacheKey(rKeys.slice(0, ri), cKeys.slice(0, ci));
+        (cache.get(k) ?? cache.set(k, new Map()).get(k)!).set(r._id, r);
       }
     }
   });
 
+  const keyLabels: Record<string, string> = {};
+  firstByDim.forEach((m, dim) => Object.assign(keyLabels, distinctLabels(m, dim, prodMeta)));
+
   const getVal = (rowPath: string[], colPath: string[]): number => {
     const k = cacheKey(rowPath, colPath);
-    if (numCache.has(k)) return numCache.get(k)!;
+    const hit = numCache.get(k);
+    if (hit !== undefined) return hit;
     const e = cache.get(k);
-    if (!e) {
-      numCache.set(k, 0);
-      return 0;
-    }
-    const val = aggregateMeasure(Array.from(e.values()), measure, toBase);
+    const val = e ? aggregateMeasure(Array.from(e.values()), measure, toBase) : 0;
     numCache.set(k, val);
     return val;
   };
 
-  const getOrderCount = (rowPath: string[], colPath: string[]): number =>
-    cache.get(cacheKey(rowPath, colPath))?.size ?? 0;
+  const ordered = new Map<string, string[]>();
+  const childrenOf = (axis: 'r' | 'c', path: string[]): string[] => {
+    const dims = axis === 'r' ? rowDims : colDims;
+    const dim = dims[path.length];
+    if (!dim) return [];
+    const memo = `${axis}${pathKey(path)}`;
+    const hit = ordered.get(memo);
+    if (hit) return hit;
+    const kids = Array.from((axis === 'r' ? rowKids : colKids).get(pathKey(path)) ?? []);
+    const val = (k: string) =>
+      axis === 'r' ? getVal([...path, k], []) : getVal([], [...path, k]);
+    const out =
+      axis === 'r' && sortStack.length > 0
+        ? [...kids].sort((a, b) => {
+            for (const { field, dir } of sortStack) {
+              const pa = [...path, a];
+              const pb = [...path, b];
+              const cmp =
+                field === 'value'
+                  ? getVal(pa, []) - getVal(pb, [])
+                  : field === 'lines'
+                    ? (cache.get(cacheKey(pa, []))?.size ?? 0) - (cache.get(cacheKey(pb, []))?.size ?? 0)
+                    : (keyLabels[a] ?? a).localeCompare(keyLabels[b] ?? b);
+              if (cmp !== 0) return dir === 'asc' ? cmp : -cmp;
+            }
+            return 0;
+          })
+        : orderKeys(kids, dim, val);
+    ordered.set(memo, out);
+    return out;
+  };
+  const rowChildren = (path: string[]) => childrenOf('r', path);
+  const colChildren = (path: string[]) => childrenOf('c', path);
 
-  const getOrders = (rowPath: string[], colPath: string[]): StockRow[] =>
-    Array.from(cache.get(cacheKey(rowPath, colPath))?.values() ?? []);
-
-  const rowVals0 = Array.from(rValSets[0] ?? []);
-  const colVals0 = Array.from(cValSets[0] ?? []);
+  const rowVals0 = rowChildren([]);
+  const colVals0 = colChildren([]);
   const rowTotals: Record<string, number> = {};
   const colTotals: Record<string, number> = {};
-  rowVals0.forEach((k) => {
-    rowTotals[k] = getVal([k], []);
-  });
-  colVals0.forEach((k) => {
-    colTotals[k] = getVal([], [k]);
-  });
-
-  rowVals0.sort((a, b) => rowTotals[b] - rowTotals[a]);
-  if (colDims[0]) colVals0.sort((a, b) => colTotals[b] - colTotals[a]);
+  rowVals0.forEach((k) => (rowTotals[k] = getVal([k], [])));
+  colVals0.forEach((k) => (colTotals[k] = getVal([], [k])));
 
   const subRowValsMap: Record<string, string[]> = {};
-  rowVals0.forEach((rk) => {
-    const vals = Array.from(subRVals.get(rk) ?? []);
-    vals.sort((a, b) => getVal([rk, b], []) - getVal([rk, a], []));
-    subRowValsMap[rk] = vals;
-  });
+  rowVals0.forEach((rk) => (subRowValsMap[rk] = rowChildren([rk])));
   const subColValsMap: Record<string, string[]> = {};
-  colVals0.forEach((ck) => {
-    const vals = Array.from(subCVals.get(ck) ?? []);
-    vals.sort((a, b) => getVal([], [ck, b]) - getVal([], [ck, a]));
-    subColValsMap[ck] = vals;
-  });
+  colVals0.forEach((ck) => (subColValsMap[ck] = colChildren([ck])));
 
-  const grandTotal = getVal([], []);
   let maxCellVal = 0;
-  rowVals0.forEach((rk) =>
-    colVals0.forEach((ck) => {
-      maxCellVal = Math.max(maxCellVal, getVal([rk], [ck]));
-    }),
-  );
-  if (colVals0.length === 0)
-    rowVals0.forEach((rk) => {
-      maxCellVal = Math.max(maxCellVal, rowTotals[rk]);
-    });
+  rowVals0.forEach((rk) => {
+    if (colVals0.length === 0) maxCellVal = Math.max(maxCellVal, rowTotals[rk]);
+    colVals0.forEach((ck) => (maxCellVal = Math.max(maxCellVal, getVal([rk], [ck]))));
+  });
 
   return {
     rowVals0,
@@ -725,12 +878,15 @@ export function computeHierarchicalPivot(
     keyLabels,
     subRowValsMap,
     subColValsMap,
+    rowChildren,
+    colChildren,
     getValue: getVal,
-    getOrderCount,
-    getOrders,
+    getOrderCount: (rowPath, colPath) => cache.get(cacheKey(rowPath, colPath))?.size ?? 0,
+    getOrders: (rowPath, colPath) =>
+      Array.from(cache.get(cacheKey(rowPath, colPath))?.values() ?? []),
     rowTotals,
     colTotals,
-    grandTotal,
+    grandTotal: getVal([], []),
     maxCellVal,
   };
 }
@@ -764,7 +920,8 @@ export function computeKpis(
   let riskValue = 0;
   const skus = new Set<string>();
   rows.forEach((r) => {
-    value += toBase((r.currentQuantity || 0) * (r.costPrice || 0), 'NGN');
+    const lineValue = toBase(rowStockValue(r), 'NGN');
+    value += lineValue;
     onHand += r.currentQuantity || 0;
     available += availableQty(r);
     if ((r.currentQuantity || 0) > 0) skus.add(String(r.subProductId));
@@ -773,7 +930,7 @@ export function computeKpis(
     if (st === 'out') outLines += 1;
     const eb = expiryBucket(r);
     if (eb === 'expired' || eb === 'd30' || eb === 'd90')
-      riskValue += toBase((r.currentQuantity || 0) * (r.costPrice || 0), 'NGN');
+      riskValue += lineValue;
   });
   const lineTotal = rows.length || 1;
   return {

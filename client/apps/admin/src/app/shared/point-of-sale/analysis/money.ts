@@ -25,6 +25,7 @@ export function useAnalysisMoney() {
     const fmtAxisVal = (value: number, measure: Measure) => {
       if (measure === 'delay_validation') return `${value.toFixed(1)}m`;
       if (measure === 'margin') return `${value.toFixed(1)}%`;
+      if (measure === 'product_qty') return value.toLocaleString('en-NG', { maximumFractionDigits: 6 });
       if (IS_CURRENCY[measure]) return fmtCompact(value);
       return value >= 1000 ? `${Math.round(value / 1000)}K` : String(value);
     };
@@ -35,6 +36,7 @@ export function useAnalysisMoney() {
         return `${value.toFixed(1)}m`;
       }
       if (measure === 'margin') return `${value.toFixed(1)}%`;
+      if (measure === 'product_qty') return value.toLocaleString('en-NG', { maximumFractionDigits: 6 });
       return IS_CURRENCY[measure]
         ? formatCurrency(value)
         : String(Math.round(value));

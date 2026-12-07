@@ -12,6 +12,7 @@ import {
 import type { StockRow } from '@/services/warehouseStock.service';
 import {
   fmtNaira,
+  rowStockValue,
   fmtCount,
   availableQty,
   stockStatus,
@@ -70,7 +71,8 @@ function SortIcon({
   );
 }
 
-const rowValue = (r: StockRow) => (r.currentQuantity || 0) * (r.costPrice || 0);
+// Same carrying value as the charts, pivot and KPIs.
+const rowValue = (r: StockRow) => rowStockValue(r);
 
 /**
  * Discrete colour dot on drill rows (pos-size-color POSColorDot pattern,

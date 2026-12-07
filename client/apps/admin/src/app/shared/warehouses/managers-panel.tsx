@@ -1,12 +1,13 @@
 'use client';
 
-// app/shared/warehouses/warehouse-detail/managers-panel.tsx
-// Manager picker for this location. Fetches the tenant's own staff once on
+// app/shared/warehouses/managers-panel.tsx
+// Manager picker for one location, shown in /settings → Warehouses → Managers. Fetches the tenant's own staff once on
 // mount from GET /api/employees (tenant owner/admin, tenant taken from the
 // session — the same guard as the managers PATCH; /api/users is platform-admin
 // only and denied tenant owners), and lets an admin tick who manages it. Saving replaces
 // the whole list via PATCH /api/warehouses/:id/managers and asks the parent
 // to refetch so the rest of the screen reflects the new manager set.
+// `embedded` drops the card chrome and title when a parent card supplies them.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
@@ -28,10 +29,13 @@ export default function ManagersPanel({
   warehouse,
   token,
   onChanged,
+  embedded = false,
 }: {
   warehouse: Warehouse;
   token: string;
-  onChanged: () => void;
+  /** Called with the saved location (managers populated) after a save. */
+  onChanged: (updated?: Warehouse) => void;
+  embedded?: boolean;
 }) {
   const [users, setUsers] = useState<StaffRow[] | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -85,9 +89,9 @@ export default function ManagersPanel({
   const save = async () => {
     setSaving(true);
     try {
-      await warehouseService.setManagers(warehouse._id, [...selected], token);
+      const res = await warehouseService.setManagers(warehouse._id, [...selected], token);
       toast.success('Managers updated');
-      onChanged();
+      onChanged(res?.data);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Failed to save managers');
     } finally {
@@ -96,10 +100,14 @@ export default function ManagersPanel({
   };
 
   return (
-    <section className="rounded-2xl border border-[#ece4d6] bg-white px-5 py-4 shadow-sm">
+    <section className={embedded ? '' : 'rounded-2xl border border-[#ece4d6] bg-white px-5 py-4 shadow-sm'}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <PiUsersBold className="h-5 w-5 text-gray-400" />
-        <h2 className="mr-auto font-bold text-gray-900">Warehouse managers</h2>
+        {!embedded && <PiUsersBold className="h-5 w-5 text-gray-400" />}
+        {embedded ? (
+          <span className="mr-auto" />
+        ) : (
+          <h2 className="mr-auto font-bold text-gray-900">Warehouse managers</h2>
+        )}
         <div className="relative">
           <PiMagnifyingGlassBold className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
           <input

@@ -35,6 +35,7 @@ import {
   type ReportOrderCustomer,
   type ReportOrderItem,
 } from '../report-totals';
+import { analysisProductMeta, warehouseProductIdentity } from './warehouse-scope';
 
 export type GroupByKey =
   | 'cashier'
@@ -293,8 +294,9 @@ export function applyMeasure(measure: Measure, scope: MeasureScope): number {
       return scopeProfit(scope);
 
     case 'margin': {
-      const profit = scopeProfit(scope);
-      const revenue = scopeRevenue(scope);
+      const lines = sumLines(items);
+      const profit = lines.profit;
+      const revenue = scopeRevenue(scope) - (orders.some(order => order.analysisSource) ? lines.uncostedRevenue : 0);
       return revenue > 0 ? (profit / revenue) * 100 : 0;
     }
 
@@ -387,11 +389,13 @@ export function paymentAttribution(order: PaymentMethodOrder): PaymentAttributio
  * and all three need to bucket identically.
  */
 export interface DimOrder {
+  items?: ReportOrderItem[];
   analysisDay?: string;
   analysisReturn?: boolean;
   analysisDelayMinutes?: number | null;
   analysisSource?: string;
   analysisDestination?: string;
+  analysisDestinationId?: string;
   placedAt?: string;
   createdAt?: string;
   paymentMethod?: string;
@@ -400,12 +404,14 @@ export interface DimOrder {
   session?: { terminalType?: string } | null;
 }
 
-export interface DimItem {
-  name?: string;
-  variant?: string;
-}
+export type DimItem = Partial<Pick<ReportOrderItem,
+  'name' | 'variant' | 'productId' | 'subProductId' | 'sizeId' | 'analysisProductLabel' | 'categoryId' | 'category' | 'subcategoryId' | 'subcategory' | 'brandId' | 'brand'
+>>;
 
 export interface DimProdMeta {
+  catId?: string;
+  subCatId?: string;
+  brandId?: string;
   catName?: string;
   subCatName?: string;
   brandName?: string;
@@ -420,9 +426,20 @@ export function getQuarter(d: Date): number {
   return Math.floor(d.getMonth() / 3) + 1;
 }
 
+function identityKey(label: string, id?: string): string {
+  return id ? `${label}\u001f${id}` : label;
+}
+
+export function dimensionLabel(key: string): string {
+  return key.split('\u001f', 1)[0];
+}
+
 export function getOrderDimKey(o: DimOrder, dim: GroupByKey): string {
+  if (dim === 'warehouse') return o.items?.find(item => item.warehouse?.name)?.warehouse?.name || 'No warehouse';
   if (dim === 'report_source') return o.analysisSource || 'Unknown';
-  if (dim === 'report_destination') return o.analysisDestination || 'No destination';
+  if (dim === 'report_destination') {
+    return identityKey(o.analysisDestination || 'No destination', o.analysisDestinationId);
+  }
   if (dim === 'cashier') {
     const s = o.posStaff;
     return s ? s.posName || `${s.firstName ?? ''} ${s.lastName ?? ''}`.trim() || 'Unknown' : 'Unknown';
@@ -455,8 +472,11 @@ export function getItemDimKey(
   prodMeta: Record<string, DimProdMeta>
 ): string {
   const name = item.name ?? '';
-  if (dim === 'product') return item.variant ? `${name} · ${item.variant}` : name;
-  const m = prodMeta[name];
+  if (dim === 'product') {
+    const label = item.analysisProductLabel || (item.variant ? `${name} · ${item.variant}` : name);
+    return identityKey(label, warehouseProductIdentity(item));
+  }
+  const m = analysisProductMeta({ ...item, name }, prodMeta);
   if (dim === 'product_category') return m?.catName || 'Unknown';
   if (dim === 'subcategory') return m?.subCatName || m?.catName || 'Unknown';
   if (dim === 'brand') return m?.brandName || 'Unknown';
@@ -499,6 +519,7 @@ export function computeKpis(orders: ScopeOrder[]): AnalysisKpis {
   const discounts = active.reduce((s, o) => s + totalDiscount(o), 0);
   const tax = active.reduce((s, o) => s + taxCollected(o), 0);
   const lines = sumLines(active.flatMap((o) => o.items || []));
+  const marginRevenue = totalRevenue - (active.some(order => order.analysisSource) ? lines.uncostedRevenue : 0);
   const customers = countCustomers(booked.filter(o => o.analysisSource !== 'Warehouse transfers'));
   const totalRefunds = active.reduce((s, o) => s + returnDeduction(o), 0);
 
@@ -520,7 +541,7 @@ export function computeKpis(orders: ScopeOrder[]): AnalysisKpis {
     totalTips: active.reduce((s, o) => s + tipAmount(o), 0),
     totalRounding: active.reduce((s, o) => s + roundingAmount(o), 0),
     totalProfit: lines.profit,
-    marginPct: totalRevenue > 0 ? (lines.profit / totalRevenue) * 100 : 0,
+    marginPct: marginRevenue > 0 ? (lines.profit / marginRevenue) * 100 : 0,
     uncostedRevenue: lines.uncostedRevenue,
     uncostedLines: lines.uncostedLines,
     uniqueCustomers: customers.unique,

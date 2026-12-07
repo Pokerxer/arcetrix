@@ -26,6 +26,9 @@ import {
   fmtMeasureVal,
   computeAvg,
   formatG1Label,
+  limitSeries,
+  bucketColor,
+  OTHERS_SERIES,
   ALL_GROUP_ITEMS,
   type GroupRow,
   type GroupRow2,
@@ -273,7 +276,7 @@ function TableView({
                   <span className="flex items-center gap-2">
                     <span
                       className="h-2.5 w-2.5 shrink-0 rounded-full"
-                      style={{ background: PALETTE[i % PALETTE.length] }}
+                      style={{ background: bucketColor(row.isoKey, i) }}
                     />
                     <span className="font-medium text-gray-900">{row.label}</span>
                   </span>
@@ -322,6 +325,7 @@ function PieView({
   measure: Measure;
   onSliceClick: (label: string, orders: StockRow[]) => void;
 }) {
+  const total = data.reduce((s, r) => s + Math.max(0, r.value), 0);
   return (
     <div className="px-3 py-4" style={{ height: 420 }}>
       <div className="flex h-full gap-4">
@@ -339,11 +343,15 @@ function PieView({
                 paddingAngle={2}
                 onClick={(_, index) => onSliceClick(data[index].label, data[index].orderList)}
               >
-                {data.map((_, i) => (
-                  <Cell key={i} fill={PALETTE[i % PALETTE.length]} className="cursor-pointer" />
+                {data.map((row, i) => (
+                  <Cell key={i} fill={bucketColor(row.isoKey, i)} className="cursor-pointer" />
                 ))}
               </Pie>
-              <Tooltip formatter={(v: number) => fmtMeasureVal(v, measure)} />
+              <Tooltip
+                formatter={(v: number) => [
+                  `${fmtMeasureVal(v, measure)}${total > 0 ? ` (${((v / total) * 100).toFixed(1)}%)` : ''}`,
+                ]}
+              />
             </PieChart>
           </ResponsiveContainer>
         </div>
@@ -358,12 +366,19 @@ function PieView({
               <span className="flex items-center gap-1.5 truncate">
                 <span
                   className="h-2.5 w-2.5 shrink-0 rounded-full"
-                  style={{ background: PALETTE[i % PALETTE.length] }}
+                  style={{ background: bucketColor(row.isoKey, i) }}
                 />
                 <span className="truncate text-gray-700">{row.label}</span>
               </span>
-              <span className="shrink-0 font-medium tabular-nums text-gray-900">
-                {fmtMeasureVal(row.value, measure)}
+              <span className="shrink-0 text-right tabular-nums">
+                <span className="font-medium text-gray-900">
+                  {fmtMeasureVal(row.value, measure)}
+                </span>
+                {total > 0 && (
+                  <span className="ml-1.5 text-gray-400">
+                    {((Math.max(0, row.value) / total) * 100).toFixed(1)}%
+                  </span>
+                )}
               </span>
             </button>
           ))}
@@ -421,7 +436,10 @@ function LineView({
             <XAxis
               dataKey="label"
               tick={{ fontSize: 11, fill: '#a39e95' }}
-              interval="preserveStartEnd"
+              interval={0}
+              angle={data.length > 6 ? -35 : 0}
+              textAnchor={data.length > 6 ? 'end' : 'middle'}
+              height={data.length > 6 ? 90 : 30}
             />
             <YAxis
               tick={{ fontSize: 11, fill: '#a39e95' }}
@@ -510,12 +528,12 @@ function BarView({
   return (
     <div className="px-3 py-4" style={{ height }}>
       <ResponsiveContainer width="100%" height={height - 32}>
-        <BarChart data={data} layout="vertical" margin={{ top: 8, right: 80, bottom: 8, left: 8 }}>
+        <BarChart data={data} layout="vertical" margin={{ top: 24, right: 80, bottom: 8, left: 8 }}>
           <defs>
             {data.map((_, i) => (
               <linearGradient key={i} id={`bv-grad-${i}`} x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stopColor={PALETTE[i % PALETTE.length]} stopOpacity={0.65} />
-                <stop offset="100%" stopColor={PALETTE[i % PALETTE.length]} stopOpacity={1} />
+                <stop offset="0%" stopColor={bucketColor(data[i].isoKey, i)} stopOpacity={0.65} />
+                <stop offset="100%" stopColor={bucketColor(data[i].isoKey, i)} stopOpacity={1} />
               </linearGradient>
             ))}
           </defs>
@@ -543,7 +561,13 @@ function BarView({
               stroke="#b20202"
               strokeDasharray="4 4"
               strokeWidth={1.5}
-              label={`Avg ${fmtAxisVal(avg, measure)}`}
+              label={{
+                value: `Avg ${fmtAxisVal(avg, measure)}`,
+                position: 'top',
+                fill: '#b20202',
+                fontSize: 11,
+                fontWeight: 600,
+              }}
             />
           )}
           <Bar dataKey="value" radius={[0, 4, 4, 0]} cursor="pointer" isAnimationActive={false}>
@@ -657,7 +681,6 @@ export function MainChart({
 function StackedTooltip({
   active,
   payload,
-  label,
   measure,
   hoveredSeg,
 }: {
@@ -679,21 +702,57 @@ function StackedTooltip({
   if (!seg) {
     return <div style={{ display: 'none' }} />;
   }
-
+  const rowTotal = seg.payload.__total__;
   return (
     <div
       className="rounded-xl border border-[#ece4d6] bg-white px-3.5 py-2.5 shadow-lg"
       style={{ pointerEvents: 'none' }}
     >
-      <div className="flex items-center gap-2 text-xs text-gray-600">
+      <p className="text-xs font-semibold text-[#2a2420]">{seg.payload.label}</p>
+      <div className="mt-1 flex items-center gap-2 text-xs text-gray-600">
         <span className="font-medium">{seg.name}</span>
         <span className="font-semibold tabular-nums text-gray-900">
           {fmtMeasureVal(seg.value, measure)}
         </span>
       </div>
+      {rowTotal > 0 && (
+        <p className="text-[11px] text-gray-400">
+          {((seg.value / rowTotal) * 100).toFixed(1)}% of {fmtMeasureVal(rowTotal, measure)}
+        </p>
+      )}
     </div>
   );
 }
+
+const seriesColor = bucketColor;
+
+function ChartLegend({
+  series,
+  seriesLabels,
+}: {
+  series: string[];
+  seriesLabels?: Record<string, string>;
+}) {
+  return (
+    <ul
+      aria-label="Chart legend"
+      className="flex flex-wrap gap-x-4 gap-y-1.5 border-t border-[#f0ebe3] px-5 py-3 text-xs text-gray-600"
+    >
+      {series.map((s, i) => (
+        <li key={s} className="flex items-center gap-1.5">
+          <span
+            className="h-2.5 w-2.5 shrink-0 rounded-sm"
+            style={{ background: seriesColor(s, i) }}
+          />
+          {seriesLabels?.[s] ?? s}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Most series a stacked bar/line chart draws before folding into "others". */
+const MAX_CHART_SERIES = 8;
 
 // ── Two-level group-by: stacked table / pie / line / bar ───────────────────────
 
@@ -722,26 +781,26 @@ function StackedTableView({
         <thead>
           <tr className="border-b border-gray-100 bg-gray-50 text-xs">
             <th className="px-4 py-2.5 text-left font-medium text-gray-500">{groupLabel}</th>
-            {series.map((s) => (
+            {series.map((s, si) => (
               <th key={s} className="px-4 py-2.5 text-right font-medium text-gray-500">
-                {seriesName(s)}
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-sm"
+                    style={{ background: seriesColor(s, si) }}
+                  />
+                  {seriesName(s)}
+                </span>
               </th>
             ))}
             <th className="px-4 py-2.5 text-right font-medium text-gray-500">Total</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-100">
-          {rows.map((row, i) => (
+          {rows.map((row) => (
             <tr key={row.isoKey} className="hover:bg-gray-50">
-              <td className="px-4 py-2.5">
-                <span className="flex items-center gap-2">
-                  <span
-                    className="h-2.5 w-2.5 shrink-0 rounded-full"
-                    style={{ background: PALETTE[i % PALETTE.length] }}
-                  />
-                  <span className="font-medium text-gray-900">{row.label}</span>
-                </span>
-              </td>
+              <th scope="row" className="px-4 py-2.5 text-left font-medium text-gray-900">
+                {row.label}
+              </th>
               {series.map((s) => (
                 <td
                   key={s}
@@ -818,7 +877,10 @@ function StackedLineView({
           <XAxis
             dataKey="label"
             tick={{ fontSize: 11, fill: '#a39e95' }}
-            interval="preserveStartEnd"
+            interval={0}
+            angle={rows.length > 6 ? -35 : 0}
+            textAnchor={rows.length > 6 ? 'end' : 'middle'}
+            height={rows.length > 6 ? 90 : 30}
           />
           <YAxis
             tick={{ fontSize: 11, fill: '#a39e95' }}
@@ -831,7 +893,7 @@ function StackedLineView({
               type="monotone"
               dataKey={s}
               name={seriesLabels?.[s] ?? s}
-              stroke={PALETTE[si % PALETTE.length]}
+              stroke={seriesColor(s, si)}
               strokeWidth={2}
               dot={{ r: 2 }}
             />
@@ -878,8 +940,8 @@ function StackedBarView({
           <defs>
             {series.map((_, si) => (
               <linearGradient key={si} id={`sbv-grad-${si}`} x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stopColor={PALETTE[si % PALETTE.length]} stopOpacity={0.7} />
-                <stop offset="100%" stopColor={PALETTE[si % PALETTE.length]} stopOpacity={1} />
+                <stop offset="0%" stopColor={seriesColor(series[si], si)} stopOpacity={0.7} />
+                <stop offset="100%" stopColor={seriesColor(series[si], si)} stopOpacity={1} />
               </linearGradient>
             ))}
           </defs>
@@ -906,21 +968,22 @@ function StackedBarView({
               fill={`url(#sbv-grad-${si})`}
               isAnimationActive={false}
             >
-              {rows.map((row, ri) => {
-                const val = (row[s] as number) ?? 0;
-                if (val <= 0) return null;
-                const isLast = si === series.length - 1;
-                return (
-                  <Cell
-                    key={ri}
-                    fill={`url(#sbv-grad-${si})`}
-                    cursor="pointer"
-                    radius={isLast ? 4 : 0}
-                    onMouseEnter={() => setHoveredSeg({ sk: s, ri })}
-                    onClick={() => onCellClick(row.label, s, orderMap[row.isoKey]?.[s] ?? [])}
-                  />
-                );
-              })}
+              {/* One Cell per row, always: Recharts pairs Cells with rows by
+                  position, so skipping a zero segment shifted every later
+                  segment's click and hover onto the wrong row. */}
+              {rows.map((row, ri) => (
+                <Cell
+                  key={row.isoKey}
+                  fill={`url(#sbv-grad-${si})`}
+                  cursor="pointer"
+                  onMouseEnter={() => setHoveredSeg({ sk: s, ri })}
+                  onClick={() => {
+                    const list = orderMap[row.isoKey]?.[s] ?? [];
+                    if (((row[s] as number) ?? 0) > 0 || list.length > 0)
+                      onCellClick(row.label, s, list);
+                  }}
+                />
+              ))}
               {si === series.length - 1 && (
                 <LabelList
                   dataKey="__total__"
@@ -1001,35 +1064,48 @@ export function StackedChart({
     );
   }
 
+  // Charts draw at most MAX_CHART_SERIES series (the rest fold into
+  // "N others"); the table above keeps every series.
+  const capped = limitSeries(
+    { rows, series, orderMap, seriesLabels: seriesLabels ?? {} },
+    MAX_CHART_SERIES,
+  );
+
   if (chartType === 'line') {
     return (
-      <StackedLineView
-        rows={rows}
-        series={series}
-        measure={measure}
-        measureLabel={measureLabel}
-        orderMap={orderMap}
-        onCellClick={onSegmentClick}
-        seriesLabels={seriesLabels}
-      />
+      <div>
+        <StackedLineView
+          rows={capped.rows}
+          series={capped.series}
+          measure={measure}
+          measureLabel={measureLabel}
+          orderMap={capped.orderMap}
+          onCellClick={onSegmentClick}
+          seriesLabels={capped.seriesLabels}
+        />
+        <ChartLegend series={capped.series} seriesLabels={capped.seriesLabels} />
+      </div>
     );
   }
 
   return (
-    <div
-      className="max-h-[640px] overflow-y-auto"
-      tabIndex={0}
-      aria-label="All product stacked bar chart"
-    >
-      <StackedBarView
-        rows={rows}
-        series={series}
-        measure={measure}
-        measureLabel={measureLabel}
-        orderMap={orderMap}
-        onCellClick={onSegmentClick}
-        seriesLabels={seriesLabels}
-      />
+    <div>
+      <div
+        className="max-h-[640px] overflow-y-auto"
+        tabIndex={0}
+        aria-label="All product stacked bar chart"
+      >
+        <StackedBarView
+          rows={capped.rows}
+          series={capped.series}
+          measure={measure}
+          measureLabel={measureLabel}
+          orderMap={capped.orderMap}
+          onCellClick={onSegmentClick}
+          seriesLabels={capped.seriesLabels}
+        />
+      </div>
+      <ChartLegend series={capped.series} seriesLabels={capped.seriesLabels} />
     </div>
   );
 }

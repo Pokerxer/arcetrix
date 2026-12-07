@@ -88,15 +88,25 @@ export interface WarehouseStockRow {
         optionName?: string;
         sellingPrice?: number;
         costPrice?: number;
+        /** Units in one pack of this size (case/crate); 1 or missing = sold singly. */
+        unitsPerPack?: number;
       };
   currentQuantity: number;
   reservedQuantity: number;
+  /** Carrying value (batch FIFO/average, standard-cost fallback) from the server. */
+  stockValue?: number;
+  valuationUnitCost?: number;
+  valuationSource?: 'batches' | 'mixed' | 'standard' | 'unpriced';
   zone?: string;
   aisle?: string;
   shelf?: string;
   bin?: string;
   /** Earliest batch expiry across this line's still-stocked lots (ISO), or null. */
   earliestExpiry?: string | null;
+  /** This warehouse's cost: open lots' unit cost weighted by units on hand (null = none recorded). */
+  warehouseUnitCost?: number | null;
+  /** This warehouse's LAST priced arrival (PO receipt, opening stock, transfer in), or null. */
+  lastCost?: import('./warehouseLinePricing.service').CostHistoryEntry | null;
   /** Server-computed reporting flags from warehouseSettings thresholds. */
   flags?: StockFlags;
 }

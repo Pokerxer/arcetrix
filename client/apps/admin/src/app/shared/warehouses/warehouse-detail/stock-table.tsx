@@ -279,7 +279,7 @@ export default function StockTable({
           <tfoot>
             <tr className="border-t-2 border-gray-100 bg-gray-50/70 text-sm font-bold text-gray-700">
               <td className="px-5 py-3" colSpan={3}>
-                Totals · {rows.length} lines
+                This page · {rows.length} lines
               </td>
               <td className="px-5 py-3 text-right tabular-nums">
                 {totals.onHand.toLocaleString()}

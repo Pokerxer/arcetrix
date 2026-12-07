@@ -94,6 +94,9 @@ describe('csvEscape / totals / context', () => {
     expect(contextNoteOf('', '')).toBe('');
     expect(contextNoteOf('low_out', '')).toBe(' · Low / Out only');
     expect(contextNoteOf('', 'jack')).toBe(' · Search: “jack”');
+    expect(contextNoteOf('out_of_stock', 'jack, hennessy')).toBe(
+      ' · Out of stock only · Search: “jack, hennessy”'
+    );
     expect(contextNoteOf('low_out', 'jack')).toBe(
       ' · Low / Out only · Search: “jack”'
     );

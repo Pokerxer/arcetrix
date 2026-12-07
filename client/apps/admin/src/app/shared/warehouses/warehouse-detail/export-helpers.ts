@@ -4,6 +4,7 @@
 // The shapes are unit-testable; the only impure step is XLSX.writeFile which
 // triggers its own download.
 
+import { filterLabelOf } from './stock-filters';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
@@ -105,6 +106,7 @@ export const totalsCellFor = (
 export const contextNoteOf = (filter: string, search: string): string => {
   const ctx: string[] = [];
   if (filter === 'low_out') ctx.push('Low / Out only');
+  else if (filter) ctx.push(`${filterLabelOf(filter) || filter} only`);
   if (search.trim()) ctx.push(`Search: “${search.trim()}”`);
   return ctx.length ? ` · ${ctx.join(' · ')}` : '';
 };

@@ -1,12 +1,13 @@
 'use client';
 
 // app/shared/warehouses/warehouse-detail/index.tsx
-// Orchestrator for the warehouse detail page. Owns view state (search /
+// Orchestrator for the warehouse detail page — stock only (managers are
+// assigned in /settings → Warehouses → Managers). Owns view state (search /
 // status filter / view mode / sort — all mirrored into the URL query so a
 // refresh or shared link restores the exact view) and the action modals
 // (adjust, transfer, edit). Data lives in use-warehouse-detail.
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import toast from 'react-hot-toast';
@@ -21,9 +22,6 @@ import WarehouseFormModal, {
   warehouseToForm,
 } from '../warehouse-form-modal';
 import {
-  productNameOf,
-  sizeLabelOf,
-  skuOf,
   sizeIdOf,
   subProductIdOf,
 } from '../warehouse-ref-helpers';
@@ -33,6 +31,16 @@ import {
   statusOf,
   type SortKey,
 } from './row-utils';
+import {
+  DEFAULT_PAGE_SIZE,
+  filterStockRows,
+  paginate,
+  parsePage,
+  parsePageSize,
+  parseStatusFilter,
+  type StatusFilter,
+} from './stock-filters';
+import StockPager from './stock-pager';
 import { buildExportColumns } from './export-helpers';
 import { useWarehouseDetail } from './use-warehouse-detail';
 import DetailHeader from './detail-header';
@@ -43,16 +51,8 @@ import StockTable from './stock-table';
 import ExportMenu from './export-menu';
 import AdjustStockModal from './adjust-stock-modal';
 import TransferStockModal from './transfer-stock-modal';
-import ManagersPanel from './managers-panel';
 import SubProductInventoryDrawer from './subproduct-inventory-drawer';
 import { GridSkeleton, TableSkeleton } from './skeletons';
-import WarehouseAccess from '@/app/shared/roles-permissions/warehouse-access';
-import LocationTabBar from '../location/location-tab-bar';
-import RegistersPanel from '../location/registers-panel';
-import LocationActivity from '../location/location-activity';
-import LocationSalesSummary from '../location/location-sales-summary';
-import { parseLocationTab, readyLocationTabs, type LocationTabKey } from '../location/location-tabs';
-import { useLocationSummary } from '../location/use-location-summary';
 import {
   EmptyState,
   ErrorState,
@@ -85,9 +85,22 @@ export default function WarehouseDetail({
   const [view, setViewState] = useState<DetailView>(() =>
     searchParams.get('view') === 'table' ? 'table' : 'grid'
   );
-  const [search, setSearchState] = useState(() => searchParams.get('q') ?? '');
-  const [filter, setFilterState] = useState(
-    () => searchParams.get('f') ?? ''
+  // Committed search chips (`?q=a&q=b`) + text still being typed (not in URL).
+  const [terms, setTermsState] = useState<string[]>(() =>
+    searchParams
+      .getAll('q')
+      .map((t) => t.trim())
+      .filter(Boolean)
+  );
+  const [liveQuery, setLiveQueryState] = useState('');
+  const [filter, setFilterState] = useState<StatusFilter>(() =>
+    parseStatusFilter(searchParams.get('f'))
+  );
+  const [page, setPageState] = useState(() =>
+    parsePage(searchParams.get('page'))
+  );
+  const [perPage, setPerPageState] = useState(() =>
+    parsePageSize(searchParams.get('per'))
   );
   const [sortKey, setSortKeyState] = useState<SortKey | null>(() => {
     const v = searchParams.get('sort');
@@ -98,11 +111,12 @@ export default function WarehouseDetail({
   );
 
   const syncUrl = useCallback(
-    (patch: Record<string, string | null>) => {
+    (patch: Record<string, string | string[] | null>) => {
       const params = new URLSearchParams(searchParams.toString());
       for (const [k, v] of Object.entries(patch)) {
-        if (v === null || v === '') params.delete(k);
-        else params.set(k, v);
+        params.delete(k);
+        if (Array.isArray(v)) v.forEach((x) => params.append(k, x));
+        else if (v !== null && v !== '') params.set(k, v);
       }
       const qs = params.toString();
       router.replace(qs ? `?${qs}` : '?', { scroll: false });
@@ -117,51 +131,86 @@ export default function WarehouseDetail({
     },
     [syncUrl]
   );
-  const setSearch = useCallback(
-    (q: string) => {
-      setSearchState(q);
-      syncUrl({ q });
+  // Any change to what is shown sends the user back to page 1.
+  const setTerms = useCallback(
+    (next: string[]) => {
+      setTermsState(next);
+      setPageState(1);
+      syncUrl({ q: next, page: null });
     },
     [syncUrl]
   );
+  // The toolbar's debounce also fires with '' on mount — only a real change
+  // may reset the page (otherwise a shared `?page=3` link would be lost).
+  const liveQueryRef = useRef('');
+  const setLiveQuery = useCallback((q: string) => {
+    if (liveQueryRef.current === q) return;
+    liveQueryRef.current = q;
+    setLiveQueryState(q);
+    setPageState(1);
+  }, []);
   const setFilter = useCallback(
     (f: string) => {
-      setFilterState(f);
-      syncUrl({ f });
+      const next = parseStatusFilter(f);
+      setFilterState(next);
+      setPageState(1);
+      syncUrl({ f: next, page: null });
     },
     [syncUrl]
   );
+  const setPage = useCallback(
+    (p: number) => {
+      setPageState(p);
+      syncUrl({ page: p > 1 ? String(p) : null });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [syncUrl]
+  );
+  const setPerPage = useCallback(
+    (n: number) => {
+      setPerPageState(n);
+      setPageState(1);
+      syncUrl({ per: n === DEFAULT_PAGE_SIZE ? null : String(n), page: null });
+    },
+    [syncUrl]
+  );
+  const clearFilters = useCallback(() => {
+    setTermsState([]);
+    liveQueryRef.current = '';
+    setLiveQueryState('');
+    setFilterState('');
+    setPageState(1);
+    syncUrl({ q: null, f: null, page: null });
+  }, [syncUrl]);
   const toggleSort = useCallback(
     (k: SortKey) => {
+      setPageState(1);
       if (sortKey === k && sortDir === 'asc') {
         setSortDirState('desc');
-        syncUrl({ dir: 'desc' });
+        syncUrl({ dir: 'desc', page: null });
       } else if (sortKey === k && sortDir === 'desc') {
         setSortKeyState(null);
-        syncUrl({ sort: null, dir: null });
+        syncUrl({ sort: null, dir: null, page: null });
       } else {
         setSortKeyState(k);
         setSortDirState('asc');
-        syncUrl({ sort: k, dir: null });
+        syncUrl({ sort: k, dir: null, page: null });
       }
     },
     [sortKey, sortDir, syncUrl]
   );
 
   // ── Data ──
-  const { phase, errorMessage, warehouse, rows, lowStock, stats, reload } =
-    useWarehouseDetail(warehouseId);
-
-  // ── Shops & Locations tabs (?tab=) ──
-  const summaries = useLocationSummary(token);
-  const summary = summaries.byId.get(warehouseId);
-  const registers = summary?.registers ?? [];
-  // Null until the location and its summary have loaded: no tab bar and no
-  // tab content yet, so POS tabs never flash on a plain warehouse and a
-  // ?tab= deep link is not judged (or replaced) against a guessed type.
-  const tabs = readyLocationTabs(warehouse, summaries.loaded, registers.length);
-  const tab = tabs ? parseLocationTab(searchParams.get('tab'), tabs) : null;
-  const setTab = useCallback((key: LocationTabKey) => syncUrl({ tab: key === 'overview' ? null : key }), [syncUrl]);
+  const {
+    phase,
+    errorMessage,
+    warehouse,
+    rows,
+    lowStock,
+    lastSales,
+    stats,
+    reload,
+  } = useWarehouseDetail(warehouseId);
 
   // ── Batches (expanded row cache) ──
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -250,17 +299,21 @@ export default function WarehouseDetail({
   );
 
   // ── Derived rows ──
+  const activeTerms = useMemo(
+    () => (liveQuery.trim() ? [...terms, liveQuery] : terms),
+    [terms, liveQuery]
+  );
+  // Human summary of the search, for the export context note.
+  const searchSummary = activeTerms
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .join(', ');
+
   const filteredRows = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const out = rows.filter((r) => {
-      if (filter === 'low_out' && statusOf(r, lowStock) === 'in_stock')
-        return false;
-      if (!q) return true;
-      return (
-        String(productNameOf(r)).toLowerCase().includes(q) ||
-        String(skuOf(r)).toLowerCase().includes(q) ||
-        String(sizeLabelOf(r)).toLowerCase().includes(q)
-      );
+    const out = filterStockRows(rows, {
+      terms: activeTerms,
+      filter,
+      lowStock,
     });
     if (sortKey) {
       const dir = sortDir === 'asc' ? 1 : -1;
@@ -273,7 +326,24 @@ export default function WarehouseDetail({
       });
     }
     return out;
-  }, [rows, search, filter, sortKey, sortDir, lowStock]);
+  }, [rows, activeTerms, filter, sortKey, sortDir, lowStock]);
+
+  // Current page (clamped, so a search that shrinks results never strands
+  // the user on an empty page). Totals + exports still cover ALL filtered rows.
+  const pageSlice = useMemo(
+    () => paginate(filteredRows, page, perPage),
+    [filteredRows, page, perPage]
+  );
+  const pageRows = pageSlice.items;
+  // Table footer sums only the visible page; the TotalsBar covers everything.
+  const pageTotals = useMemo(
+    () => ({
+      onHand: pageRows.reduce((s, r) => s + r.currentQuantity, 0),
+      reserved: pageRows.reduce((s, r) => s + r.reservedQuantity, 0),
+      available: pageRows.reduce((s, r) => s + availOf(r), 0),
+    }),
+    [pageRows]
+  );
 
   const totals = useMemo(
     () => ({
@@ -309,7 +379,7 @@ export default function WarehouseDetail({
               warehouse={warehouse}
               warehouseId={warehouseId}
               filter={filter}
-              search={search}
+              search={searchSummary}
               columns={exportColumns}
               totals={totals}
             />
@@ -323,55 +393,6 @@ export default function WarehouseDetail({
         <ErrorState message={errorMessage} onRetry={reload} />
       ) : (
         <>
-          {tabs && tab ? (
-            <LocationTabBar tabs={tabs} active={tab} onChange={setTab} />
-          ) : (
-            <div aria-hidden data-testid="location-tabs-loading" className="flex gap-2 border-b border-gray-200 pb-2">
-              {[...Array(4)].map((_, i) => (
-                <div key={i} className="h-7 w-20 animate-pulse rounded-md bg-gray-100" />
-              ))}
-            </div>
-          )}
-
-          {tab === 'overview' && (
-            <>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                {[
-                  { label: 'Units on hand', value: summary ? summary.units.toLocaleString('en-NG') : '—', go: 'stock' as const },
-                  { label: 'POS registers', value: summary ? String(registers.length) : '—', go: 'registers' as const },
-                  { label: 'Staff assigned', value: summary ? String(summary.staffCount) : '—', go: 'staff' as const },
-                ].map(card => (
-                  <button key={card.label} type="button"
-                    onClick={() => setTab(tabs?.some(t => t.key === card.go) ? card.go : 'overview')}
-                    className="rounded-xl border border-gray-200 bg-white p-4 text-left hover:border-gray-300">
-                    <p className="text-xs font-medium uppercase tracking-wide text-gray-400">{card.label}</p>
-                    <p className="mt-1 text-2xl font-bold tabular-nums text-gray-900">{card.value}</p>
-                  </button>
-                ))}
-              </div>
-              {phase === 'ready' && warehouse && (
-                <ManagersPanel warehouse={warehouse} token={token} onChanged={reload} />
-              )}
-            </>
-          )}
-
-          {tab === 'registers' && (
-            <RegistersPanel token={token} warehouseId={warehouseId} registers={registers} onChanged={summaries.reload} />
-          )}
-
-          {tab === 'staff' && token && (
-            <WarehouseAccess token={token} warehouseId={warehouseId} registers={registers} />
-          )}
-
-          {tab === 'sales' && token && (
-            <LocationSalesSummary token={token} warehouseId={warehouseId} />
-          )}
-
-          {(tab === 'transfers' || tab === 'purchases' || tab === 'sales') && (
-            <LocationActivity kind={tab} token={token} warehouseId={warehouseId} registers={registers} />
-          )}
-
-          {tab === 'stock' && (<>
           <StatsCards
             stats={{ ...stats, lowOut: lowOutCount }}
             activeFilter={filter}
@@ -379,8 +400,9 @@ export default function WarehouseDetail({
           />
 
           <StockToolbar
-            search={search}
-            onSearchChange={setSearch}
+            terms={terms}
+            onTermsChange={setTerms}
+            onLiveQueryChange={setLiveQuery}
             filter={filter}
             onFilterChange={setFilter}
             view={view}
@@ -400,17 +422,14 @@ export default function WarehouseDetail({
               <EmptyState />
             ) : (
               <FilteredEmptyState
-                onClearFilters={() => {
-                  setSearch('');
-                  setFilter('');
-                }}
+                onClearFilters={clearFilters}
               />
             )
           ) : view === 'grid' ? (
             <>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 <AnimatePresence initial={false}>
-                  {filteredRows.map((r) => (
+                  {pageRows.map((r) => (
                     <StockCard
                       key={r._id}
                       r={r}
@@ -422,23 +441,40 @@ export default function WarehouseDetail({
                       onTransfer={setTransferRow}
                       onView={setViewRow}
                       lowStock={lowStock}
+                      lastSale={
+                        lastSales
+                          ? (lastSales[
+                              `${subProductIdOf(r)}|${sizeIdOf(r)}`
+                            ] ?? null)
+                          : undefined
+                      }
                     />
                   ))}
                 </AnimatePresence>
               </div>
               <TotalsBar totals={totals} count={filteredRows.length} />
+              <StockPager
+                page={pageSlice.page}
+                pageCount={pageSlice.pageCount}
+                from={pageSlice.from}
+                to={pageSlice.to}
+                total={pageSlice.total}
+                perPage={perPage}
+                onPageChange={setPage}
+                onPerPageChange={setPerPage}
+              />
             </>
           ) : (
             <>
               <StockTable
-                rows={filteredRows}
+                rows={pageRows}
                 lowStock={lowStock}
                 expandedId={expanded}
                 batchLoadingId={batchLoading}
                 batchesByRow={batchesByRow}
                 sortKey={sortKey}
                 sortDir={sortDir}
-                totals={totals}
+                totals={pageTotals}
                 onSortToggle={toggleSort}
                 onToggleBatches={toggleBatches}
                 onAdjust={setAdjustRow}
@@ -446,9 +482,18 @@ export default function WarehouseDetail({
                 onView={setViewRow}
               />
               <TotalsBar totals={totals} count={filteredRows.length} inline />
+              <StockPager
+                page={pageSlice.page}
+                pageCount={pageSlice.pageCount}
+                from={pageSlice.from}
+                to={pageSlice.to}
+                total={pageSlice.total}
+                perPage={perPage}
+                onPageChange={setPage}
+                onPerPageChange={setPerPage}
+              />
             </>
           )}
-          </>)}
         </>
       )}
 

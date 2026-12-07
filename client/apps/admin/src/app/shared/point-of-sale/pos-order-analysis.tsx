@@ -1,12 +1,28 @@
 'use client';
 
-import { netSales, returnDeduction, taxCollected, type ReportOrder, type ReportOrderItem } from './report-totals';
+import { lineNetSales, netSales, returnDeduction, taxCollected, type ReportOrder, type ReportOrderItem } from './report-totals';
 import { AnalysisCurrency, useAnalysisMoney } from './analysis/money';
-import { WarehouseTaxSummary } from './analysis/warehouse-tax-summary';
+import ReportWidgets from './analysis/report-widgets';
+import {
+  formatWarehouseScope, pastWarehouseYear, sameWarehouseScope,
+  validWarehouseScope, WarehouseReportRange,
+} from './analysis/warehouse-report-range';
+import type { WarehouseProfitScope } from '@/services/warehouseProfit.service';
+import {
+  analysisProductMeta,
+  combineWarehouseScopes,
+  filterWarehouseLines,
+  isWarehouseLineFilter,
+  lagosAnalysisDate,
+  restoreSavedSearch,
+  scopeWarehouseOrderItems,
+  validAnalysisDateRange,
+} from './analysis/warehouse-scope';
 import Link from 'next/link';
 import {
   applyMeasure,
   computeKpis,
+  dimensionLabel,
   getItemDimKey,
   getOrderDimKey,
   getQuarter,
@@ -51,7 +67,6 @@ import {
 } from 'recharts';
 import {
   PiArrowsClockwise,
-  PiCurrencyNgn,
   PiShoppingCart,
   PiReceipt,
   PiArrowCounterClockwise,
@@ -84,9 +99,6 @@ import {
   PiSquare,
   PiPrinter,
   PiWarningDiamond,
-  PiHandCoins,
-  PiPercent,
-  PiChartLineUp,
   PiCoins,
 } from 'react-icons/pi';
 import { printInvoices, DEFAULT_STORE } from '@/utils/invoice';
@@ -116,6 +128,10 @@ interface SavedSearch {
   filters: string[];
   groupBy: GroupByKey | null;
   groupBy2: GroupByKey | null;
+  groupBy3?: GroupByKey | null;
+  dateStart?: string;
+  dateEnd?: string;
+  reportScope?: WarehouseProfitScope;
   measure: Measure;
 }
 
@@ -388,7 +404,7 @@ function applyFilters(
   );
   if (dateFilters.length === 0) return r;
 
-  const now = new Date();
+  const now = orders.some(order => order.analysisDay) ? lagosAnalysisDate(new Date()) : new Date();
 
   r = r.filter((o) => {
     const d = new Date(o.analysisDay ? `${o.analysisDay}T12:00:00` : o.placedAt || o.createdAt);
@@ -403,7 +419,9 @@ function applyFilters(
         const s = new Date(now);
         s.setDate(now.getDate() - (now.getDay() === 0 ? 6 : now.getDay() - 1));
         s.setHours(0, 0, 0, 0);
-        return d >= s;
+        const end = new Date(s);
+        end.setDate(end.getDate() + 7);
+        return d >= s && d < end;
       }
       if (df.startsWith('date_m_')) {
         const [, , yr, mo] = df.split('_');
@@ -469,19 +487,7 @@ function computeGroupData(
         ? (o.items || []).filter(itemFilter)
         : o.items || [];
       items.forEach((item) => {
-        let key: string;
-        if (groupBy === 'product') {
-          key = item.variant ? `${item.name} · ${item.variant}` : item.name;
-        } else if (groupBy === 'product_category') {
-          key = prodMeta[item.name]?.catName || 'Uncategorized';
-        } else if (groupBy === 'subcategory') {
-          key =
-            prodMeta[item.name]?.subCatName ||
-            prodMeta[item.name]?.catName ||
-            'Uncategorized';
-        } else {
-          key = prodMeta[item.name]?.brandName || 'No Brand';
-        }
+        const key = getItemDimKey(item, groupBy, prodMeta);
         const b = getBucket(key);
         if (!b.orders.has(o._id)) {
           b.orders.add(o._id);
@@ -492,35 +498,7 @@ function computeGroupData(
       return;
     }
 
-    let key: string;
-    if (groupBy === 'cashier') {
-      key = cashierLabel(o.posStaff);
-    } else if (groupBy === 'payment_method') {
-      // Credited to a single method. The old code fanned a split receipt across
-      // every method it was split into, which put the same sale in Cash *and*
-      // Card and made revenue-by-method overstate the day's takings.
-      key = getOrderDimKey(o, 'payment_method');
-    } else if (groupBy === 'terminal') {
-      key = getOrderDimKey(o, 'terminal');
-    } else if (groupBy === 'report_source' || groupBy === 'report_destination') {
-      key = getOrderDimKey(o, groupBy);
-    } else if (groupBy === 'warehouse') {
-      key = orderWarehouseName(o);
-    } else if (groupBy === 'order_day') {
-      key = (o.analysisDay || new Date(o.placedAt || o.createdAt).toISOString().split('T')[0]);
-    } else if (groupBy === 'order_week') {
-      const d = new Date(o.analysisDay ? `${o.analysisDay}T12:00:00` : o.placedAt || o.createdAt);
-      key = `${d.getFullYear()}-W${String(getWeekNumber(d)).padStart(2, '0')}`;
-    } else if (groupBy === 'order_quarter') {
-      const d = new Date(o.analysisDay ? `${o.analysisDay}T12:00:00` : o.placedAt || o.createdAt);
-      key = `${d.getFullYear()}-Q${getQuarter(d)}`;
-    } else if (groupBy === 'order_year') {
-      key = String(new Date(o.analysisDay ? `${o.analysisDay}T12:00:00` : o.placedAt || o.createdAt).getFullYear());
-    } else {
-      // order_month
-      const d = new Date(o.analysisDay ? `${o.analysisDay}T12:00:00` : o.placedAt || o.createdAt);
-      key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    }
+    const key = getOrderG1Key(o, groupBy, prodMeta);
     const b = getBucket(key);
     b.orders.add(o._id);
     b.orderList.push(o);
@@ -533,97 +511,38 @@ function computeGroupData(
     // same measure reported different figures depending on which chart was open.
     const value = applyMeasure(measure, { orders: ordersForRow, items, isItemGroup });
 
-    // Human label + ISO sort key
-    let label = key;
-    let isoKey = key;
-    if (groupBy === 'order_day') {
-      label = new Date(key).toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-      });
-    } else if (groupBy === 'order_week') {
-      const [yr, wPart] = key.split('-W');
-      label = `W${wPart} ${yr}`;
-    } else if (groupBy === 'order_month') {
-      const [yr, mo] = key.split('-');
-      label = new Date(parseInt(yr), parseInt(mo) - 1, 1).toLocaleDateString(
-        'en-US',
-        { month: 'short', year: 'numeric' }
-      );
-    } else if (groupBy === 'order_quarter') {
-      const [yr, q] = key.split('-');
-      label = `${q} ${yr}`;
-    }
-
+    const scopedOrders = isItemGroup ? ordersForItems(orderList, items) : orderList;
     return {
-      label,
-      isoKey,
+      label: formatG1Label(key, groupBy),
+      isoKey: key,
       value,
-      orders: orderList.length,
-      orderList: ordersForRow,
+      orders: orderList.some(order => order.analysisSource) ? warehouseMeasure('count', scopedOrders) : orderList.length,
+      orderList: scopedOrders,
     };
   });
 }
 
 // ── Multi-series (stacked) computation ────────────────────────────────────────
 
-function orderWarehouseName(o: PosOrder): string {
-  return (
-    o.items?.find((i) => (i as any).warehouse)?.warehouse?.name ??
-    'No warehouse'
-  );
+function ordersForItems(orders: PosOrder[], items: OrderItem[]) {
+  const included = new Set(items);
+  return orders.map(order => order.analysisSource
+    ? scopeWarehouseOrderItems(order, (order.items || []).filter(item => included.has(item)))
+    : order);
 }
 
 function getOrderG1Key(
-  o: PosOrder,
+  order: PosOrder,
   groupBy: GroupByKey,
   prodMeta: Record<string, ProdMeta>
 ): string {
-  if (groupBy === 'report_source' || groupBy === 'report_destination') return getOrderDimKey(o, groupBy);
-  if (groupBy === 'cashier') return cashierLabel(o.posStaff);
-  if (groupBy === 'terminal') {
-    return getOrderDimKey(o, 'terminal');
-  }
-  if (groupBy === 'warehouse') return orderWarehouseName(o);
-  if (groupBy === 'payment_method')
-    return METHOD_LABEL[o.paymentMethod] || o.paymentMethod || 'Other';
-  if (groupBy === 'order_day')
-    return (o.analysisDay || new Date(o.placedAt || o.createdAt).toISOString().split('T')[0]);
-  if (groupBy === 'order_week') {
-    const d = new Date(o.analysisDay ? `${o.analysisDay}T12:00:00` : o.placedAt || o.createdAt);
-    return `${d.getFullYear()}-W${String(getWeekNumber(d)).padStart(2, '0')}`;
-  }
-  if (groupBy === 'order_quarter') {
-    const d = new Date(o.analysisDay ? `${o.analysisDay}T12:00:00` : o.placedAt || o.createdAt);
-    return `${d.getFullYear()}-Q${getQuarter(d)}`;
-  }
-  if (groupBy === 'order_month') {
-    const d = new Date(o.analysisDay ? `${o.analysisDay}T12:00:00` : o.placedAt || o.createdAt);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-  }
-  if (groupBy === 'order_year')
-    return String(new Date(o.analysisDay ? `${o.analysisDay}T12:00:00` : o.placedAt || o.createdAt).getFullYear());
-  const firstName = o.items?.[0];
-  const itemName = firstName
-    ? firstName.variant
-      ? `${firstName.name} · ${firstName.variant}`
-      : firstName.name
-    : 'Unknown';
-  if (groupBy === 'product') return itemName;
-  if (groupBy === 'product_category')
-    return prodMeta[o.items?.[0]?.name || '']?.catName || 'Uncategorized';
-  if (groupBy === 'subcategory') {
-    const m = prodMeta[o.items?.[0]?.name || ''];
-    return m?.subCatName || m?.catName || 'Uncategorized';
-  }
-  if (groupBy === 'brand')
-    return prodMeta[o.items?.[0]?.name || '']?.brandName || 'No Brand';
-  return itemName;
+  if (ITEM_DIMS.has(groupBy) && order.items?.[0]) return getItemDimKey(order.items[0], groupBy, prodMeta);
+  return getOrderDimKey(order, groupBy);
 }
 
 function formatG1Label(isoKey: string, groupBy: GroupByKey): string {
   if (groupBy === 'order_day')
-    return new Date(isoKey).toLocaleDateString('en-US', {
+    return new Date(`${isoKey}T12:00:00`).toLocaleDateString('en-US', {
       month: 'short',
       day: 'numeric',
     });
@@ -642,7 +561,7 @@ function formatG1Label(isoKey: string, groupBy: GroupByKey): string {
     const [yr, q] = isoKey.split('-');
     return `${q} ${yr}`;
   }
-  return isoKey;
+  return dimensionLabel(isoKey);
 }
 
 type GroupRow2 = {
@@ -662,12 +581,14 @@ function computeMultiSeries(
 ): {
   rows: GroupRow2[];
   series: string[];
+  seriesLabels: Record<string, string>;
   orderMap: Record<string, Record<string, PosOrder[]>>;
 } {
   const dimensions = groupBy3 ? [groupBy, groupBy2, groupBy3] : [groupBy, groupBy2];
   const isItemGroup = dimensions.some(dimension => ITEM_DIMS.has(dimension));
   const groups = new Map<string, Map<string, { orders: Map<string, PosOrder>; items: OrderItem[] }>>();
-  const seriesSet = new Set<string>();
+  const seriesKeys = new Map<string, string>();
+  const seriesLabels: Record<string, string> = Object.create(null);
   const orderMap: Record<string, Record<string, PosOrder[]>> = Object.create(null);
 
   for (const order of orders) {
@@ -678,9 +599,13 @@ function computeMultiSeries(
           ? getItemDimKey(item, dimension, prodMeta)
           : getOrderG1Key(order, dimension, prodMeta)
       );
-      const label = third ? `${second} › ${third}` : second;
-      const seriesKey = ['label', 'isoKey', '__total__'].includes(label) ? `${label} ` : label;
-      seriesSet.add(seriesKey);
+      const seriesIdentity = JSON.stringify([second, third]);
+      if (!seriesKeys.has(seriesIdentity)) {
+        const key = `series_${seriesKeys.size}`;
+        seriesKeys.set(seriesIdentity, key);
+        seriesLabels[key] = [second, third].filter(Boolean).map(dimensionLabel).join(' › ');
+      }
+      const seriesKey = seriesKeys.get(seriesIdentity)!;
       if (!groups.has(first)) groups.set(first, new Map());
       const bySeries = groups.get(first)!;
       if (!bySeries.has(seriesKey)) bySeries.set(seriesKey, { orders: new Map(), items: [] });
@@ -690,7 +615,7 @@ function computeMultiSeries(
     }
   }
 
-  const series = [...seriesSet].sort();
+  const series = [...seriesKeys.values()].sort((a, b) => seriesLabels[a].localeCompare(seriesLabels[b]));
   const rows = Array.from(groups, ([isoKey, buckets]) => {
     const row: GroupRow2 = { label: formatG1Label(isoKey, groupBy), isoKey, __total__: 0 };
     const allOrders = new Map<string, PosOrder>();
@@ -700,7 +625,7 @@ function computeMultiSeries(
       const bucket = buckets.get(key);
       const cellOrders = [...(bucket?.orders.values() || [])];
       const items = bucket?.items || [];
-      groupOrders[key] = cellOrders;
+      groupOrders[key] = isItemGroup ? ordersForItems(cellOrders, items) : cellOrders;
       Object.defineProperty(row, key, {
         value: applyMeasure(measure, { orders: cellOrders, items, isItemGroup }),
         enumerable: true,
@@ -723,14 +648,14 @@ function computeMultiSeries(
   if (isTime) rows.sort((a, b) => a.isoKey.localeCompare(b.isoKey));
   else rows.sort((a, b) => b.__total__ - a.__total__);
 
-  return { rows, series, orderMap };
+  return { rows, series, seriesLabels, orderMap };
 }
 
 // ── Pivot helpers ──────────────────────────────────────────────────────────────
 
 function fmtDimKey(key: string, dim: GroupByKey): string {
   if (dim === 'order_day')
-    return new Date(key).toLocaleDateString('en-US', {
+    return new Date(`${key}T12:00:00`).toLocaleDateString('en-US', {
       month: 'short',
       day: 'numeric',
     });
@@ -746,7 +671,7 @@ function fmtDimKey(key: string, dim: GroupByKey): string {
     );
   }
   if (dim === 'order_quarter') return key.replace('-', ' ');
-  return key;
+  return dimensionLabel(key);
 }
 
 interface PivotCell {
@@ -997,10 +922,14 @@ function computeHierarchicalPivot(
   };
 
   const getOrderCount = (rowPath: string[], colPath: string[]): number =>
-    cache.get(cacheKey(rowPath, colPath))?.ords.size ?? 0;
+    Array.from(cache.get(cacheKey(rowPath, colPath))?.ords.values() ?? []).filter(order => !order.analysisReturn).length;
 
-  const getOrders = (rowPath: string[], colPath: string[]): PosOrder[] =>
-    Array.from(cache.get(cacheKey(rowPath, colPath))?.ords.values() ?? []);
+  const getOrders = (rowPath: string[], colPath: string[]): PosOrder[] => {
+    const entry = cache.get(cacheKey(rowPath, colPath));
+    if (!entry) return [];
+    const orders = [...entry.ords.values()];
+    return isItemGroup ? ordersForItems(orders, entry.items) : orders;
+  };
 
   const isDateDim = (d: GroupByKey) =>
     [
@@ -1075,15 +1004,17 @@ function computeHierarchicalPivot(
 
 // ── Order drill-down: helpers ─────────────────────────────────────────────────
 
-function drillFmtDate(d: string) {
+function drillFmtDate(d: string, timeZone?: string) {
   return new Date(d).toLocaleDateString('en-GB', {
+    timeZone,
     day: '2-digit',
     month: 'short',
     year: 'numeric',
   });
 }
-function drillFmtTime(d: string) {
+function drillFmtTime(d: string, timeZone?: string) {
   return new Date(d).toLocaleTimeString('en-GB', {
+    timeZone,
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
@@ -1126,6 +1057,7 @@ function DrillOrderDetail({
   const amount = order.total ?? 0;
   const tax = taxCollected(order);
   const warehouseDocument = Boolean(order.analysisSource);
+  const transferDocument = order.analysisSource === 'Warehouse transfers';
   const refunded = (order.refunds || []).reduce(
     (s, r) => s + (r.totalRefunded || 0),
     0
@@ -1185,8 +1117,8 @@ function DrillOrderDetail({
               </span>
             </div>
             <p className="mt-0.5 text-[11px] text-gray-400">
-              {drillFmtDate(order.placedAt || order.createdAt)} ·{' '}
-              {drillFmtTime(order.placedAt || order.createdAt)}
+              {drillFmtDate(order.placedAt || order.createdAt, order.analysisDay ? 'Africa/Lagos' : undefined)} ·{' '}
+              {drillFmtTime(order.placedAt || order.createdAt, order.analysisDay ? 'Africa/Lagos' : undefined)}
             </p>
           </div>
         </div>
@@ -1303,6 +1235,7 @@ function DrillOrderDetail({
                   Items
                 </p>
               </div>
+              <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead className="border-b border-gray-100 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
                   <tr>
@@ -1310,6 +1243,8 @@ function DrillOrderDetail({
                     <th className="px-3 py-2 text-right">Qty</th>
                     {warehouseDocument && <th scope="col" className="px-3 py-2 text-right">Tax</th>}
                     <th className="px-6 py-2 text-right">{warehouseDocument ? 'Before tax' : 'Total'}</th>
+                    {transferDocument && <th scope="col" className="px-3 py-2 text-right">Source cost</th>}
+                    {transferDocument && <th scope="col" className="px-3 py-2 text-right">Gross profit</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-50">
@@ -1333,10 +1268,22 @@ function DrillOrderDetail({
                       <td className="px-6 py-2.5 text-right font-semibold tabular-nums text-gray-900">
                         {formatCurrency(item.itemSubtotal)}
                       </td>
+                      {transferDocument && (
+                        <>
+                          <td className="px-3 py-2.5 text-right tabular-nums text-gray-700">
+                            {item.reportCost == null ? 'Unavailable' : formatCurrency(item.reportCost)}
+                            {item.reportCostEstimated && <span className="block text-[10px] text-gray-500">Estimated</span>}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-gray-900">
+                            {item.reportCost == null ? 'Unavailable' : formatCurrency(lineNetSales(item) - item.reportCost)}
+                          </td>
+                        </>
+                      )}
                     </tr>
                   ))}
                 </tbody>
               </table>
+              </div>
               <div className="space-y-1 border-t border-gray-100 px-6 py-3 text-xs">
                 {discount > 0 && (
                   <div className="flex justify-between text-red-500">
@@ -1479,6 +1426,7 @@ function OrderDrillDrawer({
 }) {
   const { formatCurrency } = useAnalysisMoney();
   const warehouseActivity = orders.some(order => !!order.analysisUrl);
+  const hasTransfers = orders.some(order => order.analysisSource === 'Warehouse transfers');
   const [selectedOrder, setSelectedOrder] = useState<PosOrder | null>(null);
   const [search, setSearch] = useState('');
   const [sortCol, setSortCol] = useState<DrillSortCol>('date');
@@ -1823,6 +1771,7 @@ function OrderDrillDrawer({
                           </th>
                         ))}
                         {warehouseActivity && <th scope="col" className="px-3 py-2.5 text-right">Tax</th>}
+                        {hasTransfers && <th scope="col" className="px-3 py-2.5 text-right">Transfer profit</th>}
                         <th className="w-8 px-2 py-2.5" />
                       </tr>
                     </thead>
@@ -1836,7 +1785,10 @@ function OrderDrillDrawer({
                           ? 'Split'
                           : METHOD_LABEL[o.paymentMethod] ||
                             (o.paymentMethod || '—').replace(/_/g, ' ');
-                        const dt = new Date(o.analysisDay ? `${o.analysisDay}T12:00:00` : o.placedAt || o.createdAt);
+                        const date = o.placedAt || o.createdAt;
+                        const timeZone = o.analysisDay ? 'Africa/Lagos' : undefined;
+                        const transferItems = o.analysisSource === 'Warehouse transfers' ? o.items ?? [] : [];
+                        const costed = transferItems.filter(item => item.reportCost != null);
                         return (
                           <tr
                             key={o._id}
@@ -1870,17 +1822,10 @@ function OrderDrillDrawer({
                               onClick={() => setSelectedOrder(o)}
                             >
                               <div className="text-[11px]">
-                                {dt.toLocaleDateString('en-GB', {
-                                  day: '2-digit',
-                                  month: 'short',
-                                })}
+                                {drillFmtDate(date, timeZone)}
                               </div>
                               <div className="font-mono text-[10px] text-gray-400">
-                                {dt.toLocaleTimeString('en-GB', {
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                  hour12: false,
-                                })}
+                                {drillFmtTime(date, timeZone)}
                               </div>
                             </td>
 
@@ -1964,6 +1909,13 @@ function OrderDrillDrawer({
                             {warehouseActivity && (
                               <td className="px-3 py-2.5 text-right font-medium tabular-nums">
                                 {formatCurrency(taxCollected(o))}
+                              </td>
+                            )}
+                            {hasTransfers && (
+                              <td className="px-3 py-2.5 text-right font-medium tabular-nums">
+                                {costed.length ? formatCurrency(computeKpis([o]).totalProfit) : transferItems.length ? 'Unavailable' : '—'}
+                                {costed.some(item => item.reportCostEstimated) && <span className="block text-[10px] text-gray-500">Estimated</span>}
+                                {costed.length > 0 && costed.length < transferItems.length && <span className="block text-[10px] text-gray-500">Partial</span>}
                               </td>
                             )}
                             {/* Print */}
@@ -2307,58 +2259,6 @@ function getFilterLabel(
 }
 
 // ── Sub-components ─────────────────────────────────────────────────────────────
-
-function KpiCard({
-  icon,
-  label,
-  value,
-  sub,
-  badge,
-  accentColor = '#b20202',
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-  sub?: string;
-  badge?: string;
-  accentColor?: string;
-}) {
-  return (
-    <div className="relative rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-      <div className="flex items-center justify-between gap-2">
-        <div
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
-          style={{ backgroundColor: `${accentColor}15`, color: accentColor }}
-        >
-          {icon}
-        </div>
-        {badge && (
-          <span
-            className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold"
-            style={{ backgroundColor: `${accentColor}12`, color: accentColor }}
-          >
-            {badge}
-          </span>
-        )}
-      </div>
-      <p className="mt-3 text-[10px] font-bold uppercase tracking-wider text-gray-400">
-        {label}
-      </p>
-      <p className="mt-0.5 text-2xl font-bold tabular-nums leading-tight text-gray-900">
-        {value}
-      </p>
-      {sub && (
-        <p className="mt-0.5 truncate text-[11px] text-gray-500">{sub}</p>
-      )}
-      <div
-        className="absolute inset-x-0 bottom-0 h-[3px] rounded-b-2xl"
-        style={{
-          background: `linear-gradient(to right, ${accentColor}80, ${accentColor}10)`,
-        }}
-      />
-    </div>
-  );
-}
 
 function SectionHeader({
   icon,
@@ -2736,8 +2636,16 @@ function PiePanelView({
 
 // ── Main chart component ────────────────────────────────────────────────────────
 
+function warehouseMeasure(measure: Measure, orders: PosOrder[]) {
+  return applyMeasure(measure, { orders, items: [], isItemGroup: false });
+}
+
+const isNonAdditiveMeasure = (measure: Measure) =>
+  measure === 'avg_price' || measure === 'margin' || measure === 'delay_validation';
+
 function MainChart({
   data,
+  reportTotal,
   measure,
   chartType,
   effectiveGroupBy,
@@ -2745,6 +2653,7 @@ function MainChart({
   onBarClick,
 }: {
   data: GroupRow[];
+  reportTotal?: number;
   measure: Measure;
   chartType: ChartType;
   effectiveGroupBy: GroupByKey;
@@ -2784,10 +2693,12 @@ function MainChart({
     const search = tableSearch;
     const setSearch = setTableSearch;
 
-    const grandTotal = data.reduce((s, r) => s + r.value, 0);
-    const grandOrds = data.reduce((s, r) => s + r.orders, 0);
+    const grandTotal = reportTotal ?? data.reduce((s, r) => s + r.value, 0);
+    const grandOrds = reportTotal === undefined
+      ? data.reduce((s, r) => s + r.orders, 0)
+      : warehouseMeasure('count', combineWarehouseScopes(data.flatMap(r => r.orderList)));
     const maxVal = data.reduce((m, r) => Math.max(m, r.value), 0);
-    const showAvgCol = IS_CURRENCY[measure];
+    const showAvgCol = IS_CURRENCY[measure] && (reportTotal === undefined || measure !== 'avg_price');
     const MEDALS = ['🥇', '🥈', '🥉'];
 
     const toggleSort = (col: 'value' | 'orders' | 'label') => {
@@ -3018,7 +2929,11 @@ function MainChart({
                 </td>
                 <td className="py-3.5 pr-5 text-right text-sm font-bold tabular-nums text-gray-900">
                   {fmtMeasureVal(
-                    search ? rows.reduce((s, r) => s + r.value, 0) : grandTotal,
+                    search
+                      ? reportTotal === undefined
+                        ? rows.reduce((s, r) => s + r.value, 0)
+                        : warehouseMeasure(measure, combineWarehouseScopes(rows.flatMap(r => r.orderList)))
+                      : grandTotal,
                     measure
                   )}
                 </td>
@@ -3029,7 +2944,9 @@ function MainChart({
                 </td>
                 <td className="py-3.5 pr-5 text-right text-sm font-bold tabular-nums text-gray-900">
                   {(search
-                    ? rows.reduce((s, r) => s + r.orders, 0)
+                    ? reportTotal === undefined
+                      ? rows.reduce((s, r) => s + r.orders, 0)
+                      : warehouseMeasure('count', combineWarehouseScopes(rows.flatMap(r => r.orderList)))
                     : grandOrds
                   ).toLocaleString()}
                 </td>
@@ -3061,7 +2978,7 @@ function MainChart({
   }
 
   // ── shared tooltip ──────────────────────────────────────────────────────────
-  const total = data.reduce((s, r) => s + r.value, 0);
+  const total = reportTotal ?? data.reduce((s, r) => s + r.value, 0);
   const avg = data.length > 0 ? total / data.length : 0;
 
   const CustomTooltip = ({
@@ -3805,6 +3722,8 @@ function FilterListSection({
 function StackedChart({
   rows,
   series,
+  seriesLabels,
+  reportTotal,
   measure,
   chartType,
   className,
@@ -3814,6 +3733,8 @@ function StackedChart({
 }: {
   rows: GroupRow2[];
   series: string[];
+  seriesLabels: Record<string, string>;
+  reportTotal?: number;
   measure: Measure;
   chartType: ChartType;
   className?: string;
@@ -3829,6 +3750,12 @@ function StackedChart({
   const measureLabel =
     MEASURES.find((m) => m.key === measure)?.label ?? 'Value';
   const h = className ?? 'h-72';
+  const warehouse = reportTotal !== undefined;
+  const stacked = !warehouse || !isNonAdditiveMeasure(measure);
+  const ordersForSeries = (key: string) => Object.values(orderMap ?? {}).flatMap(row => row[key] ?? []);
+  const seriesTotal = (key: string) => warehouse
+    ? warehouseMeasure(measure, combineWarehouseScopes(ordersForSeries(key)))
+    : rows.reduce((sum, row) => sum + (Number(row[key]) || 0), 0);
 
   if (rows.length === 0) {
     return (
@@ -3841,7 +3768,7 @@ function StackedChart({
   }
 
   if (chartType === 'table') {
-    const grandTotal = rows.reduce((s, r) => s + r.__total__, 0);
+    const grandTotal = reportTotal ?? rows.reduce((s, r) => s + r.__total__, 0);
     return (
       <div className={`overflow-x-auto overflow-y-auto ${h}`}>
         <table className="w-full min-w-[400px] text-sm">
@@ -3855,7 +3782,7 @@ function StackedChart({
                   key={s}
                   className="py-2 pr-3 text-right text-xs font-semibold uppercase tracking-wide text-gray-500"
                 >
-                  {s}
+                  {seriesLabels[s]}
                 </th>
               ))}
               <th className="py-2 text-right text-xs font-semibold uppercase tracking-wide text-gray-500">
@@ -3878,7 +3805,7 @@ function StackedChart({
                       className={`py-2 pr-3 text-right tabular-nums text-gray-700 ${cellOrds.length > 0 && onBarClick ? 'cursor-pointer rounded hover:bg-gray-100' : ''}`}
                       onClick={() => {
                         if (cellOrds.length > 0)
-                          onBarClick?.(row.label, s, cellOrds);
+                          onBarClick?.(row.label, seriesLabels[s], cellOrds);
                       }}
                     >
                       {fmtMeasureVal((row[s] as number) || 0, measure)}
@@ -3892,7 +3819,7 @@ function StackedChart({
                       orderMap?.[row.isoKey] ?? {}
                     ).flat();
                     if (allOrds.length > 0)
-                      onBarClick?.(row.label, '', allOrds);
+                      onBarClick?.(row.label, '', warehouse ? combineWarehouseScopes(allOrds) : allOrds);
                   }}
                 >
                   {fmtMeasureVal(row.__total__, measure)}
@@ -3906,10 +3833,7 @@ function StackedChart({
                 Total
               </td>
               {series.map((s) => {
-                const colTotal = rows.reduce(
-                  (acc, r) => acc + ((r[s] as number) || 0),
-                  0
-                );
+                const colTotal = seriesTotal(s);
                 return (
                   <td
                     key={s}
@@ -3932,12 +3856,11 @@ function StackedChart({
   if (chartType === 'pie') {
     const seriesPieRows: PieRow[] = series
       .map((s) => {
-        const value = rows.reduce((sum, r) => sum + ((r[s] as number) || 0), 0);
-        const ords = Object.values(orderMap ?? {}).flatMap(
-          (rowMap) => rowMap[s] ?? []
-        );
+        const value = seriesTotal(s);
+        const orders = ordersForSeries(s);
+        const ords = warehouse ? combineWarehouseScopes(orders) : orders;
         return {
-          label: s,
+          label: seriesLabels[s],
           value,
           orders: ords.length,
           isoKey: s,
@@ -3964,7 +3887,7 @@ function StackedChart({
       'order_year',
     ]);
     const isTimeSeries = groupBy ? TIME_KEYS.has(groupBy) : false;
-    const grandTotal = rows.reduce((s, r) => s + r.__total__, 0);
+    const grandTotal = reportTotal ?? rows.reduce((s, r) => s + r.__total__, 0);
     const avg = rows.length > 0 ? grandTotal / rows.length : 0;
     const trend =
       (rows[rows.length - 1]?.__total__ ?? 0) - (rows[0]?.__total__ ?? 0);
@@ -3980,12 +3903,13 @@ function StackedChart({
         value: number;
         stroke: string;
         dataKey: string;
+        payload: GroupRow2;
       }[];
       label?: string;
     }) => {
       if (!active || !payload?.length) return null;
       const sorted = [...payload].sort((a, b) => b.value - a.value);
-      const rowTotal = sorted.reduce((s, p) => s + (p.value || 0), 0);
+      const rowTotal = warehouse ? payload[0].payload.__total__ : sorted.reduce((s, p) => s + (p.value || 0), 0);
       return (
         <div className="min-w-[200px] rounded-2xl border border-gray-100 bg-white p-3.5 shadow-xl">
           <p className="mb-2 truncate text-xs font-semibold text-gray-500">
@@ -4080,7 +4004,7 @@ function StackedChart({
                 const ords =
                   orderMap?.[row.isoKey]?.[sk] ??
                   Object.values(orderMap?.[row.isoKey] ?? {}).flat();
-                if (ords.length > 0) onBarClick(row.label, sk, ords);
+                if (ords.length > 0) onBarClick(row.label, seriesLabels[sk], ords);
               }}
             >
               <defs>
@@ -4158,6 +4082,7 @@ function StackedChart({
                 <Area
                   key={`area-${s}`}
                   dataKey={s}
+                  name={seriesLabels[s]}
                   type="monotone"
                   fill={`url(#lineArea${i})`}
                   stroke="none"
@@ -4168,6 +4093,7 @@ function StackedChart({
                 <Line
                   key={s}
                   dataKey={s}
+                  name={seriesLabels[s]}
                   type="monotone"
                   stroke={PALETTE[i % PALETTE.length]}
                   strokeWidth={2}
@@ -4198,7 +4124,7 @@ function StackedChart({
 
   const isHorizontal =
     chartType === 'bar' && rows.length > 1 && rows.length <= 12;
-  const grandTotal = rows.reduce((s, r) => s + r.__total__, 0);
+  const grandTotal = reportTotal ?? rows.reduce((s, r) => s + r.__total__, 0);
   const grandAvg = rows.length > 0 ? grandTotal / rows.length : 0;
   const yWidth = isHorizontal
     ? Math.min(
@@ -4227,9 +4153,9 @@ function StackedChart({
   }) => {
     if (!active || !payload?.length) return null;
     const segments = payload
-      .filter((p) => p.dataKey !== '__total__' && (p.value || 0) > 0)
+      .filter((p) => p.dataKey !== '__total__' && (warehouse ? p.value !== 0 : p.value > 0))
       .sort((a, b) => b.value - a.value);
-    const rowTotal = segments.reduce((s, p) => s + (p.value || 0), 0);
+    const rowTotal = warehouse ? payload[0].payload.__total__ : segments.reduce((s, p) => s + (p.value || 0), 0);
     const pct =
       grandTotal > 0 ? ((rowTotal / grandTotal) * 100).toFixed(1) : '0.0';
     const row = payload[0]?.payload;
@@ -4356,7 +4282,7 @@ function StackedChart({
                   tickLine={false}
                   tickFormatter={(v) => fmtAxisVal(v, measure)}
                   tick={{ fontSize: 10, fill: '#94a3b8' }}
-                  domain={[
+                  domain={warehouse ? ['auto', 'auto'] : [
                     0,
                     rows.reduce((m, r) => Math.max(m, r.__total__), 0) * 1.2,
                   ]}
@@ -4429,7 +4355,8 @@ function StackedChart({
               <Bar
                 key={s}
                 dataKey={s}
-                stackId="stack"
+                name={seriesLabels[s]}
+                stackId={stacked ? "stack" : undefined}
                 fill={PALETTE[i % PALETTE.length]}
                 radius={
                   i === series.length - 1
@@ -4445,7 +4372,7 @@ function StackedChart({
                     style={{ cursor: onBarClick ? 'pointer' : undefined }}
                     onClick={() => {
                       const ords = orderMap?.[row.isoKey]?.[s] ?? [];
-                      if (ords.length > 0) onBarClick?.(row.label, s, ords);
+                      if (ords.length > 0) onBarClick?.(row.label, seriesLabels[s], ords);
                     }}
                   />
                 ))}
@@ -4480,15 +4407,19 @@ function StackedChart({
 export interface WarehouseAnalysisWorkspace {
   orders: ReportOrder[];
   loading: boolean;
+  active?: boolean;
   unavailable?: boolean;
-  currency: string;
   scopeKey: string;
-  controls: React.ReactNode;
+  period: WarehouseProfitScope;
+  applyPeriod: (scope: WarehouseProfitScope) => void;
+  refresh: () => void;
+  action: React.ReactNode;
+  status: React.ReactNode;
 }
 
 export default function POSOrderAnalysis({ warehouse }: { warehouse?: WarehouseAnalysisWorkspace } = {}) {
   return (
-    <AnalysisCurrency.Provider value={warehouse?.currency || 'NGN'}>
+    <AnalysisCurrency.Provider value={warehouse?.period.currency || 'NGN'}>
       <OrderAnalysisWorkspace warehouse={warehouse} />
     </AnalysisCurrency.Provider>
   );
@@ -4497,6 +4428,8 @@ export default function POSOrderAnalysis({ warehouse }: { warehouse?: WarehouseA
 function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWorkspace }) {
   const { fmtMeasureVal, fmtCompact, formatCurrency } = useAnalysisMoney();
   const embedded = !!warehouse;
+  const period = warehouse?.period;
+  const applyPeriod = warehouse?.applyPeriod;
   const savedKey = warehouse ? `${SAVED_KEY}-warehouse-${warehouse.scopeKey}` : SAVED_KEY;
   const groupItems = ALL_GROUP_ITEMS.filter(item => embedded || !item.key.startsWith('report_'));
   const staticFilters = embedded ? [
@@ -4518,15 +4451,17 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
   const showResults = !warehouse || (!warehouse.loading && !warehouse.unavailable);
   const [categories, setCategories] = useState<CatItem[]>([]);
   const [brands, setBrands] = useState<BrandItem[]>([]);
-  const [prodMeta, setProdMeta] = useState<Record<string, ProdMeta>>({});
+  const [catalogByName, setCatalogByName] = useState<Record<string, ProdMeta>>({});
+  const [catalogById, setCatalogById] = useState<Record<string, ProdMeta>>({});
+  const prodMeta = useMemo(() => ({ ...catalogByName, ...catalogById }), [catalogByName, catalogById]);
 
   // Search / filter state
   const [activeFilters, setActiveFilters] = useState<string[]>([]);
-  const [groupByStack, setGroupByStack] = useState<GroupByKey[]>(embedded ? ['report_source'] : []);
+  const [groupByStack, setGroupByStack] = useState<GroupByKey[]>([]);
   const [appliedSearchName, setAppliedSearchName] = useState<string | null>(
     null
   );
-  const [measure, setMeasure] = useState<Measure>(embedded ? 'profit' : 'total_price');
+  const [measure, setMeasure] = useState<Measure>('total_price');
   const [chartType, setChartType] = useState<ChartType>('bar');
   const [sortStack, setSortStack] = useState<SortCriterion[]>([
     { field: 'value', dir: 'desc' },
@@ -4568,6 +4503,7 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
   const pivotAddColRef = useRef<HTMLDivElement>(null);
 
   const searchRef = useRef<HTMLDivElement>(null);
+  const rangeButtonRef = useRef<HTMLButtonElement>(null);
   const measRef = useRef<HTMLDivElement>(null);
   const sortRef = useRef<HTMLDivElement>(null);
 
@@ -4647,10 +4583,27 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
           const brandName = p.product?.brand?.name || '';
           meta[name] = { catId, catName, brandId, brandName };
         });
-        setProdMeta(meta);
+        setCatalogByName(meta);
       })
       .catch(() => {});
   }, [token]);
+
+  useEffect(() => {
+    if (!embedded || !token) return;
+    let current = true;
+    setCatalogById({});
+    posApi.getProductMeta?.(token)
+      ?.then(({ meta }) => {
+        if (!current) return;
+        setCatalogById(Object.fromEntries(meta.map(row => [row._id, {
+          catId: row.categoryId ?? '', catName: row.categoryName ?? '',
+          subCatId: row.subCategoryId ?? '', subCatName: row.subCategoryName ?? '',
+          brandId: row.brandId ?? '', brandName: row.brandName ?? '',
+        }])));
+      })
+      .catch(() => {});
+    return () => { current = false; };
+  }, [embedded, token]);
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -4658,6 +4611,7 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
       if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
         setSearchOpen(false);
         setDateSubOpen(false);
+        setCustomFilterOpen(false);
         setPanelSearch('');
       }
       if (measRef.current && !measRef.current.contains(e.target as Node)) {
@@ -4690,22 +4644,29 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
   const groupBy2 = groupByStack[1] ?? null;
   const groupBy3 = groupByStack[2] ?? null;
 
-  // Dynamic date filter items (from current date)
-  const dateFilterItems = useMemo(() => buildDateFilterItems(new Date()), []);
+  const dateFilterItems = useMemo(() => buildDateFilterItems(embedded ? lagosAnalysisDate(new Date()) : new Date()), [embedded]);
 
-  // Top-level categories (level 0 or no parent) for display
-  const topCategories = useMemo(
-    () => categories.filter((c) => !c.parent || c.level === 0),
-    [categories]
-  );
-  const subCategories = useMemo(
-    () => categories.filter((c) => c.parent && c.level !== 0),
-    [categories]
-  );
+  // Historical warehouse lines can name a category or brand removed from the current catalog.
+  const availableTaxonomy = useMemo(() => {
+    const main = new Map(categories.filter(c => !c.parent || c.level === 0).map(row => [row._id, row]));
+    const sub = new Map(categories.filter(c => c.parent && c.level !== 0).map(row => [row._id, row]));
+    const availableBrands = new Map(brands.map(row => [row._id, row]));
+    if (embedded) {
+      for (const order of orders) for (const item of order.items ?? []) {
+        const meta = analysisProductMeta(item, prodMeta);
+        if (meta.catId && meta.catName) main.set(meta.catId, { _id: meta.catId, name: meta.catName });
+        if (meta.subCatId && meta.subCatName) sub.set(meta.subCatId, { _id: meta.subCatId, name: meta.subCatName });
+        if (meta.brandId && meta.brandName) availableBrands.set(meta.brandId, { _id: meta.brandId, name: meta.brandName });
+      }
+    }
+    return { topCategories: [...main.values()], subCategories: [...sub.values()], brands: [...availableBrands.values()] };
+  }, [categories, brands, embedded, orders, prodMeta]);
+  const { topCategories, subCategories } = availableTaxonomy;
 
   // Filtered orders (with custom date range applied outside applyFilters for state access)
   const filtered = useMemo(() => {
-    let r = applyFilters(orders, activeFilters, prodMeta);
+    const orderFilters = embedded ? activeFilters.filter(filter => !isWarehouseLineFilter(filter)) : activeFilters;
+    let r = applyFilters(orders, orderFilters, prodMeta);
     if (
       activeFilters.includes('date_custom') &&
       customDateStart &&
@@ -4719,6 +4680,8 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
         return d >= s && d <= e;
       });
     }
+    if (embedded) return filterWarehouseLines(r, activeFilters, panelSearch, prodMeta);
+
     // Live text search — cross-field match while typing (affects all widgets)
     const q = panelSearch.trim().toLowerCase();
     if (q) {
@@ -4743,6 +4706,7 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
     return r;
   }, [
     orders,
+    embedded,
     activeFilters,
     prodMeta,
     customDateStart,
@@ -4753,6 +4717,7 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
   // Item-level filter derived from product chips + live search.
   // When active, only items that match contribute to every metric.
   const itemFilter = useMemo((): ((item: OrderItem) => boolean) | null => {
+    if (embedded) return null;
     const pVals = activeFilters
       .filter((f) => f.startsWith('product_search:'))
       .map((f) => f.slice(15).toLowerCase());
@@ -4788,7 +4753,7 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
         (prodMeta[item.name]?.brandName ?? '').toLowerCase().includes(liveQ);
       return pOk && cOk && lOk;
     };
-  }, [activeFilters, prodMeta, panelSearch]);
+  }, [activeFilters, prodMeta, panelSearch, embedded]);
 
   // filteredScoped: each order's items narrowed to matching items, totals recomputed.
   // Orders that matched via cashier/customer (no matching items) keep all their items.
@@ -4827,6 +4792,10 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
       } as PosOrder;
     });
   }, [filtered, itemFilter]);
+
+  const reportTotal = useMemo(() => embedded
+    ? warehouseMeasure(measure, filteredScoped)
+    : undefined, [embedded, filteredScoped, measure]);
 
   // Chart data
   const chartData = useMemo(() => {
@@ -4926,15 +4895,6 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
     sortStack,
   ]);
 
-  const sourceKpis = useMemo(() => embedded ? ['Customer sales', 'Warehouse transfers'].map(source => {
-    const scoped = filteredScoped.filter(order => order.analysisSource === source);
-    return {
-      source,
-      kpis: computeKpis(scoped),
-      hasCost: scoped.some(order => order.items?.some(item => item.reportCost !== null)),
-    };
-  }) : [], [embedded, filteredScoped]);
-
   // Summary analytics
   const analytics = useMemo(() => {
     // Headline figures come from the shared implementation so they can never
@@ -4944,31 +4904,12 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
     // although subtotal is tax-inclusive, and it keyed customers on phone so
     // every walk-in collapsed into a single "Walk-in Customer".
     const kpis = computeKpis(filteredScoped);
-    const {
-      totalRevenue,
-      grossRevenue,
-      totalOrders,
-      avgOrder,
-      itemsSold,
-      avgItemsPerOrder,
-      totalRefunds,
-      totalDiscount,
-      discountRate,
-      uniqueCustomers,
-    } = kpis;
-
     const voided = filteredScoped.filter(
       (o) => o.isVoided || o.status === 'voided'
     );
     const active = filteredScoped.filter(
       (o) => !o.isVoided && o.status !== 'voided'
     );
-
-    // Share of *orders* that had any return — a rate about receipts, not money.
-    const refundRate =
-      totalOrders > 0
-        ? (active.filter((o) => returnDeduction(o) > 0).length / totalOrders) * 100
-        : 0;
 
     const withRefunds = active.filter((o) => returnDeduction(o) > 0);
     const clean = active.filter((o) => !o.refunds?.length);
@@ -5075,29 +5016,7 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
     }));
 
     return {
-      totalRevenue,
-      grossRevenue,
-      totalOrders,
-      avgOrder,
-      itemsSold,
-      avgItemsPerOrder,
-      totalRefunds,
-      refundRate,
-      totalDiscount,
-      discountRate,
-      uniqueCustomers,
-      // Surfaced so the report can be read honestly rather than conveniently.
-      cashRefunded: kpis.cashRefunded,
-      salesReturnValue: kpis.totalRefunds - kpis.cashRefunded,
-      taxCollected: kpis.taxCollected,
-      totalTips: kpis.totalTips,
-      totalRounding: kpis.totalRounding,
-      totalProfit: kpis.totalProfit,
-      marginPct: kpis.marginPct,
-      uncostedRevenue: kpis.uncostedRevenue,
-      uncostedLines: kpis.uncostedLines,
-      voidedOrders: kpis.voidedOrders,
-      walkInSales: kpis.walkInSales,
+      ...kpis,
       statusData,
       methodData,
       topProducts,
@@ -5159,13 +5078,22 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
   }, []);
 
   const applyCustomDate = useCallback(() => {
-    if (!customDateStart || !customDateEnd) return;
+    if (!validAnalysisDateRange(customDateStart, customDateEnd)) return;
     setActiveFilters((prev) => [
       ...prev.filter((f) => !isDateKey(f)),
       'date_custom',
     ]);
     setCustomFilterOpen(false);
   }, [customDateStart, customDateEnd]);
+
+  function applyWarehouseRange(scope: WarehouseProfitScope) {
+    applyPeriod?.(scope);
+    setActiveFilters(previous => previous.filter(filter => !isDateKey(filter)));
+    setAppliedSearchName(null);
+    setCustomFilterOpen(false);
+    setSearchOpen(false);
+    rangeButtonRef.current?.focus();
+  }
 
   const saveSearch = useCallback(() => {
     if (!saveSearchName.trim()) return;
@@ -5175,6 +5103,10 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
       filters: activeFilters,
       groupBy: groupByStack[0] ?? null,
       groupBy2: groupByStack[1] ?? null,
+      groupBy3: groupByStack[2] ?? null,
+      dateStart: activeFilters.includes('date_custom') ? customDateStart : undefined,
+      dateEnd: activeFilters.includes('date_custom') ? customDateEnd : undefined,
+      reportScope: period,
       measure,
     };
     const list = [...savedSearches, s];
@@ -5182,18 +5114,23 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
     localStorage.setItem(savedKey, JSON.stringify(list));
     setSavingSearch(false);
     setSaveSearchName('');
-  }, [saveSearchName, activeFilters, groupByStack, measure, savedSearches, savedKey]);
+  }, [saveSearchName, activeFilters, groupByStack, measure, savedSearches, savedKey, customDateStart, customDateEnd, period]);
 
   const applySavedSearch = useCallback((s: SavedSearch) => {
-    setActiveFilters(s.filters);
-    const stack: GroupByKey[] = [];
-    if (s.groupBy) stack.push(s.groupBy);
-    if (s.groupBy2) stack.push(s.groupBy2);
-    setGroupByStack(stack);
+    const restored = restoreSavedSearch(s);
+    if (applyPeriod) {
+      const savedPeriod = s.reportScope ?? { start: restored.dateStart, end: restored.dateEnd, currency: 'NGN' as const };
+      applyPeriod(validWarehouseScope(savedPeriod) ? savedPeriod : pastWarehouseYear());
+    }
+    setActiveFilters(applyPeriod ? restored.filters.filter(filter => filter !== 'date_custom') : restored.filters);
+    setCustomDateStart(restored.dateStart);
+    setCustomDateEnd(restored.dateEnd);
+    setGroupByStack(restored.groups);
     setMeasure(s.measure);
     setAppliedSearchName(s.name);
+    setCustomFilterOpen(false);
     setSearchOpen(false);
-  }, []);
+  }, [applyPeriod]);
 
   const deleteSavedSearch = useCallback(
     (id: string) => {
@@ -5208,7 +5145,9 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
     setActiveFilters([]);
     setGroupByStack([]);
     setAppliedSearchName(null);
-  }, []);
+    setCustomFilterOpen(false);
+    applyPeriod?.(pastWarehouseYear());
+  }, [applyPeriod]);
 
   const addSort = useCallback((field: SortField) => {
     setSortStack((prev) =>
@@ -5248,7 +5187,7 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
     .map((k) => {
       if (k === 'date_custom' && customDateStart && customDateEnd) {
         const fmt = (d: string) =>
-          new Date(d).toLocaleDateString('en-US', {
+          new Date(`${d}T12:00:00`).toLocaleDateString('en-US', {
             month: 'short',
             day: 'numeric',
           });
@@ -5257,7 +5196,7 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
           label: `${fmt(customDateStart)} – ${fmt(customDateEnd)}`,
         };
       }
-      return { key: k, label: getFilterLabel(k, categories, brands) };
+      return { key: k, label: getFilterLabel(k, [...topCategories, ...subCategories], availableTaxonomy.brands) };
     });
 
   // Search filter chips — grouped by type, values joined with " or "
@@ -5281,7 +5220,8 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
   ].includes(effectiveGroupBy);
   const logicalFilterCount = regularFilterTags.length + searchChipGroups.length;
   const hasActiveState =
-    activeFilters.length > 0 || groupByStack.length > 0 || !!appliedSearchName;
+    activeFilters.length > 0 || groupByStack.length > 0 || !!appliedSearchName ||
+    Boolean(period && !sameWarehouseScope(period, pastWarehouseYear()));
 
   const isSearchMatch = useCallback(
     (s: SavedSearch) => {
@@ -5291,10 +5231,13 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
           JSON.stringify(sortArr(activeFilters)) &&
         (s.groupBy ?? null) === (groupByStack[0] ?? null) &&
         (s.groupBy2 ?? null) === (groupByStack[1] ?? null) &&
+        (s.groupBy3 ?? null) === (groupByStack[2] ?? null) &&
+        (!activeFilters.includes('date_custom') || (s.dateStart === customDateStart && s.dateEnd === customDateEnd)) &&
+        (!period || !s.reportScope || sameWarehouseScope(period, s.reportScope)) &&
         s.measure === measure
       );
     },
-    [activeFilters, groupByStack, measure]
+    [activeFilters, groupByStack, measure, customDateStart, customDateEnd, period]
   );
 
   const CHART_TYPES: {
@@ -5330,6 +5273,13 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
     },
   ];
 
+  const pieAsTable = embedded && chartType === 'pie' && (
+    isNonAdditiveMeasure(measure) ||
+    (measure === 'count' && groupByStack.some(group => ITEM_DIMS.has(group))) ||
+    chartData.some(row => row.value < 0) ||
+    multiSeriesData?.rows.some(row => multiSeriesData.series.some(key => Number(row[key]) < 0))
+  );
+
   // ── Render ───────────────────────────────────────────────────────────────────
 
   return (
@@ -5339,19 +5289,25 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
       {/* ── Controls ────────────────────────────────────────────────────── */}
       <div className="space-y-4 px-6 pb-3 pt-5">
         {/* Page title */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           {embedded
             ? <h2 className="text-xl font-bold text-gray-900">Profit analysis</h2>
             : <h1 className="text-xl font-bold text-gray-900">Order Analysis</h1>}
-          {loading && (
-            <PiArrowsClockwise className="h-4 w-4 animate-spin text-gray-400" />
-          )}
+          <div className="flex items-center gap-3">
+            {!embedded && loading && <PiArrowsClockwise className="h-4 w-4 animate-spin text-gray-400" />}
+            {warehouse?.action}
+          </div>
         </div>
 
-        {warehouse?.controls}
-
         {/* ── Search / filter bar ─────────────────────────────────────────── */}
-        <div ref={searchRef} className="relative">
+        <div ref={searchRef} className="relative" onKeyDown={event => {
+          if (event.key === 'Escape' && searchOpen && period) {
+            setSearchOpen(false);
+            setCustomFilterOpen(false);
+            setPanelSearch('');
+            rangeButtonRef.current?.focus();
+          }
+        }}>
           <div
             className={`flex min-h-[42px] flex-wrap items-center gap-1.5 rounded-xl border bg-white px-3 py-2 shadow-sm transition-shadow ${
               searchOpen
@@ -5360,6 +5316,25 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
             }`}
           >
             <PiMagnifyingGlass className="h-4 w-4 shrink-0 text-gray-400" />
+
+            {period && (
+              <button
+                type="button"
+                ref={rangeButtonRef}
+                aria-label={`Edit report range, ${formatWarehouseScope(period)}`}
+                aria-expanded={searchOpen && !panelSearch.trim() && customFilterOpen}
+                onClick={() => {
+                  const wasOpen = searchOpen && !panelSearch.trim() && customFilterOpen;
+                  setPanelSearch('');
+                  setSearchOpen(!wasOpen);
+                  setCustomFilterOpen(!wasOpen);
+                }}
+                className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100"
+              >
+                <PiCalendarBlank aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                {formatWarehouseScope(period)}
+              </button>
+            )}
 
             {/* ── Saved search chip ── */}
             {appliedSearchName && (
@@ -5446,6 +5421,7 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
 
             {/* Real text input — filters panel items live */}
             <input
+              aria-label="Search report"
               value={panelSearch}
               onChange={(e) => {
                 setPanelSearch(e.target.value);
@@ -5490,9 +5466,14 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
             {/* Panel toggle */}
             <button
               type="button"
+              aria-label="Filters and group by"
+              aria-expanded={searchOpen}
               onClick={() => {
                 setSearchOpen((o) => !o);
-                if (searchOpen) setPanelSearch('');
+                if (searchOpen) {
+                  setPanelSearch('');
+                  setCustomFilterOpen(false);
+                }
               }}
               className="flex items-center justify-center rounded-lg border border-gray-200 p-1 transition-colors hover:bg-gray-50"
             >
@@ -5565,9 +5546,9 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
 
           {/* ── Filter / Group By / Favorites panel ──────────────────────── */}
           {searchOpen && !panelSearch.trim() && (
-            <div className="absolute left-0 top-full z-50 mt-1.5 grid w-full min-w-[640px] grid-cols-3 divide-x divide-gray-100 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl">
+            <div className="absolute left-0 top-full z-50 mt-1.5 grid max-h-[min(70vh,36rem)] w-full grid-cols-1 divide-y divide-gray-100 overflow-y-auto rounded-2xl border border-gray-200 bg-white shadow-2xl lg:grid-cols-3 lg:divide-x lg:divide-y-0">
               {/* ── Filters column ── */}
-              <div className="flex flex-col">
+              <div role="region" aria-label="Report filters" className="flex flex-col">
                 <div className="flex items-center gap-1.5 border-b border-gray-100 px-4 py-3">
                   <PiFunnel className="h-3.5 w-3.5 text-violet-500" />
                   <span className="text-xs font-bold uppercase tracking-wider text-gray-500">
@@ -5579,7 +5560,26 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
                     </span>
                   )}
                 </div>
-                <div className="max-h-[420px] space-y-0.5 overflow-y-auto p-3">
+                <div className="space-y-0.5 p-3 lg:max-h-[420px] lg:overflow-y-auto">
+                  {warehouse && (
+                    <div className="mb-2 border-b border-gray-100 pb-2">
+                      <button
+                        type="button"
+                        aria-expanded={customFilterOpen}
+                        onClick={() => setCustomFilterOpen(open => !open)}
+                        className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                      >
+                        <span className="flex items-center gap-2">
+                          <PiCalendarBlank aria-hidden="true" className="h-4 w-4 text-[#b20202]" />
+                          Custom Range
+                        </span>
+                        <PiCaretDown aria-hidden="true" className={`h-3.5 w-3.5 text-gray-400 ${customFilterOpen ? 'rotate-180' : ''}`} />
+                      </button>
+                      {customFilterOpen && (
+                        <WarehouseReportRange value={warehouse.period} loading={loading} onApply={applyWarehouseRange} onRefresh={warehouse.refresh} />
+                      )}
+                    </div>
+                  )}
                   {/* Status filters */}
                   {staticFilters.filter(
                     (f) =>
@@ -5766,12 +5766,12 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
                       filter={panelSearch}
                     />
                   )}
-                  {brands.length > 0 && (
+                  {availableTaxonomy.brands.length > 0 && (
                     <>
                       <div className="my-1.5 h-px bg-gray-100" />
                       <FilterListSection
                         label="Brand"
-                        items={brands}
+                        items={availableTaxonomy.brands}
                         activeFilters={activeFilters}
                         prefix="brand_"
                         onToggle={toggleFilter}
@@ -5781,7 +5781,7 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
                   )}
 
                   {/* Custom date range */}
-                  {!panelSearch && (
+                  {!warehouse && !panelSearch && (
                     <>
                       <div className="my-1.5 h-px bg-gray-100" />
                       <button
@@ -5830,7 +5830,7 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
                           <button
                             type="button"
                             onClick={applyCustomDate}
-                            disabled={!customDateStart || !customDateEnd}
+                            disabled={!validAnalysisDateRange(customDateStart, customDateEnd)}
                             className="w-full rounded-lg bg-[#b20202] px-2 py-1.5 text-xs font-medium text-white hover:bg-[#8b0101] disabled:opacity-40"
                           >
                             Apply range
@@ -5971,6 +5971,9 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
                     const grp2Label = s.groupBy2
                       ? ALL_GROUP_ITEMS.find((g) => g.key === s.groupBy2)?.label
                       : null;
+                    const grp3Label = s.groupBy3
+                      ? ALL_GROUP_ITEMS.find((g) => g.key === s.groupBy3)?.label
+                      : null;
                     return (
                       <div
                         key={s.id}
@@ -6004,6 +6007,11 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
                           </button>
                         </div>
                         <div className="mt-1.5 flex flex-wrap gap-1">
+                          {validWarehouseScope(s.reportScope) && (
+                            <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-600">
+                              {formatWarehouseScope(s.reportScope)}
+                            </span>
+                          )}
                           {filterCount > 0 && (
                             <span className="flex items-center gap-1 rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-medium text-violet-600">
                               <PiFunnel className="h-2.5 w-2.5" />
@@ -6015,6 +6023,7 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
                               <PiStack className="h-2.5 w-2.5" />
                               {grpLabel}
                               {grp2Label ? ` › ${grp2Label}` : ''}
+                              {grp3Label ? ` › ${grp3Label}` : ''}
                             </span>
                           )}
                           <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-500">
@@ -6342,12 +6351,12 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
               customDateEnd && (
                 <span className="flex items-center gap-1 rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-600">
                   <PiCalendarBlank className="h-3 w-3" />
-                  {new Date(customDateStart).toLocaleDateString('en-US', {
+                  {new Date(`${customDateStart}T12:00:00`).toLocaleDateString('en-US', {
                     month: 'short',
                     day: 'numeric',
                   })}
                   {' – '}
-                  {new Date(customDateEnd).toLocaleDateString('en-US', {
+                  {new Date(`${customDateEnd}T12:00:00`).toLocaleDateString('en-US', {
                     month: 'short',
                     day: 'numeric',
                     year: 'numeric',
@@ -6375,10 +6384,37 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
         </div>
       </div>
       {/* end controls */}
-      {embedded && showResults && filteredScoped.length > 0 && (
+      {warehouse && (loading || warehouse.unavailable) && <div className="px-6 pb-3">{warehouse.status}</div>}
+      {showResults && analysisMeta && (
         <div className="px-6 pb-3">
-          <WarehouseTaxSummary orders={filteredScoped} />
+          {analysisMeta.truncated ? (
+            <div
+              role="alert"
+              className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3"
+            >
+              <PiWarningDiamond className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+              <p className="text-sm text-amber-900">
+                <span className="font-semibold">Partial data.</span> Showing{' '}
+                {analysisMeta.included.toLocaleString()} of{' '}
+                {(analysisMeta.matched || analysisMeta.scanned).toLocaleString()}{' '}
+                receipts — the report is capped at{' '}
+                {analysisMeta.maxLines.toLocaleString()} line items. Figures
+                below cover the included receipts.
+              </p>
+            </div>
+          ) : (
+            <p className="px-1 text-xs text-gray-400">
+              Based on all {analysisMeta.matched.toLocaleString()} receipts in
+              the current scope
+              {analysisMeta.lines > 0 &&
+                ` · ${analysisMeta.lines.toLocaleString()} line items`}
+              .
+            </p>
+          )}
         </div>
+      )}
+      {showResults && !loading && warehouse?.active !== false && (
+        <ReportWidgets orders={filteredScoped} kpis={analytics} warehouse={embedded} />
       )}
 
       {/* ══════════════════════════════════════════════════════════════════
@@ -7112,7 +7148,7 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
                 ? multiSeriesData.rows.length > 0 && (
                     <span className="text-xs tabular-nums text-gray-400">
                       {fmtMeasureVal(
-                        multiSeriesData.rows.reduce(
+                        reportTotal ?? multiSeriesData.rows.reduce(
                           (s, r) => s + r.__total__,
                           0
                         ),
@@ -7124,7 +7160,7 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
                 : chartData.length > 0 && (
                     <span className="text-xs tabular-nums text-gray-400">
                       {fmtMeasureVal(
-                        chartData.reduce((s, r) => s + r.value, 0),
+                        reportTotal ?? chartData.reduce((s, r) => s + r.value, 0),
                         measure
                       )}{' '}
                       total
@@ -7132,12 +7168,15 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
                   )}
             </div>
             <div className="min-h-0 flex-1 p-5">
+              {pieAsTable && <p className="mb-2 text-sm text-gray-600">This measure is shown as a table because its values do not form shares of a total.</p>}
               {multiSeriesData ? (
                 <StackedChart
                   rows={multiSeriesData.rows}
                   series={multiSeriesData.series}
+                  seriesLabels={multiSeriesData.seriesLabels}
+                  reportTotal={reportTotal}
                   measure={measure}
-                  chartType={chartType}
+                  chartType={pieAsTable ? 'table' : chartType}
                   className="h-full"
                   orderMap={multiSeriesData.orderMap}
                   groupBy={groupBy}
@@ -7153,8 +7192,9 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
               ) : (
                 <MainChart
                   data={chartData}
+                  reportTotal={reportTotal}
                   measure={measure}
-                  chartType={chartType}
+                  chartType={pieAsTable ? 'table' : chartType}
                   effectiveGroupBy={effectiveGroupBy}
                   className="h-full"
                   onBarClick={(label, orders) =>
@@ -7167,178 +7207,6 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
 
           {/* ── Secondary analytics ─────────────────────────────────────────── */}
           <div className="space-y-5 px-6 py-5">
-            {/* Completeness banner. This page used to build every figure from a
-                500-order page of the order list, so a busier tenant silently saw
-                numbers computed from a fraction of its sales with nothing saying
-                so. The report now reads the whole period, but if the response is
-                ever capped we say so rather than letting a partial total pass as
-                a real one. */}
-            {analysisMeta?.truncated ? (
-              <div
-                role="alert"
-                className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3"
-              >
-                <PiWarningDiamond className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
-                <p className="text-sm text-amber-900">
-                  <span className="font-semibold">Partial data.</span> Showing{' '}
-                  {analysisMeta.included.toLocaleString()} of{' '}
-                  {(analysisMeta.matched || analysisMeta.scanned).toLocaleString()}{' '}
-                  receipts — the report is capped at{' '}
-                  {analysisMeta.maxLines.toLocaleString()} line items. Figures
-                  below understate the period. Narrow the filters to read a
-                  complete report.
-                </p>
-              </div>
-            ) : analysisMeta ? (
-              <p className="px-1 text-xs text-gray-400">
-                Based on all {analysisMeta.matched.toLocaleString()} receipts in
-                the current scope
-                {analysisMeta.lines > 0 &&
-                  ` · ${analysisMeta.lines.toLocaleString()} line items`}
-                .
-              </p>
-            ) : null}
-
-            {/* ── KPI cards ────────────────────────────────────────────────────
-                Net revenue leads because a gratuity is not a sale: staff tips
-                were previously folded into "Total Price", inflating revenue by
-                the amount the bar staff earned. Tax is now its own figure instead
-                of the old "Subtotal w/o Tax" column, which duplicated Net
-                Revenue exactly. */}
-            {embedded && (
-              <div className="grid gap-3 sm:grid-cols-2" aria-label="Profit by sales source">
-                {sourceKpis.map(({ source, kpis, hasCost }) => (
-                  <div key={source} className="rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
-                    <p className="text-xs font-semibold text-gray-600">{source === 'Customer sales' ? 'Customer sales profit' : 'Transfer profit'}</p>
-                    <p className="mt-1 text-lg font-bold tabular-nums text-gray-900">
-                      {kpis.uncostedLines > 0 && !hasCost ? 'Unavailable' : formatCurrency(kpis.totalProfit)}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            )}
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
-              <KpiCard
-                icon={<PiCurrencyNgn className="h-5 w-5" />}
-                label="Net Revenue"
-                value={fmtCompact(analytics.totalRevenue)}
-                sub={
-                  analytics.grossRevenue !== analytics.totalRevenue
-                    ? `Gross ${fmtCompact(analytics.grossRevenue)}`
-                    : formatCurrency(analytics.totalRevenue)
-                }
-              />
-              <KpiCard
-                icon={<PiShoppingCart className="h-5 w-5" />}
-                label="Total Orders"
-                value={analytics.totalOrders.toLocaleString()}
-                sub={
-                  analytics.uniqueCustomers > 0
-                    ? `${analytics.uniqueCustomers} unique · ${analytics.walkInSales} walk-in`
-                    : 'non-voided orders'
-                }
-                accentColor="#4f46e5"
-              />
-              <KpiCard
-                icon={<PiTrendUp className="h-5 w-5" />}
-                label="Avg Order Value"
-                value={fmtCompact(analytics.avgOrder)}
-                sub={formatCurrency(analytics.avgOrder)}
-                accentColor="#059669"
-              />
-              <KpiCard
-                icon={<PiPackage className="h-5 w-5" />}
-                label="Items Sold"
-                value={analytics.itemsSold.toLocaleString()}
-                sub={`${analytics.avgItemsPerOrder.toFixed(1)} per order`}
-                accentColor="#f97316"
-              />
-              {/* Stock returned through Sales refunds nothing in cash, so
-                  conflating it with a cash refund overstated money paid out. */}
-              <KpiCard
-                icon={<PiArrowCounterClockwise className="h-5 w-5" />}
-                label="Returns & Refunds"
-                value={fmtCompact(analytics.totalRefunds)}
-                badge={
-                  analytics.refundRate > 0
-                    ? `${analytics.refundRate.toFixed(1)}% rate`
-                    : undefined
-                }
-                sub={
-                  analytics.totalRefunds === 0
-                    ? 'None issued'
-                    : `${formatCurrency(analytics.cashRefunded)} cash out`
-                }
-                accentColor="#ef4444"
-              />
-              <KpiCard
-                icon={<PiTag className="h-5 w-5" />}
-                label="Discounts Given"
-                value={fmtCompact(analytics.totalDiscount)}
-                badge={
-                  analytics.discountRate > 0
-                    ? `${analytics.discountRate.toFixed(1)}% of gross`
-                    : undefined
-                }
-                sub={
-                  analytics.totalDiscount === 0
-                    ? 'None applied'
-                    : formatCurrency(analytics.totalDiscount)
-                }
-                accentColor="#eab308"
-              />
-              <KpiCard
-                icon={<PiChartLineUp className="h-5 w-5" />}
-                label="Gross Profit"
-                value={embedded && analytics.uncostedLines > 0 && filteredScoped.flatMap(o => o.items || []).every(item => item.reportCost === null)
-                  ? 'Unavailable' : fmtCompact(analytics.totalProfit)}
-                badge={
-                  analytics.marginPct !== 0
-                    ? `${analytics.marginPct.toFixed(1)}% margin`
-                    : undefined
-                }
-                sub={
-                  analytics.uncostedLines > 0
-                    ? `Excludes ${formatCurrency(analytics.uncostedRevenue)} uncosted`
-                    : 'All lines costed'
-                }
-                accentColor="#16a34a"
-              />
-              <KpiCard
-                icon={<PiHandCoins className="h-5 w-5" />}
-                label="Gratuities"
-                value={fmtCompact(analytics.totalTips)}
-                sub={
-                  analytics.totalTips === 0
-                    ? 'None collected'
-                    : `Not product income · ${formatCurrency(
-                        analytics.totalRounding
-                      )} rounding`
-                }
-                accentColor="#7c3aed"
-              />
-              <KpiCard
-                icon={<PiPercent className="h-5 w-5" />}
-                label={embedded ? 'Net tax' : 'Tax Collected'}
-                value={fmtCompact(analytics.taxCollected)}
-                sub={
-                  analytics.taxCollected === 0
-                    ? (embedded ? 'Net for this period' : 'No tax on these receipts')
-                    : formatCurrency(analytics.taxCollected)
-                }
-                accentColor="#0891b2"
-              />
-              {analytics.voidedOrders > 0 && (
-                <KpiCard
-                  icon={<PiWarningDiamond className="h-5 w-5" />}
-                  label="Voided"
-                  value={analytics.voidedOrders.toLocaleString()}
-                  sub="Excluded from every figure above"
-                  accentColor="#64748b"
-                />
-              )}
-            </div>
-
             {/* ── Payment methods + Order status ─────────────────────────────── */}
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {/* Payment Methods — inline bar list */}

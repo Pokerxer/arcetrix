@@ -38,6 +38,7 @@ import { InventorySummaryCard } from '../ecommerce/sub-product/create-edit/inven
 import { ServerMovementsList } from '../ecommerce/sub-product/create-edit/inventory/HistoryTab/ServerMovementsList';
 import AdjustStockModal from './warehouse-detail/adjust-stock-modal';
 import type { AdjustType } from '@/services/warehouseStock.service';
+import { productStockKpis } from './product-stock-helpers';
 
 type Tab = 'inventory' | 'history';
 
@@ -119,6 +120,8 @@ export default function ProductInventoryPage({
   const [movements, setMovements] = useState<InventoryMovement[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [filterText, setFilterText] = useState('');
+  // Bumped after the page's adjust modal saves so the Locations table reloads too.
+  const [locationsKey, setLocationsKey] = useState(0);
   const [adjustTarget, setAdjustTarget] = useState<{
     row: WarehouseStockRow;
     type: AdjustType;
@@ -190,45 +193,8 @@ export default function ProductInventoryPage({
     }
   }, [tab, movements.length, loadingHistory, loadHistory]);
 
-  // ── KPI rollup off the stocked rows ──
-  const kpis = useMemo(() => {
-    if (!rows)
-      return {
-        locations: 0,
-        onHand: 0,
-        reserved: 0,
-        available: 0,
-        value: null as number | null,
-      };
-    let onHand = 0;
-    let reserved = 0;
-    let value = 0;
-    let priced = false;
-    for (const r of rows) {
-      onHand += r.currentQuantity || 0;
-      reserved += r.reservedQuantity || 0;
-      const sz = r.size && typeof r.size === 'object' ? r.size : null;
-      const sp =
-        r.subProduct && typeof r.subProduct === 'object' ? r.subProduct : null;
-      const c =
-        sz?.costPrice && sz.costPrice > 0
-          ? sz.costPrice
-          : sp?.costPrice && sp.costPrice > 0
-            ? sp.costPrice
-            : null;
-      if (c !== null) {
-        priced = true;
-        value += c * (r.currentQuantity || 0);
-      }
-    }
-    return {
-      locations: new Set(rows.map((r) => String(r.warehouse))).size,
-      onHand,
-      reserved,
-      available: Math.max(0, onHand - reserved),
-      value: priced ? value : null,
-    };
-  }, [rows]);
+  // ── KPI rollup off the stocked rows (carrying value, per-line available) ──
+  const kpis = useMemo(() => productStockKpis(rows ?? []), [rows]);
 
   // Rows-derived identity is a fallback while the direct fetch is in flight.
   const shown: ProductIdentity =
@@ -279,10 +245,15 @@ export default function ProductInventoryPage({
             )}
           </div>
           {rows !== null && rows.length > 0 && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-green-50 px-3 py-1 text-xs font-medium text-green-700">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
+                kpis.stockedLocations > 0 ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-500'
+              }`}
+            >
               <PiWarehouse className="h-3.5 w-3.5" />
-              Stocked in {kpis.locations} location
-              {kpis.locations === 1 ? '' : 's'}
+              {kpis.stockedLocations > 0
+                ? `Stocked in ${kpis.stockedLocations} location${kpis.stockedLocations === 1 ? '' : 's'}`
+                : 'Out of stock everywhere'}
             </span>
           )}
         </div>
@@ -291,18 +262,18 @@ export default function ProductInventoryPage({
       {/* ── KPI strip ── */}
       {rows !== null && rows.length > 0 && (
         <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-          <Kpi label="Locations" value={kpis.locations.toLocaleString()} icon={<PiWarehouse className="h-4 w-4" />} tone="plain" />
+          <Kpi label="Stocked locations" value={kpis.stockedLocations.toLocaleString()} icon={<PiWarehouse className="h-4 w-4" />} tone="plain" />
           <Kpi label="On hand" value={kpis.onHand.toLocaleString()} icon={<PiCubeBold className="h-4 w-4" />} tone="strong" />
           <Kpi label="Reserved" value={kpis.reserved.toLocaleString()} icon={<PiLockKeyBold className="h-4 w-4" />} tone="amber" />
           <Kpi label="Available" value={kpis.available.toLocaleString()} icon={<PiCubeBold className="h-4 w-4" />} tone="green" />
           <Kpi
-            label="Est. stock value"
-            value={
+            label="Stock value"
+            value={kpis.value === null ? '—' : `₦${Math.round(kpis.value).toLocaleString()}`}
+            title={
               kpis.value === null
-                ? '—'
-                : `₦${Math.round(kpis.value).toLocaleString()}`
+                ? 'No cost basis on file'
+                : 'Carrying value of on-hand stock (same as Inventory)'
             }
-            title={kpis.value === null ? 'No cost basis on file' : undefined}
             icon={<PiPackageBold className="h-4 w-4" />}
             tone="brand"
           />
@@ -370,6 +341,7 @@ export default function ProductInventoryPage({
           subProductId={subProductId}
           token={token}
           filterText={filterText}
+          refreshKey={locationsKey}
           onRefresh={loadLocations}
           onCustomAdjust={(row, type) => setAdjustTarget({ row, type })}
         />
@@ -412,6 +384,7 @@ export default function ProductInventoryPage({
             onDone={async () => {
               setAdjustTarget(null);
               await loadLocations();
+              setLocationsKey((k) => k + 1);
               // Movements changed too; drop the cache so History refetches.
               setMovements([]);
             }}

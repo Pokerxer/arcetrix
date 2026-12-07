@@ -17,6 +17,10 @@ import {
   warehouseStockService,
   type WarehouseStockRow,
 } from '@/services/warehouseStock.service';
+import {
+  getWarehouseLastSales,
+  type LastSale,
+} from '@/services/warehouseLinePricing.service';
 import { LOW_STOCK } from './row-utils';
 
 export type DetailPhase = 'loading' | 'ready' | 'error' | 'not_found';
@@ -36,6 +40,11 @@ export function useWarehouseDetail(warehouseId: string) {
   const [warehouse, setWarehouse] = useState<Warehouse | null>(null);
   const [rows, setRows] = useState<WarehouseStockRow[]>([]);
   const [lowStock, setLowStock] = useState(LOW_STOCK);
+  // Last sale per line ('subProductId|sizeId'); null while loading. Loaded
+  // once for the whole warehouse after the stock list, never per card.
+  const [lastSales, setLastSales] = useState<Record<string, LastSale> | null>(
+    null
+  );
 
   const load = useCallback(async () => {
     if (!token) {
@@ -80,6 +89,19 @@ export function useWarehouseDetail(warehouseId: string) {
     load();
   }, [load]);
 
+  useEffect(() => {
+    if (!token || phase !== 'ready') return;
+    let alive = true;
+    setLastSales(null);
+    getWarehouseLastSales(warehouseId, token)
+      .then((res) => alive && setLastSales(res.lines ?? {}))
+      // Cards fall back to the list price (and say so) when this fails.
+      .catch(() => alive && setLastSales({}));
+    return () => {
+      alive = false;
+    };
+  }, [token, phase, warehouseId, rows]);
+
   // Tenant-global low-stock threshold from warehouse settings; purely a
   // display refinement, so failures are swallowed.
   useEffect(() => {
@@ -112,6 +134,7 @@ export function useWarehouseDetail(warehouseId: string) {
     warehouse,
     rows,
     lowStock,
+    lastSales,
     stats,
     reload: load,
   };
