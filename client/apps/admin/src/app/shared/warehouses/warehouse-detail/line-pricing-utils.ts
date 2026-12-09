@@ -79,12 +79,13 @@ export function cardPrices(
   lastSale: number | null | undefined,
   listPrice: number
 ): CardPrices {
-  const [cost, costBasis]: [number | null, CardPrices['costBasis']] =
-    positive(lastCost)
-      ? [lastCost, 'last']
-      : positive(lotAverage)
-        ? [lotAverage, 'lots']
-        : [null, null];
+  const [cost, costBasis]: [number | null, CardPrices['costBasis']] = positive(
+    lastCost
+  )
+    ? [lastCost, 'last']
+    : positive(lotAverage)
+      ? [lotAverage, 'lots']
+      : [null, null];
   return positive(lastSale)
     ? { cost, costBasis, sell: lastSale, sellBasis: 'last' }
     : { cost, costBasis, sell: listPrice, sellBasis: 'list' };
@@ -105,9 +106,7 @@ export function transferNumberOf(reference: string): string | null {
 }
 
 /** Signed change against the previous (older) entry; null for the oldest. */
-export function costChanges(
-  history: CostHistoryEntry[]
-): (number | null)[] {
+export function costChanges(history: CostHistoryEntry[]): (number | null)[] {
   return history.map((entry, i) =>
     i + 1 < history.length ? entry.unitCost - history[i + 1].unitCost : null
   );

@@ -10,6 +10,7 @@ import {
   type CostingReadiness,
 } from '@/services/venue/costing';
 import { buttonClass, fieldClass, Notice, panelClass } from './controls';
+import { getCurrencySymbol } from '@/lib/currency-ngn';
 export default function ServingEditor({
   token,
   locationId,
@@ -243,7 +244,7 @@ export default function ServingEditor({
           </select>
         </label>
         <label>
-          Selling price (₦)
+          Selling price ({getCurrencySymbol()})
           <input
             className={fieldClass}
             type="number"

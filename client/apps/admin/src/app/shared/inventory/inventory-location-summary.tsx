@@ -1,6 +1,7 @@
-import { PiBuildings, PiStack, PiCube, PiCurrencyNgn, PiWarningCircle } from 'react-icons/pi';
+import { PiBuildings, PiStack, PiCube, PiWarningCircle } from 'react-icons/pi';
 import { fmtNgn } from './inventory-receipts-support';
 import type { LocationReport } from './inventory-location-report';
+import CurrencyGlyph from '@/components/currency-glyph';
 export default function LocationSummary({
   reports,
   loading,
@@ -54,7 +55,7 @@ export default function LocationSummary({
         {
           label: 'Stock value',
           value: fmtNgn(total.value),
-          icon: PiCurrencyNgn,
+          icon: CurrencyGlyph,
           color: 'text-[#b20202]',
           sub: 'at cost basis',
         },

@@ -1,7 +1,8 @@
 import type { PeerResult } from '@/services/peerAppraisal.service';
 import ScoreBreakdown from '../examination/score-breakdown';
+import { getCurrencyCode, getCurrencyLocale } from '@/lib/currency';
 export const formatMoney = (minor: number) =>
-  new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(
+  new Intl.NumberFormat(getCurrencyLocale(), { style: 'currency', currency: getCurrencyCode() }).format(
     minor / 100
   );
 export default function ResultCard({ result }: { result: PeerResult }) {

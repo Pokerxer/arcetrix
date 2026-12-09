@@ -5,7 +5,6 @@ import { publicVenueGet } from '@/lib/venue/server';
 import { resolveTenant } from '@/lib/tenant';
 import { homeMetadata } from "./home-seo";
 import MarketplaceIntro from "@/components/Home1/MarketplaceIntro";
-import HomeCategoryChips from "@/components/Home1/HomeCategoryChips";
 import HomeHero from "@/components/Banner/HomeHero";
 import HomeCategoryDrawer from "@/components/Home1/HomeCategoryDrawer";
 import HomeFlashSale from "@/components/Home1/HomeFlashSale";
@@ -35,26 +34,8 @@ export default async function Home() {
       <HomeCategoryDrawer />
       <div className="min-w-0">
         <h1 className="sr-only">Buy Drinks Online in Nigeria</h1>
-        <Suspense fallback={<div className="w-full aspect-[2/1] min-h-[280px] max-h-[80vh] bg-[#1A1A2E]" role="status" aria-label="Loading promotions" />}>
+        <Suspense fallback={<div className="w-full aspect-[2/1] min-h-[280px] max-sm:min-h-0 max-h-[80vh] bg-[#1A1A2E]" role="status" aria-label="Loading promotions" />}>
           <HomeHero />
-        </Suspense>
-        {/* Audit item 4: shopping categories visible directly under the intro
-            banner — before any trust strip or product rail. */}
-        <Suspense fallback={
-          <div className="bg-white border-b border-gray-100" role="status" aria-label="Loading categories">
-            <div className="container mx-auto px-3 py-3">
-              <div className="grid grid-cols-4 gap-2" aria-hidden="true">
-                {Array.from({ length: 4 }, (_, index) => (
-                  <div key={index} className="flex flex-col items-center gap-1.5 rounded-2xl border border-gray-100 bg-white px-1 py-2.5 shadow-sm">
-                    <div className="h-10 w-10 rounded-full bg-gray-100 motion-safe:animate-pulse" />
-                    <div className="h-3 w-12 rounded bg-gray-100 motion-safe:animate-pulse" />
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        }>
-          <HomeCategoryChips />
         </Suspense>
         {!slug && <HomeTrustRow />}
         {/* Marketplace: Recommended For You near the top as "Welcome back". */}

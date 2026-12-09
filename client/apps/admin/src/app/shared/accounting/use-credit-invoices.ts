@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { arApService, type OpenInvoice } from '@/services/arAp.service';
+import { getCurrencyCode, isBaseCurrency } from '@/lib/currency';
 export function useCreditInvoices(token: string, customer?: string) {
   const [invoices, setInvoices] = useState<OpenInvoice[]>([]);
   const [page, setPage] = useState(0);
@@ -30,7 +31,7 @@ export function useCreditInvoices(token: string, customer?: string) {
             inv.source === 'sales' &&
             inv.state === 'posted' &&
             !inv.reconciliationIssue &&
-            (!inv.currency || inv.currency === 'NGN') &&
+            (!inv.currency || isBaseCurrency(inv.currency)) &&
             (!customer || inv.customer?._id === customer)
         );
         setInvoices((old) =>

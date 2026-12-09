@@ -74,6 +74,7 @@ import {
   computeUnfiredLocal,
   posItemKey,
 } from '@/app/shared/point-of-sale/components/pos-table-helpers';
+import { getCurrencyCode, getCurrencySymbol, isBaseCurrency } from '@/lib/currency';
 
 type DialMode = 'qty' | 'disc' | 'price';
 
@@ -190,7 +191,7 @@ function PricelistModal({
                         </p>
                       )}
                     </div>
-                    {pl.currency && pl.currency !== 'NGN' && (
+                    {pl.currency && !isBaseCurrency(pl.currency) && (
                       <span className="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-500">
                         {pl.currency}
                       </span>
@@ -1358,7 +1359,7 @@ export default function POSCart() {
                 className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-sm outline-none focus:border-[#b20202]"
               >
                 <option value="percent">%</option>
-                <option value="fixed">Fixed ₦</option>
+                <option value="fixed">Fixed {getCurrencySymbol()}</option>
               </select>
               <input
                 type="number"
@@ -1766,7 +1767,7 @@ export default function POSCart() {
           const btnTitle = needsCustomer
             ? 'Select a customer first'
             : belowMin
-              ? `Minimum order: ₦${settings.minimumOrderAmount.toLocaleString()}`
+              ? `Minimum order: ${getCurrencySymbol()}${settings.minimumOrderAmount.toLocaleString()}`
               : undefined;
           return (
             <button
@@ -1780,7 +1781,7 @@ export default function POSCart() {
               {needsCustomer
                 ? 'Select a customer first'
                 : belowMin
-                  ? `Minimum order: ₦${settings.minimumOrderAmount.toLocaleString()}`
+                  ? `Minimum order: ${getCurrencySymbol()}${settings.minimumOrderAmount.toLocaleString()}`
                   : 'Payment'}
             </button>
           );

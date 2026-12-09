@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { buttonClass, fieldClass } from '../market-foundation/workspace';
 import type { Pagination } from './business-api';
+import { getCurrencyCode, getCurrencyLocale } from '@/lib/currency';
 
 export { buttonClass };
 export const inputClass = fieldClass;
@@ -72,7 +73,7 @@ export function date(value?: string) {
 }
 
 export function money(value: number) {
-  return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(value);
+  return new Intl.NumberFormat(getCurrencyLocale(), { style: 'currency', currency: getCurrencyCode() }).format(value);
 }
 
 export function Table({ headers, children, flush = false }: { headers: string[]; children: ReactNode; flush?: boolean }) {

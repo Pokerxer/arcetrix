@@ -21,9 +21,9 @@ const idOf = value => (value && value._id ? String(value._id) : value ? String(v
 const lineKey = (subProduct, size) => `${idOf(subProduct)}|${idOf(size)}`;
 
 /** Newest valid arrival per line → Map('sp|sz' → CostHistoryEntry). */
-function pickLastCosts(arrivals) {
+function pickLastCosts(arrivals, baseCode) {
   const last = new Map();
-  for (const entry of costHistory(arrivals)) {
+  for (const entry of costHistory(arrivals, baseCode)) {
     const source = arrivals.find(arrival => idOf(arrival._id) === entry.id);
     const key = lineKey(source.subProduct, source.size);
     const current = last.get(key);
@@ -63,7 +63,8 @@ async function lastCostsByLine(tenant, warehouse, deps = {}) {
       ? byId.get(idOf(arrival.relatedPurchaseOrder)) || null
       : undefined,
   }));
-  return pickLastCosts(await dropReturnedArrivals(shaped, tenant, warehouse, deps));
+  return pickLastCosts(await dropReturnedArrivals(shaped, tenant, warehouse, deps),
+    deps.baseCode || await require('../plugins/tenantCurrencyDefault').tenantCurrency(tenant));
 }
 
 /** Newest sale per line → { days, lines: { 'sp|sz': lastSale } }. */

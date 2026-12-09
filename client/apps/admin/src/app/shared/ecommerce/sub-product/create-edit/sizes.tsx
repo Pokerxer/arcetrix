@@ -31,7 +31,6 @@ import {
   PiSparkle,
   PiTrendUp,
   PiStack,
-  PiCurrencyNgn,
   PiPercent,
   PiWarehouse,
   PiTimer,
@@ -56,7 +55,11 @@ import {
   normalizeColorHexInput,
   isCompleteColorHex,
   COLOR_NAME_MAX_LENGTH,
+  colorPresetsFor,
+  colorNamePlaceholder,
+  suggestColorHex,
 } from './color-variant';
+import { displayCurrency } from '@/lib/currency';
 
 // Enhanced animations
 const cardVariants = {
@@ -530,7 +533,7 @@ export default function SubProductSizes() {
   const defaultRoundUp = watch?.('subProductData.roundUp') ?? '100';
   const defaultCostPrice = watch?.('subProductData.costPrice');
   const defaultDiscount = watch?.('subProductData.saleDiscountPercentage') ?? 0;
-  const defaultCurrency = watch?.('subProductData.currency') ?? 'NGN';
+  const defaultCurrency = displayCurrency(watch?.('subProductData.currency'));
 
   // ── Non-beverage color variants (industry Size rows) ──────────────────────
   // The Color inputs only exist for non-beverage products: resolve the parent
@@ -981,6 +984,7 @@ export default function SubProductSizes() {
                       calculateSalePrice={calculateSalePrice}
                       showColorInputs={showColorInputs}
                       colorLabel={business === 'beauty' ? 'Shade' : 'Colour'}
+                      colorBusiness={business}
                       optionLabel={optionLabel}
                       allowedOptions={allowedOptions}
                     />
@@ -1070,6 +1074,7 @@ function SizeVariantRow({
   calculateSalePrice,
   showColorInputs = false,
   colorLabel,
+  colorBusiness = '',
   optionLabel,
   allowedOptions,
 }: {
@@ -1091,6 +1096,7 @@ function SizeVariantRow({
   calculateSalePrice: (basePrice: number, discount: number) => number | null;
   showColorInputs?: boolean;
   colorLabel: string;
+  colorBusiness?: string;
   optionLabel?: string;
   allowedOptions: typeof SIZE_OPTIONS;
 }) {
@@ -1936,15 +1942,61 @@ function SizeVariantRow({
                   type="text"
                   maxLength={COLOR_NAME_MAX_LENGTH}
                   value={field.value ?? ''}
-                  placeholder="e.g., Amber"
+                  placeholder={colorNamePlaceholder(colorBusiness)}
+                  onBlur={() => {
+                    field.onBlur();
+                    // Fill an empty swatch from a recognised name (Navy, Oak…)
+                    // — never overwrite a swatch the seller already chose.
+                    const hexPath = `subProductData.sizes.${index}.colorHexCode`;
+                    const suggested = suggestColorHex(field.value, colorBusiness);
+                    if (suggested && !isCompleteColorHex(getValues(hexPath))) {
+                      setValue(hexPath, suggested, { shouldDirty: true });
+                    }
+                  }}
                   className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
               )}
             />
+            {showColorInputs && (
+              <div
+                className="mt-2 flex flex-wrap gap-1.5"
+                role="group"
+                aria-label={`Common ${colorLabel.toLowerCase()}s`}
+              >
+                {colorPresetsFor(colorBusiness).map((preset) => {
+                  const active =
+                    (watch(`subProductData.sizes.${index}.colorName`) || '').trim().toLowerCase() ===
+                    preset.name.toLowerCase();
+                  return (
+                    <button
+                      key={preset.name}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setValue(`subProductData.sizes.${index}.colorName`, preset.name, { shouldDirty: true });
+                        setValue(`subProductData.sizes.${index}.colorHexCode`, preset.hex, { shouldDirty: true });
+                      }}
+                      className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors ${
+                        active
+                          ? 'border-blue-500 bg-blue-50 text-blue-700'
+                          : 'border-gray-200 bg-white text-gray-700 hover:border-gray-400'
+                      }`}
+                    >
+                      <span
+                        aria-hidden
+                        className="h-3.5 w-3.5 rounded-full border border-black/15"
+                        style={{ backgroundColor: preset.hex }}
+                      />
+                      {preset.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <p className="mt-1 text-[11px] text-gray-400">
-              Optional — named after the label, e.g. Amber. Saved exactly as you
-              type it (no automatic casing), up to {COLOR_NAME_MAX_LENGTH}{' '}
-              characters.
+              Pick a common {colorLabel.toLowerCase()} or type your own — saved
+              exactly as typed, up to {COLOR_NAME_MAX_LENGTH} characters. Each
+              size can be listed once per {colorLabel.toLowerCase()}.
             </p>
           </div>
         )}
@@ -1956,7 +2008,7 @@ function SizeVariantRow({
               htmlFor={`size-color-swatch-${index}`}
               className="mb-1.5 block text-sm font-medium text-gray-700"
             >
-              Color Swatch{' '}
+              {colorLabel} swatch{' '}
               <span className="text-xs font-normal text-gray-400">
                 (optional)
               </span>
@@ -1996,7 +2048,9 @@ function SizeVariantRow({
                           incomplete ? `size-color-hex-error-${index}` : undefined
                         }
                         onChange={(e) =>
-                          field.onChange(normalizeColorHexInput(e.target.value))
+                          field.onChange(
+                            e.target.value ? normalizeColorHexInput(e.target.value) : ''
+                          )
                         }
                         className={`w-full rounded-lg border bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-1 ${
                           incomplete
@@ -2004,10 +2058,19 @@ function SizeVariantRow({
                             : 'border-gray-300 focus:border-blue-500 focus:ring-blue-500'
                         }`}
                       />
+                      {field.value && (
+                        <button
+                          type="button"
+                          onClick={() => field.onChange('')}
+                          className="shrink-0 rounded-lg border border-gray-300 px-2.5 py-2 text-xs text-gray-600 hover:bg-gray-50"
+                        >
+                          Clear
+                        </button>
+                      )}
                     </div>
                     <p className="mt-1 text-[11px] text-gray-400">
-                      6-digit hex (e.g. #1F2A44). A half-typed value is saved as
-                      unset.
+                      The dot shoppers tap to choose this{' '}
+                      {colorLabel.toLowerCase()}. 6-digit hex, e.g. #1F2A44.
                     </p>
                     {incomplete && (
                       <p
@@ -2015,8 +2078,8 @@ function SizeVariantRow({
                         className="mt-0.5 text-[11px] text-red-500"
                       >
                         {field.value} is incomplete — enter all 6 digits after
-                        the # (e.g. #1F2A44), or clear it to leave the color
-                        unset.
+                        the # (e.g. #1F2A44). An incomplete code is removed
+                        when you save.
                       </p>
                     )}
                   </>

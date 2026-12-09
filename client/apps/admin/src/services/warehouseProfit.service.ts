@@ -2,7 +2,8 @@ import { readWarehouseData } from './warehouseHistory.service';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
 
-export type ProfitCurrency = 'NGN' | 'USD' | 'EUR' | 'GBP';
+/** A supported currency code (lib/currency); defaults to the tenant's. */
+export type ProfitCurrency = string;
 
 export interface WarehouseProfitScope {
   start: string;

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { INDUSTRIES } from '@/utils/industries';
+import { SUPPORTED_CURRENCY_CODES } from '@/lib/currency';
 
 // Keep these in step with models/Tenant.js — a value the model allows but this
 // list omits makes the whole edit form unsubmittable for that tenant.
@@ -28,7 +29,7 @@ const statusValues = [
   'suspended',
   'archived',
 ] as const;
-const currencyValues = ['NGN', 'USD', 'EUR', 'GBP'] as const;
+const currencyValues = SUPPORTED_CURRENCY_CODES as unknown as readonly [string, ...string[]];
 const billControlPolicyValues = ['ordered', 'received'] as const;
 
 export const businessTypeValues = [

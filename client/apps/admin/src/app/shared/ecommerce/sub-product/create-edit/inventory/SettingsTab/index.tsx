@@ -4,12 +4,13 @@
 import { Controller, useFormContext } from 'react-hook-form';
 import {
   PiWarningCircle, PiArrowCounterClockwise, PiPackage,
-  PiCurrencyNgn, PiTag, PiInfo,
+  PiTag, PiInfo,
 } from 'react-icons/pi';
 import {
   TRACKING_OPTIONS, ROUTE_OPTIONS, VALUATION_METHODS,
   CURRENCY_SYMBOLS, getTrackingIcon, getRouteIcon,
 } from '../shared/constants';
+import { getCurrencySymbol } from '@/lib/currency';
 
 interface SettingsTabProps {
   tracking: string;
@@ -85,7 +86,7 @@ export function SettingsTab({
   onReorderQuantityChange,
 }: SettingsTabProps) {
   const { control } = useFormContext();
-  const currencySymbol = CURRENCY_SYMBOLS[currency] || '₦';
+  const currencySymbol = CURRENCY_SYMBOLS[currency] || getCurrencySymbol();
 
   return (
     <div className="space-y-5">
@@ -214,7 +215,7 @@ export function SettingsTab({
             </label>
             <div className="flex items-center rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 gap-2">
               <span className="text-sm font-semibold tabular-nums text-gray-700">
-                {costPrice ? `${currencySymbol}${costPrice.toLocaleString('en-NG', { minimumFractionDigits: 2 })}` : '—'}
+                {costPrice ? `${currencySymbol}${costPrice.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
               </span>
               <span className="rounded bg-gray-200 px-1.5 py-0.5 text-[9px] font-bold text-gray-500 uppercase">
                 Auto

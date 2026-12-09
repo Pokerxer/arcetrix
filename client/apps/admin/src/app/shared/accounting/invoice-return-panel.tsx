@@ -3,6 +3,7 @@ import type { SavedInvoice } from '@/services/arAp.service';
 import InvoiceReturnBadge from './invoice-return-badge';
 import { creditReviewPending } from './invoice-return-helpers';
 import { invoiceMoney } from './invoice-detail-helpers';
+import { getCurrencyCode, isBaseCurrency } from '@/lib/currency';
 export default function InvoiceReturnPanel({
   invoice,
   busy,
@@ -17,7 +18,7 @@ export default function InvoiceReturnPanel({
   const canCredit =
     invoice.source === 'sales' &&
     invoice.state === 'posted' &&
-    invoice.currency === 'NGN' &&
+    isBaseCurrency(invoice.currency) &&
     !invoice.reconciliationIssue &&
     !returns.needsReview;
   return (

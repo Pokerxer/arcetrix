@@ -19,6 +19,7 @@ import {
   toPayloadItems,
   type EditorLine,
 } from './helpers';
+import { getCurrencyCode } from '@/lib/currency';
 
 export default function PurchasesPricelistCreate() {
   const router = useRouter();
@@ -29,7 +30,7 @@ export default function PurchasesPricelistCreate() {
   const [vendor, setVendor] = useState<{ _id: string; name: string } | null>(
     null
   );
-  const [currency, setCurrency] = useState<Currency>('NGN');
+  const [currency, setCurrency] = useState<Currency>(getCurrencyCode());
   const [discountPercent, setDiscountPercent] = useState(0);
   const [notes, setNotes] = useState('');
   const [lines, setLines] = useState<EditorLine[]>([]);

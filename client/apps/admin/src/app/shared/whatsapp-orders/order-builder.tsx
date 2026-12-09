@@ -25,13 +25,14 @@ import { printOrderDocuments } from '@/utils/print/whatsapp-order-print';
 import {
   whatsappOrderService, type BuilderLine, type ManualPrintLine, type WhatsAppQuotation,
 } from '@/services/whatsapp-order.service';
+import { getCurrencyCode, getCurrencyLocale } from '@/lib/currency-ngn';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
 const DRAFT_KEY = 'dh:wa-builder-draft-v2';
 const EMPTY_DELIVERY: DeliveryDraft = { address: '', lga: '', state: '', zipCode: '', country: 'Nigeria' };
 
 const fmtNgn = (n: number) =>
-  new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(n);
+  new Intl.NumberFormat(getCurrencyLocale(), { style: 'currency', currency: getCurrencyCode(), maximumFractionDigits: 0 }).format(n);
 
 /** Idempotency key survives retries of the same submission (checkout pattern). */
 function attemptKey(storageKey: string): string {

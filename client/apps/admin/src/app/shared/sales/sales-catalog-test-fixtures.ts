@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
 import type { SalesCatalogModalProps } from './sales-catalog-modal';
+import { getCurrencyCode } from '@/lib/currency';
 export const product = (name = 'Cabernet', id = 'sp') => ({
   _id: id,
   salesPricing: undefined as
@@ -65,7 +66,7 @@ export const props = (): SalesCatalogModalProps => ({
   token: 'token',
   warehouseId: 'warehouse',
   warehouseName: 'Main shop',
-  currency: 'NGN',
+  currency: getCurrencyCode(),
   qtyMap: {},
   onClose: vi.fn(),
   onAdd: vi.fn(),

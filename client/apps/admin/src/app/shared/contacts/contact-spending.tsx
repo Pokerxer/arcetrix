@@ -23,8 +23,9 @@ import {
 import { routes } from '@/config/routes';
 import { fraunces } from './contacts-fonts';
 import { Avatar, fullName, SourceBadge } from './contact-form';
+import { getCurrencySymbol } from '@/lib/currency';
 
-const naira = (n: number) => `₦${Math.round(n).toLocaleString('en-NG')}`;
+const naira = (n: number) => `${getCurrencySymbol()}${Math.round(n).toLocaleString('en-NG')}`;
 
 const STATUS_CLS: Record<string, string> = {
   pending: 'bg-gray-100 text-gray-500',

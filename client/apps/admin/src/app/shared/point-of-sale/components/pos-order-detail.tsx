@@ -18,7 +18,6 @@ import {
   PiX,
   PiCheckCircle,
   PiWarning,
-  PiCurrencyNgn,
   PiCreditCard,
   PiBank,
   PiDeviceMobile,
@@ -28,6 +27,8 @@ import { ReceiptPaper } from './pos-receipt';
 import { printReceiptElement } from './pos-receipt-print';
 import { receiptTax } from './pos-receipt-tax';
 import type { POSOrderResponse } from '@/app/shared/point-of-sale/types';
+import { getCurrencySymbol } from '@/lib/currency';
+import CurrencyGlyph from '@/components/currency-glyph';
 
 // ── Local cn ─────────────────────────────────────────────────────────────────
 function cn(...classes: (string | false | undefined | null)[]) {
@@ -96,7 +97,7 @@ interface RefundLine {
 }
 
 const REFUND_METHODS = [
-  { value: 'cash', label: 'Cash', icon: <PiCurrencyNgn className="h-4 w-4" /> },
+  { value: 'cash', label: 'Cash', icon: <CurrencyGlyph className="h-4 w-4" /> },
   { value: 'card', label: 'Card', icon: <PiCreditCard className="h-4 w-4" /> },
   {
     value: 'bank_transfer',
@@ -835,7 +836,7 @@ export default function POSOrderDetail({
       '/logo.png';
 
     const ng = (v: number) =>
-      `₦${v.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      `${getCurrencySymbol()}${v.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
     const statusLabel = order.isVoided
       ? 'VOID'

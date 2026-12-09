@@ -26,6 +26,7 @@ import {
 import { motion } from 'framer-motion';
 import React from 'react';
 import cn from '@core/utils/class-names';
+import { getCurrencyCode, symbolFor } from '@/lib/currency';
 
 const columnHelper = createColumnHelper<SubProductListItem>();
 
@@ -59,15 +60,11 @@ function ProductThumb({ sp, alt }: { sp: any; alt?: string }) {
   );
 }
 
-const currencySymbols: Record<string, string> = {
-  NGN: '₦',
-  USD: '$',
-  EUR: '€',
-  GBP: '£',
-  ZAR: 'R',
-  KES: 'KSh',
-  GHS: '₵',
-};
+const currencySymbols: Record<string, string> = new Proxy(
+  {},
+  // Any code → its symbol; base-currency codes (incl. legacy NGN) → the tenant's.
+  { get: (_t, key) => (typeof key === 'string' ? symbolFor(key) : undefined) }
+);
 
 const getSizeAvailabilityColor = (availability?: string, stock?: number) => {
   if (stock === 0) return 'danger';
@@ -396,7 +393,7 @@ export const subProductListColumns = [
     header: 'Variants',
     cell: ({ row }) => {
       const sizes = row.original.sizes || [];
-      const currency = row.original.currency || 'NGN';
+      const currency = row.original.currency || getCurrencyCode();
       const symbol = currencySymbols[currency] || currency;
       const costPrice = row.original.costPrice || 0;
       const basePrice = row.original.baseSellingPrice || 0;
@@ -547,7 +544,7 @@ export const subProductListColumns = [
     cell: ({ row }) => {
       const price = row.original.baseSellingPrice || 0;
       const cost = row.original.costPrice || 0;
-      const currency = row.original.currency || 'NGN';
+      const currency = row.original.currency || getCurrencyCode();
       const symbol = currencySymbols[currency] || currency;
       // Markup% = ((Price - Cost) / Cost) * 100
       const markup = cost > 0 ? Math.round(((price - cost) / cost) * 100) : 0;

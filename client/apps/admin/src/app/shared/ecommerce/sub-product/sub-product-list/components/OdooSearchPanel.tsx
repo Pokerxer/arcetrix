@@ -15,6 +15,7 @@ import {
   PiCaretUp,
 } from 'react-icons/pi';
 import type { FilterConfig } from './AdvancedFilters';
+import { getCurrencySymbol } from '@/lib/currency';
 
 // ── Odoo-style search panel types & constants ──────────────────────────────────
 export type SPFilterKey =
@@ -618,11 +619,11 @@ export default function OdooSearchPanel({
                   </p>
                   <div className="flex flex-wrap gap-1.5">
                     {[
-                      { l: 'Under ₦5k', r: [0, 5000] },
-                      { l: '₦5k–10k', r: [5000, 10000] },
-                      { l: '₦10k–25k', r: [10000, 25000] },
-                      { l: '₦25k–50k', r: [25000, 50000] },
-                      { l: '₦50k+', r: [50000, 10000000] },
+                      { l: `Under ${getCurrencySymbol()}5k`, r: [0, 5000] },
+                      { l: `${getCurrencySymbol()}5k–10k`, r: [5000, 10000] },
+                      { l: `${getCurrencySymbol()}10k–25k`, r: [10000, 25000] },
+                      { l: `${getCurrencySymbol()}25k–50k`, r: [25000, 50000] },
+                      { l: `${getCurrencySymbol()}50k+`, r: [50000, 10000000] },
                     ].map((p) => {
                       const on =
                         advancedFilters.priceRange[0] === p.r[0] &&

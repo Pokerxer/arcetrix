@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  PiCurrencyNgn,
   PiShoppingCart,
   PiTag,
   PiRows,
@@ -11,6 +10,7 @@ import {
 } from 'react-icons/pi';
 import { formatCurrency } from '@/app/shared/point-of-sale/utils';
 import type { LinesSummary, VoidSummary, StatusFilter } from '../types';
+import CurrencyGlyph from '@/components/currency-glyph';
 
 interface SummaryStripProps {
   summary: LinesSummary;
@@ -34,7 +34,7 @@ export function SummaryStrip({
 
   const cards = [
     {
-      icon: PiCurrencyNgn,
+      icon: CurrencyGlyph,
       label: 'Gross Revenue',
       value: formatCurrency(summary.gross),
       sub: 'before returns',

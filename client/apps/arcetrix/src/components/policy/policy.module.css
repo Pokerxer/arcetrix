@@ -2,7 +2,7 @@
 
 .hero { padding: clamp(48px, 7vw, 108px) 0; }
 .hero h1 {
-  color: #fff; font-weight: 530; margin: 0;
+  color: var(--fg); font-weight: 530; margin: 0;
   font-size: clamp(2.8rem, 7.6vw, 7.4rem); line-height: .96; letter-spacing: -.077em;
   max-width: 15ch;
 }

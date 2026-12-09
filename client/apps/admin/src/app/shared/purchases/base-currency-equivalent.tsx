@@ -2,7 +2,8 @@
 import Link from 'next/link';
 import { routes } from '@/config/routes';
 import { useExchangeRates } from '@/hooks/use-exchange-rates';
-import { BASE_CURRENCY, CURRENCY_SYMBOLS } from './types';
+import { CURRENCY_SYMBOLS } from './types';
+import { getCurrencyCode, isBaseCurrency } from '@/lib/currency';
 
 function fmtMoney(n: number) {
   return n.toLocaleString('en-NG', {
@@ -27,11 +28,11 @@ export default function BaseCurrencyEquivalent({
 }) {
   const { getRate, loading } = useExchangeRates();
 
-  if (!currency || currency === BASE_CURRENCY || !amount || loading) {
+  if (!currency || isBaseCurrency(currency) || !amount || loading) {
     return null;
   }
 
-  const rate = getRate(currency, BASE_CURRENCY);
+  const rate = getRate(currency, getCurrencyCode());
 
   if (rate === null) {
     return (
@@ -39,14 +40,14 @@ export default function BaseCurrencyEquivalent({
         href={routes.eCommerce.exchangeRates}
         className={`inline-flex items-center gap-1 text-xs font-medium text-amber-600 underline-offset-2 hover:underline ${className}`}
       >
-        No {currency}→{BASE_CURRENCY} rate — set one
+        No {currency}→{getCurrencyCode()} rate — set one
       </Link>
     );
   }
 
   return (
     <span className={`text-xs text-gray-500 ${className}`}>
-      ≈ {CURRENCY_SYMBOLS[BASE_CURRENCY]}
+      ≈ {CURRENCY_SYMBOLS[getCurrencyCode()]}
       {fmtMoney(amount * rate)}
       <span className="text-gray-400"> @ {rate.toLocaleString('en-NG')}</span>
     </span>

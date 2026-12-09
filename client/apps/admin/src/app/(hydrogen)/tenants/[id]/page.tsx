@@ -9,6 +9,7 @@ import { routes } from '@/config/routes';
 import { ownerInviteMessage, resendOwnerInvite, updateAdminTenant } from '@/services/tenant.service';
 import { useTenantRecord } from '@/app/shared/ecommerce/tenant/use-tenant-record';
 import { TenantDetailSections } from '@/app/shared/ecommerce/tenant/detail-sections';
+import { getCurrencyCode, getCurrencyLocale } from '@/lib/currency';
 
 export default function TenantDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -64,7 +65,7 @@ export default function TenantDetailPage() {
       {rejecting && <form className="space-y-3 rounded-xl border border-red-200 p-4" onSubmit={(event) => { event.preventDefault(); void changeStatus('rejected'); }}><label className="block text-sm">Reason for rejection<textarea required maxLength={1000} value={rejectionReason} onChange={(event) => setRejectionReason(event.target.value)} className="mt-2 block w-full rounded-lg border p-3" /></label><Button type="submit" color="danger" isLoading={busy}>Reject tenant</Button></form>}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">{[
         ['Products', tenant.productCount?.toLocaleString() ?? '—'], ['Orders', tenant.totalOrders?.toLocaleString() ?? '—'],
-        ['Revenue (NGN)', tenant.totalRevenue == null ? '—' : new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(tenant.totalRevenue)],
+        [`Revenue (${getCurrencyCode()})`, tenant.totalRevenue == null ? '—' : new Intl.NumberFormat(getCurrencyLocale(), { style: 'currency', currency: getCurrencyCode() }).format(tenant.totalRevenue)],
       ].map(([label, value]) => <div key={label} className="min-w-0 rounded-xl border bg-white p-4"><p className="text-xs text-gray-500">{label}</p><p className="mt-1 break-words text-xl font-semibold">{value}</p></div>)}</div>
       <TenantDetailSections tenant={tenant} />
     </>}

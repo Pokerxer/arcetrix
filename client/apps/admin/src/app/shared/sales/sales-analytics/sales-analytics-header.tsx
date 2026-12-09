@@ -5,6 +5,7 @@
 'use client';
 
 import { useMemo } from 'react';
+import { getCurrencySymbol } from '@/lib/currency';
 
 export interface SalesAnalyticsKpis {
   revenue: number;
@@ -15,7 +16,7 @@ export interface SalesAnalyticsKpis {
 }
 
 const naira = (v: number) =>
-  `₦${v.toLocaleString('en-NG', { maximumFractionDigits: 0 })}`;
+  `${getCurrencySymbol()}${v.toLocaleString('en-NG', { maximumFractionDigits: 0 })}`;
 
 function KpiCard({
   label,

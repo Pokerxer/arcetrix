@@ -10,13 +10,14 @@ import {
   PiStorefrontBold,
 } from 'react-icons/pi';
 import type { Order } from '@/services/order.service';
+import { getCurrencyCode, getCurrencyLocale } from '@/lib/currency';
 
 // ── Formatters ────────────────────────────────────────────────────────────────
 
 export const fmt = (n: number) =>
-  new Intl.NumberFormat('en-NG', {
+  new Intl.NumberFormat(getCurrencyLocale(), {
     style: 'currency',
-    currency: 'NGN',
+    currency: getCurrencyCode(),
     maximumFractionDigits: 0,
   }).format(Number.isFinite(n) ? n : 0);
 

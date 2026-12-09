@@ -5,15 +5,12 @@ import {
   PiDropBold,
   PiPackageBold,
 } from 'react-icons/pi';
-export const currencySymbols: Record<string, string> = {
-  NGN: '₦',
-  USD: '$',
-  EUR: '€',
-  GBP: '£',
-  ZAR: 'R',
-  KES: 'KSh',
-  GHS: '₵',
-};
+import { symbolFor } from '@/lib/currency';
+export const currencySymbols: Record<string, string> = new Proxy(
+  {},
+  // Any code → its symbol; base-currency codes (incl. legacy NGN) → the tenant's.
+  { get: (_t, key) => (typeof key === 'string' ? symbolFor(key) : undefined) }
+);
 
 const TYPE_COLORS: Record<string, string> = {
   whisky: 'from-amber-50 to-amber-100/60',

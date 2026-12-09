@@ -7,11 +7,12 @@
 // below it stays in location-activity.tsx.
 import { useEffect, useState } from 'react';
 import { posApi } from '@/app/shared/point-of-sale/api';
+import { getCurrencySymbol } from '@/lib/currency';
 
 type Report = Awaited<ReturnType<typeof posApi.getReportSummary>>;
 
 const naira = (value: number) =>
-  `₦${value.toLocaleString('en-NG', { maximumFractionDigits: 2 })}`;
+  `${getCurrencySymbol()}${value.toLocaleString('en-NG', { maximumFractionDigits: 2 })}`;
 const day = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 

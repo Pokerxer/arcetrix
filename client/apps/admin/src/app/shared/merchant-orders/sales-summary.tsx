@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { merchantRequest } from '@/services/merchant-order.service';
+import { getCurrencyCode, getCurrencyLocale } from '@/lib/currency-ngn';
 
 type SalesSummary = {
   tenant: { name: string; slug: string };
@@ -10,9 +11,9 @@ type SalesSummary = {
 };
 
 const naira = (amount: number) =>
-  new Intl.NumberFormat('en-NG', {
+  new Intl.NumberFormat(getCurrencyLocale(), {
     style: 'currency',
-    currency: 'NGN',
+    currency: getCurrencyCode(),
     maximumFractionDigits: 0,
   }).format(amount || 0);
 

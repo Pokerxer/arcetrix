@@ -4,15 +4,16 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useFormContext, Controller } from 'react-hook-form';
 import {
-  PiGift, PiPercent, PiLightning, PiCalendar, PiCurrencyNgn,
-  PiPackage, PiTimer, PiPlus, PiTrash, PiCaretDown, PiCaretUp,
+  PiGift, PiPercent, PiLightning, PiCalendar, PiPackage, PiTimer, PiPlus, PiTrash, PiCaretDown, PiCaretUp,
   PiTag, PiInfo, PiEraser, PiCopy,
 } from 'react-icons/pi';
+import CurrencyGlyph from '@/components/currency-glyph';
 import toast from 'react-hot-toast';
 import { useSession } from 'next-auth/react';
 import { useParams } from 'next/navigation';
 import { pricelistService } from '@/services/pricelist.service';
 import { PiListBullets, PiArrowSquareOut, PiCircleHalf } from 'react-icons/pi';
+import { getCurrencyCode, getCurrencySymbol } from '@/lib/currency';
 
 // ── Shared primitives ─────────────────────────────────────────────────────────
 
@@ -134,10 +135,10 @@ function SavingsStrip({
       </div>
       <div className="text-right">
         <p className={`text-xl font-black tabular-nums ${c.text}`}>
-          ₦{discountedPrice.toLocaleString('en-NG', { minimumFractionDigits: 2 })}
+          {getCurrencySymbol()}{discountedPrice.toLocaleString('en-US', { minimumFractionDigits: 2 })}
         </p>
         <p className={`text-[10px] line-through ${c.sub}`}>
-          ₦{basePrice.toLocaleString('en-NG', { minimumFractionDigits: 2 })}
+          {getCurrencySymbol()}{basePrice.toLocaleString('en-US', { minimumFractionDigits: 2 })}
         </p>
       </div>
     </div>
@@ -241,10 +242,10 @@ function BundleRow({
           </p>
           <div className="text-right">
             <p className="text-sm font-black tabular-nums text-purple-700">
-              ₦{discountedTotal.toLocaleString('en-NG', { minimumFractionDigits: 2 })}
+              {getCurrencySymbol()}{discountedTotal.toLocaleString('en-US', { minimumFractionDigits: 2 })}
             </p>
             <p className="text-[9px] text-purple-400 line-through">
-              ₦{(basePrice * (bundle.quantity || 1)).toLocaleString('en-NG', { minimumFractionDigits: 2 })}
+              {getCurrencySymbol()}{(basePrice * (bundle.quantity || 1)).toLocaleString('en-US', { minimumFractionDigits: 2 })}
             </p>
           </div>
         </div>
@@ -258,7 +259,7 @@ function BundleRow({
 // ─────────────────────────────────────────────────────────────────────────────
 
 const RULE_TYPE_META: Record<string, { label: string; color: string; bg: string; hint: string }> = {
-  discount:   { label: 'Discount',    color: '#059669', bg: '#ecfdf5', hint: 'Always-on % or ₦ off selling price' },
+  discount:   { label: 'Discount',    color: '#059669', bg: '#ecfdf5', hint: `Always-on % or ${getCurrencySymbol()} off selling price` },
   flash_sale: { label: 'Flash Sale',  color: '#d97706', bg: '#fffbeb', hint: 'Time-limited urgent discount' },
   fixed:      { label: 'Fixed',       color: '#2563eb', bg: '#eff6ff', hint: 'Override selling price directly' },
   formula:    { label: 'Formula',     color: '#7c3aed', bg: '#f5f3ff', hint: 'Price = cost × (1 + markup%)' },
@@ -285,19 +286,19 @@ const RULE_FORM_EMPTY = {
 
 function ruleDesc(r: any): string {
   switch (r.priceType) {
-    case 'fixed':      return `Sets price → ₦${Number(r.fixedPrice || 0).toLocaleString('en-NG', { minimumFractionDigits: 2 })}`;
+    case 'fixed':      return `Sets price → ${getCurrencySymbol()}${Number(r.fixedPrice || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
     case 'formula':    return `Cost + ${r.markupPercentage || 0}% markup`;
     case 'flash_sale': return `⚡ ${r.flashSalePercentage || 0}% flash${r.flashSaleQty > 0 ? ` (${r.flashSaleQty} units)` : ''}`;
     case 'discount':
       return r.discountType === 'fixed'
-        ? `-₦${r.discountAmount || 0} off`
+        ? `-${getCurrencySymbol()}${r.discountAmount || 0} off`
         : `${r.discountPercentage || 0}% off`;
     case 'bundle': {
       const qty = r.bundleQuantity || 2;
       const dt  = r.bundleDiscountType;
       if (dt === 'markup_on_cost') return `Buy ${qty}+ → cost +${r.bundleDiscount}% markup`;
       if (dt === 'no_discount')    return `Buy ${qty}+ → no discount`;
-      if (dt === 'fixed')          return `Buy ${qty}+ → -₦${r.bundleDiscount}/unit`;
+      if (dt === 'fixed')          return `Buy ${qty}+ → -${getCurrencySymbol()}${r.bundleDiscount}/unit`;
       return `Buy ${qty}+ → ${r.bundleDiscount || 0}% off`;
     }
     default: return '—';
@@ -416,8 +417,8 @@ function InlineRuleForm({
 
         {value.priceType === 'fixed' && (
           <div>
-            <Label>Selling Price (₦)</Label>
-            <TextInput icon={<PiCurrencyNgn className="h-4 w-4" />} type="number" min="0" step="0.01"
+            <Label>Selling Price ({getCurrencySymbol()})</Label>
+            <TextInput icon={<CurrencyGlyph className="h-4 w-4" />} type="number" min="0" step="0.01"
               placeholder="e.g. 5000" value={value.fixedPrice} onChange={f('fixedPrice')} autoFocus />
           </div>
         )}
@@ -434,7 +435,7 @@ function InlineRuleForm({
         {value.priceType === 'discount' && (
           <>
             <div className="flex rounded-lg border border-gray-200 bg-white p-0.5 text-xs font-semibold">
-              {[['percentage', '% Off'], ['fixed', '₦ Off']].map(([v, l]) => (
+              {[['percentage', '% Off'], ['fixed', `${getCurrencySymbol()} Off`]].map(([v, l]) => (
                 <button key={v} type="button" onClick={() => onChange('discountType', v)}
                   className={`flex-1 rounded-md px-3 py-1.5 transition-all ${value.discountType === v ? 'bg-emerald-600 text-white shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>
                   {l}
@@ -459,8 +460,8 @@ function InlineRuleForm({
               </div>
             ) : (
               <div>
-                <Label>Amount Off (₦)</Label>
-                <TextInput icon={<PiCurrencyNgn className="h-4 w-4" />} type="number" min="0" step="0.01"
+                <Label>Amount Off ({getCurrencySymbol()})</Label>
+                <TextInput icon={<CurrencyGlyph className="h-4 w-4" />} type="number" min="0" step="0.01"
                   placeholder="e.g. 500" value={value.discountAmount} onChange={f('discountAmount')} autoFocus />
               </div>
             )}
@@ -519,7 +520,7 @@ function InlineRuleForm({
             <div>
               <Label>Discount Type</Label>
               <div className="grid grid-cols-2 gap-1.5">
-                {[['percentage','% Off selling price'],['fixed','₦ Off per unit'],['markup_on_cost','Cost + markup%'],['no_discount','Remove discount (full price)']].map(([v, l]) => (
+                {[['percentage','% Off selling price'],['fixed',`${getCurrencySymbol()} Off per unit`],['markup_on_cost','Cost + markup%'],['no_discount','Remove discount (full price)']].map(([v, l]) => (
                   <button key={v} type="button" onClick={() => onChange('bundleDiscountType', v)}
                     className={`flex items-start gap-1.5 rounded-lg border-2 px-2.5 py-2 text-left text-[10px] font-semibold transition-all ${value.bundleDiscountType === v ? 'shadow-sm' : 'border-gray-200 bg-gray-50 hover:border-gray-300'}`}
                     style={value.bundleDiscountType === v ? { borderColor: m.color, color: m.color, backgroundColor: m.bg } : { color: '#374151' }}>
@@ -530,10 +531,10 @@ function InlineRuleForm({
             </div>
             {value.bundleDiscountType !== 'no_discount' && (
               <div>
-                <Label>{value.bundleDiscountType === 'markup_on_cost' ? 'Markup %' : value.bundleDiscountType === 'fixed' ? 'Amount Off (₦/unit)' : 'Discount %'}</Label>
+                <Label>{value.bundleDiscountType === 'markup_on_cost' ? 'Markup %' : value.bundleDiscountType === 'fixed' ? `Amount Off (${getCurrencySymbol()}/unit)` : 'Discount %'}</Label>
                 <TextInput
                   type="number" min="0" step="0.1"
-                  suffix={value.bundleDiscountType === 'fixed' ? '₦' : value.bundleDiscountType === 'markup_on_cost' ? '%' : '%'}
+                  suffix={value.bundleDiscountType === 'fixed' ? getCurrencySymbol() : value.bundleDiscountType === 'markup_on_cost' ? '%' : '%'}
                   placeholder={value.bundleDiscountType === 'fixed' ? '500' : '15'}
                   value={value.bundleDiscount} onChange={f('bundleDiscount')} />
               </div>
@@ -567,11 +568,11 @@ function InlineRuleForm({
           <div>
             <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: m.color }}>After this rule</p>
             <p className="text-[10px] text-gray-500 mt-0.5 line-through">
-              ₦{basePrice.toLocaleString('en-NG', { minimumFractionDigits: 2 })}
+              {getCurrencySymbol()}{basePrice.toLocaleString('en-US', { minimumFractionDigits: 2 })}
             </p>
           </div>
           <p className="text-xl font-black tabular-nums" style={{ color: m.color }}>
-            ₦{preview.after.toLocaleString('en-NG', { minimumFractionDigits: 2 })}
+            {getCurrencySymbol()}{preview.after.toLocaleString('en-US', { minimumFractionDigits: 2 })}
           </p>
         </div>
       )}
@@ -754,7 +755,7 @@ function PricelistPricingSection({
                 <div>
                   <div className="flex items-center gap-2">
                     <p className="text-xs font-bold text-gray-800 truncate">{pl.name}</p>
-                    <span className="text-[9px] text-gray-400 font-medium">{pl.currency || 'NGN'}</span>
+                    <span className="text-[9px] text-gray-400 font-medium">{pl.currency || getCurrencyCode()}</span>
                     {pl.isSelectable && (
                       <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700">POS</span>
                     )}
@@ -1183,7 +1184,7 @@ export default function SubProductPromotions() {
                   className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-gray-400"
                 >
                   <option value="percentage">Percentage (%)</option>
-                  <option value="fixed">Fixed amount (₦)</option>
+                  <option value="fixed">Fixed amount ({getCurrencySymbol()})</option>
                 </select>
               )}
             />
@@ -1192,12 +1193,12 @@ export default function SubProductPromotions() {
           {/* Value */}
           <div>
             <Label>
-              {discountType === 'percentage' ? 'Discount (%)' : 'Discount Amount (₦)'}
+              {discountType === 'percentage' ? 'Discount (%)' : `Discount Amount (${getCurrencySymbol()})`}
             </Label>
             <TextInput
               icon={discountType === 'percentage'
                 ? <PiPercent className="h-4 w-4" />
-                : <PiCurrencyNgn className="h-4 w-4" />
+                : <CurrencyGlyph className="h-4 w-4" />
               }
               type="number" step="0.01" min="0"
               max={discountType === 'percentage' ? 100 : undefined}
@@ -1222,7 +1223,7 @@ export default function SubProductPromotions() {
             )}
             {discountAmount > 0 && baseSellingPrice > 0 && (
               <p className="mt-1.5 text-[10px] text-gray-400">
-                Customer saves ₦{discountAmount.toLocaleString('en-NG', { minimumFractionDigits: 2 })}
+                Customer saves {getCurrencySymbol()}{discountAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
               </p>
             )}
           </div>
@@ -1305,7 +1306,7 @@ export default function SubProductPromotions() {
             />
             {flashPct > 0 && baseSellingPrice > 0 && (
               <p className="mt-1.5 text-[10px] text-gray-400">
-                Flash price: ₦{(baseSellingPrice * (1 - flashPct / 100)).toLocaleString('en-NG', { minimumFractionDigits: 2 })}
+                Flash price: {getCurrencySymbol()}{(baseSellingPrice * (1 - flashPct / 100)).toLocaleString('en-US', { minimumFractionDigits: 2 })}
               </p>
             )}
           </div>
@@ -1416,10 +1417,10 @@ export default function SubProductPromotions() {
                   <p className="text-[10px] font-bold text-white/60 uppercase">Regular</p>
                 </div>
                 <p className="text-lg font-black text-white tabular-nums">
-                  {discount}{discountType === 'percentage' ? '%' : '₦'} off
+                  {discount}{discountType === 'percentage' ? '%' : getCurrencySymbol()} off
                 </p>
                 <p className="text-[10px] text-white/40 mt-0.5">
-                  Saves ₦{discountAmount.toLocaleString('en-NG', { maximumFractionDigits: 0 })}
+                  Saves {getCurrencySymbol()}{discountAmount.toLocaleString('en-US', { maximumFractionDigits: 0 })}
                 </p>
               </div>
             )}
@@ -1431,7 +1432,7 @@ export default function SubProductPromotions() {
                 </div>
                 <p className="text-lg font-black text-white tabular-nums">{flashPct}% off</p>
                 <p className="text-[10px] text-white/40 mt-0.5">
-                  Price: ₦{flashPrice.toLocaleString('en-NG', { maximumFractionDigits: 0 })}
+                  Price: {getCurrencySymbol()}{flashPrice.toLocaleString('en-US', { maximumFractionDigits: 0 })}
                 </p>
               </div>
             )}
@@ -1494,7 +1495,7 @@ export default function SubProductPromotions() {
                     <div className="flex items-center justify-between gap-2 mb-2">
                       <div className="flex items-center gap-2">
                         <p className="text-xs font-bold text-gray-800">{pl.name}</p>
-                        <span className="text-[9px] font-semibold text-gray-400">{pl.currency || 'NGN'}</span>
+                        <span className="text-[9px] font-semibold text-gray-400">{pl.currency || getCurrencyCode()}</span>
                         {pl.isSelectable && (
                           <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700">
                             POS selectable
@@ -1520,18 +1521,18 @@ export default function SubProductPromotions() {
                           bundle:     'bg-purple-50 text-purple-700',
                         };
                         const ruleDesc = (() => {
-                          if (r.priceType === 'fixed')      return `Fixed ₦${(r.fixedPrice || 0).toLocaleString()}`;
+                          if (r.priceType === 'fixed')      return `Fixed ${getCurrencySymbol()}${(r.fixedPrice || 0).toLocaleString()}`;
                           if (r.priceType === 'formula')    return `Cost + ${r.markupPercentage || 0}% markup`;
                           if (r.priceType === 'flash_sale') return `⚡ ${r.flashSalePercentage || 0}% flash sale`;
                           if (r.priceType === 'discount')
                             return r.discountType === 'fixed'
-                              ? `-₦${r.discountAmount || 0} off`
+                              ? `-${getCurrencySymbol()}${r.discountAmount || 0} off`
                               : `${r.discountPercentage || 0}% off`;
                           if (r.priceType === 'bundle') {
                             const dt = r.bundleDiscountType;
                             if (dt === 'markup_on_cost') return `📦 Buy ${r.bundleQuantity}+ → cost +${r.bundleDiscount}% markup`;
                             if (dt === 'no_discount')    return `📦 Buy ${r.bundleQuantity}+ → no discount`;
-                            if (dt === 'fixed')          return `📦 Buy ${r.bundleQuantity}+ → -₦${r.bundleDiscount}/unit`;
+                            if (dt === 'fixed')          return `📦 Buy ${r.bundleQuantity}+ → -${getCurrencySymbol()}${r.bundleDiscount}/unit`;
                             return `📦 Buy ${r.bundleQuantity}+ → ${r.bundleDiscount || 0}% off`;
                           }
                           return '—';

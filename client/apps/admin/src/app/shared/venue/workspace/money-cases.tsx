@@ -13,6 +13,7 @@ import {
   EmptyState,
   Notice,
 } from './controls';
+import { getCurrencyCode } from '@/lib/currency-ngn';
 
 type Refund = {
   id: string;
@@ -39,7 +40,7 @@ type Queue = {
   providerExecutionEnabled: boolean;
 };
 
-const money = (n: number, currency = 'NGN') =>
+const money = (n: number, currency = getCurrencyCode()) =>
   new Intl.NumberFormat('en-NG', { style: 'currency', currency }).format(n / 100);
 
 const refundStateLabels: Record<string, string> = {

@@ -13,9 +13,9 @@ import {
   PiCaretDown, PiCaretUp, PiCaretLeft, PiCaretRight, PiCaretRight as PiCaretRightSmall,
   PiPackage, PiMagnifyingGlass, PiFunnel, PiStack, PiStar,
   PiFloppyDisk, PiTrash, PiCalendar, PiArrowsClockwise,
-  PiWarningCircle, PiCheckSquare, PiSquare, PiReceipt, PiCurrencyNgn,
-  PiArrowLeft, PiInfo, PiPrinter, PiArrowCounterClockwise,
+  PiWarningCircle, PiCheckSquare, PiSquare, PiReceipt, PiArrowLeft, PiInfo, PiPrinter, PiArrowCounterClockwise,
 } from 'react-icons/pi';
+import CurrencyGlyph from '@/components/currency-glyph';
 import { FilterItem, GroupItem, SortIcon } from '@/components/list-controls';
 import InvoicePreview from '@/components/InvoicePreview';
 import { printInvoice, DEFAULT_STORE } from '@/utils/invoice';
@@ -543,7 +543,7 @@ function SoldPanel({ subProductId, productName, token, onClose }: {
       <div className="flex shrink-0 overflow-x-auto divide-x divide-gray-100 border-b border-gray-200 bg-white">
         {[
           {label:'Matching Orders', value:String(filtered.length), icon:<PiShoppingCart className="h-4 w-4"/>},
-          {label:'Product Order Value',  value:fmt(totalValue), icon:<PiCurrencyNgn className="h-4 w-4"/>, red:true},
+          {label:'Product Order Value',  value:fmt(totalValue), icon:<CurrencyGlyph className="h-4 w-4"/>, red:true},
           {label:'Order Refunds', value:fmt(totalRefunds), icon:<PiArrowCounterClockwise className="h-4 w-4"/>, amber:totalRefunds>0},
           {label:'Avg. Order',   value:fmt(avgOrder), icon:<PiReceipt className="h-4 w-4"/>},
         ].map(({label,value,icon,red,amber})=>(
@@ -969,7 +969,7 @@ function PurchasedPanel({ subProductId, productName, token, onClose }: {
       <div className="flex shrink-0 overflow-x-auto divide-x divide-gray-100 border-b border-gray-200 bg-white">
         {[
           {label:'PO Orders', value:String(filtered.length), icon:<PiShoppingCart className="h-4 w-4"/>},
-          {label:'Total Value', value:fmt(totalValue), icon:<PiCurrencyNgn className="h-4 w-4"/>, red:true},
+          {label:'Total Value', value:fmt(totalValue), icon:<CurrencyGlyph className="h-4 w-4"/>, red:true},
           {label:'Units',     value:String(totalQty), icon:<PiPackage className="h-4 w-4"/>},
           {label:'Avg. PO',   value:fmt(avgPO), icon:<PiReceipt className="h-4 w-4"/>},
         ].map(({label,value,icon,red})=>(

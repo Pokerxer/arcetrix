@@ -27,6 +27,7 @@ import {
 import CatalogueFilters from '../sales/sales-catalog-filters';
 import CatalogueFooter from '../sales/sales-catalog-footer';
 import { emptyFilters } from '../sales/sales-catalog-data';
+import { getCurrencyCode } from '@/lib/currency-ngn';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
 const PAGE_SIZE = 24;
@@ -239,7 +240,7 @@ export default function BuilderCatalogModal({
                     Product catalogue
                   </DialogTitle>
                   <Description className="mt-1 text-xs text-gray-500">
-                    Add products for this WhatsApp order · NGN
+                    Add products for this WhatsApp order · {getCurrencyCode()}
                   </Description>
                 </div>
                 <button

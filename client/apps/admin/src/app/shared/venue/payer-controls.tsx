@@ -12,6 +12,7 @@ import {
   primaryButtonClass,
   Notice,
 } from './workspace/controls';
+import { getCurrencyCode } from '@/lib/currency-ngn';
 
 type Portion = {
   id: string;
@@ -23,7 +24,7 @@ type Portion = {
 };
 
 const platform = process.env.NEXT_PUBLIC_PLATFORM_URL || 'http://localhost:3002';
-const money = (minor: number, currency = 'NGN') =>
+const money = (minor: number, currency = getCurrencyCode()) =>
   new Intl.NumberFormat('en-NG', { style: 'currency', currency }).format(minor / 100);
 
 const portionTones: Record<string, 'ready' | 'pending' | 'info' | 'danger'> = {

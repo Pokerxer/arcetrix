@@ -27,7 +27,6 @@ import {
   PiFloppyDisk,
   PiCaretDown,
   PiTag,
-  PiCurrencyNgn,
   PiWine,
   PiMapPin,
   PiTextAa,
@@ -65,6 +64,7 @@ import BusinessSpecifications from './business-specifications';
 import specificationRegistry from '@/utils/business-specifications.json';
 import ProductSubProductsPanel from './product-subproducts';
 import { ValidationSummary } from '@/components/validation-summary';
+import CurrencyGlyph from '@/components/currency-glyph';
 
 const STEPS = [
   {
@@ -105,7 +105,7 @@ const STEPS = [
   {
     key: formParts.pricing,
     label: 'Pricing',
-    icon: PiCurrencyNgn,
+    icon: CurrencyGlyph,
     color: 'yellow' as const,
     description: 'Price settings',
   },

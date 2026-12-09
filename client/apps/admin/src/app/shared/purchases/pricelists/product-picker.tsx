@@ -9,6 +9,7 @@ import { posApi } from '@/app/shared/point-of-sale/api';
 import type { POSProduct } from '@/app/shared/point-of-sale/types';
 import { fmtCur } from '../purchases-analytics-helpers';
 import { emptyLine, type EditorLine } from './helpers';
+import { getCurrencyCode } from '@/lib/currency';
 
 export function ProductPicker({
   onPick,
@@ -120,7 +121,7 @@ export function ProductPicker({
                 >
                   <span className="text-[#2a2420]">{sizeVariantLabel(s)}</span>
                   <span className="tabular-nums text-gray-400">
-                    {fmtCur(s.costPrice ?? 0, 'NGN')}
+                    {fmtCur(s.costPrice ?? 0, getCurrencyCode())}
                   </span>
                 </button>
               ))}
@@ -164,7 +165,7 @@ export function ProductPicker({
                     <span className="shrink-0 text-[11px] text-gray-400">
                       {p.sizes?.length
                         ? `${p.sizes.length} sizes`
-                        : fmtCur(p.costPrice ?? 0, 'NGN')}
+                        : fmtCur(p.costPrice ?? 0, getCurrencyCode())}
                     </span>
                   </button>
                 ))

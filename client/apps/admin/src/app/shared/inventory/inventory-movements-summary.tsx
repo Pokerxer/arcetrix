@@ -3,7 +3,6 @@
 import type { InventoryMovement } from '@/services/inventory.service';
 import {
   PiBuildings,
-  PiCurrencyNgn,
   PiPackage,
   PiStack,
   PiTrayArrowDown,
@@ -11,6 +10,7 @@ import {
 } from 'react-icons/pi';
 import { fmtNgn } from './inventory-receipts-support';
 import { movementStats } from './inventory-movement-view';
+import CurrencyGlyph from '@/components/currency-glyph';
 
 export type MoveStats = ReturnType<typeof movementStats>;
 
@@ -62,7 +62,7 @@ export default function SummaryCards({
     {
       label: 'Cost Value',
       value: fmtNgn(stats.cost),
-      icon: <PiCurrencyNgn className="h-4 w-4" />,
+      icon: <CurrencyGlyph className="h-4 w-4" />,
       color: 'text-[#b20202]',
       sub: stats.unpriced
         ? `${stats.unpriced} posted entries missing cost`

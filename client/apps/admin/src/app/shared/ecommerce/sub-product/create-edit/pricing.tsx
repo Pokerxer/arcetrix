@@ -6,14 +6,15 @@ import { useFormContext, Controller } from 'react-hook-form';
 import { Input, Text, Switch, Badge, Button, Select } from 'rizzui';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
-  PiCaretDown, PiCalculator, PiPercent, PiTag, PiCurrencyNgn, 
-  PiTrendUp, PiTrendDown, PiArrowsDownUp, PiReceipt,
+  PiCaretDown, PiCalculator, PiPercent, PiTag, PiTrendUp, PiTrendDown, PiArrowsDownUp, PiReceipt,
   PiChartLine, PiWarningCircle, PiCheckCircle, PiInfo,
   PiEraser, PiCopy, PiLightning, PiTrophy, PiStar
 } from 'react-icons/pi';
+import CurrencyGlyph from '@/components/currency-glyph';
 import { fieldStaggerVariants, containerVariants, itemVariants } from './animations';
 import toast from 'react-hot-toast';
 import cn from '@core/utils/class-names';
+import { currencyInfo, displayCurrency, formatMoney } from '@/lib/currency';
 
 const MARKUP_PRESETS = [
   { value: 15, label: '15%', color: 'bg-emerald-100 text-emerald-700 border-emerald-200', description: 'Low margin' },
@@ -24,11 +25,12 @@ const MARKUP_PRESETS = [
   { value: 100, label: '100%', color: 'bg-purple-100 text-purple-700 border-purple-200', description: 'Double' },
 ];
 
-const ROUND_UP_OPTIONS = [
+// Built per render so the labels follow the listing currency (not the import-time one).
+const roundUpOptions = (symbol: string) => [
   { value: 'none', label: 'None', description: 'Exact price' },
-  { value: '100', label: 'Nearest ₦100', description: 'Round to nearest 100' },
-  { value: '500', label: 'Nearest ₦500', description: 'Round to nearest 500' },
-  { value: '1000', label: 'Nearest ₦1,000', description: 'Round to nearest 1,000' },
+  { value: '100', label: `Nearest ${symbol}100`, description: 'Round to nearest 100' },
+  { value: '500', label: `Nearest ${symbol}500`, description: 'Round to nearest 500' },
+  { value: '1000', label: `Nearest ${symbol}1,000`, description: 'Round to nearest 1,000' },
 ];
 
 const PRICING_STRATEGIES = [
@@ -83,6 +85,18 @@ export default function SubProductPricing() {
   const roundUpValue = watch?.('subProductData.roundUp') ?? 'none';
   const taxRate = watch?.('subProductData.taxRate') ?? 0;
   const pricingStrategy = watch?.('subProductData.pricingStrategy') ?? 'cost_plus';
+  // The listing's currency (Basic info); legacy 'NGN'/empty = the tenant's base.
+  const currency = currencyInfo(displayCurrency(watch?.('subProductData.currency')));
+  // Whole amounts without decimals, fractional ones always with two (₦1,207.50).
+  const money = (n: number) => {
+    const v = Number(n) || 0;
+    const whole = Math.abs(v - Math.round(v)) < 0.005;
+    return formatMoney(v, {
+      currency: currency.code,
+      minimumFractionDigits: whole ? 0 : 2,
+      maximumFractionDigits: whole ? 0 : 2,
+    });
+  };
 
   const [localMarkup, setLocalMarkup] = useState(markupPercentage);
   const [isAutoCalculating, setIsAutoCalculating] = useState(true);
@@ -219,13 +233,19 @@ export default function SubProductPricing() {
           <div className="relative flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-500 text-white shadow-lg">
-                <PiCurrencyNgn className="h-5 w-5" />
+                <CurrencyGlyph code={currency.code} className="h-5 w-5" />
               </div>
               <div>
                 <Text className="font-semibold text-gray-900">Pricing</Text>
                 <Text className="text-xs text-gray-500">
                   Set your pricing strategy and calculate profits
                 </Text>
+                <span
+                  className="mt-1 inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-white px-2 py-0.5 text-[11px] font-medium text-indigo-700"
+                  title="Set the listing currency under Basic info"
+                >
+                  Prices in {currency.code} · {currency.name} ({currency.symbol})
+                </span>
               </div>
             </div>
             
@@ -272,9 +292,9 @@ export default function SubProductPricing() {
                   <PiTag className="h-8 w-8 text-white" />
                 </motion.div>
                 <div>
-                  <Text className="text-sm font-medium text-indigo-600">Selling Price</Text>
+                  <Text className="text-sm font-medium text-indigo-600">Selling Price · {currency.code}</Text>
                   <Text className="text-3xl font-bold text-indigo-900">
-                    ₦{baseSellingPrice.toLocaleString()}
+                    {money(baseSellingPrice)}
                   </Text>
                 </div>
               </div>
@@ -296,11 +316,11 @@ export default function SubProductPricing() {
               {/* Cost Price */}
               <div className="rounded-lg bg-white/80 p-4">
                 <div className="flex items-center gap-2 mb-1">
-                  <PiCurrencyNgn className="h-4 w-4 text-gray-500" />
+                  <CurrencyGlyph code={currency.code} className="h-4 w-4 text-gray-500" />
                   <Text className="text-xs text-gray-600">Cost Price</Text>
                 </div>
                 <Text className="text-lg font-bold text-gray-900">
-                  ₦{costPrice.toLocaleString()}
+                  {money(costPrice)}
                 </Text>
               </div>
 
@@ -311,7 +331,7 @@ export default function SubProductPricing() {
                   <Text className="text-xs text-gray-600">Profit</Text>
                 </div>
                 <Text className="text-lg font-bold text-green-600">
-                  ₦{profitAmount.toLocaleString()}
+                  {money(profitAmount)}
                 </Text>
               </div>
 
@@ -351,7 +371,7 @@ export default function SubProductPricing() {
                     <Text className="text-sm text-amber-800">Price with Tax ({taxRate}%)</Text>
                   </div>
                   <Text className="font-bold text-amber-700">
-                    ₦{priceWithTax.toLocaleString()}
+                    {money(priceWithTax)}
                   </Text>
                 </div>
               </motion.div>
@@ -367,7 +387,7 @@ export default function SubProductPricing() {
                   </Text>
                 </div>
                 <Text className="text-sm text-gray-600">
-                  {profitAmount > 0 ? `₦${profitAmount.toLocaleString()} per unit` : 'No profit'}
+                  {profitAmount > 0 ? `${money(profitAmount)} per unit` : 'No profit'}
                 </Text>
               </div>
             </div>
@@ -460,7 +480,7 @@ export default function SubProductPricing() {
               <div className="text-[10px] opacity-75">{preset.description}</div>
               {costPrice > 0 && (
                 <div className="mt-1 text-xs font-semibold text-indigo-600">
-                  ₦{(costPrice * (1 + preset.value / 100)).toLocaleString()}
+                  {money(costPrice * (1 + preset.value / 100))}
                 </div>
               )}
             </motion.button>
@@ -479,7 +499,7 @@ export default function SubProductPricing() {
           {/* Cost Price */}
           <motion.div className="transition-transform duration-200 focus-within:scale-[1.01]">
             <label className="mb-1.5 flex items-center gap-2 text-sm font-medium text-gray-700">
-              <PiCurrencyNgn className="h-4 w-4 text-red-500" />
+              <CurrencyGlyph code={currency.code} className="h-4 w-4 text-red-500" />
               Cost Price <span className="text-red-500">*</span>
             </label>
             <div className="relative">
@@ -497,7 +517,7 @@ export default function SubProductPricing() {
                 error={errors.subProductData?.costPrice?.message}
                 className="w-full pl-9"
               />
-              <PiCurrencyNgn className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+              <CurrencyGlyph code={currency.code} className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
             </div>
             <Text className="mt-1 text-xs text-gray-500">
               Your cost to acquire this product
@@ -560,7 +580,7 @@ export default function SubProductPricing() {
                 error={errors.subProductData?.baseSellingPrice?.message}
                 className="w-full pl-9"
               />
-              <PiCurrencyNgn className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+              <CurrencyGlyph code={currency.code} className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
             </div>
             <Text className="mt-1 text-xs text-gray-500">
               {isAutoCalculating ? 'Auto-calculated' : 'Manual - auto-calculate disabled'}
@@ -599,7 +619,7 @@ export default function SubProductPricing() {
                     }}
                     className="block w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm transition-all focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 appearance-none"
                   >
-                    {ROUND_UP_OPTIONS.map((option) => (
+                    {roundUpOptions(currency.symbol).map((option) => (
                       <option key={option.value} value={option.value}>
                         {option.label}
                       </option>
@@ -661,7 +681,7 @@ export default function SubProductPricing() {
               <div className="ml-3">
                 <Text className="text-lg font-bold text-gray-900">{marginPercentage}%</Text>
                 <Text className="text-xs text-gray-500">
-                  ₦{profitAmount.toLocaleString()} profit
+                  {money(profitAmount)} profit
                 </Text>
               </div>
             </div>

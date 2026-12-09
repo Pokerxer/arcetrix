@@ -36,11 +36,11 @@ import {
   PiTagChevron,
   PiArrowDown,
   PiArrowUp,
-  PiCurrencyNgn,
   PiPercent,
   PiGift,
   PiStar,
 } from 'react-icons/pi';
+import { getCurrencySymbol } from '@/lib/currency';
 
 type ProductCardProps = {
   product: POSProduct;
@@ -1071,7 +1071,7 @@ function ProductInfoModal({
                               >
                                 {prog.type === 'pct'
                                   ? `${prog.value}%`
-                                  : `₦${prog.value.toLocaleString()}`}
+                                  : `${getCurrencySymbol()}${prog.value.toLocaleString()}`}
                               </span>
                             </button>
                           );
@@ -1112,7 +1112,7 @@ function ProductInfoModal({
                     {(
                       [
                         ['pct', '%'],
-                        ['fixed', '₦'],
+                        ['fixed', getCurrencySymbol()],
                       ] as const
                     ).map(([m, lbl]) => (
                       <button
@@ -1135,7 +1135,7 @@ function ProductInfoModal({
                     value={discountInput}
                     onChange={(e) => setDiscountInput(e.target.value)}
                     placeholder={
-                      discountMode === 'pct' ? 'Enter %' : 'Amount ₦'
+                      discountMode === 'pct' ? 'Enter %' : `Amount ${getCurrencySymbol()}`
                     }
                     className="flex-1 rounded-xl border border-gray-200 px-3 py-2.5 text-sm outline-none focus:border-[#b20202]"
                     autoFocus={tab === 'discount'}
@@ -1194,7 +1194,7 @@ function ProductInfoModal({
                       <PiStar className="h-3.5 w-3.5" /> Loyalty Points
                     </p>
                     <span className="text-[10px] text-gray-400">
-                      Rate: ₦{Math.round(1 / ptPerNaira)} = 1pt · 1pt = ₦
+                      Rate: {getCurrencySymbol()}{Math.round(1 / ptPerNaira)} = 1pt · 1pt = {getCurrencySymbol()}
                       {ptValue}
                     </span>
                   </div>
@@ -1249,7 +1249,7 @@ function ProductInfoModal({
                                 Redemption value
                               </p>
                               <p className="text-[10px] text-violet-600">
-                                {ptsEntered.toLocaleString()} pts × ₦{ptValue}
+                                {ptsEntered.toLocaleString()} pts × {getCurrencySymbol()}{ptValue}
                                 /pt
                                 {isCapped && (
                                   <span className="ml-1 font-semibold text-amber-600">
@@ -1983,7 +1983,7 @@ export default function POSProductCard({
                             ? `⚡${step.rule.flashSalePercentage}%`
                             : rt === 'discount'
                               ? step.rule.discountType === 'fixed'
-                                ? `-₦${step.rule.discountAmount}`
+                                ? `-${getCurrencySymbol()}${step.rule.discountAmount}`
                                 : `-${step.rule.discountPercentage}%`
                               : rt === 'fixed'
                                 ? 'Fixed'
@@ -2025,7 +2025,7 @@ export default function POSProductCard({
                     : dt === 'no_discount'
                       ? `📦 Buy ${bestBundle.quantity}+ · No discount`
                       : dt === 'fixed'
-                        ? `📦 Buy ${bestBundle.quantity}+ · ₦${bestBundle.discount} off`
+                        ? `📦 Buy ${bestBundle.quantity}+ · ${getCurrencySymbol()}${bestBundle.discount} off`
                         : (bestBundle.discount ?? 0) > 0
                           ? `📦 Buy ${bestBundle.quantity}+ · ${bestBundle.discount}% off`
                           : null;

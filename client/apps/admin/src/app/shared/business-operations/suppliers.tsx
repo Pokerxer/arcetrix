@@ -6,6 +6,7 @@ import { queueFilters } from './queue-view';
 import { useBusinessAction, useBusinessResource } from './business-api';
 import type { Supplier, SupplierPage } from './sourcing-types';
 import { buttonClass, Feedback, Field, Heading, inputClass, label, Pages, panel, primary, Status } from './ui';
+import { getCurrencySymbol } from '@/lib/currency';
 
 const path = '/admin/suppliers';
 const types = ['wholesaler', 'distributor', 'importer', 'manufacturer', 'other'];
@@ -109,7 +110,7 @@ function SupplierForm({ supplier, close, call, onSaved }: {
       <Field label="Verification status"><select className={inputClass} value={status} onChange={(event) => setStatus(event.target.value)}>
         {statuses.map((entry) => <option key={entry} value={entry}>{label(entry)}</option>)}
       </select></Field>
-      <Field label="Minimum order (₦)"><input name="minimumOrder" className={inputClass} type="number" min="0" step="0.01" defaultValue={supplier?.minimumOrder} /></Field>
+      <Field label={`Minimum order (${getCurrencySymbol()})`}><input name="minimumOrder" className={inputClass} type="number" min="0" step="0.01" defaultValue={supplier?.minimumOrder} /></Field>
       <Field label="Lead time (days)"><input name="leadDays" className={inputClass} type="number" min="0" max="365" defaultValue={supplier?.leadDays} /></Field>
     </div>
     {listFields.map(({ key, name }) => <Field key={key} label={`${name}, comma separated`}><input className={inputClass} name={key} defaultValue={supplier?.[key]?.join(', ')} /></Field>)}

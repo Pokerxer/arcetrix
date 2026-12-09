@@ -1,5 +1,6 @@
 import type { StockTransfer } from '@/services/stockTransfer.service';
 import { computeTransferTotals } from './transfer-money';
+import { getCurrencyCode } from '@/lib/currency';
 
 export default function StockTransferValueCell({ transfer }: { transfer: StockTransfer }) {
   const fallback = computeTransferTotals(
@@ -13,7 +14,7 @@ export default function StockTransferValueCell({ transfer }: { transfer: StockTr
   // Saved totals already include tax and reflect returns. Zero is authoritative.
   const total = transfer.total ?? transfer.totalValue ?? fallback.total;
   const tax = transfer.taxAmount ?? fallback.taxAmount;
-  const currency = transfer.currency || 'NGN';
+  const currency = transfer.currency || getCurrencyCode();
   const format = (value: number) =>
     `${currency} ${value.toLocaleString('en-NG', {
       minimumFractionDigits: 2,

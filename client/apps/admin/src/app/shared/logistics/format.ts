@@ -1,7 +1,8 @@
 import type { AddressSnapshot, Delivery, DeliveryStatus, DriverStatus, StopStatus } from './types';
+import { getCurrencySymbol } from '@/lib/currency';
 
 export function naira(value: number | null | undefined): string {
-  return `₦${Number(value || 0).toLocaleString()}`;
+  return `${getCurrencySymbol()}${Number(value || 0).toLocaleString()}`;
 }
 
 /** Hours as a human span. Deliveries are usually sub-day, so minutes matter. */

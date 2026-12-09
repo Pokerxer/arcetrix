@@ -1,6 +1,8 @@
 // models/Size.js - Enhanced Version
 
 const { extraSizeCodes } = require('../constants/businessSizePresets');
+const { CURRENCY_CODES } = require('../constants/currencies');
+const tenantCurrencyDefault = require('../plugins/tenantCurrencyDefault');
 const mongoose = require('mongoose');
 const { Schema } = mongoose;
 const { ObjectId } = Schema;
@@ -369,7 +371,7 @@ const sizeSchema = new Schema(
     currency: {
       type: String,
       default: 'NGN',
-      enum: ['NGN', 'USD', 'EUR', 'GBP', 'ZAR', 'KES', 'GHS'],
+      enum: CURRENCY_CODES,
     },
     
     pricePerUnit: {
@@ -940,6 +942,8 @@ sizeSchema.index(
 sizeSchema.index({ stock: 1 });
 sizeSchema.index({ subproduct: 1, totalSold: -1 });
 // Remove duplicate: sizeSchema.index({ sizeCategory: 1 });
+
+sizeSchema.plugin(tenantCurrencyDefault);
 
 const Size = mongoose.models.Size || mongoose.model('Size', sizeSchema);
 module.exports = Size;

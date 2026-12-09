@@ -36,6 +36,7 @@ import {
   type PurchaseLineDraft,
   type PurchaseLineOverride,
 } from './purchases-scan-selection';
+import { getCurrencyCode } from '@/lib/currency';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
 
@@ -665,7 +666,7 @@ function ReviewList({
                           <option key={s.size} value={s.size}>
                             {sizeVariantLabel(s)}
                             {s.costPrice || sp.costPrice
-                              ? ` · ${fmtCur(s.costPrice || sp.costPrice, 'NGN')}`
+                              ? ` · ${fmtCur(s.costPrice || sp.costPrice, getCurrencyCode())}`
                               : ''}
                           </option>
                         ))}
@@ -674,7 +675,7 @@ function ReviewList({
                     {/* Cost price — what this line will cost us per unit. */}
                     {cost > 0 && (
                       <span className="text-[11px] font-medium text-gray-900">
-                        {fmtCur(cost, 'NGN')}
+                        {fmtCur(cost, getCurrencyCode())}
                         <span className="ml-1 font-normal text-gray-400">
                           cost
                         </span>

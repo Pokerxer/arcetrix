@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Arrow, SiteFooter, SiteHeader } from "@/components/site-chrome";
 import styles from "@/components/landing/drinksharbour.module.css";
+import { COMMISSION_MAX, COMMISSION_MIN, MARKETPLACE_COMMISSION } from "@/content/drinksharbour";
 
 const marketplace = "https://www.drinksharbour.com";
 
@@ -79,6 +80,11 @@ const faqItems: FaqItem[] = [
     answer: "Yes. Vendors can choose an approved selection, prices and fulfilment locations for DrinksHarbour while maintaining a different range on their own site or in store.",
   },
   {
+    question: "How do vendors get paid?",
+    answer: `You choose one of two arrangements. With commission, you set the shopper price and DrinksHarbour keeps ${COMMISSION_MIN}% to ${COMMISSION_MAX}% of each sale, depending on your Arcetrix Core plan. With markup on cost, you are paid your recorded cost plus a markup agreed with you, and DrinksHarbour adds its own margin to set the shopper price.`,
+    link: { href: "#commission", label: "Compare the two options", external: false },
+  },
+  {
     question: "Where can I ask about my vendor application?",
     answer: "Use the Arcetrix contact page and choose DrinksHarbour so your enquiry can be routed to the right team.",
     link: { href: "/contact/?interest=drinksharbour", label: "Ask about selling", external: false },
@@ -153,6 +159,37 @@ export default function DrinksHarbourPage() {
               </li>
             ))}
           </ol>
+          <div id="commission" className={styles.terms}>
+            <div className={styles.termsIntro}>
+              <h3 id="terms-title">Choose how you’re paid</h3>
+              <p>Every vendor picks one of two arrangements: commission on your price, or markup on your cost. Tell us which suits your business when you apply.</p>
+            </div>
+            <div className={styles.termsOptions}>
+              <article className={styles.termsOption} aria-labelledby="terms-commission">
+                <p className={styles.termsLabel}>Option 1</p>
+                <h4 id="terms-commission">Commission</h4>
+                <p>You set the price shoppers pay. DrinksHarbour keeps a commission on each sale and pays you the rest. The rate depends on your Arcetrix Core plan.</p>
+                <table className={styles.commissionTable} aria-labelledby="terms-commission">
+                  <thead><tr><th scope="col">Core plan</th><th scope="col">Commission per sale</th></tr></thead>
+                  <tbody>
+                    {MARKETPLACE_COMMISSION.map(({ plans, ratePercent }) => (
+                      <tr key={plans}><th scope="row">{plans}</th><td>{ratePercent}%</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </article>
+              <article className={styles.termsOption} aria-labelledby="terms-markup">
+                <p className={styles.termsLabel}>Option 2</p>
+                <h4 id="terms-markup">Markup on cost</h4>
+                <p>You record what each product costs you. For every sale you are paid that cost plus a markup we agree with you. DrinksHarbour adds its own margin on top to set the shopper price.</p>
+                <ul className={styles.termsPoints}>
+                  <li>Your payout per item is fixed by your cost and your agreed markup.</li>
+                  <li>The markup percentage is agreed with each vendor.</li>
+                </ul>
+                <Link className={styles.textLink} href="/contact/?interest=drinksharbour">Ask about markup terms <Arrow /></Link>
+              </article>
+            </div>
+          </div>
           <div className={styles.actions}>
             <a className="primary" href={`${marketplace}/vendors/register/apply`}>Apply to sell <Arrow diagonal /></a>
             <Link className={styles.textLink} href="/core/">Explore Arcetrix Core <Arrow /></Link>

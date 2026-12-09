@@ -7,7 +7,7 @@ import styles from "@/components/pricing/pricing.module.css";
 export const metadata: Metadata = {
   title: "Pricing | Arcetrix",
   description:
-    "Compare Arcetrix Core subscriptions and fixed-scope managed website pricing in naira. See what each plan includes and how payment works.",
+    "Compare Arcetrix Core subscriptions and fixed-scope managed website pricing. See what each plan includes and how payment works.",
   alternates: { canonical: "/pricing/" },
 };
 
@@ -26,7 +26,7 @@ export default function PricingPage() {
           <section className={styles.hero} aria-labelledby="pricing-title">
             <div>
               <h1 id="pricing-title">Pricing for your next step.</h1>
-              <p>Choose a Core workspace for your team or get a branded website built and managed by Arcetrix. Prices are in Nigerian naira.</p>
+              <p>Choose a Core workspace for your team or get a branded website built and managed by Arcetrix.</p>
             </div>
             <nav className={styles.heroLinks} aria-label="Choose what you are pricing">
               {HERO_TARGETS.map((target) => (

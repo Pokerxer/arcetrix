@@ -17,7 +17,7 @@ export default function PolicyPage({ title, intro, sections }: { title: string; 
   return (
     <div className="shell" id="top">
       <SiteHeader />
-      <main id="main">
+      <main id="main" className="plain-headings">
         <header className={`band ${styles.hero}`}>
           <h1>{title}</h1>
           <p>{intro}</p>

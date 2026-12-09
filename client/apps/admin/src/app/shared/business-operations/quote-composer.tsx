@@ -7,12 +7,13 @@ import type { Quote } from './quote-types';
 import { isProductItem, type ProcurementRequest } from './records';
 import type { SourcingLine } from './sourcing-types';
 import { Feedback, Field, inputClass, money, nameCase, panel, primary } from './ui';
+import { getCurrencySymbol } from '@/lib/currency';
 
 const usableStages = [
   'submitted', 'under_review', 'sourcing_in_progress', 'awaiting_supplier_quotations',
   'quotation_being_prepared', 'quotation_sent', 'customer_reviewing', 'revision_requested', 'quotation_rejected',
 ];
-const quoteAmounts = [['shippingFee', 'Delivery fee (₦) — blank uses the calculated zone rate'], ['packagingFee', 'Packaging fee (₦)'], ['depositAmount', 'Approved deposit (₦)']] as const;
+const quoteAmounts = [['shippingFee', `Delivery fee (${getCurrencySymbol()}) — blank uses the calculated zone rate`], ['packagingFee', `Packaging fee (${getCurrencySymbol()})`], ['depositAmount', `Approved deposit (${getCurrencySymbol()})`]] as const;
 
 export default function QuoteComposer({ request, sourceLines, call, onSaved }: {
   request: ProcurementRequest;
@@ -101,9 +102,9 @@ export default function QuoteComposer({ request, sourceLines, call, onSaved }: {
               {sourcing?.pricing && <span>Landed cost {money(sourcing.pricing.landedCost)}</span>}
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
-              <Field label="Unit price (₦)"><input name={`price:${itemId}`} type="number" min="0.01" step="0.01" className={inputClass} defaultValue={sourcing?.proposedUnitPrice || ''} /></Field>
-              <Field label="Line discount (₦)"><input name={`discount:${itemId}`} type="number" min="0" step="0.01" className={inputClass} defaultValue={sourcing?.pricing?.discount ?? (sourcing?.proposedUnitPrice && sourcing.pricing ? Math.round(sourcing.proposedUnitPrice * sourcing.pricing.allocatedQuantity * (sourcing.discountPercent || 0)) / 100 : '')} /></Field>
-              <Field label="Line tax (₦)"><input name={`tax:${itemId}`} type="number" min="0" step="0.01" className={inputClass}
+              <Field label={`Unit price (${getCurrencySymbol()})`}><input name={`price:${itemId}`} type="number" min="0.01" step="0.01" className={inputClass} defaultValue={sourcing?.proposedUnitPrice || ''} /></Field>
+              <Field label={`Line discount (${getCurrencySymbol()})`}><input name={`discount:${itemId}`} type="number" min="0" step="0.01" className={inputClass} defaultValue={sourcing?.pricing?.discount ?? (sourcing?.proposedUnitPrice && sourcing.pricing ? Math.round(sourcing.proposedUnitPrice * sourcing.pricing.allocatedQuantity * (sourcing.discountPercent || 0)) / 100 : '')} /></Field>
+              <Field label={`Line tax (${getCurrencySymbol()})`}><input name={`tax:${itemId}`} type="number" min="0" step="0.01" className={inputClass}
                 defaultValue={sourcing?.taxPercent && sourcing.proposedUnitPrice && sourcing.pricing
                   ? Math.round(sourcing.proposedUnitPrice * sourcing.pricing.allocatedQuantity * sourcing.taxPercent) / 100 : ''} /></Field>
               {alternative && <>

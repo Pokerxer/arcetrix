@@ -1,5 +1,7 @@
 // models/PurchaseOrder.js
 const mongoose = require("mongoose");
+const { CURRENCY_CODES } = require('../constants/currencies');
+const tenantCurrencyDefault = require('../plugins/tenantCurrencyDefault');
 const { Schema } = mongoose;
 const { ObjectId } = Schema;
 
@@ -32,7 +34,7 @@ const PurchaseOrderSchema = new Schema(
     currency: {
       type: String,
       default: "NGN",
-      enum: ["NGN", "USD", "EUR", "GBP"],
+      enum: CURRENCY_CODES,
     },
     orderDate: {
       type: Date,
@@ -415,6 +417,8 @@ PurchaseOrderSchema.index({ expectedArrival: 1 });
 PurchaseOrderSchema.index({ tenant: 1, type: 1 });
 PurchaseOrderSchema.index({ tenant: 1, rfqStatus: 1 });
 PurchaseOrderSchema.index({ tenant: 1, approvalStatus: 1 });
+
+PurchaseOrderSchema.plugin(tenantCurrencyDefault);
 
 const PurchaseOrder =
   mongoose.models.PurchaseOrder ||

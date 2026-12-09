@@ -1,5 +1,7 @@
 // models/Sales.js
 const mongoose = require('mongoose');
+const { CURRENCY_CODES } = require('../constants/currencies');
+const tenantCurrencyDefault = require('../plugins/tenantCurrencyDefault');
 const { Schema } = mongoose;
 const { ObjectId } = Schema;
 
@@ -101,7 +103,7 @@ const saleSchema = new Schema(
 
     currency: {
       type: String,
-      enum: ['NGN', 'USD', 'EUR', 'GBP'],
+      enum: CURRENCY_CODES,
       default: 'NGN',
     },
 
@@ -191,6 +193,8 @@ saleSchema.index({ channel: 1, soldAt: -1 });
 saleSchema.index({ tenant: 1, channel: 1, fulfillmentStatus: 1 });
 saleSchema.index({ product: 1, soldAt: -1 });
 saleSchema.index({ subproduct: 1, soldAt: -1 });
+
+saleSchema.plugin(tenantCurrencyDefault);
 
 const Sales = mongoose.models.Sales || mongoose.model('Sales', saleSchema);
 

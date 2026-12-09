@@ -33,6 +33,7 @@ import { vendorReturnService } from '@/services/vendorReturn.service';
 import type { VendorReturn } from '@/services/vendorReturn.service';
 import { useActiveWarehouses } from './warehouse-select';
 import { fmtCur } from './purchases-analytics-helpers';
+import { getCurrencyCode } from '@/lib/currency';
 
 const REASONS = [
   { value: 'defective', label: 'Defective / Faulty' },
@@ -490,7 +491,7 @@ export default function PurchasesReturnCreate() {
           purchaseOrder: po._id,
           vendorBill: billId || undefined,
           poNumber: po.poNumber,
-          currency: po.currency ?? 'NGN',
+          currency: po.currency ?? getCurrencyCode(),
           items,
           reason: items[0].reason,
           notes,
@@ -558,7 +559,7 @@ export default function PurchasesReturnCreate() {
     );
   }
 
-  const cur = po.currency ?? 'NGN';
+  const cur = po.currency ?? getCurrencyCode();
   const hasItems = (po.items ?? []).length > 0;
   const progressPct =
     summary.totalItems > 0 ? Math.round((summary.selectedCount / summary.totalItems) * 100) : 0;

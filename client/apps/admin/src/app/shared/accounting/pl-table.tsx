@@ -4,6 +4,7 @@ import type { ProfitLoss } from '@/services/accounting.service';
 import { downloadCsv, fmtMoney, printReport } from './accounting-helpers';
 import { profitLossRows } from './profit-loss-rows';
 import ReportActions from './report-actions';
+import { getCurrencyCode } from '@/lib/currency';
 
 export default function PlTable({
   data,
@@ -47,7 +48,7 @@ export default function PlTable({
           <thead className="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
             <tr>
               <th className="px-4 py-3">Line</th>
-              <th className="px-4 py-3 text-right">Amount (NGN)</th>
+              <th className="px-4 py-3 text-right">Amount ({getCurrencyCode()})</th>
               <th className="px-4 py-3 text-right">% Net sales</th>
             </tr>
           </thead>

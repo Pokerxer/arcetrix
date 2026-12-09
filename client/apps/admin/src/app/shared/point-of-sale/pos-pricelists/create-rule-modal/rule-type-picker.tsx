@@ -1,6 +1,7 @@
 'use client';
 
 import { RULE_TYPE_META } from '@/app/shared/point-of-sale/pricelist-constants';
+import { getCurrencySymbol } from '@/lib/currency';
 
 interface MetaEntry {
   label: string;
@@ -15,7 +16,7 @@ const META = RULE_TYPE_META as unknown as Record<string, MetaEntry>;
 const GLYPH: Record<string, string> = {
   discount: '%',
   flash_sale: '⚡',
-  fixed: '₦',
+  fixed: getCurrencySymbol(),
   formula: 'ƒ',
   bundle: '📦',
   cart_threshold: '🛒',

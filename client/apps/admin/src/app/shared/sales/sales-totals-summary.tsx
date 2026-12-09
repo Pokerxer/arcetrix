@@ -3,13 +3,14 @@ import { useRef, useState, type ReactNode } from 'react';
 import { PiX } from 'react-icons/pi';
 import type { SalesTotalsProps } from './sales-totals-types';
 import { fmtCur } from '../purchases/purchases-analytics-helpers';
+import { getCurrencyCode } from '@/lib/currency';
 export default function SalesTotalsSummary({
   untaxedAmount,
   discountTotal = 0,
   promotionTotal = 0,
   taxTotal,
   grandTotal,
-  currency = 'NGN',
+  currency = getCurrencyCode(),
   coupon,
   pricelistCartDiscount = 0,
   pricelistName,

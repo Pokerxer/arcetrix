@@ -65,6 +65,7 @@ import {
   DATE_PRESETS,
   type DatePreset,
 } from './purchases-orders-helpers';
+import { getCurrencyCode } from '@/lib/currency';
 
 // The document type determines whether this is an RFQ. A PO may still be in
 // draft while awaiting approval, but it must not be printed as a quotation.
@@ -149,7 +150,7 @@ function isToBill(o: PurchaseOrder) {
     o.status
   );
 }
-function fmtCurrency(n: number, cur = 'NGN') {
+function fmtCurrency(n: number, cur = getCurrencyCode()) {
   if (n >= 1_000_000) return `${cur} ${(n / 1_000_000).toFixed(1)}M`;
   if (n >= 1_000) return `${cur} ${(n / 1_000).toFixed(0)}k`;
   return `${cur} ${n.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
@@ -1167,7 +1168,7 @@ export default function PurchasesOrders() {
     () => orders.filter(isToBill).reduce((s, o) => s + orderTotal(o), 0),
     [orders]
   );
-  const currency = orders[0]?.currency ?? 'NGN';
+  const currency = orders[0]?.currency ?? getCurrencyCode();
 
   // When entering the outstanding tab, default to oldest-first so most urgent show first
   useEffect(() => {

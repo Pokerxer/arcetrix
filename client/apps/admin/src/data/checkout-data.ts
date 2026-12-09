@@ -1,3 +1,4 @@
+import { getCurrencySymbol } from '@/lib/currency';
 // Delivery + payment options for the DrinksHarbour storefront checkout.
 //
 // Values are the canonical server payment methods (utils/paymentMethods.js):
@@ -35,21 +36,21 @@ export const shippingSpeedData = [
   {
     id: 1,
     speed: 'slow',
-    title: '₦1,500 Standard Delivery',
+    title: `${getCurrencySymbol()}1,500 Standard Delivery`,
     description: 'Arrives within 4-6 business days from order date.',
     checked: true,
   },
   {
     id: 2,
     speed: 'default',
-    title: '₦2,500 Express Delivery',
+    title: `${getCurrencySymbol()}2,500 Express Delivery`,
     description: 'Arrives within 2-3 business days from order date.',
     checked: false,
   },
   {
     id: 3,
     speed: 'quick',
-    title: '₦4,000 Same-Day Delivery (Abuja)',
+    title: `${getCurrencySymbol()}4,000 Same-Day Delivery (Abuja)`,
     description: 'Arrives today for orders placed before 2pm.',
     checked: false,
   },

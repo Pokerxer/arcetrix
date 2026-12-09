@@ -13,6 +13,7 @@ import {
 import { describeVenueFailure } from '@/services/venue/api';
 import type { Candidate } from '@/services/venue/experience';
 import { buttonClass, Chip, EmptyState, fieldClass, Notice, panelClass, primaryButtonClass } from './controls';
+import { getCurrencyCode, getCurrencyLocale } from '@/lib/currency-ngn';
 
 /**
  * Phase-4 E4 package definitions panel (management surface). A package is a
@@ -30,7 +31,7 @@ import { buttonClass, Chip, EmptyState, fieldClass, Notice, panelClass, primaryB
 
 /** NGN display for a minor-unit quote amount, matching workspace money cases. */
 const money = (n: number) =>
-  new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(n / 100);
+  new Intl.NumberFormat(getCurrencyLocale(), { style: 'currency', currency: getCurrencyCode() }).format(n / 100);
 
 /** One fact string per rendered Notice — every element owns a single text node. */
 type PanelNotice = { kind: 'load' | 'command'; text: string };

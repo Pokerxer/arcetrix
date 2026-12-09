@@ -3,6 +3,7 @@ import type {
   POItem,
   PurchaseReceiptMetrics,
 } from '@/services/purchaseOrder.service';
+import { getCurrencyCode } from '@/lib/currency';
 const finite = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? n : 0);
 export function receiptMetrics(item: POItem): PurchaseReceiptMetrics {
   if (item.receiptMetrics)
@@ -32,7 +33,7 @@ export function purchaseReceiptTotals(orders: PurchaseOrder[]) {
   const currencies = new Map<string, PurchaseReceiptMetrics & { currency: string }>();
   for (const order of orders) {
     if (['cancel', 'cancelled'].includes(order.status)) continue;
-    const currency = order.currency || 'NGN';
+    const currency = order.currency || getCurrencyCode();
     const row = currencies.get(currency) || {
       currency,
       receivedQuantity: 0,

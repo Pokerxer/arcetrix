@@ -13,6 +13,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { getCurrencyCode, getCurrencyLocale } from '@/lib/currency';
 
 // Brand palette (matches warehouse-analysis-helpers PALETTE)
 export const CHART_COLORS = {
@@ -45,9 +46,9 @@ const compact = new Intl.NumberFormat('en-NG', {
   notation: 'compact',
   maximumFractionDigits: 1,
 });
-const ngn = new Intl.NumberFormat('en-NG', {
+const ngn = new Intl.NumberFormat(getCurrencyLocale(), {
   style: 'currency',
-  currency: 'NGN',
+  currency: getCurrencyCode(),
   maximumFractionDigits: 0,
 });
 
@@ -184,9 +185,9 @@ export function TopProductsChart({ data }: { data: TopProductPoint[] }) {
   if (data.length === 0) return <EmptyChart label="No stock matches these filters" />;
   const number = (value: number) => (Number.isFinite(value) ? value : 0);
   const maximum = data.reduce((max, row) => Math.max(max, Math.abs(number(row.value))), 1);
-  const currency = new Intl.NumberFormat('en-NG', {
+  const currency = new Intl.NumberFormat(getCurrencyLocale(), {
     style: 'currency',
-    currency: 'NGN',
+    currency: getCurrencyCode(),
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });

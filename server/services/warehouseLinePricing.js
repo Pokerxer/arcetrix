@@ -12,6 +12,8 @@
 // to other locations; net of refunds and returns; ex tax).
 // Every query is scoped by tenant AND warehouse; nothing reads other locations.
 const mongoose = require('mongoose');
+const { isBaseCurrency } = require('../constants/currencies');
+const { tenantCurrency } = require('../plugins/tenantCurrencyDefault');
 const { NotFoundError, ValidationError } = require('../utils/errors');
 const { dropReturnedArrivals, purchaseCostFilter } = require('./transferSourceCost');
 const { openLotCost } = require('./warehouseLotCost');
@@ -36,14 +38,14 @@ function costSourceOf(movement) {
 
 // A populated PO that is missing (other tenant) or in a foreign currency is
 // not a naira cost for this ledger; mirrors transferSourceCost.hasLocalReceiptCost.
-const localCurrency = movement => {
+const localCurrency = (movement, baseCode) => {
   const order = movement.relatedPurchaseOrder;
-  return order === undefined || Boolean(order && (!order.currency || order.currency === 'NGN'));
+  return order === undefined || Boolean(order && isBaseCurrency(order.currency, baseCode));
 };
 
-function costHistory(movements) {
+function costHistory(movements, baseCode) {
   return movements
-    .filter(movement => positive(movement.unitCost) && localCurrency(movement))
+    .filter(movement => positive(movement.unitCost) && localCurrency(movement, baseCode))
     .map(movement => ({
       id: idOf(movement._id),
       source: costSourceOf(movement),
@@ -139,7 +141,7 @@ async function getWarehouseLinePricing(tenant, warehouse, { subProduct, size } =
     profitAnalysis(tenant, warehouse, { ...analysisWindow(now), channel: 'all', view: 'workspace' }),
   ]);
   const arrivals = await dropReturnedArrivals(movements, tenant, warehouse, deps);
-  const history = costHistory(arrivals);
+  const history = costHistory(arrivals, deps.baseCode || await tenantCurrency(tenant));
   return {
     cost: { ...openLotCost(batches), last: history[0] || null, history },
     sales: soldPrice(analysis.events || [], String(subProduct), String(size), totalsSince),

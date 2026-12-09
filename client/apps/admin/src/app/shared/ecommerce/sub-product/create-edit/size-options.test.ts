@@ -40,7 +40,8 @@ describe('size option groups for the retail verticals', () => {
   });
 
   it('accepts and normalizes the size row color variant fields', () => {
-    // colorName verbatim up to 60 chars; '' dropped
+    // colorName verbatim up to 60 chars; emptied values are sent as explicit
+    // clears ('' / null) so the server removes them instead of keeping them
     const parsed = sizeOptionSchema.parse({
       size: 'm',
       colorName: 'Midnight Navy',
@@ -54,8 +55,8 @@ describe('size option groups for the retail verticals', () => {
       colorName: '   ',
       colorHexCode: '#abc',
     });
-    expect(empty.colorName).toBeUndefined();
-    expect(empty.colorHexCode).toBeUndefined();
+    expect(empty.colorName).toBe('');
+    expect(empty.colorHexCode).toBeNull();
     expect(COLOR_NAME_MAX_LENGTH).toBe(60);
   });
 

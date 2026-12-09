@@ -29,6 +29,7 @@ import type { Vendor } from '@/services/vendor.service';
 import { vendorBillService } from '@/services/vendorBill.service';
 import type { VendorBill, Payment } from '@/services/vendorBill.service';
 import { STATUS_BADGE, fmtPrice } from './types';
+import { getCurrencySymbol } from '@/lib/currency';
 
 // ─── types ────────────────────────────────────────────────────────
 type SortCol =
@@ -69,9 +70,9 @@ const DATE_RANGES: { key: DateRange; label: string; days: number }[] = [
 
 // ─── helpers ─────────────────────────────────────────────────────
 function fmtShort(n: number) {
-  if (n >= 1_000_000) return `₦${(n / 1_000_000).toFixed(2)}M`;
-  if (n >= 1_000) return `₦${(n / 1_000).toFixed(1)}k`;
-  return `₦${n.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+  if (n >= 1_000_000) return `${getCurrencySymbol()}${(n / 1_000_000).toFixed(2)}M`;
+  if (n >= 1_000) return `${getCurrencySymbol()}${(n / 1_000).toFixed(1)}k`;
+  return `${getCurrencySymbol()}${n.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 }
 function fmtDate(s?: string) {
   if (!s) return '—';
@@ -602,7 +603,7 @@ export default function PurchasesInvoiced({ vendorId }: { vendorId: string }) {
                 {
                   label: 'Overdue',
                   value:
-                    kpis.overdueBills > 0 ? fmtShort(kpis.overdueAmt) : '₦0',
+                    kpis.overdueBills > 0 ? fmtShort(kpis.overdueAmt) : `${getCurrencySymbol()}0`,
                   sub:
                     kpis.overdueBills > 0
                       ? `${kpis.overdueBills} bill${kpis.overdueBills !== 1 ? 's' : ''}`

@@ -42,15 +42,16 @@ import { uploadService } from '@/services/upload.service';
 import { pricelistService } from '@/services/pricelist.service';
 import { routes } from '@/config/routes';
 import { SOURCE_META, fullName, initials, contactToForm } from './contact-form';
+import { getCurrencySymbol } from '@/lib/currency';
 
 // ── compact ₦ formatter (mirrors the vendor smart buttons) ────────────────────
 const money = (n: number) =>
   n >= 1_000_000
-    ? `₦${(n / 1_000_000).toFixed(1)}M`
+    ? `${getCurrencySymbol()}${(n / 1_000_000).toFixed(1)}M`
     : n >= 1_000
-      ? `₦${(n / 1_000).toFixed(0)}k`
-      : `₦${Math.round(n)}`;
-const naira = (n: number) => `₦${Math.round(n).toLocaleString('en-NG')}`;
+      ? `${getCurrencySymbol()}${(n / 1_000).toFixed(0)}k`
+      : `${getCurrencySymbol()}${Math.round(n)}`;
+const naira = (n: number) => `${getCurrencySymbol()}${Math.round(n).toLocaleString('en-NG')}`;
 
 const INPUT_CLS =
   'w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-800 transition-colors placeholder:text-gray-300 focus:border-[#b20202] focus:outline-none focus:ring-2 focus:ring-[#b20202]/15 disabled:bg-gray-50 disabled:text-gray-400';
@@ -493,7 +494,7 @@ export default function ContactDetail({ contactKey }: { contactKey: string }) {
                 icon={<PiCoins />}
                 label="Spent"
                 count={
-                  contact.totalSpent > 0 ? money(contact.totalSpent) : '₦0'
+                  contact.totalSpent > 0 ? money(contact.totalSpent) : `${getCurrencySymbol()}0`
                 }
                 href={`${routes.contacts.detail(contact.key)}/spent`}
                 highlight={contact.totalSpent > 0}
@@ -855,7 +856,7 @@ export default function ContactDetail({ contactKey }: { contactKey: string }) {
                     />
                   </Field>
                 </div>
-                <Field label="Total spent (₦)">
+                <Field label={`Total spent (${getCurrencySymbol()})`}>
                   <input
                     type="number"
                     min={0}

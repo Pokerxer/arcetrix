@@ -14,6 +14,7 @@ import {
   warehouseHeadOf,
   type WarehouseHeadSource,
 } from '@/utils/print/print-shared';
+import { displayCurrency, getCurrencyCode } from '@/lib/currency';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -706,7 +707,7 @@ function fmtMoney(v: number, currency: string): string {
   try {
     return new Intl.NumberFormat('en-NG', {
       style: 'currency',
-      currency,
+      currency: displayCurrency(currency),
       currencyDisplay: 'narrowSymbol',
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
@@ -821,7 +822,7 @@ export function buildCustomerPricelistHtml(
   pricelist: PricelistLite | null,
   options: PricelistPrintOptions
 ): string {
-  const currency = pricelist?.currency || 'NGN';
+  const currency = pricelist?.currency || getCurrencyCode();
   const lines = priceAndSortLines(
     rows,
     options.priceColumns ? null : pricelist,
@@ -1322,7 +1323,7 @@ export function buildPricelistCsv(
   pricelist: PricelistLite | null,
   options: PricelistPrintOptions
 ): string {
-  const currency = pricelist?.currency || 'NGN';
+  const currency = pricelist?.currency || getCurrencyCode();
   if (options.priceColumns) {
     const grid = buildPriceColumnGrid(
       rows,

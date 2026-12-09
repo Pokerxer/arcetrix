@@ -73,7 +73,7 @@ export function OverviewTab({
                  : 'bg-green-500';
 
   const fmt = (n: number) =>
-    `${currencySymbol}${(n ?? 0).toLocaleString('en-NG', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+    `${currencySymbol}${(n ?? 0).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 
   const stockoutColor =
     daysUntilStockout < 7  ? 'text-red-600'   :

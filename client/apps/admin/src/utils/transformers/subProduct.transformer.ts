@@ -1,6 +1,7 @@
 // utils/transformers/subProduct.transformer.ts
 // Transforms form data to API-ready format for SubProduct creation
 import { resolveSubProductPricing } from '@/utils/sub-product-pricing';
+import { getCurrencyCode } from '@/lib/currency';
 
 const VALID_STOCK_STATUSES = [
   'in_stock',
@@ -45,7 +46,10 @@ export interface SizeFormData {
   barcode?: string;
   // Non-beverage color variants (server/models/Size.js)
   colorName?: string;
-  colorHexCode?: string;
+  colorHexCode?: string | null;
+  optionName?: string;
+  image?: { url: string; alt?: string } | null;
+  imageScope?: 'variant' | 'color' | 'option';
   packaging?: string;
   minOrderQuantity?: number;
   maxOrderQuantity?: number | null;
@@ -322,7 +326,7 @@ export const transformFormData = (data: SubProductFormInput) => {
     sku: sp.sku || '',
     baseSellingPrice: toNumber(effectivePricing.baseSellingPrice) ?? 0,
     costPrice: toNumber(effectivePricing.costPrice) ?? 0,
-    currency: sp.currency || 'NGN',
+    currency: sp.currency || getCurrencyCode(),
     taxRate: toNumber(sp.taxRate) ?? 0,
     marginPercentage: toNumber(sp.marginPercentage) ?? 0,
     markupPercentage: sp.markupPercentage ?? 25,
@@ -524,7 +528,7 @@ export const transformBackendToForm = (
     compareAtPrice: size.compareAtPrice ?? 0,
     costPrice: size.costPrice ?? 0,
     wholesalePrice: size.wholesalePrice ?? 0,
-    currency: size.currency || sp.currency || 'NGN',
+    currency: size.currency || sp.currency || getCurrencyCode(),
     // null (not 25) when the size predates stored markups — that's the signal
     // for the size row to derive the markup from cost/selling instead of
     // showing a default that was never entered.
@@ -544,6 +548,11 @@ export const transformBackendToForm = (
     // Non-beverage color variants (server/models/Size.js)
     colorName: size.colorName ?? '',
     colorHexCode: size.colorHexCode ?? '',
+    // Second variant dimension + per-variant photo. Without these the form
+    // reloads them blank and the saved values look lost.
+    optionName: size.optionName ?? '',
+    image: size.image?.url ? { url: size.image.url, alt: size.image.alt || '' } : null,
+    ...(size.imageScope ? { imageScope: size.imageScope } : {}),
     isDefault: toBoolean(size.isDefault) ?? false,
     isOnSale: toBoolean(size.isOnSale) ?? false,
     rank: size.rank ?? 1,
@@ -559,7 +568,7 @@ export const transformBackendToForm = (
       sku: sp.sku || '',
       baseSellingPrice: sp.baseSellingPrice ?? 0,
       costPrice: sp.costPrice ?? 0,
-      currency: sp.currency || 'NGN',
+      currency: sp.currency || getCurrencyCode(),
       taxRate: sp.taxRate ?? 0,
       marginPercentage: sp.marginPercentage ?? 0,
       markupPercentage: sp.markupPercentage ?? 25,

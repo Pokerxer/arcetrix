@@ -2,6 +2,7 @@ import type {
   InsightLine,
   SupplierOffer,
 } from '@/services/notificationInsights.service';
+import { SUPPORTED_CURRENCY_CODES } from '@/lib/currency';
 export interface Selection {
   offerId: string;
   quantity: number;
@@ -79,7 +80,7 @@ export function selectedGroups(
     if (
       !offer ||
       !offer.vendorId ||
-      !['NGN', 'USD', 'EUR', 'GBP'].includes(offer.currency) ||
+      !SUPPORTED_CURRENCY_CODES.includes(offer.currency) ||
       !Number.isFinite(offer.unitPrice) ||
       offer.unitPrice < 0
     )
@@ -201,7 +202,7 @@ export function readDraft(
       !Array.isArray(d.items) ||
       !d.items.length ||
       d.items.length > 500 ||
-      !['NGN', 'USD', 'EUR', 'GBP'].includes(d.currency) ||
+      !SUPPORTED_CURRENCY_CODES.includes(d.currency) ||
       !d.items.every(
         (i) =>
           i &&

@@ -4,7 +4,9 @@ import CheckoutFrame from "@/components/checkout/CheckoutFrame";
 import CheckoutForm from "@/components/checkout/CheckoutForm";
 import { IconInfo } from "@/components/checkout/icons";
 import styles from "@/components/checkout/checkout.module.css";
-import { formatNaira as naira, WEBSITE_PLANS } from "@/content/website-pricing";
+import { WEBSITE_PLANS } from "@/content/website-pricing";
+import { getFx } from "@/lib/fx";
+import { charged } from "@/lib/price";
 import { checkoutAvailable } from "@/lib/checkout/config";
 
 export const metadata: Metadata = {
@@ -17,6 +19,9 @@ export const metadata: Metadata = {
 export default async function CheckoutPage({ searchParams }: { searchParams: Promise<{ plan?: string | string[] }> }) {
   const { plan: planId } = await searchParams;
   const plan = WEBSITE_PLANS.find((item) => item.id === planId);
+  const fx = await getFx();
+  // Shown as "$X (₦Y)": Kora charges the naira amount (src/lib/price.ts).
+  const naira = (ngn: number) => charged(ngn, fx);
   if (!plan) {
     return <CheckoutFrame title="Website deposit checkout" intro="Choose a package to review the amount due and confirm the project contact details.">
       <ul className={styles.packageList}>{WEBSITE_PLANS.map((item) => <li key={item.id}>
@@ -58,7 +63,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
             <div className={styles.careRow}><dt>Website care from launch</dt><dd>{naira(plan.monthlyNgn)}/mo</dd></div>
             <div className={styles.total}><dt>Deposit due now</dt><dd>{naira(plan.depositNgn)}</dd></div>
           </dl>
-          <p className={styles.summaryNote}>Website care is billed separately. If your project needs additional work or services, Arcetrix will confirm any extra costs in writing.</p>
+          <p className={styles.summaryNote}>Kora charges the amount in Nigerian naira; dollar figures use today’s exchange rate. Website care is billed separately. If your project needs additional work or services, Arcetrix will confirm any extra costs in writing.</p>
           <Link href="/checkout/return/">Check an existing payment</Link>
         </aside>
         {available ? <CheckoutForm key={plan.id} plan={plan} /> : <div className={`${styles.receipt} ${styles.fallback}`}>

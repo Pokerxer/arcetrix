@@ -3,12 +3,13 @@ import { metaObject } from '@/config/site.config';
 
 const ArApDocsView = dynamic(() => import('@/app/shared/accounting/ar-ap-docs-view'));
 import AccountingPageShell from '@/app/shared/accounting/accounting-page-shell';
+import { getCurrencyCode } from '@/lib/currency';
 
 export const metadata = { ...metaObject('Accounting — Vendor Bills') };
 
 export default function BillsPage() {
   return (
-    <AccountingPageShell title="Vendor Bills" subtitle="Open payables · NGN">
+    <AccountingPageShell title="Vendor Bills" subtitle={`Open payables · ${getCurrencyCode()}`}>
       <ArApDocsView side="vendor" />
     </AccountingPageShell>
   );

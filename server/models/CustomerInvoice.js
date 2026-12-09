@@ -1,4 +1,6 @@
 const mongoose = require('mongoose');
+const { CURRENCY_CODES } = require('../constants/currencies');
+const tenantCurrencyDefault = require('../plugins/tenantCurrencyDefault');
 const { Schema } = mongoose;
 const ObjectId = Schema.Types.ObjectId;
 // Operational orders remain editable. Issued financial details live here.
@@ -66,4 +68,6 @@ for (const operation of ['updateOne', 'updateMany', 'findOneAndUpdate', 'replace
     }
   });
 }
+schema.plugin(tenantCurrencyDefault);
+
 module.exports = mongoose.models.CustomerInvoice || mongoose.model('CustomerInvoice', schema);

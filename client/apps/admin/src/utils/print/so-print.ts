@@ -10,6 +10,7 @@ import {
   warehouseStreetLine,
 } from './print-shared';
 import type { DocumentModel, DocCell, DocPartyBox } from './doc-model';
+import { getCurrencyCode } from '@/lib/currency';
 
 export type SalesDocVariant = 'quotation' | 'proforma' | 'sales-order';
 
@@ -283,7 +284,7 @@ export function buildSalesDoc(
       'Payment Terms',
       PAYMENT_TERMS_LABEL[so.paymentTerms ?? ''] ?? 'Immediate',
     ],
-    ['Currency', so.currency ?? 'NGN'],
+    ['Currency', so.currency ?? getCurrencyCode()],
     ['Fulfil From', warehouse?.name ?? companyName],
   ];
 

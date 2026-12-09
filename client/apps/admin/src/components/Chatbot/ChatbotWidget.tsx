@@ -2,6 +2,7 @@
 
 import { readJson } from '@/services/response';
 import { useState, useRef, useEffect, useCallback } from 'react';
+import { getCurrencyCode, getCurrencyLocale } from '@/lib/currency';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
 
@@ -234,9 +235,9 @@ function parseMarkdown(text: string): React.ReactNode {
 }
 
 const formatPrice = (price: number) => {
-  return new Intl.NumberFormat('en-NG', {
+  return new Intl.NumberFormat(getCurrencyLocale(), {
     style: 'currency',
-    currency: 'NGN',
+    currency: getCurrencyCode(),
     minimumFractionDigits: 0,
   }).format(price);
 };

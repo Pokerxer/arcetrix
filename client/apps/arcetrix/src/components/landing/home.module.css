@@ -23,9 +23,9 @@
 
 .offerCard[data-offering="core"] {
   color: #fff;
-  background: #a60101;
-  border-color: #a60101;
-  --accent-text: #fff;
+  background: var(--ink);
+  border-color: var(--ink);
+  --accent-text: #f87171;
 }
 
 .offerCard > svg { color: var(--accent-text); margin-bottom: 8px; }
@@ -181,7 +181,7 @@
   background: var(--ink);
   border-radius: 10px;
   color: #fff;
-  --accent-text: #fee2e2;
+  --accent-text: #f87171;
 }
 
 .flowCore .kicker { color: var(--accent-text); }
@@ -192,7 +192,7 @@
   letter-spacing: -.035em;
   margin-block: 4px 10px;
 }
-.flowCore p:last-child { max-width: 70ch; color: #fee2e2; line-height: 1.6; }
+.flowCore p:last-child { max-width: 70ch; color: #d9d2d2; line-height: 1.6; }
 
 /* Find your workflow — scannable solution cards */
 .solutionGrid {
@@ -248,3 +248,63 @@
   .flowChannels { grid-template-columns: 1fr; }
   .solutionGrid { grid-template-columns: 1fr; }
 }
+
+/* Module grid — every Core module as a tile, keyed by group (tasks/odoo-insights.md) */
+.moduleGroups {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(12px, 1.5vw, 25px);
+}
+.moduleGroup { --tint: #b20202; min-width: 0; }
+.moduleGroup[data-group="stock"] { --tint: #8a3b12; }
+.moduleGroup[data-group="money"] { --tint: #6b2a6b; }
+.moduleGroup[data-group="people"] { --tint: #1f5560; }
+.moduleGroup h3 { margin-bottom: 10px; font-size: 1rem; font-weight: 700; }
+.moduleGroup h3 a {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px;
+  color: var(--tint);
+}
+.moduleGroup ul { display: grid; gap: 8px; }
+.moduleTile {
+  display: flex; align-items: center; gap: 12px;
+  min-height: 56px; padding: 8px 12px;
+  color: #3d2529; font-weight: 600; font-size: .9375rem; line-height: 1.3;
+  background: #fff;
+  border: 1px solid #efddde; border-radius: 10px;
+  transition: border-color 180ms var(--ease, ease), transform 180ms var(--ease, ease), box-shadow 180ms var(--ease, ease);
+}
+.moduleTile:hover { border-color: var(--tint); box-shadow: 0 6px 18px rgb(94 1 1 / .08); transform: translateY(-1px); }
+.moduleIcon {
+  display: grid; place-items: center; flex: none;
+  width: 38px; height: 38px; border-radius: 9px;
+  color: #fff; background: var(--tint);
+}
+.moduleMore { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: clamp(18px, 2vw, 30px); }
+@media (prefers-reduced-motion: reduce) { .moduleTile, .moduleTile:hover { transition: none; transform: none; } }
+@media (max-width: 1000px) { .moduleGroups { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 570px) { .moduleGroups { grid-template-columns: 1fr; } }
+
+/* Hero price anchor (tasks/odoo-insights.md, pattern 1) — sits on the red band */
+.heroNote { margin-top: 14px; font-size: .9375rem !important; color: var(--muted); }
+.heroNote strong { color: var(--fg); font-weight: 700; }
+
+/* Hand-drawn marker under the hero's key phrase (tasks/odoo-insights.md). Pale pink on
+   the red band; decorative only, so it sits behind the text. */
+.marker { position: relative; isolation: isolate; white-space: nowrap; }
+.marker::after {
+  content: ""; position: absolute; z-index: -1;
+  left: -.06em; right: -.08em; bottom: .1em; height: .26em;
+  background: rgb(252 165 165 / .55);
+  border-radius: .5em .2em .6em .25em;
+  transform: rotate(-1.2deg);
+}
+
+/* Homepage "Sound familiar?" pains and "Before you book" answers (tasks/homepage-leads.md) */
+.painGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(12px, 1.5vw, 22px); margin: 0; }
+.painGrid > div { padding: clamp(18px, 1.8vw, 26px); border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.painGrid dt { font-size: 1.0625rem; font-weight: 650; line-height: 1.35; color: #1f1a1a; }
+.painGrid dd { margin: 8px 0 0; font-size: .9375rem; line-height: 1.55; color: var(--muted); }
+@media (max-width: 1000px) { .painGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .painGrid { grid-template-columns: 1fr; } }
+.moduleMore > span { flex-basis: 100%; color: var(--muted); }
+.heroNote a { color: var(--accent-text); text-decoration: underline; text-underline-offset: .2em; }

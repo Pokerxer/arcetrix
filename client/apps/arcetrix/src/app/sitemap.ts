@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 import { getSiteUrl } from "@/lib/site";
 
 const publicRoutes = [
-  "/", "/core/", "/core/features/sell/", "/core/features/stock/", "/core/features/money/", "/core/features/people/", "/drinksharbour/", "/websites/", "/solutions/", "/pricing/", "/about/",
+  "/", "/core/", "/core/apps/", "/core/features/sell/", "/core/features/stock/", "/core/features/money/", "/core/features/people/", "/drinksharbour/", "/websites/", "/solutions/", "/pricing/", "/about/",
   "/contact/", "/support/", "/privacy/", "/terms/", "/payments-policy/",
 ];
 

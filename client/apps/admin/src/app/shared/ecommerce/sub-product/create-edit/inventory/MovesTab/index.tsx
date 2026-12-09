@@ -13,6 +13,7 @@ import { useTenant } from '@/context/TenantContext';
 import type { InventoryMovement } from '@/services/inventory.service';
 import type { StockMove, SizeVariant } from '../shared/types';
 import { MovementDetailPanel } from '../HistoryTab/ServerMovementsList';
+import { getCurrencySymbol } from '@/lib/currency';
 
 interface MovesTabProps {
   stockMoves: StockMove[];
@@ -162,7 +163,7 @@ function fmtDate(d: string) {
 }
 
 function fmtMoney(n: number) {
-  return `₦${(n ?? 0).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `${getCurrencySymbol()}${(n ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 const STATUS_CLS: Record<string, string> = {

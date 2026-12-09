@@ -10,6 +10,11 @@ type Via = "email" | "whatsapp";
 
 const LOCATIONS = ["1 shop", "2–3 locations", "4–10 locations", "More than 10"];
 const TIMES = ["Weekday morning", "Weekday afternoon", "Weekday evening", "Saturday", "Any time"];
+// Optional qualifiers (tasks/homepage-leads.md). Product and staff bands follow the CORE_PLANS caps.
+const CURRENT = ["Spreadsheets or paper", "Another software", "Nothing yet"];
+const PRODUCTS = ["Up to 100", "101–500", "501–2,000", "More than 2,000"];
+const STAFF = ["1", "2–3", "4–10", "More than 10"];
+const TIMING = ["This month", "In 1–3 months", "Just researching"];
 
 const field = "mt-1 block w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-[15px] text-gray-900 outline-none transition-[border-color,box-shadow] focus:border-[#b20202] focus:ring-2 focus:ring-[#fecaca]";
 const label = "block text-sm font-semibold text-gray-800";
@@ -26,8 +31,13 @@ export function buildMessage(mode: Mode, f: Record<string, string>) {
     ["Phone / WhatsApp", f.phone],
     ["What we sell", f.sells],
     ["Locations", f.locations],
+    ["Tracks stock today with", f.current],
+    ["Products", f.products],
+    ["Staff who need a login", f.staff],
+    ["Wants to start", f.timing],
     ["Plan of interest", f.plan],
     ["Best time for a demo", mode === "demo" ? f.time : undefined],
+    ["Sent from", f.source],
   ];
   const body = [
     mode === "demo" ? "Hello Arcetrix, I'd like a demo of Arcetrix Core." : "Hello Arcetrix,",
@@ -52,12 +62,13 @@ export default function ContactDialog() {
   const ref = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState<Mode>("demo");
   const [plan, setPlan] = useState("");
+  const [source, setSource] = useState("");
   const [sent, setSent] = useState<{ href: string; via: Via } | null>(null);
   const [error, setError] = useState("");
   const id = useId();
 
-  const open = useCallback((m: Mode, p: string) => {
-    setMode(m); setPlan(p); setSent(null); setError("");
+  const open = useCallback((m: Mode, p: string, s: string) => {
+    setMode(m); setPlan(p); setSource(s); setSent(null); setError("");
     ref.current?.showModal();
   }, []);
 
@@ -67,7 +78,7 @@ export default function ContactDialog() {
       const el = (e.target as Element | null)?.closest<HTMLElement>("[data-contact]");
       if (!el) return;
       e.preventDefault();
-      open(el.dataset.contact === "talk" ? "talk" : "demo", el.dataset.plan ?? "");
+      open(el.dataset.contact === "talk" ? "talk" : "demo", el.dataset.plan ?? "", el.dataset.source ?? "");
     };
     document.addEventListener("click", onClick);
     return () => document.removeEventListener("click", onClick);
@@ -84,11 +95,11 @@ export default function ContactDialog() {
     }
     setError("");
     if (via === "whatsapp") {
-      const href = buildWhatsApp(mode, { ...f, plan });
+      const href = buildWhatsApp(mode, { ...f, plan, source });
       setSent({ href, via });
       window.open(href, "_blank", "noopener");
     } else {
-      const href = buildEmail(mode, { ...f, plan });
+      const href = buildEmail(mode, { ...f, plan, source });
       setSent({ href, via });
       window.location.href = href;
     }
@@ -163,6 +174,30 @@ export default function ContactDialog() {
             {TIMES.map(o => <option key={o}>{o}</option>)}
           </select>
         </label> : <div className="hidden sm:block"/>}
+        <label className={label}>How do you track stock today?
+          <select name="current" defaultValue="" className={field}>
+            <option value="">Choose…</option>
+            {CURRENT.map(o => <option key={o}>{o}</option>)}
+          </select>
+        </label>
+        <label className={label}>Roughly how many products?
+          <select name="products" defaultValue="" className={field}>
+            <option value="">Choose…</option>
+            {PRODUCTS.map(o => <option key={o}>{o}</option>)}
+          </select>
+        </label>
+        <label className={label}>Staff who need a login
+          <select name="staff" defaultValue="" className={field}>
+            <option value="">Choose…</option>
+            {STAFF.map(o => <option key={o}>{o}</option>)}
+          </select>
+        </label>
+        <label className={label}>When do you want to start?
+          <select name="timing" defaultValue="" className={field}>
+            <option value="">Choose…</option>
+            {TIMING.map(o => <option key={o}>{o}</option>)}
+          </select>
+        </label>
         <label className={`${label} sm:col-span-2`}>{mode === "demo" ? "Anything we should know?" : "Your message *"}
           <textarea name="message" rows={3} required={mode === "talk"} className={field}/>
         </label>

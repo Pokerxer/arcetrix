@@ -10,8 +10,7 @@ import {
   PiTrashBold,
   PiTrayBold,
   PiUserPlusBold,
-  PiCurrencyNgnBold,
-} from 'react-icons/pi';
+  } from 'react-icons/pi';
 import { formatCurrency } from '../order/order-view/format';
 import type {
   AdminCartListResult,
@@ -19,6 +18,7 @@ import type {
   AdminNewCustomerSummary,
   CartBucket,
 } from '@/services/adminCart.service';
+import CurrencyGlyph from '@/components/currency-glyph';
 
 type Mode = 'carts' | 'newCustomers';
 
@@ -228,7 +228,7 @@ export default function CartStatsCards({
 
           <Card
             label="Value on this page"
-            icon={PiCurrencyNgnBold}
+            icon={CurrencyGlyph}
             color="slate"
             loading={loading}
             value={formatCurrency(cartSummary?.totalValue ?? 0)}
@@ -282,7 +282,7 @@ export default function CartStatsCards({
           />
           <Card
             label="Value of their carts"
-            icon={PiCurrencyNgnBold}
+            icon={CurrencyGlyph}
             color="slate"
             loading={loading}
             value={formatCurrency(convSummary?.totalValue ?? 0)}

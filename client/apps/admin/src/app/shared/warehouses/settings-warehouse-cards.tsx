@@ -23,6 +23,7 @@ import {
 } from 'react-icons/pi';
 import MarketplaceWarehousePicker from './marketplace-warehouse-picker';
 import { requiresBatchTracking, warehouseSettingsWarnings } from './settings-helpers';
+import { getCurrencySymbol } from '@/lib/currency';
 
 type SetField = <K extends keyof WarehouseSettings>(
   k: K,
@@ -475,7 +476,7 @@ export default function SettingsWarehouseCards({
               }
               min={0}
               step={1000}
-              prefix="₦"
+              prefix={getCurrencySymbol()}
             />
           </Row>
         )}

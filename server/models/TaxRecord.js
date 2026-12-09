@@ -1,5 +1,7 @@
 // models/TaxRecord.js
 const mongoose = require("mongoose");
+const { CURRENCY_CODES } = require('../constants/currencies');
+const tenantCurrencyDefault = require('../plugins/tenantCurrencyDefault');
 const { Schema } = mongoose;
 
 const SOURCE_TYPES = [
@@ -28,7 +30,7 @@ const TaxRecordSchema = new Schema(
     },
     taxableBase: { type: Number, default: 0, min: 0 },
     taxAmount: { type: Number, default: 0, min: 0 },
-    currency: { type: String, default: "NGN", enum: ["NGN", "USD", "EUR", "GBP"] },
+    currency: { type: String, default: "NGN", enum: CURRENCY_CODES },
     status: { type: String, enum: ["posted", "reversed"], default: "posted", index: true },
     postedAt: { type: Date, default: Date.now },
     postedBy: { type: Schema.Types.ObjectId, ref: "User" },
@@ -45,5 +47,7 @@ TaxRecordSchema.index(
     partialFilterExpression: { status: "posted" },
   }
 );
+
+TaxRecordSchema.plugin(tenantCurrencyDefault);
 
 module.exports = mongoose.model("TaxRecord", TaxRecordSchema);

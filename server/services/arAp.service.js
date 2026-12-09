@@ -15,7 +15,8 @@ const customerAccount = require('./customerAccount.service');
 const SubProduct = require('../models/SubProduct');
 const { round2, agingBucket } = require('./accounting.helpers');
 
-const { AR_FILTER, AP_FILTER, openFilter, normalizeOpenDoc, summarizeOpenDocs, escapeSearch } = require('./accounting.query');
+const { tenantCurrency } = require('../plugins/tenantCurrencyDefault');
+const { arFilter, apFilter, openFilter, normalizeOpenDoc, summarizeOpenDocs, escapeSearch } = require('./accounting.query');
 const outstandingOf = {
   ar: doc => normalizeOpenDoc(doc, 'ar').outstanding,
   ap: doc => normalizeOpenDoc(doc, 'ap').outstanding,
@@ -23,7 +24,7 @@ const outstandingOf = {
 
 async function summary(tenantId, side) {
   const docs = await (side === 'ar' ? SalesOrder : VendorBill)
-    .find(openFilter(tenantId, side))
+    .find(openFilter(tenantId, side, { baseCode: await tenantCurrency(tenantId) }))
     .select('total amountPaid creditedAmount totalAmount paidAmount createdAt billDate dueDate').lean();
   const result = summarizeOpenDocs(docs, side);
   // Payables are untouched by what customers owe, so only AR is folded in.
@@ -46,7 +47,7 @@ async function summary(tenantId, side) {
 /** Paged open documents for the Invoices / Bills browsers. */
 async function listOpenDocs(tenantId, side, { status, from, to, search, vendor, page = 1, limit = 25 } = {}) {
   const Model = side === 'ar' ? SalesOrder : VendorBill;
-  const filter = openFilter(tenantId, side, { status, from, to, search });
+  const filter = openFilter(tenantId, side, { status, from, to, search, baseCode: await tenantCurrency(tenantId) });
   if (side === 'ap' && vendor) {
     if (!mongoose.isValidObjectId(vendor)) throw require('./accounting.query').bad('Invalid vendor');
     filter.vendor = vendor;
@@ -70,7 +71,7 @@ async function listOpenDocs(tenantId, side, { status, from, to, search, vendor, 
 
 /** Per-customer outstanding balances (AR). */
 async function customerBalances(tenantId) {
-  const orders = await SalesOrder.find({ tenant: tenantId, ...AR_FILTER })
+  const orders = await SalesOrder.find({ tenant: tenantId, ...arFilter(await tenantCurrency(tenantId)) })
     .select('customer customerSnapshot total amountPaid creditedAmount')
     .lean();
   const byCustomer = new Map();
@@ -114,7 +115,7 @@ async function customerBalances(tenantId) {
 
 /** Per-vendor outstanding balances (AP). */
 async function vendorBalances(tenantId) {
-  const bills = await VendorBill.find({ tenant: tenantId, ...AP_FILTER })
+  const bills = await VendorBill.find({ tenant: tenantId, ...apFilter(await tenantCurrency(tenantId)) })
     .select('vendor totalAmount paidAmount')
     .lean();
   const byVendor = new Map();

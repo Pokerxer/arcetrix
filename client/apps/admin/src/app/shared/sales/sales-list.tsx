@@ -76,6 +76,7 @@ import SalesListColumnChooser, {
 import SalesListKanban from './sales-list-kanban';
 import ActivitiesModal from './sales-list-activities-modal';
 import SalesListSpreadsheet from './sales-list-spreadsheet';
+import { getCurrencyCode } from '@/lib/currency';
 
 // The status pill used to be a constant for orders — every row rendered a
 // green "Sales Order" whatever its orderStatus, so a cancelled order looked
@@ -1029,7 +1030,7 @@ export default function SalesList({
             Total:{' '}
             {fmtCur(
               selectedOrdersTotal,
-              orders.find((o) => selected.has(o._id))?.currency ?? 'NGN'
+              orders.find((o) => selected.has(o._id))?.currency ?? getCurrencyCode()
             )}
           </span>
           <div className="h-4 w-px bg-brand/20" />

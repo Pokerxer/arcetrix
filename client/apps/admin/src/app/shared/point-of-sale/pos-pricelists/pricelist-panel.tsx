@@ -12,6 +12,7 @@ import PanelRulesTab, { RULES_PAGE_SIZE } from './panel-rules-tab';
 import RuleCard from './rule-card';
 import CreateRuleModal from './create-rule-modal';
 import { usePanelActions } from './use-panel-actions';
+import { getCurrencyCode } from '@/lib/currency';
 
 interface Props {
   pl: Pricelist;
@@ -31,7 +32,7 @@ export default function PricelistPanel({
 }: Props) {
   const [tab, setTab] = useState<'rules' | 'ecommerce'>('rules');
   const [name, setName] = useState(pl?.name || '');
-  const [currency, setCurrency] = useState(pl?.currency || 'NGN');
+  const [currency, setCurrency] = useState(pl?.currency || getCurrencyCode());
   const [website, setWebsite] = useState(pl?.website || '');
   const [selectable, setSelectable] = useState(!!pl?.isSelectable);
   const [boundShops, setBoundShops] = useState<string[]>(pl?.shops || []);
@@ -71,7 +72,7 @@ export default function PricelistPanel({
 
   function syncFrom(src: Pricelist) {
     setName(src?.name || '');
-    setCurrency(src?.currency || 'NGN');
+    setCurrency(src?.currency || getCurrencyCode());
     setWebsite(src?.website || '');
     setSelectable(!!src?.isSelectable);
     setBoundShops(src?.shops || []);

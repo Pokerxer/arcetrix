@@ -14,6 +14,7 @@ import TypeFields from './type-fields';
 import BundleFields from './bundle-fields';
 import PricePreview, { computeRulePreview } from './price-preview';
 import { useRuleForm } from './use-rule-form';
+import { getCurrencySymbol } from '@/lib/currency';
 
 const META = RULE_TYPE_META as unknown as Record<
   string,
@@ -88,7 +89,7 @@ export default function CreateRuleModal({
     )
       return `This product already has an active discount (${
         selProduct.saleType === 'fixed'
-          ? `₦${selProduct.saleDiscountValue}`
+          ? `${getCurrencySymbol()}${selProduct.saleDiscountValue}`
           : `${selProduct.saleDiscountValue}%`
       } off). Applying will overwrite it.`;
     if (pt === 'bundle' && (selProduct.bundleDeals?.length ?? 0) > 0)

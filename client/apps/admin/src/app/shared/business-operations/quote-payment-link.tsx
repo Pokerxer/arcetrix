@@ -4,12 +4,13 @@ import { useState } from 'react';
 import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from '@headlessui/react';
 import { PiArrowSquareOut, PiCheckCircle, PiCopy, PiLink, PiX } from 'react-icons/pi';
 import type { Quote } from './quote-types';
+import { getCurrencyCode, getCurrencyLocale } from '@/lib/currency';
 
 const secondary = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-gray-200 px-3 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50';
 const primary = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-50';
 
 type PaymentLinkResult = { paid?: boolean; authorizationUrl?: string; reference: string; amount: number; currency: string };
-const nairaFormat = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' });
+const nairaFormat = new Intl.NumberFormat(getCurrencyLocale(), { style: 'currency', currency: getCurrencyCode() });
 
 /** Staff-assisted checkout for a business quotation — the WhatsApp-orders
  *  payment link flow over the shared KoraPay claim, so the customer's own

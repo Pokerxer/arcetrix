@@ -43,6 +43,7 @@ import {
   PiChartBarBold,
   PiWarningBold,
 } from 'react-icons/pi';
+import { getCurrencySymbol } from '@/lib/currency';
 
 export interface FilterConfig {
   // Status & Visibility
@@ -167,12 +168,12 @@ const OCCASIONS = [
 ];
 
 const PRICE_PRESETS = [
-  { label: 'Under ₦5k', range: [0, 5000] },
-  { label: '₦5k - ₦10k', range: [5000, 10000] },
-  { label: '₦10k - ₦25k', range: [10000, 25000] },
-  { label: '₦25k - ₦50k', range: [25000, 50000] },
-  { label: '₦50k - ₦100k', range: [50000, 100000] },
-  { label: 'Over ₦100k', range: [100000, 10000000] },
+  { label: `Under ${getCurrencySymbol()}5k`, range: [0, 5000] },
+  { label: `${getCurrencySymbol()}5k - ${getCurrencySymbol()}10k`, range: [5000, 10000] },
+  { label: `${getCurrencySymbol()}10k - ${getCurrencySymbol()}25k`, range: [10000, 25000] },
+  { label: `${getCurrencySymbol()}25k - ${getCurrencySymbol()}50k`, range: [25000, 50000] },
+  { label: `${getCurrencySymbol()}50k - ${getCurrencySymbol()}100k`, range: [50000, 100000] },
+  { label: `Over ${getCurrencySymbol()}100k`, range: [100000, 10000000] },
 ];
 
 const ABV_PRESETS = [
@@ -614,7 +615,7 @@ export default function AdvancedFilters({
                       minValue={filters.priceRange[0]}
                       maxValue={filters.priceRange[1]}
                       onChange={(range) => updateFilter('priceRange', range)}
-                      prefix="₦"
+                      prefix={getCurrencySymbol()}
                       presets={PRICE_PRESETS}
                     />
                   </FilterSection>

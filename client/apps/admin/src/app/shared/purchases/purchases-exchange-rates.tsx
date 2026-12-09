@@ -16,7 +16,7 @@ import {
 import toast from 'react-hot-toast';
 import { exchangeRateService } from '@/services/exchangeRate.service';
 import { invalidateExchangeRates, useExchangeRates } from '@/hooks/use-exchange-rates';
-import { BASE_CURRENCY, type ExchangeRate } from './types';
+import { type ExchangeRate } from './types';
 import {
   fmtRate,
   formatRateDate,
@@ -26,6 +26,7 @@ import {
 } from './exchange-rates-helpers';
 import { CurrencySelect, SELECT_CLS, ExchangeRatesWidgets } from './exchange-rates-widgets';
 import { ExchangeRatesCreateForm } from './exchange-rates-create-form';
+import { getCurrencyCode } from '@/lib/currency';
 
 // ─── Main component ───────────────────────────────────────────────────────────
 
@@ -48,7 +49,7 @@ export default function PurchasesExchangeRates() {
   // create form
   const [showForm, setShowForm] = useState(false);
   const [fromCurrency, setFromCurrency] = useState('USD');
-  const [toCurrency, setToCurrency] = useState<string>(BASE_CURRENCY);
+  const [toCurrency, setToCurrency] = useState<string>(getCurrencyCode());
   const [rate, setRate] = useState('');
   // Local calendar day — the server upsert-matches exact dates and its live
   // sync writes server-local midnights; a UTC-derived default misses by a day
@@ -310,7 +311,7 @@ export default function PurchasesExchangeRates() {
           </h1>
           <p className="mt-0.5 text-xs text-gray-500">
             Rates used to convert foreign-currency purchase orders and bills to{' '}
-            {BASE_CURRENCY} — refreshed automatically from live market rates;
+            {getCurrencyCode()} — refreshed automatically from live market rates;
             manual rates you enter always take priority
           </p>
         </div>

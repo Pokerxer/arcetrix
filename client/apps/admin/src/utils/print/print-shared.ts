@@ -2,6 +2,7 @@
 // pdf-render.ts; each *-print builder turns a server record into a
 // DocumentModel using the helpers below.
 import type { DocHead } from './doc-model';
+import { getCurrencyCode } from '@/lib/currency';
 
 export const COMPANY = {
   name: 'DrinksHarbour',
@@ -165,7 +166,7 @@ const CURRENCY_WORDS: Record<string, { major: string; minor: string }> = {
 };
 
 /** "4800000" → "Four Million, Eight Hundred Thousand Naira Only" */
-export function moneyWords(amount: number, currency = 'NGN'): string {
+export function moneyWords(amount: number, currency = getCurrencyCode()): string {
   const { major, minor } = CURRENCY_WORDS[currency] ?? {
     major: currency,
     minor: '',

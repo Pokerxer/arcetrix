@@ -2,12 +2,13 @@ import {
   type ChannelConfiguration,
   type SalesChannel,
 } from '@/services/market-foundation.service';
+import { getCurrencyCode } from '@/lib/currency';
 export const blank = (): ChannelConfiguration => ({
   tenant: null,
   code: '',
   kind: 'marketplace',
   market: 'NG',
-  currency: 'NGN',
+  currency: getCurrencyCode(),
   active: false,
   legalOwner: { type: 'platform', reference: '' },
   paymentOwner: {

@@ -3,6 +3,7 @@ import {
   businessVariantFacts,
   type BusinessVariant,
 } from '../business-catalog/business-variant-facts';
+import { displayCurrency, formatMoney } from '@/lib/currency';
 
 export type ListingOption = BusinessVariant & {
   id?: string;
@@ -20,16 +21,11 @@ export function formatListingPrice(
   currency: string
 ) {
   if (value == null || !Number.isFinite(value)) return null;
-  try {
-    return new Intl.NumberFormat('en-NG', {
-      style: 'currency',
-      currency,
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 2,
-    }).format(value);
-  } catch {
-    return `${currency} ${value.toLocaleString('en-NG')}`;
-  }
+  return formatMoney(value, {
+    currency: displayCurrency(currency),
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
 }
 
 function stockLabel(stock?: number | null, availability?: string | boolean) {

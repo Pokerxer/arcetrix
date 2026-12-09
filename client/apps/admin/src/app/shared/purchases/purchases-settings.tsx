@@ -9,14 +9,10 @@ import {
   type PurchaseSettings,
 } from '@/services/purchaseOrder.service';
 import { fraunces } from './purchases-fonts';
+import { SUPPORTED_CURRENCY_CODES } from '@/lib/currency';
 import WarehouseSelect, { useActiveWarehouses } from './warehouse-select';
 
-const CURRENCIES: PurchaseSettings['defaultCurrency'][] = [
-  'NGN',
-  'USD',
-  'EUR',
-  'GBP',
-];
+const CURRENCIES = SUPPORTED_CURRENCY_CODES as PurchaseSettings['defaultCurrency'][];
 
 export default function PurchasesSettings() {
   const { data: session } = useSession();

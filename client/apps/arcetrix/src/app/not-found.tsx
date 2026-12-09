@@ -5,7 +5,7 @@ export default function NotFound() {
   return (
     <div className="shell" id="top">
       <SiteHeader />
-      <main id="main">
+      <main id="main" className="plain-headings">
         <div className="band nf-hero">
           <p className="label"><i aria-hidden="true"></i>Error 404</p>
           <h1>Page not found</h1>

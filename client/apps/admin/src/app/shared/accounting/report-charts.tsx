@@ -18,6 +18,7 @@ import {
 } from 'recharts';
 import type { BalanceSheet, GeneralLedger, ProfitLoss, TrialBalance } from '@/services/accounting.service';
 import { ACCOUNT_TYPE_LABELS, fmtAxisMoney, fmtDate, fmtMoney } from './accounting-helpers';
+import { getCurrencyCode } from '@/lib/currency';
 
 const BRAND = '#b20202';
 const SLATE = '#64748b';
@@ -72,7 +73,7 @@ export function PLBreakdownChart({ data }: { data: ProfitLoss }) {
     { label: 'Net Profit', value: data.netProfit },
   ];
   return (
-    <ChartFrame label="P&L breakdown (NGN)">
+    <ChartFrame label={`P&L breakdown (${getCurrencyCode()})`}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={rows} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
@@ -105,7 +106,7 @@ export function BSPositionChart({ data }: { data: BalanceSheet }) {
     { label: 'Equity', value: data.equity.total },
   ];
   return (
-    <ChartFrame label="Position (NGN)">
+    <ChartFrame label={`Position (${getCurrencyCode()})`}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 24, left: 8, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
@@ -142,7 +143,7 @@ export function GLBalanceChart({ data }: { data: GeneralLedger }) {
       ? Math.round((rows.reduce((s, r) => s + r.balance, 0) / rows.length) * 100) / 100
       : 0;
   return (
-    <ChartFrame label="Running balance (NGN)">
+    <ChartFrame label={`Running balance (${getCurrencyCode()})`}>
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart data={rows} margin={{ top: 8, right: 16, left: -8, bottom: 0 }}>
           <defs>

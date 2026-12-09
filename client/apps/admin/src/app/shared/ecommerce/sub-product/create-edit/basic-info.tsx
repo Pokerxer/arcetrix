@@ -47,6 +47,11 @@ import { resolveTenantIndustries, industriesForProductType } from '@/utils/indus
 import { productTypes as catalogueTypes } from '@/app/shared/ecommerce/product/create-edit/form-utils';
 import { inheritedProductImages } from '../image-utils';
 import SelectedProductName from './selected-product-name';
+import {
+  SUPPORTED_CURRENCIES,
+  displayCurrency,
+  getCurrencyCode,
+} from '@/lib/currency';
 
 interface SubProductBasicInfoProps {
   onProductSelect?: (productId: string, productName?: string) => void;
@@ -76,15 +81,21 @@ const defaultNewProductData: NewProductFormData = {
   vintage: '',
 };
 
-const currencies = [
-  { value: 'NGN', label: 'NGN - Nigerian Naira', flag: '🇳🇬' },
-  { value: 'USD', label: 'USD - US Dollar', flag: '🇺🇸' },
-  { value: 'EUR', label: 'EUR - Euro', flag: '🇪🇺' },
-  { value: 'GBP', label: 'GBP - British Pound', flag: '🇬🇧' },
-  { value: 'ZAR', label: 'ZAR - South African Rand', flag: '🇿🇦' },
-  { value: 'KES', label: 'KES - Kenyan Shilling', flag: '🇰🇪' },
-  { value: 'GHS', label: 'GHS - Ghanaian Cedi', flag: '🇬🇭' },
-];
+/**
+ * Listing currency choices: the tenant's base currency first, then the rest of
+ * Core's supported list. Built per render (not at import) so it follows the
+ * tenant setting.
+ */
+function listingCurrencies() {
+  const base = getCurrencyCode();
+  return [...SUPPORTED_CURRENCIES]
+    .sort((a, b) => (a.code === base ? -1 : b.code === base ? 1 : 0))
+    .map((c) => ({
+      value: c.code,
+      name: c.code === base ? `${c.name} (business currency)` : c.name,
+      symbol: c.symbol,
+    }));
+}
 
 export default function SubProductBasicInfo({
   onProductSelect,
@@ -144,7 +155,9 @@ export default function SubProductBasicInfo({
 
   const selectedProductId = watch?.('subProductData.product');
   const createNewProduct = watch?.('subProductData.createNewProduct');
-  const selectedCurrency = watch?.('subProductData.currency') || 'NGN';
+  // Legacy 'NGN' stamps and empty values are the tenant's base currency.
+  const selectedCurrency = displayCurrency(watch?.('subProductData.currency'));
+  const currencies = listingCurrencies();
 
   const hasSearched = searchQuery.length >= 2 && !selectedProductId;
 
@@ -869,12 +882,14 @@ export default function SubProductBasicInfo({
             )}
           >
             <div className="flex items-center gap-3">
-              <span className="text-lg">{getSelectedCurrency().flag}</span>
+              <span className="min-w-[2rem] text-sm font-semibold text-gray-500">
+                {getSelectedCurrency().symbol}
+              </span>
               <span className="font-medium text-gray-900">
                 {getSelectedCurrency().value}
               </span>
               <span className="text-sm text-gray-500">
-                - {getSelectedCurrency().label.split(' - ')[1]}
+                - {getSelectedCurrency().name}
               </span>
             </div>
             <motion.div
@@ -891,14 +906,14 @@ export default function SubProductBasicInfo({
                 initial={{ opacity: 0, y: -10 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -10 }}
-                className="absolute z-50 mt-2 w-full overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl"
+                className="absolute z-50 mt-2 max-h-72 w-full overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-xl"
               >
                 {currencies.map((currency, index) => (
                   <motion.button
                     key={currency.value}
                     initial={{ opacity: 0, x: -10 }}
                     animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: index * 0.03 }}
+                    transition={{ delay: Math.min(index, 8) * 0.03 }}
                     type="button"
                     onClick={() => {
                       setValue('subProductData.currency', currency.value);
@@ -909,7 +924,9 @@ export default function SubProductBasicInfo({
                       selectedCurrency === currency.value && 'bg-blue-50'
                     )}
                   >
-                    <span className="text-lg">{currency.flag}</span>
+                    <span className="min-w-[2rem] text-sm font-semibold text-gray-500">
+                      {currency.symbol}
+                    </span>
                     <span
                       className={cn(
                         'font-medium',
@@ -921,7 +938,7 @@ export default function SubProductBasicInfo({
                       {currency.value}
                     </span>
                     <span className="text-sm text-gray-500">
-                      {currency.label.split(' - ')[1]}
+                      {currency.name}
                     </span>
                     {selectedCurrency === currency.value && (
                       <PiCheck className="ml-auto h-4 w-4 text-blue-600" />

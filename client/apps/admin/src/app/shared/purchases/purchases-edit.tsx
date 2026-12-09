@@ -84,6 +84,7 @@ import {
   type PurchaseLineDraft,
 } from './purchases-scan-selection';
 import { warehouseIdOf } from '@/services/purchaseOrder.service';
+import { getCurrencyCode } from '@/lib/currency';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -728,7 +729,7 @@ export default function PurchasesEdit({ id }: { id: string }) {
 
   // header fields
   const [vendor, setVendor] = useState<Vendor | null>(null);
-  const [currency, setCurrency] = useState('NGN');
+  const [currency, setCurrency] = useState(getCurrencyCode());
   const [expectedArrival, setExpectedArrival] = useState('');
   const [validUntil, setValidUntil] = useState('');
   const [vendorReference, setVendorReference] = useState('');
@@ -755,7 +756,7 @@ export default function PurchasesEdit({ id }: { id: string }) {
       setPO(data);
 
       // header fields
-      setCurrency(data.currency ?? 'NGN');
+      setCurrency(data.currency ?? getCurrencyCode());
       setVendorReference(data.vendorReference ?? '');
       setExpectedArrival(toDateInput(data.expectedArrival));
       setValidUntil(toDateInput(data.validUntil));

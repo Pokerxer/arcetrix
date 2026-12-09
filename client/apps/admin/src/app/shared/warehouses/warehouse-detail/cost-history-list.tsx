@@ -53,7 +53,8 @@ export default function CostHistoryList({
                 <span
                   className={`tabular-nums ${change > 0 ? 'text-red-500' : 'text-green-600'}`}
                 >
-                  {change > 0 ? '▲' : '▼'} {fmtMoney(Math.abs(change), currency)}
+                  {change > 0 ? '▲' : '▼'}{' '}
+                  {fmtMoney(Math.abs(change), currency)}
                 </span>
               )}
               <span className="text-gray-400">

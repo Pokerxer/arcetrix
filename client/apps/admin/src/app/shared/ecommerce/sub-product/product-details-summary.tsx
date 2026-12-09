@@ -19,6 +19,7 @@ import ListingOptionDetails, {
   ListingStock,
   type ListingOption,
 } from './listing-option-details';
+import { getCurrencyCode } from '@/lib/currency';
 
 export interface ListingSummary {
   id: string;
@@ -58,7 +59,7 @@ export default function SubProductDetailsSummary({
   product: ListingSummary;
   showActions?: boolean;
 }) {
-  const currency = product.currency || 'NGN';
+  const currency = product.currency || getCurrencyCode();
   const business = catalogBusiness(product.type);
   const presentation = businessPresentation[business];
   const headlinePrice = formatListingPrice(

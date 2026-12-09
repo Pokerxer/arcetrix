@@ -40,7 +40,7 @@ export const CORE_MODULES: CoreModule[] = [
     name: "Store Analytics",
     tagline: "Know exactly where your money comes from",
     description:
-      "Stop guessing. See revenue, best-sellers and customer trends on a single dashboard, so you can stock smarter, price better and grow faster.",
+      "Stop guessing. See revenue, best-sellers and customer trends on a single dashboard, so you can decide what to stock and how to price it.",
     bullets: [
       { text: "Revenue dashboards", benefit: "See daily, weekly and monthly sales at a glance" },
       { text: "Top-selling products", benefit: "Know what moves and what sits on the shelf" },
@@ -57,7 +57,7 @@ export const CORE_MODULES: CoreModule[] = [
     name: "Inventory Management",
     tagline: "Never run out of what sells",
     description:
-      "Track every item across every location in real time. Get alerts before stock runs low, manage movements between warehouses, and keep your best sellers available.",
+      "Track every item at every location. Get alerts before stock runs low, manage movements between warehouses, and keep your best sellers available.",
     bullets: [
       { text: "Real-time stock levels", benefit: "Know exactly what you have, and where, right now" },
       { text: "Low-stock alerts", benefit: "Get notified before you run out of best sellers" },
@@ -72,11 +72,11 @@ export const CORE_MODULES: CoreModule[] = [
   {
     id: "pos",
     name: "Point of Sale",
-    tagline: "Checkout in seconds, not minutes",
+    tagline: "Ring up sales at the counter",
     description:
       "A fast, simple POS built for busy shops and counters. Take cash, card, transfer and mobile payments, with access scoped to the shop where each cashier works.",
     bullets: [
-      { text: "Product grid and barcode scan", benefit: "Find any product in seconds" },
+      { text: "Product grid and barcode scan", benefit: "Find products by name or barcode" },
       { text: "Multi-payment checkout", benefit: "Accept cash, card, transfer or mobile" },
       { text: "Digital and printed receipts", benefit: "Customers get proof of purchase their way" },
       { text: "Cashier sessions", benefit: "End-of-day reconciliation that balances" },
@@ -93,7 +93,7 @@ export const CORE_MODULES: CoreModule[] = [
     description:
       "Manage the full order lifecycle: quotations, confirmations, fulfilment and returns. Core records which channel each order came from, so nothing gets lost.",
     bullets: [
-      { text: "Order tracking", benefit: "See every order's status in real time" },
+      { text: "Order tracking", benefit: "See every order's status" },
       { text: "Quotation workflows", benefit: "Send professional quotes that convert to orders" },
       { text: "Returns and exchanges", benefit: "Handle returns without losing the customer" },
       { text: "Sales analytics", benefit: "Spot trends and seasonal patterns in your data" },
@@ -106,9 +106,9 @@ export const CORE_MODULES: CoreModule[] = [
   {
     id: "invoice",
     name: "Invoicing & Payments",
-    tagline: "Get paid faster, reconcile easier",
+    tagline: "Invoice customers and track payments",
     description:
-      "Create professional invoices in seconds, track who owes you, and reconcile payments without spreadsheet headaches.",
+      "Create invoices, track who owes you, and reconcile payments without spreadsheet headaches.",
     bullets: [
       { text: "One-click invoicing", benefit: "Generate branded invoices from any order" },
       { text: "PDF and email delivery", benefit: "Send invoices directly to customers" },
@@ -125,7 +125,7 @@ export const CORE_MODULES: CoreModule[] = [
     name: "Purchasing & Reordering",
     tagline: "Restock before you run out",
     description:
-      "Create purchase orders, manage suppliers and track incoming stock from one screen. Never miss a reorder window again.",
+      "Create purchase orders, manage suppliers and track incoming stock from one screen.",
     bullets: [
       { text: "Purchase orders", benefit: "Create and track POs to your suppliers" },
       { text: "Supplier management", benefit: "Compare prices and track supplier performance" },
@@ -483,7 +483,7 @@ export const CORE_FAQS: { question: string; answer: string }[] = [
   {
     question: "How do I start if I sell products outside the beverage industry?",
     answer:
-      "Request a Core demo and tell us about your products, locations and sales workflow. We can help you set up a workspace for your business. Joining DrinksHarbour is optional for eligible beverage businesses.",
+      "Book a Core demo and tell us about your products, locations and sales workflow. We can help you set up a workspace for your business. Joining DrinksHarbour is optional for eligible beverage businesses.",
   },
   {
     question: "What happens to my data if I leave?",
@@ -506,3 +506,46 @@ export const CORE_FAQS: { question: string; answer: string }[] = [
       "Yes. Pro and above support multi-location inventory and stock transfers. Each plan includes a different number of shops and warehouses, with extra locations available as paid add-ons.",
   },
 ];
+
+/** Lowest published monthly price, for "from" anchors (homepage hero). */
+export const CORE_FROM_PRICE = Math.min(
+  ...CORE_PLANS.flatMap(({ priceMonthly }) => (priceMonthly === null ? [] : [priceMonthly])),
+);
+
+/**
+ * "Every Core plan includes" on /pricing. Each line restates something already
+ * published in CORE_FAQS or the billing notes — no new promises.
+ */
+export const CORE_PLAN_INCLUDES: { title: string; detail: string }[] = [
+  { title: "Hosted for you", detail: "Core runs online. There is nothing to install or maintain." },
+  { title: "Phone, tablet and desktop", detail: "The POS is designed for tablets and touchscreen counters." },
+  { title: "Help getting set up", detail: "Arcetrix helps you choose a plan and set up your workspace." },
+  { title: "Your data stays yours", detail: "We can export your products, customers and order history in standard formats." },
+];
+
+/**
+ * "Connected across Core" on each feature page: modules from OTHER groups and how
+ * they link to this group. Each line restates a module description above.
+ */
+export const CORE_CONNECTIONS: Record<CoreGroupId, { module: string; text: string }[]> = {
+  sell: [
+    { module: "inventory", text: "Shop and online sales draw on the same stock count at each location." },
+    { module: "accounting", text: "Sales and POS takings post to your ledger as they happen." },
+    { module: "logistics", text: "Waiting orders are batched into rider trips on the dispatch board." },
+  ],
+  stock: [
+    { module: "sales", text: "Orders from every channel arrive in Core with their source recorded." },
+    { module: "pricing", text: "The till reads prices and promotions from the same product records." },
+    { module: "accounting", text: "Purchases post to your ledger as they happen." },
+  ],
+  money: [
+    { module: "pos", text: "Cashier sessions reconcile the payments taken at the counter." },
+    { module: "purchases", text: "Purchase orders lead to supplier bills you can track and pay." },
+    { module: "valuation", text: "See what your inventory is worth, at cost and at retail." },
+  ],
+  people: [
+    { module: "pos", text: "POS access is scoped to the shop where each cashier works." },
+    { module: "warehouses", text: "Staff work across the shops and warehouses on your plan." },
+    { module: "analytics", text: "See daily, weekly and monthly sales at a glance." },
+  ],
+};

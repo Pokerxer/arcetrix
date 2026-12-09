@@ -3,7 +3,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Text, Badge } from 'rizzui';
 import {
   PiStorefront,
-  PiCurrencyNgnBold,
   PiStackBold,
   PiClockBold,
   PiEyeBold,
@@ -13,6 +12,8 @@ import {
 } from 'react-icons/pi';
 import cn from '@core/utils/class-names';
 import { StatusBadge, type SubProductItem } from './listing-primitives';
+import { getCurrencyCode, isBaseCurrency } from '@/lib/currency';
+import CurrencyGlyph from '@/components/currency-glyph';
 export default function SubProductRows({
   subProducts,
   actionLoading,
@@ -86,9 +87,9 @@ export default function SubProductRows({
                   )}
                   {sp.baseSellingPrice != null && (
                     <span className="flex items-center gap-0.5 text-xs font-medium text-gray-600">
-                      <PiCurrencyNgnBold className="h-3 w-3" />
+                      <CurrencyGlyph className="h-3 w-3" />
                       {sp.baseSellingPrice.toLocaleString()}
-                      {sp.currency && sp.currency !== 'NGN' && (
+                      {sp.currency && !isBaseCurrency(sp.currency) && (
                         <span className="ml-0.5 text-gray-400">{sp.currency}</span>
                       )}
                     </span>

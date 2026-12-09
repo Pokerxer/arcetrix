@@ -16,6 +16,7 @@ import {
   PiCalculator,
   PiCurrencyDollar,
 } from 'react-icons/pi';
+import { getCurrencyCode, getCurrencyLocale, getCurrencySymbol } from '@/lib/currency';
 
 interface ProductSaleProps {
   className?: string;
@@ -68,7 +69,7 @@ export default function ProductSale({ className }: ProductSaleProps) {
   };
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(amount);
+    return new Intl.NumberFormat(getCurrencyLocale(), { style: 'currency', currency: getCurrencyCode() }).format(amount);
   };
 
   return (
@@ -165,7 +166,7 @@ export default function ProductSale({ className }: ProductSaleProps) {
                 {...register('subProductData.saleDiscountValue', { valueAsNumber: true })}
               />
               <div className="absolute inset-y-0 right-0 flex items-center pr-3">
-                <span className="text-gray-500">{saleType === 'fixed' ? '₦' : '%'}</span>
+                <span className="text-gray-500">{saleType === 'fixed' ? getCurrencySymbol() : '%'}</span>
               </div>
             </div>
             {saleType !== 'fixed' && (
@@ -221,7 +222,7 @@ export default function ProductSale({ className }: ProductSaleProps) {
                 </Badge>
                 <Text className="text-sm text-gray-600">
                   {saleType === 'fixed'
-                    ? <>Fixed <strong>₦{saleDiscountValue.toLocaleString()}</strong> deducted from the platform price of each variant.</>
+                    ? <>Fixed <strong>{getCurrencySymbol()}{saleDiscountValue.toLocaleString()}</strong> deducted from the platform price of each variant.</>
                     : saleType === 'flash_sale'
                       ? <>Flash sale — <strong>{saleDiscountValue}%</strong> off platform price. Countdown shown on storefront.</>
                       : <><strong>{saleDiscountValue}%</strong> off platform price applied to all variants across all tenants.</>}

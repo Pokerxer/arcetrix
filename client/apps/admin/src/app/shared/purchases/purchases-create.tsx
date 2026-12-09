@@ -65,6 +65,7 @@ import {
 } from './purchases-create-lines';
 import ProductSearchSkeleton from './product-search-skeleton';
 import type { ProductLineSelection } from '../sales/product-line-search';
+import { getCurrencyCode } from '@/lib/currency';
 
 const PurchasesCatalogModal = dynamic(
   () => import('./purchases-catalog-modal'),
@@ -519,7 +520,7 @@ export default function PurchasesCreate() {
   const tenantId = (session?.user as { tenantId?: string })?.tenantId ?? '';
 
   const [vendor, setVendor] = useState<Vendor | null>(null);
-  const [currency, setCurrency] = useState('NGN');
+  const [currency, setCurrency] = useState(getCurrencyCode());
   const [expectedArrival, setExpectedArrival] = useState('');
   const [validUntil, setValidUntil] = useState('');
   const [vendorReference, setVendorReference] = useState('');
@@ -543,7 +544,7 @@ export default function PurchasesCreate() {
   }, []);
   const resetRestock = useCallback(() => {
     setVendor(null);
-    setCurrency('NGN');
+    setCurrency(getCurrencyCode());
     setWarehouseId('');
     setExpectedArrival('');
     setItems([blankItem()]);

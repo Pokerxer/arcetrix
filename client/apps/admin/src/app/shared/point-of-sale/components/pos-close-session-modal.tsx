@@ -16,13 +16,13 @@ import {
   PiCheckCircle,
   PiX,
   PiBackspace,
-  PiCurrencyNgn,
   PiCreditCard,
   PiBank,
   PiDeviceMobile,
   PiArrowRight,
   PiPrinter,
 } from 'react-icons/pi';
+import CurrencyGlyph from '@/components/currency-glyph';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -40,7 +40,7 @@ const METHOD_LABELS: Record<string, string> = {
 };
 
 const METHOD_ICONS: Record<string, React.ReactNode> = {
-  cash: <PiCurrencyNgn className="h-4 w-4" />,
+  cash: <CurrencyGlyph className="h-4 w-4" />,
   card: <PiCreditCard className="h-4 w-4" />,
   bank_transfer: <PiBank className="h-4 w-4" />,
   mobile_money: <PiDeviceMobile className="h-4 w-4" />,

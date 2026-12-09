@@ -1,4 +1,5 @@
 'use client';
+import { getCurrencySymbol } from '@/lib/currency-ngn';
 
 /**
  * Budget + schedule fields for the campaign form.
@@ -9,7 +10,7 @@
  * surfaced verbatim.
  */
 
-const naira = (value: number) => `₦${value.toLocaleString('en-NG')}`;
+const naira = (value: number) => `${getCurrencySymbol()}${value.toLocaleString('en-NG')}`;
 
 export default function CampaignBudgetFields({
   dailyBudget,
@@ -42,7 +43,7 @@ export default function CampaignBudgetFields({
           htmlFor="daily-budget"
           className="mb-1.5 block text-xs font-medium text-gray-700"
         >
-          Daily budget (₦)
+          Daily budget ({getCurrencySymbol()})
         </label>
         <input
           id="daily-budget"

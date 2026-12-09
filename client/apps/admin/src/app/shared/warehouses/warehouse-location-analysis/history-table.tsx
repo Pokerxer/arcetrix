@@ -14,6 +14,7 @@ export function historyLink(row: HistoryRow) {
 }
 export { movementQuantity } from './history-tools';
 import { movementQuantity } from './history-tools';
+import { getCurrencyCode } from '@/lib/currency';
 
 function statusClass(status: string) {
   if (
@@ -234,7 +235,7 @@ export default function HistoryTable({
                         >
                           {row.netPurchaseAmount === undefined
                             ? '—'
-                            : `${row.currency || 'NGN'} ${row.netPurchaseAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                            : `${row.currency || getCurrencyCode()} ${row.netPurchaseAmount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                         </td>
                       </>
                     )}
@@ -256,7 +257,7 @@ export default function HistoryTable({
                     >
                       {row.amount === undefined
                         ? '—'
-                        : `${row.currency || 'NGN'} ${row.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                        : `${row.currency || getCurrencyCode()} ${row.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                     </td>
                   </>
                 )}

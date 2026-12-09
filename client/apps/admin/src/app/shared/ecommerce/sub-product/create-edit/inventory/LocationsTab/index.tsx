@@ -29,6 +29,7 @@ import {
   lineUnitCost,
   lineValue,
 } from '@/app/shared/warehouses/product-stock-helpers';
+import { getCurrencyCode, getCurrencySymbol, isBaseCurrency } from '@/lib/currency';
 
 interface LocationsTabProps {
   subProductId?: string;
@@ -106,13 +107,13 @@ export function LocationsTab({
   const currencyOf = useCallback(
     (r: WarehouseStockRow) =>
       r.subProduct && typeof r.subProduct === 'object'
-        ? (r.subProduct.currency ?? 'NGN')
-        : 'NGN',
+        ? (r.subProduct.currency ?? getCurrencyCode())
+        : getCurrencyCode(),
     []
   );
 
   const money = (r: WarehouseStockRow, v: number, digits = 0) =>
-    `${currencyOf(r) === 'NGN' ? '₦' : currencyOf(r) + ' '}${v.toLocaleString(undefined, {
+    `${isBaseCurrency(currencyOf(r)) ? getCurrencySymbol() : currencyOf(r) + ' '}${v.toLocaleString(undefined, {
       maximumFractionDigits: digits,
     })}`;
 

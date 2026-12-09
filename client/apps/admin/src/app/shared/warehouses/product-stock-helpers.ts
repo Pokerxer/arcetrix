@@ -6,7 +6,12 @@
 // value = server carrying value, groups keyed by warehouse id, available
 // floored per line.
 import type { WarehouseStockRow } from '@/services/warehouseStock.service';
-import { refIdOf, sizeLabelOf, warehouseCodeOf, warehouseNameOf } from './warehouse-ref-helpers';
+import {
+  refIdOf,
+  sizeLabelOf,
+  warehouseCodeOf,
+  warehouseNameOf,
+} from './warehouse-ref-helpers';
 
 const obj = <T>(v: T | string | null | undefined): T | null =>
   v && typeof v === 'object' ? v : null;
@@ -22,7 +27,11 @@ export function standardCost(r: WarehouseStockRow): number | null {
 
 /** Unit cost shown on a line: the carrying unit cost when the server sent it. */
 export function lineUnitCost(r: WarehouseStockRow): number | null {
-  if (typeof r.valuationUnitCost === 'number' && Number.isFinite(r.valuationUnitCost) && r.valuationUnitCost > 0)
+  if (
+    typeof r.valuationUnitCost === 'number' &&
+    Number.isFinite(r.valuationUnitCost) &&
+    r.valuationUnitCost > 0
+  )
     return r.valuationUnitCost;
   return standardCost(r);
 }
@@ -32,7 +41,8 @@ export function lineUnitCost(r: WarehouseStockRow): number | null {
  * standard cost × on hand only for payloads without it; null = no cost basis.
  */
 export function lineValue(r: WarehouseStockRow): number | null {
-  if (typeof r.stockValue === 'number' && Number.isFinite(r.stockValue)) return r.stockValue;
+  if (typeof r.stockValue === 'number' && Number.isFinite(r.stockValue))
+    return r.stockValue;
   const c = standardCost(r);
   return c === null ? null : c * (r.currentQuantity || 0);
 }
@@ -52,11 +62,16 @@ export interface ProductStockGroup {
   value: number | null;
 }
 
-export function groupProductStock(rows: WarehouseStockRow[], filterText: string) {
+export function groupProductStock(
+  rows: WarehouseStockRow[],
+  filterText: string
+) {
   const q = filterText.trim().toLowerCase();
   const visible = q
     ? rows.filter((r) =>
-        `${warehouseNameOf(r)} ${warehouseCodeOf(r)} ${sizeLabelOf(r)}`.toLowerCase().includes(q),
+        `${warehouseNameOf(r)} ${warehouseCodeOf(r)} ${sizeLabelOf(r)}`
+          .toLowerCase()
+          .includes(q)
       )
     : rows;
   const map = new Map<string, ProductStockGroup>();
@@ -83,9 +98,12 @@ export function groupProductStock(rows: WarehouseStockRow[], filterText: string)
     const v = lineValue(r);
     if (v !== null) g.value = (g.value ?? 0) + v;
   }
-  const sum = (list: WarehouseStockRow[]) => list.reduce((s, r) => s + (r.currentQuantity || 0), 0);
+  const sum = (list: WarehouseStockRow[]) =>
+    list.reduce((s, r) => s + (r.currentQuantity || 0), 0);
   return {
-    groups: Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name)),
+    groups: Array.from(map.values()).sort((a, b) =>
+      a.name.localeCompare(b.name)
+    ),
     visibleUnits: sum(visible),
     totalUnits: sum(rows),
   };

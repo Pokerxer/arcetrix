@@ -1,6 +1,7 @@
 import { computeReturnedMap } from '@/app/shared/point-of-sale/refund-quantities';
 import { requestDocumentExport } from './print/document-export';
 import { buildA4Invoice } from './print/a4-invoice';
+import { getCurrencySymbol } from '@/lib/currency';
 /**
  * Shared invoice builder — single source of truth for all invoice HTML generation
  * and print logic across POS orders, POS sessions, and product history panels.
@@ -62,7 +63,7 @@ export const DEFAULT_STORE: InvoiceStore = {
 // ─────────────────────────────────────────────────────────────────────────────
 
 function ng(v: number) {
-  return `₦${Number(v || 0).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `${getCurrencySymbol()}${Number(v || 0).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 function cap(s: string) {

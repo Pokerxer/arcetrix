@@ -6,10 +6,11 @@ import { combineVenueQuantities, editableVenueLines, saveCheckoutLines } from '@
 import type { VenueBill } from '@/services/venue/types';
 import VenueCheckout from './venue-checkout';
 import { buttonClass, fieldClass, Notice, panelClass } from './workspace/controls';
+import { getCurrencyCode, getCurrencyLocale } from '@/lib/currency-ngn';
 
 type MenuItem = { _id: string; subProductId: string; name: string; price: number };
 
-const money = (minor: number) => new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(minor / 100);
+const money = (minor: number) => new Intl.NumberFormat(getCurrencyLocale(), { style: 'currency', currency: getCurrencyCode() }).format(minor / 100);
 
 export default function VenueMenu({ token, sessionId }: { token: string; sessionId: string }) {
   const [items, setItems] = useState<MenuItem[]>([]); const [error, setError] = useState(''); const [version, setVersion] = useState<number>();

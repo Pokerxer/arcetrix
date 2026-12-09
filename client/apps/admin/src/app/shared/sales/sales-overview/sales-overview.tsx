@@ -12,7 +12,6 @@ import { useSession } from 'next-auth/react';
 import {
   PiArrowUUpLeft,
   PiArrowsClockwise,
-  PiCurrencyNgn,
   PiFileTextDuotone,
   PiPlus,
   PiReceipt,
@@ -31,6 +30,8 @@ import {
   toDeliver,
   unpaidBalance,
 } from './sales-overview-helpers';
+import { getCurrencyCode } from '@/lib/currency';
+import CurrencyGlyph from '@/components/currency-glyph';
 
 export default function SalesOverview() {
   const { data: session, status } = useSession();
@@ -100,7 +101,7 @@ export default function SalesOverview() {
       value: fmtCur(booked.revenue, cur),
       sub: `${booked.count} confirmed order${booked.count === 1 ? '' : 's'} · drafts excluded`,
       href: routes.eCommerce.salesOrders,
-      icon: <PiCurrencyNgn />,
+      icon: <CurrencyGlyph />,
       accentClass: 'bg-emerald-50 text-emerald-600',
     },
     {
@@ -159,7 +160,7 @@ export default function SalesOverview() {
             Sales workspace
           </h2>
           <p className="mt-1 text-xs text-gray-500">
-            NGN orders and quotations · recent documents show all currencies
+            {getCurrencyCode()} orders and quotations · recent documents show all currencies
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

@@ -38,3 +38,14 @@ test('the same size and colour can represent distinct named configurations', () 
   assert.equal(variantIdentity('30ml', undefined, ' Citrus '), variantIdentity('30ML', '', 'citrus'));
   assert.notEqual(variantIdentity('30ml', 'Citrus'), variantIdentity('30ml', '', 'Citrus'));
 });
+
+test('colour swatch values normalize, clear and reject malformed input', () => {
+  assert.equal(variantColorFields({ colorHexCode: '#1a2b3c' }).colorHexCode, '#1A2B3C');
+  assert.equal(variantColorFields({ colorHexCode: '1a2b3c' }).colorHexCode, '#1A2B3C');
+  // Present-but-empty is an explicit clear; absent keeps the stored value.
+  assert.equal(variantColorFields({ colorHexCode: '' }).colorHexCode, null);
+  assert.equal(variantColorFields({ colorHexCode: null }).colorHexCode, null);
+  assert.equal(variantColorFields({}).colorHexCode, undefined);
+  assert.throws(() => variantColorFields({ colorHexCode: '#12' }), /colour code/i);
+  assert.throws(() => variantColorFields({ colorName: 'x'.repeat(61) }), /60 characters/);
+});

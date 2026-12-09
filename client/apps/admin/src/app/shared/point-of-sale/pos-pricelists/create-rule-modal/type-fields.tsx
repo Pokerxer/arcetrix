@@ -12,6 +12,7 @@ import {
 import { RuleField, RuleInput, Seg, PctChips } from './controls';
 import BundleFields from './bundle-fields';
 import { fmt } from '../rule-format';
+import { getCurrencySymbol } from '@/lib/currency';
 
 const META = RULE_TYPE_META as unknown as Record<
   string,
@@ -99,7 +100,7 @@ export default function TypeFields({
         >
           <RuleInput
             hasError={!!errors.fixedPrice}
-            prefix="₦"
+            prefix={getCurrencySymbol()}
             type="number"
             min="0"
             step="0.01"
@@ -170,7 +171,7 @@ export default function TypeFields({
           <Seg
             options={[
               ['percentage', '% Off'],
-              ['fixed', '₦ Off'],
+              ['fixed', `${getCurrencySymbol()} Off`],
             ]}
             value={form.discountType}
             onChange={(v) => f('discountType', v)}
@@ -197,10 +198,10 @@ export default function TypeFields({
               />
             </RuleField>
           ) : (
-            <RuleField label="Amount Off (₦)" error={errors.discountAmount}>
+            <RuleField label={`Amount Off (${getCurrencySymbol()})`} error={errors.discountAmount}>
               <RuleInput
                 hasError={!!errors.discountAmount}
-                prefix="₦"
+                prefix={getCurrencySymbol()}
                 type="number"
                 min="0"
                 step="0.01"
@@ -275,7 +276,7 @@ export default function TypeFields({
               type="number"
               min="0"
               step="any"
-              prefix="₦"
+              prefix={getCurrencySymbol()}
               value={form.thresholdAmount}
               hasError={!!errors.thresholdAmount}
               onChange={(e) => f('thresholdAmount', e.target.value)}
@@ -286,7 +287,7 @@ export default function TypeFields({
             <Seg
               options={[
                 ['percentage', '% Off'],
-                ['fixed', '₦ Off'],
+                ['fixed', `${getCurrencySymbol()} Off`],
               ]}
               value={form.discountType}
               onChange={(v) => f('discountType', v)}
@@ -310,7 +311,7 @@ export default function TypeFields({
               type="number"
               min="0"
               step="any"
-              prefix={form.discountType === 'fixed' ? '₦' : undefined}
+              prefix={form.discountType === 'fixed' ? getCurrencySymbol() : undefined}
               suffix={form.discountType !== 'fixed' ? '%' : undefined}
               value={
                 form.discountType === 'fixed'

@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { exchangeRateService } from '@/services/exchangeRate.service';
 import { resolveRate } from '@/app/shared/purchases/exchange-rates-helpers';
-import { BASE_CURRENCY } from '@/app/shared/purchases/types';
+import { getCurrencyCode } from '@/lib/currency';
+
 
 export interface LatestRate {
   fromCurrency: string;
@@ -69,7 +70,7 @@ export function useExchangeRates() {
    */
   const getRate = useCallback(
     (from: string, to: string): number | null =>
-      resolveRate(latestRates, from, to, BASE_CURRENCY),
+      resolveRate(latestRates, from, to, getCurrencyCode()),
     [latestRates]
   );
 

@@ -7,6 +7,7 @@ import {
   PiX,
 } from 'react-icons/pi';
 import { BRAND } from '@/app/shared/point-of-sale/pricelist-constants';
+import { getCurrencyCode } from '@/lib/currency';
 
 interface Props {
   name: string;
@@ -67,7 +68,7 @@ export default function PanelHeader({
             )}
           </div>
           <p className="mt-0.5 text-[10px] text-gray-400">
-            {currencyLabel || 'NGN'} · {activeCount} rule
+            {currencyLabel || getCurrencyCode()} · {activeCount} rule
             {activeCount !== 1 ? 's' : ''}
             {expiredCount > 0 ? ` · ${expiredCount} expired` : ''}
           </p>
@@ -110,7 +111,7 @@ export default function PanelHeader({
             onChange={(e) => onCurrencyChange(e.target.value)}
             className="border-0 bg-transparent text-xs font-semibold text-gray-700 outline-none"
           >
-            <option>NGN</option>
+            <option>{getCurrencyCode()}</option>
             <option>USD</option>
             <option>EUR</option>
             <option>GBP</option>

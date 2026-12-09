@@ -15,6 +15,7 @@ import {
 import { GroupItem } from '@/components/list-controls';
 import type { InventoryMovement } from '@/services/inventory.service';
 import { populatedSizeIdentity, sizeVariantLabel } from '@/utils/size-variant-label';
+import { getCurrencySymbol } from '@/lib/currency';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -222,7 +223,7 @@ export function fmtDateTime(d: string) {
 }
 
 export function fmtNgn(v: number) {
-  return `₦${v.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `${getCurrencySymbol()}${v.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 export function moveDate(m: InventoryMovement) {

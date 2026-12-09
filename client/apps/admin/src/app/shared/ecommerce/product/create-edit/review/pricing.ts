@@ -12,14 +12,15 @@ import type {
   PriceTargets,
   ReviewOverrides,
 } from './types';
+import { displayCurrency, getCurrencyCode, isBaseCurrency } from '@/lib/currency';
 const positive = (v: unknown): v is number =>
   typeof v === 'number' && Number.isFinite(v) && v > 0;
 const round = (v: number) => Math.ceil((v - 1e-9) / 100) * 100;
-export const money = (v: number | null | undefined, currency = 'NGN') =>
+export const money = (v: number | null | undefined, currency = getCurrencyCode()) =>
   v != null && Number.isFinite(v)
     ? new Intl.NumberFormat('en-NG', {
         style: 'currency',
-        currency,
+        currency: displayCurrency(currency),
         maximumFractionDigits: 2,
       }).format(v)
     : 'Unknown';
@@ -136,8 +137,8 @@ export function evaluatePrice(
   const rates = targetRates(line, sp, targets, pack);
   let error: string | null = null;
   if (!valid) error = 'Enter a valid positive price.';
-  else if (line.currency !== 'NGN')
-    error = 'This review supports NGN price overrides only.';
+  else if (!isBaseCurrency(line.currency))
+    error = `This review supports ${getCurrencyCode()} price overrides only.`;
   else if (entered % 100 !== 0)
     error = 'Round the website price to the nearest 100.';
   else if (customer === null || customer <= 0)
@@ -199,7 +200,7 @@ export function suggestPrice(
     (!selling && !positive(line.pricing.costPrice)) ||
     (!commission && !positive(payout)) ||
     rates.platform === null ||
-    line.currency !== 'NGN' ||
+    !isBaseCurrency(line.currency) ||
     (pack &&
       (selling ||
         !line.packThreshold ||

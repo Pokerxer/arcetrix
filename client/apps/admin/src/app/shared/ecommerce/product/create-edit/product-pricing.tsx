@@ -25,6 +25,7 @@ import {
 import { useSession } from 'next-auth/react';
 import { geminiService } from '@/services/gemini.service';
 import toast from 'react-hot-toast';
+import { SUPPORTED_CURRENCIES, getCurrencyCode, getCurrencySymbol, symbolFor } from '@/lib/currency';
 
 interface ProductPricingProps {
   className?: string;
@@ -45,12 +46,11 @@ const staggerContainer = {
   },
 };
 
-const currencySymbols: Record<string, string> = {
-  NGN: '₦',
-  USD: '$',
-  EUR: '€',
-  GBP: '£',
-};
+const currencySymbols: Record<string, string> = new Proxy(
+  {},
+  // Any code → its symbol; base-currency codes (incl. legacy NGN) → the tenant's.
+  { get: (_t, key) => (typeof key === 'string' ? symbolFor(key) : undefined) }
+);
 
 export default function ProductPricing({
   className,
@@ -69,8 +69,8 @@ export default function ProductPricing({
     name: 'subProductData.sizes',
   });
 
-  const currency = watch('subProductData.currency') || 'NGN';
-  const currencySymbol = currencySymbols[currency] || '₦';
+  const currency = watch('subProductData.currency') || getCurrencyCode();
+  const currencySymbol = currencySymbols[currency] || getCurrencySymbol();
   const productName = watch('name') || '';
   const [isLoadingPricing, setIsLoadingPricing] = useState(false);
   const [pricingSuggestion, setPricingSuggestion] = useState<null | {
@@ -192,10 +192,11 @@ export default function ProductPricing({
                 className="block w-full appearance-none rounded-lg border border-gray-300 bg-white px-4 py-3 pr-10 text-sm transition-colors focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 {...register('subProductData.currency')}
               >
-                <option value="NGN">Nigerian Naira (₦)</option>
-                <option value="USD">US Dollar ($)</option>
-                <option value="EUR">Euro (€)</option>
-                <option value="GBP">British Pound (£)</option>
+                {SUPPORTED_CURRENCIES.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.name} ({c.symbol})
+                  </option>
+                ))}
               </select>
               <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3">
                 <svg className="h-4 w-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">

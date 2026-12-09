@@ -4,6 +4,7 @@
 // No React, no fetch — everything here is unit-testable in isolation.
 
 import type { Tax } from '@/services/tax.service';
+import { getCurrencyCode, getCurrencySymbol, isBaseCurrency } from '@/lib/currency';
 
 export const SOURCE_LABELS: Record<string, string> = {
   pos: 'POS Receipt',
@@ -20,8 +21,8 @@ export const DIRECTION_LABELS: Record<string, string> = {
   internal: 'Internal',
 };
 
-export const fmtMoney = (n: number, currency = 'NGN') =>
-  `${currency === 'NGN' ? '₦' : currency} ${(Number(n) || 0).toLocaleString(
+export const fmtMoney = (n: number, currency = getCurrencyCode()) =>
+  `${isBaseCurrency(currency) ? getCurrencySymbol() : currency} ${(Number(n) || 0).toLocaleString(
     undefined,
     {
       minimumFractionDigits: 2,

@@ -20,11 +20,12 @@ import {
   type BuilderLine,
   type TenantOffer,
 } from '@/services/whatsapp-order.service';
+import { getCurrencyCode, getCurrencyLocale } from '@/lib/currency-ngn';
 
 const fmtNgn = (n: number) =>
-  new Intl.NumberFormat('en-NG', {
+  new Intl.NumberFormat(getCurrencyLocale(), {
     style: 'currency',
-    currency: 'NGN',
+    currency: getCurrencyCode(),
     maximumFractionDigits: 0,
   }).format(n);
 
@@ -155,7 +156,7 @@ export default function BuilderTenantPicker({
                       : 'Tenant offers'}
                 </DialogTitle>
                 <Description className="mt-1 text-xs text-gray-500">
-                  {productName || 'Select a size · NGN'}
+                  {productName || `Select a size · ${getCurrencyCode()}`}
                 </Description>
               </div>
               <button

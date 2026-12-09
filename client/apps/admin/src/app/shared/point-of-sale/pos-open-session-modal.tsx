@@ -9,6 +9,7 @@ import { posApi } from '@/app/shared/point-of-sale/api';
 import { usePOSAuth, usePOSSettings, usePOSShopScope, usePOSActiveShop } from '@/app/shared/point-of-sale/store';
 import { useTenant } from '@/context/TenantContext';
 import { POSSession } from '@/app/shared/point-of-sale/types';
+import { getCurrencySymbol } from '@/lib/currency';
 
 type Props = {
   onSessionOpened: (session: POSSession) => void;
@@ -107,7 +108,7 @@ export default function POSOpenSessionModal({ onSessionOpened }: Props) {
               </div>
               <div className="relative w-40">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400">
-                  ₦
+                  {getCurrencySymbol()}
                 </span>
                 <input
                   type="number"

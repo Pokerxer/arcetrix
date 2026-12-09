@@ -287,3 +287,6 @@
     transform: none;
   }
 }
+
+/* Currency note under each pricing section lead (src/lib/price.ts fxNote). */
+.fxNote { margin-top: 8px; color: var(--muted); font-size: .875rem; line-height: 1.5; }

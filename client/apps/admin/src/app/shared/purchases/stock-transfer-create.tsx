@@ -52,6 +52,7 @@ import {
   type TransferCatalogRow,
 } from './stock-transfer-catalog-data';
 import type { PurchaseLineDraft } from './purchases-scan-selection';
+import { getCurrencyCode } from '@/lib/currency';
 
 const TransferCatalogModalDynamic = dynamic(
   () => import('./stock-transfer-catalog-modal'),
@@ -402,7 +403,7 @@ export default function StockTransferCreate({
   const [items, setItems] = useState<LineItem[]>([blankItem()]);
   const [notes, setNotes] = useState('');
   const [scheduledDate, setScheduledDate] = useState('');
-  const [currency, setCurrency] = useState('NGN');
+  const [currency, setCurrency] = useState(getCurrencyCode());
   const [internalSale, setInternalSale] = useState<boolean | undefined>(saleSourceId ? true : undefined);
   const [deliveryCharge, setDeliveryCharge] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -496,7 +497,7 @@ export default function StockTransferCreate({
         );
         setNotes(t.notes ?? '');
         setScheduledDate(t.scheduledDate ? t.scheduledDate.slice(0, 10) : '');
-        setCurrency(t.currency ?? 'NGN');
+        setCurrency(t.currency ?? getCurrencyCode());
         setInternalSale(t.internalSale);
         setDeliveryCharge(t.deliveryCharge ?? 0);
       })

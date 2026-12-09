@@ -2,7 +2,8 @@
 import type { PurchaseOrder, POItem } from '@/services/purchaseOrder.service';
 import { projectPurchaseLines, filterPurchaseHistory } from './purchase-analytics-filter-logic';
 import { receiptMetrics } from './purchase-analytics-ledger';
-import { BASE_CURRENCY, CURRENCY_SYMBOLS } from './types';
+import { CURRENCY_SYMBOLS } from './types';
+import { getCurrencyCode, getCurrencySymbol } from '@/lib/currency';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -229,18 +230,18 @@ export function getQuarter(d: Date): number {
 }
 
 export function fmtNaira(v: number): string {
-  return `₦${v.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `${getCurrencySymbol()}${v.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 /** Formats an amount using the symbol for its own currency (not converted). */
 export { fmtPrice as fmtCur } from './types';
 
 export function fmtCompact(v: number): string {
-  if (v >= 1_000_000_000) return `₦${(v / 1_000_000_000).toFixed(1)}B`;
+  if (v >= 1_000_000_000) return `${getCurrencySymbol()}${(v / 1_000_000_000).toFixed(1)}B`;
   if (v >= 1_000_000)
-    return `₦${(v / 1_000_000).toFixed(v >= 10_000_000 ? 1 : 2)}M`;
-  if (v >= 1_000) return `₦${(v / 1_000).toFixed(1)}K`;
-  return `₦${Math.round(v).toLocaleString()}`;
+    return `${getCurrencySymbol()}${(v / 1_000_000).toFixed(v >= 10_000_000 ? 1 : 2)}M`;
+  if (v >= 1_000) return `${getCurrencySymbol()}${(v / 1_000).toFixed(1)}K`;
+  return `${getCurrencySymbol()}${Math.round(v).toLocaleString()}`;
 }
 
 export function fmtAxisVal(v: number, measure: Measure): string {
@@ -411,7 +412,7 @@ export function getPOG1Key(
     case 'status':
       return STATUS_LABELS[po.status] || po.status;
     case 'currency':
-      return po.currency || BASE_CURRENCY;
+      return po.currency || getCurrencyCode();
     case 'order_day':
       return localDayKeyOf(d);
     case 'order_week':
@@ -635,7 +636,7 @@ export function computeGroupData(
   const isItemGroup = ITEM_DIMS.has(groupBy);
 
   orders.forEach((o) => {
-    const currency = o.currency || BASE_CURRENCY;
+    const currency = o.currency || getCurrencyCode();
     if (isItemGroup) {
       // A PO with no lines still counts towards order-level measures (count /
       // avg_order) — park it in the dimension's fallback bucket, matching the
@@ -723,7 +724,7 @@ export function computeMultiSeries(
   };
 
   orders.forEach((o) => {
-    const currency = o.currency || BASE_CURRENCY;
+    const currency = o.currency || getCurrencyCode();
     const items = o.items || [];
     // Order-level dimension keys are constant across the PO's lines.
     const g1o = g1IsItem ? null : getPOG1Key(o, groupBy, prodMeta);
@@ -856,7 +857,7 @@ export function computeHierarchicalPivot(
   const subCVals = new Map<string, Set<string>>();
 
   orders.forEach((o) => {
-    const currency = o.currency || BASE_CURRENCY;
+    const currency = o.currency || getCurrencyCode();
     const allItems = o.items || [];
 
     const processAtom = (item: POItem | null) => {

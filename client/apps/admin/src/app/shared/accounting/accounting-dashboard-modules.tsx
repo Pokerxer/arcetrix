@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { PiBookOpenDuotone, PiChartBarDuotone, PiBooksDuotone, PiReceiptDuotone } from 'react-icons/pi';
 import type { AccountingDashboard as DashboardPayload } from '@/services/accounting.service';
+import { getCurrencySymbol } from '@/lib/currency';
 
 const MODULE_CARDS = [
   {
@@ -92,5 +93,5 @@ export default function AccountingDashboardModules({
 
 function fmtNet(v: number): string {
   const sign = v < 0 ? '-' : '';
-  return `${sign}₦ ${Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `${sign}${getCurrencySymbol()} ${Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }

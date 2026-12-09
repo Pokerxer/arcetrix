@@ -2,6 +2,7 @@ import type { InvoiceOrder, InvoiceStore } from '../invoice';
 import { buildA4Invoice } from './a4-invoice';
 import type { DocumentModel } from './doc-model';
 import type { POSOrderResponse } from '@/app/shared/point-of-sale/types';
+import { getCurrencyCode } from '@/lib/currency';
 export const posStore = (
   tenant?: { name: string; bankAccounts?: InvoiceStore['bankAccounts'] } | null
 ): InvoiceStore => ({
@@ -10,7 +11,7 @@ export const posStore = (
   bankAccounts: tenant?.bankAccounts,
 });
 const money = (value: number) =>
-  `NGN ${value.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  `${getCurrencyCode()} ${value.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export interface RefundDocument {
   receiptNumber?: string;
   refundedAt?: string;

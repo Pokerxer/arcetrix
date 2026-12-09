@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Dialog, DialogBackdrop, DialogPanel, DialogTitle } from '@headlessui/react';
 import { PiCheckCircle, PiClipboardText, PiX } from 'react-icons/pi';
 import type { Quote } from './quote-types';
+import { getCurrencyCode, getCurrencyLocale, getCurrencySymbol } from '@/lib/currency';
 
 const secondary = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-gray-200 px-3 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50';
 const primary = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-50';
@@ -14,7 +15,7 @@ const channels = [
   ['pos', 'POS / card terminal'],
   ['cheque', 'Cheque'],
 ] as const;
-const nairaFormat = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' });
+const nairaFormat = new Intl.NumberFormat(getCurrencyLocale(), { style: 'currency', currency: getCurrencyCode() });
 
 /** Confirm an out-of-band payment (bank transfer, cash, POS) from staff —
  *  records the receipt, updates the order and emails the buyer. */
@@ -74,7 +75,7 @@ export default function QuoteRecordPayment({ quote, path, call, reload }: {
             </header>
             <div className="space-y-3 p-5">
               <label className="grid gap-1 text-sm font-medium text-gray-700">
-                Amount received (₦)
+                Amount received ({getCurrencySymbol()})
                 <input className={input} type="number" inputMode="decimal" min="0.01" step="0.01" max={quote.balance}
                   value={amount} onChange={event => setAmount(event.target.value)} />
               </label>

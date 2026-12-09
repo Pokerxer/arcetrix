@@ -5,8 +5,9 @@ import { nameCase } from './ui';
 import type { Invoice, Quote } from './quote-types';
 import type { ProcurementRequest } from './records';
 import type { SourcingLine } from './sourcing-types';
+import { getCurrencyCode } from '@/lib/currency';
 
-const amount = (value: number) => fmtAmt(value, 'NGN');
+const amount = (value: number) => fmtAmt(value, getCurrencyCode());
 
 function quoteParties(customer: Quote['customer'], heading: string): DocumentModel['parties'] {
   return [{
@@ -97,7 +98,7 @@ export function businessInvoiceDocument(invoice: Invoice): DocumentModel {
       { label: 'Paid', value: amount(quote.amountPaid) },
       ...(quote.balance > 0 ? [{ label: 'Balance due', value: amount(quote.balance), variant: 'strong' as const }] : []),
     ],
-    words: moneyWords(quote.balance > 0 ? quote.balance : quote.total, 'NGN'),
+    words: moneyWords(quote.balance > 0 ? quote.balance : quote.total, getCurrencyCode()),
     miniTables: quote.receipts.length ? [{
       title: 'Payments received',
       compact: true,

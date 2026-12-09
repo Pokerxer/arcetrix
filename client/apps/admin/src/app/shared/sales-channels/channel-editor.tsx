@@ -15,6 +15,7 @@ import {
   focusFirstInvalid,
   useUnsavedGuard,
 } from '../market-foundation/workspace';
+import { getCurrencyCode } from '@/lib/currency';
 const validators: Record<
   string,
   (value: string) => string
@@ -30,7 +31,7 @@ const validators: Record<
   currency: (value) =>
     /^[A-Za-z]{3}$/.test(value)
       ? ''
-      : 'Use the three-letter currency, e.g. NGN.',
+      : `Use the three-letter currency, e.g. ${getCurrencyCode()}.`,
   tenant: (value) =>
     /^[a-fA-F0-9]{24}$/.test(value)
       ? ''

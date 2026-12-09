@@ -5,6 +5,7 @@ import { PiPencilSimple, PiTrash, PiSpinner } from 'react-icons/pi';
 import { RULE_TYPE_META } from '@/app/shared/point-of-sale/pricelist-constants';
 import { refName, priorityReason, type PricelistRule } from './types';
 import { fmt, fmtDate, ruleStatus, ruleDescription } from './rule-format';
+import { getCurrencySymbol } from '@/lib/currency';
 
 const META = RULE_TYPE_META as unknown as Record<
   string,
@@ -96,7 +97,7 @@ export default function RuleCard({
             : rule.priceType === 'flash_sale'
               ? '⚡'
               : rule.priceType === 'fixed'
-                ? '₦'
+                ? getCurrencySymbol()
                 : rule.priceType === 'formula'
                   ? 'ƒ'
                   : rule.priceType === 'bundle'
@@ -179,7 +180,7 @@ export default function RuleCard({
               (sp.saleDiscountValue ?? 0) > 0 && (
                 <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
                   {sp.saleType === 'fixed'
-                    ? `-₦${sp.saleDiscountValue}`
+                    ? `-${getCurrencySymbol()}${sp.saleDiscountValue}`
                     : `${sp.saleDiscountValue}% off`}{' '}
                   active
                 </span>

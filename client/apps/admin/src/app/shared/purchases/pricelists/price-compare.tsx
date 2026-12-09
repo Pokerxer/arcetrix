@@ -19,6 +19,7 @@ import { fmtNaira } from '../purchases-analytics-helpers';
 import { useExchangeRates } from '@/hooks/use-exchange-rates';
 import { fraunces } from '../purchases-fonts';
 import { netPrice } from './helpers';
+import { getCurrencyCode, getCurrencySymbol, isBaseCurrency } from '@/lib/currency';
 
 export function PriceCompare() {
   const { data: session } = useSession();
@@ -58,7 +59,7 @@ export function PriceCompare() {
             discountPercent: v.discountPercent,
           });
           const naira =
-            v.currency === 'NGN' ? net : convert(net, v.currency, 'NGN');
+            isBaseCurrency(v.currency) ? net : convert(net, v.currency, getCurrencyCode());
           return { ...v, net, naira };
         })
         .sort((a, b) => {
@@ -104,7 +105,7 @@ export function PriceCompare() {
             </h2>
             <p className="mt-0.5 text-sm text-gray-500">
               Every product priced by more than one vendor, ranked by savings
-              opportunity (spread), normalised to ₦.
+              opportunity (spread), normalised to {getCurrencySymbol()}.
             </p>
           </div>
           <div className="flex items-center gap-2 rounded-lg border border-[#ece4d6] bg-white px-3 py-2">
@@ -139,7 +140,7 @@ export function PriceCompare() {
               <tr className="border-b border-[#ece4d6] bg-[#FAF8F3] text-left text-[10px] font-semibold uppercase tracking-wider text-gray-400">
                 <th className="px-4 py-2.5">Product</th>
                 <th className="px-4 py-2.5">Best Vendor</th>
-                <th className="px-4 py-2.5 text-right">Best ₦</th>
+                <th className="px-4 py-2.5 text-right">Best {getCurrencySymbol()}</th>
                 <th className="px-4 py-2.5 text-right">Vendors</th>
                 <th className="px-4 py-2.5 text-right">Spread</th>
                 <th className="px-4 py-2.5" />

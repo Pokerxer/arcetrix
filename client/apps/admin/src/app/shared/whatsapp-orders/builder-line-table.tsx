@@ -4,11 +4,12 @@ import PurchaseLineActions from '../purchases/purchase-line-actions';
 import type { BuilderLine } from '@/services/whatsapp-order.service';
 import BuilderProductRow from './builder-line-rows';
 import styles from './builder-line-responsive.module.css';
+import { getCurrencyCode, getCurrencyLocale } from '@/lib/currency-ngn';
 
 const fmtNgn = (n: number) =>
-  new Intl.NumberFormat('en-NG', {
+  new Intl.NumberFormat(getCurrencyLocale(), {
     style: 'currency',
-    currency: 'NGN',
+    currency: getCurrencyCode(),
     minimumFractionDigits: 0,
   }).format(n);
 

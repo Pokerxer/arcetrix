@@ -7,7 +7,8 @@
 // automatic — there's no multi-line PO to fan out across categories/brands.
 import type { StockRow } from '@/services/warehouseStock.service';
 import { flatRowSizeLabel } from '@/utils/size-variant-label';
-import { BASE_CURRENCY, CURRENCY_SYMBOLS } from '../purchases/types';
+import { CURRENCY_SYMBOLS } from '../purchases/types';
+import { getCurrencyCode, getCurrencySymbol } from '@/lib/currency';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -228,7 +229,7 @@ export function expiryBucket(r: StockRow, now = Date.now()): ExpiryBucket {
 // ── Formatting helpers ────────────────────────────────────────────────────────
 
 export function fmtNaira(v: number): string {
-  return `₦${v.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `${getCurrencySymbol()}${v.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 const SHORT_UNITS: [number, string][] = [
@@ -271,7 +272,7 @@ export function fmtShort(v: number): string {
 
 export function fmtCompact(v: number): string {
   const s = fmtShort(v);
-  return s.startsWith('-') ? `-₦${s.slice(1)}` : `₦${s}`;
+  return s.startsWith('-') ? `-${getCurrencySymbol()}${s.slice(1)}` : `${getCurrencySymbol()}${s}`;
 }
 
 /** Compact non-currency formatter for unit counts. */
@@ -537,7 +538,7 @@ export function aggregateMeasure(
 ): number {
   switch (measure) {
     case 'stock_value':
-      return rows.reduce((s, r) => s + toBase(rowStockValue(r), BASE_CURRENCY), 0);
+      return rows.reduce((s, r) => s + toBase(rowStockValue(r), getCurrencyCode()), 0);
     case 'on_hand_qty':
       return rows.reduce((s, r) => s + (r.currentQuantity || 0), 0);
     case 'available_qty':
@@ -920,7 +921,7 @@ export function computeKpis(
   let riskValue = 0;
   const skus = new Set<string>();
   rows.forEach((r) => {
-    const lineValue = toBase(rowStockValue(r), 'NGN');
+    const lineValue = toBase(rowStockValue(r), getCurrencyCode());
     value += lineValue;
     onHand += r.currentQuantity || 0;
     available += availableQty(r);

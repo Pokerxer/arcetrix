@@ -12,10 +12,13 @@ import {
   PiFactory, PiStorefront, PiTruck, PiRecycle, PiNumberSquareOne, PiNumberSquareTwo,
   PiDotsThree, PiWarningCircle, PiBell, PiChartLine, PiMagnifyingGlass, PiGear
 } from 'react-icons/pi';
+import { getCurrencyCode, getCurrencySymbol, symbolFor } from '@/lib/currency';
 
-const currencySymbols: Record<string, string> = {
-  NGN: '₦', USD: '$', EUR: '€', GBP: '£', ZAR: 'R', KES: 'KSh', GHS: '₵',
-};
+const currencySymbols: Record<string, string> = new Proxy(
+  {},
+  // Any code → its symbol; base-currency codes (incl. legacy NGN) → the tenant's.
+  { get: (_t, key) => (typeof key === 'string' ? symbolFor(key) : undefined) }
+);
 
 const VALUATION_METHODS = [
   { value: 'fifo', label: 'FIFO (First In, First Out)', description: 'Cost follows oldest inventory first' },
@@ -127,12 +130,12 @@ export default function ProductInventoryTracking() {
   const reorderQuantity = watch?.('reorderQuantity') ?? 50;
   const costPrice = watch?.('costPrice') ?? 0;
   const standardPrice = watch?.('standardPrice') ?? 0;
-  const currency = watch?.('currency') || 'NGN';
+  const currency = watch?.('currency') || getCurrencyCode();
   const tracking = watch?.('tracking') || 'none';
   const valuation = watch?.('valuation') || 'fifo';
   const routes = watch?.('routes') || [];
   
-  const currencySymbol = currencySymbols[currency] || '₦';
+  const currencySymbol = currencySymbols[currency] || getCurrencySymbol();
   
   const [activeTab, setActiveTab] = useState<'overview' | 'locations' | 'moves' | 'rules' | 'settings'>('overview');
   const [showMoveModal, setShowMoveModal] = useState(false);

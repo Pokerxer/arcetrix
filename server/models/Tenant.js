@@ -1,5 +1,6 @@
 // models/Tenant.js
 const mongoose = require("mongoose");
+const { CURRENCY_CODES } = require('../constants/currencies');
 const { Schema } = mongoose;
 const { ObjectId } = Schema;
 const { applyTrialWindow } = require("../config/erm-plans");
@@ -207,14 +208,14 @@ const tenantSchema = new Schema(
     // ────────────────────────────────────────────────
     defaultCurrency: {
       type: String,
-      enum: ["NGN", "USD", "EUR", "GBP"],
+      enum: CURRENCY_CODES,
       default: "NGN",
     },
 
     supportedCurrencies: [
       {
         type: String,
-        enum: ["NGN", "USD", "EUR", "GBP"],
+        enum: CURRENCY_CODES,
       },
     ],
 
@@ -447,7 +448,7 @@ const tenantSchema = new Schema(
       rfqValidityDays: { type: Number, min: 0, max: 365, default: 30 },
       defaultCurrency: {
         type: String,
-        enum: ['NGN', 'USD', 'EUR', 'GBP'],
+        enum: CURRENCY_CODES,
         default: 'NGN',
       },
       defaultLeadTimeDays: { type: Number, min: 0, max: 365, default: 7 },

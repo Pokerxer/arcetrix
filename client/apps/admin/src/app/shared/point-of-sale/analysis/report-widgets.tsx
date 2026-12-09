@@ -5,7 +5,6 @@ import {
   PiArrowCounterClockwise,
   PiCaretRight,
   PiChartLineUp,
-  PiCurrencyNgn,
   PiHandCoins,
   PiPackage,
   PiPercent,
@@ -18,6 +17,7 @@ import type { ReportOrder } from '../report-totals';
 import { computeKpis, type AnalysisKpis } from './measures';
 import { useAnalysisMoney } from './money';
 import { WidgetBreakdown, widgetValue, type Widget } from './widget-breakdown';
+import CurrencyGlyph from '@/components/currency-glyph';
 
 const profit: Widget = {
   label: 'Gross Profit',
@@ -43,7 +43,7 @@ const transferProfit: Widget = {
 function reportWidgets(warehouse: boolean, hasVoided: boolean): Widget[] {
   const widgets: Widget[] = [
     {
-      label: 'Net Revenue', metric: 'totalRevenue', icon: PiCurrencyNgn, color: '#b20202',
+      label: 'Net Revenue', metric: 'totalRevenue', icon: CurrencyGlyph, color: '#b20202',
       note: (kpis, money) => `Gross ${money(kpis.grossRevenue)}`,
     },
     { label: warehouse ? 'Net tax' : 'Tax Collected', metric: 'taxCollected', icon: PiPercent, color: '#0891b2' },

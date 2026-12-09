@@ -18,6 +18,7 @@ import {
 } from './purchases-catalog-data';
 import type { CatalogProduct } from '../sales/sales-catalog-pricing';
 import type { ProductLineSelection } from '../sales/product-line-search';
+import { getCurrencyCode } from '@/lib/currency';
 
 export interface PurchasesCatalogCardProps {
   product: CatalogProduct;
@@ -112,7 +113,7 @@ function Quantity({
 /** Card for purchases: prices by COST (what the tenant pays the vendor). */
 export default function PurchasesCatalogCard({
   product,
-  currency = 'NGN',
+  currency = getCurrencyCode(),
   documentLabel = 'order',
   priceLabel = 'Cost',
   quantity = 0,

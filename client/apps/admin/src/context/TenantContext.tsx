@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext } from 'react';
+import { setActiveCurrency } from '@/lib/currency';
 
 export interface AdminTenantData {
   _id: string;
@@ -60,6 +61,9 @@ export const TenantProvider: React.FC<{
   initialTenant?: AdminTenantData | null;
 }> = ({ children, initialTenant }) => {
   const tenant = initialTenant ?? null;
+  // Before children render, so every money formatter below reads this tenant's
+  // currency (see lib/currency.ts). No tenant (platform view) = NGN.
+  setActiveCurrency(tenant?.defaultCurrency);
   return (
     <TenantContext.Provider
       value={{

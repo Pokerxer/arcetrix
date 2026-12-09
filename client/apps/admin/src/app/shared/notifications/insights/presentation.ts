@@ -1,3 +1,4 @@
+import { displayCurrency } from '@/lib/currency';
 export function formatCover(days: number | null | undefined) {
   return days === undefined
     ? 'Unknown'
@@ -17,4 +18,4 @@ export const units = (value: number | null | undefined) =>
     ? new Intl.NumberFormat('en-NG', { maximumFractionDigits: 1 }).format(value)
     : 'Unknown';
 export const money = (value: number, currency: string) =>
-  new Intl.NumberFormat('en-NG', { style: 'currency', currency }).format(value);
+  new Intl.NumberFormat('en-NG', { style: 'currency', currency: displayCurrency(currency) }).format(value);

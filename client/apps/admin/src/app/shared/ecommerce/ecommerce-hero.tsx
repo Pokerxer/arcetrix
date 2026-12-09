@@ -9,11 +9,12 @@ import {
 import { useTenant } from '@/context/TenantContext';
 import { useDashboard } from '@/app/shared/ecommerce/dashboard/use-dashboard';
 import { TENANT_ROLES } from '@/types/authorization';
+import { getCurrencySymbol } from '@/lib/currency';
 
 function fmt(n: number): string {
-  if (n >= 1_000_000) return `₦${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `₦${(n / 1_000).toFixed(0)}K`;
-  return `₦${n}`;
+  if (n >= 1_000_000) return `${getCurrencySymbol()}${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${getCurrencySymbol()}${(n / 1_000).toFixed(0)}K`;
+  return `${getCurrencySymbol()}${n}`;
 }
 
 /**

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { PiX } from 'react-icons/pi';
+import { getCurrencySymbol } from '@/lib/currency';
 
 const PAYMENT_METHODS: { value: string; label: string }[] = [
   { value: 'cash', label: 'Cash' },
@@ -61,7 +62,7 @@ export default function SalesConfirmPaymentModal({
               Capture Payment
             </p>
             <p className="mt-1 text-sm text-gray-500">
-              Total: ₦{total.toLocaleString()}
+              Total: {getCurrencySymbol()}{total.toLocaleString()}
             </p>
           </div>
           <button

@@ -11,6 +11,7 @@ import {
   primaryButtonClass,
   UnsavedHint,
 } from './controls';
+import { getCurrencyCode, getCurrencyLocale } from '@/lib/currency-ngn';
 
 /**
  * Editing form for one recipe output's next version: component rows
@@ -25,7 +26,7 @@ export type DraftRow = { stockMapping?:StockMappingInput; profile: string; quant
 export const formatCostMinor = (costMinorPerUnit: number | null) =>
   costMinorPerUnit == null
     ? 'unknown'
-    : new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(costMinorPerUnit / 100);
+    : new Intl.NumberFormat(getCurrencyLocale(), { style: 'currency', currency: getCurrencyCode() }).format(costMinorPerUnit / 100);
 export type RecipeDraft = {
   components: DraftRow[];
   method: string;

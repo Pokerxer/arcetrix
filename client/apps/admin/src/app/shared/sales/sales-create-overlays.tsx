@@ -20,13 +20,14 @@ const SalesCatalogModal = dynamic(() => import('./sales-catalog-modal'), {
 import SalesScanDrawer from './sales-scan-drawer';
 import SalesConfirmModal from './sales-confirm-modal';
 import SalesCartImportModal from './sales-cart-import-modal';
+import { getCurrencyCode } from '@/lib/currency';
 export default function SalesCreateOverlays({
   form,
   token,
   cartOpen,
   setCartOpen,
   actions,
-  currency = 'NGN',
+  currency = getCurrencyCode(),
 }: {
   form: ReturnType<typeof useSalesCreateForm>;
   token: string;

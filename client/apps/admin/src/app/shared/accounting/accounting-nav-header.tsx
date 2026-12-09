@@ -6,6 +6,7 @@ import { PiBooksDuotone, PiCaretDown, PiArrowUpRight } from 'react-icons/pi';
 import { LauncherButton } from '@/layouts/hydrogen/app-launcher';
 import { navItems } from './accounting-navigation';
 import { accountingNavActive } from './accounting-documents';
+import { getCurrencyCode } from '@/lib/currency';
 
 function Navigation() {
   const pathname = usePathname();
@@ -46,7 +47,7 @@ function Navigation() {
           Accounting
         </Link>
         <span className="ml-auto rounded-full bg-gray-100 px-2.5 py-1 text-[10px] font-semibold tracking-wide text-gray-500">
-          NGN · GENERAL LEDGER
+          {getCurrencyCode()} · GENERAL LEDGER
         </span>
       </div>
       <div className="flex overflow-x-auto px-2 sm:px-4">

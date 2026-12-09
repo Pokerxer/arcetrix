@@ -1,3 +1,4 @@
+import { getCurrencySymbol } from '@/lib/currency';
 // Shared formatting helpers for the e-commerce dashboard widgets.
 // Kept co-located (see purchases-analytics-helpers.ts convention) so widgets
 // don't each re-implement compact Naira abbreviation with slightly different
@@ -9,17 +10,17 @@ export function formatCompactNaira(n: number): string {
   if (n >= 1_000_000_000) return compact(n / 1_000_000_000, 'B');
   if (n >= 1_000_000) return compact(n / 1_000_000, 'M');
   if (n >= 1_000) return compact(n / 1_000, 'K');
-  return `₦${n.toLocaleString()}`;
+  return `${getCurrencySymbol()}${n.toLocaleString()}`;
 }
 
 function compact(value: number, suffix: string): string {
   const s = value.toFixed(1);
-  return `₦${s.endsWith('.0') ? s.slice(0, -2) : s}${suffix}`;
+  return `${getCurrencySymbol()}${s.endsWith('.0') ? s.slice(0, -2) : s}${suffix}`;
 }
 
 /** Full Naira with thousands separators, no decimals: ₦12,500 */
 export function formatNaira(n: number): string {
-  return `₦${Math.round(n).toLocaleString()}`;
+  return `${getCurrencySymbol()}${Math.round(n).toLocaleString()}`;
 }
 
 /** Percentage change vs a previous value, rounded to 1 decimal. */

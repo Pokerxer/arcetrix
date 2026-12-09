@@ -18,6 +18,7 @@ import PurchaseCatalogueFilterSidebar, {
 import { usePurchaseCatalogue } from './use-purchase-catalogue';
 import PurchasesCatalogCard from './purchases-catalog-card';
 import type { ProductLineSelection } from '../sales/product-line-search';
+import { getCurrencyCode } from '@/lib/currency';
 export type CatalogQtyMap = Record<string, number>;
 export interface PurchasesCatalogModalProps {
   open: boolean;
@@ -40,7 +41,7 @@ export interface PurchasesCatalogModalProps {
 export default function PurchasesCatalogModal({
   open,
   token,
-  currency = 'NGN',
+  currency = getCurrencyCode(),
   qtyMap,
   onClose,
   onAdd,

@@ -20,6 +20,7 @@ import {
 } from 'react-icons/pi';
 import { routes } from '@/config/routes';
 import { adsService } from '@/services/ads.service';
+import { getCurrencySymbol } from '@/lib/currency-ngn';
 
 export default function CampaignSavedPanel({
   campaignId,
@@ -64,7 +65,7 @@ export default function CampaignSavedPanel({
       </Text>
       <Text className="mb-6 block text-sm text-gray-500">
         {cpcTariff !== null &&
-          `Activating starts charging ₦${cpcTariff.toLocaleString(
+          `Activating starts charging ${getCurrencySymbol()}${cpcTariff.toLocaleString(
             'en-NG'
           )} per verified click out of your prepaid ad wallet.`}
       </Text>

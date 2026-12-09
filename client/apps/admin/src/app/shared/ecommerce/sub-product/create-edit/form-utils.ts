@@ -3,6 +3,7 @@ import { hospitalityProductTypeOptions } from '@/utils/hospitality-product-types
 import { retailProductTypeOptions } from '@/utils/retail-product-types';
 import { SubProductInput } from '@/validators/sub-product.schema';
 import isEmpty from 'lodash/isEmpty';
+import { displayCurrency, getCurrencyCode } from '@/lib/currency';
 
 const VALID_STOCK_STATUSES = ['in_stock', 'low_stock', 'out_of_stock', 'pre_order', 'discontinued'] as const;
 function normalizeStockStatus(v: unknown): typeof VALID_STOCK_STATUSES[number] {
@@ -80,7 +81,7 @@ export const emptySubProductData = {
   sku: '' as const,
   baseSellingPrice: 0,
   costPrice: 0,
-  currency: 'NGN' as const,
+  currency: getCurrencyCode(),
   taxRate: 0,
   marginPercentage: 0,
   markupPercentage: 25,
@@ -236,7 +237,8 @@ export function defaultValues(product?: Partial<SubProductInput>): Partial<SubPr
       lowStockThreshold: product?.subProductData?.lowStockThreshold ?? 10,
       reorderPoint:      product?.subProductData?.reorderPoint      ?? 5,
       reorderQuantity:   product?.subProductData?.reorderQuantity   ?? 50,
-      currency:    product?.subProductData?.currency    ?? 'NGN',
+      // Legacy 'NGN' stamps and empty values load as the tenant's base currency.
+      currency:    displayCurrency(product?.subProductData?.currency),
       sizes: product?.subProductData?.sizes ?? [],
       shipping: {
         ...emptySubProductData.shipping,

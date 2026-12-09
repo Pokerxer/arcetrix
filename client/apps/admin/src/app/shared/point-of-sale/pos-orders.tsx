@@ -25,7 +25,7 @@ import POSNavHeader from '@/app/shared/point-of-sale/pos-nav-header';
 import {
   PiMagnifyingGlass, PiX, PiArrowsClockwise,
   PiCaretLeft, PiCaretRight, PiCaretDown, PiCaretUp,
-  PiShoppingCart, PiCurrencyNgn, PiReceipt, PiTrendUp,
+  PiShoppingCart, PiReceipt, PiTrendUp,
   PiArrowUp, PiArrowDown, PiArrowsDownUp,
   PiPrinter, PiArrowCounterClockwise, PiWarningCircle,
   PiCheckSquare, PiSquare, PiInfo, PiFunnel, PiStack,
@@ -36,6 +36,8 @@ import { printInvoices } from '@/utils/invoice';
 import InvoicePreview from '@/components/InvoicePreview';
 import DateTimeRange from './components/orders-date-range';
 import { GroupItem, SortIcon } from '@/components/list-controls';
+import { getCurrencySymbol } from '@/lib/currency';
+import CurrencyGlyph from '@/components/currency-glyph';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -392,7 +394,7 @@ function OrderDetail({ order, tenant, onClose }: { order: PosOrder; tenant?: POS
   const netAfterReturns = netSales(order);
   const splits   = order.paymentDetails?.splitPayments ?? [];
   const change   = order.paymentDetails?.change ?? 0;
-  const ng       = (v: number) => `₦${v.toLocaleString('en-NG',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
+  const ng       = (v: number) => `${getCurrencySymbol()}${v.toLocaleString('en-NG',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
   const { label: stLabel, cls: stCls } = statusBadge(order);
   const rawLogo  = tenant?.logo;
   const logoSrc  = ((typeof rawLogo==='string'?rawLogo:(rawLogo as any)?.url)?.trim())||'/logo.png';
@@ -1036,7 +1038,7 @@ export default function POSOrders() {
       <div className="shrink-0 grid grid-cols-2 divide-x divide-gray-200 border-b border-gray-200 bg-white sm:grid-cols-3 2xl:grid-cols-6">
         {[
           { label:'Orders',      value:stats.count.toLocaleString(),    icon:<PiShoppingCart className="h-4 w-4"/>,           color:'text-blue-600',    sub:`${stats.voided} voided` },
-          { label:'Gross Sales', value:formatCurrency(stats.grossSales), icon:<PiCurrencyNgn className="h-4 w-4"/>,          color:'text-[#b20202]',   sub:'goods, before returns', red:true },
+          { label:'Gross Sales', value:formatCurrency(stats.grossSales), icon:<CurrencyGlyph className="h-4 w-4"/>,          color:'text-[#b20202]',   sub:'goods, before returns', red:true },
           { label:'Returns',     value:formatCurrency(stats.returns),    icon:<PiArrowCounterClockwise className="h-4 w-4"/>, color:'text-amber-500',   sub:stats.returns>0
               ? `${formatCurrency(stats.cashRefunded)} paid back in cash`
               : 'nothing returned', amber:true },

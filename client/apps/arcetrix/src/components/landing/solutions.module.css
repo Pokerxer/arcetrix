@@ -31,8 +31,8 @@
 }
 
 .jumpCards a:hover {
-  background: var(--ink);
-  border-color: var(--line);
+  background: #fff;
+  border-color: var(--accent);
   transform: translateY(-2px);
 }
 
@@ -44,8 +44,8 @@
   border-radius: 10px;
   display: grid;
   place-items: center;
-  background: var(--accent-text); /* band value #fee2e2 */
-  color: var(--ink);
+  background: var(--accent-lighter);
+  color: var(--accent);
 }
 
 .jumpText { display: grid; gap: 2px; }
@@ -60,7 +60,7 @@
 .jumpCards a:hover .jumpArrow { transform: translateX(3px); }
 
 @media (prefers-reduced-transparency: reduce) {
-  .jumpCards a { background: var(--ink); }
+  .jumpCards a { background: #fff; }
 }
 
 @media (prefers-reduced-motion: reduce) {

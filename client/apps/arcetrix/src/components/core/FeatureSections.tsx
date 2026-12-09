@@ -34,6 +34,7 @@ export function CoreFeatureDirectory() {
         <p className={styles.eyebrow}>Feature directory</p>
         <h2 id="core-modules">See what you can do in Core</h2>
         <p>Explore the workflows, tools and screens your team uses to run the business.</p>
+        <p><Link className={featureStyles.allApps} href="/core/apps/">See all {CORE_MODULES.length} apps on one page<PiArrowUpRight size={16} aria-hidden="true" /></Link></p>
       </header>
       <div className={featureStyles.features}>
         {CORE_GROUPS.map(({ id, eyebrow, title, intro }) => {

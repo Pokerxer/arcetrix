@@ -5,6 +5,7 @@ import type { DocumentModel } from './doc-model';
 import { buildA4Invoice } from './a4-invoice';
 import { buildPOInvoice } from './po-print';
 import { fmtAmt, fmtDate } from './print-shared';
+import { getCurrencyCode } from '@/lib/currency';
 export interface HistoryRefund {
   receiptNumber?: string;
   refundedAt?: string;
@@ -64,14 +65,14 @@ export function buildHistoryDocument(
               .join(' | '),
           },
           { text: String(row.quantity) },
-          { text: fmtAmt(row.unitPrice ?? 0, 'NGN') },
-          { text: fmtAmt(-(row.amount ?? 0), 'NGN') },
+          { text: fmtAmt(row.unitPrice ?? 0, getCurrencyCode()) },
+          { text: fmtAmt(-(row.amount ?? 0), getCurrencyCode()) },
         ]),
       },
       totals: [
         {
           label: 'Credit total',
-          value: fmtAmt(-(refund?.totalRefunded ?? 0), 'NGN'),
+          value: fmtAmt(-(refund?.totalRefunded ?? 0), getCurrencyCode()),
           variant: 'grand',
         },
       ],

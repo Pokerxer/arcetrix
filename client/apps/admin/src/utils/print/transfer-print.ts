@@ -11,6 +11,7 @@ import {
   warehouseStreetLine,
 } from './print-shared';
 import type { DocumentModel, DocCell, DocPartyBox } from './doc-model';
+import { getCurrencyCode } from '@/lib/currency';
 
 // Same box shape as the PO's Buyer box: a populated warehouse ref prints its
 // address/contact lines; bare ids collapse to their string form.
@@ -30,7 +31,7 @@ const nameOf = (u?: { name?: string } | null) => u?.name ?? undefined;
 
 export function buildTransferInvoice(transfer: StockTransfer, companyName: string): DocumentModel {
   const summary = transferReturnSummary(transfer);
-  const currency = transfer.currency || 'NGN';
+  const currency = transfer.currency || getCurrencyCode();
   // The source warehouse supplies the transfer and owns the document header;
   // the destination remains the buying entity in the parties section.
   const src = typeof transfer.sourceWarehouse === 'object' ? transfer.sourceWarehouse : null;

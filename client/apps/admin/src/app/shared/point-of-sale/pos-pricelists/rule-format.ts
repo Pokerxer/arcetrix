@@ -1,8 +1,9 @@
 // Pure formatting/description helpers for POS pricelist rules — unit tested.
 import { refName, type PricelistRule } from './types';
+import { getCurrencySymbol } from '@/lib/currency';
 
 export const fmt = (n: unknown): string =>
-  `₦${Number(n || 0).toLocaleString('en-NG', {
+  `${getCurrencySymbol()}${Number(n || 0).toLocaleString('en-NG', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
@@ -25,7 +26,7 @@ export function buildBundleName(
   discount: number
 ): string {
   return `Buy ${quantity}+ · ${
-    discountType === 'fixed' ? `₦${discount}` : `${discount}%`
+    discountType === 'fixed' ? `${getCurrencySymbol()}${discount}` : `${discount}%`
   } off`;
 }
 
@@ -61,7 +62,7 @@ export function ruleDescription(rule: PricelistRule): string {
       } × (1 + ${rule.markupPercentage || 0}% markup)`;
     case 'discount':
       return rule.discountType === 'fixed'
-        ? `-₦${Number(rule.discountAmount || 0).toFixed(2)} off selling price`
+        ? `-${getCurrencySymbol()}${Number(rule.discountAmount || 0).toFixed(2)} off selling price`
         : `${rule.discountPercentage || 0}% off selling price`;
     case 'flash_sale': {
       const qty =
@@ -79,14 +80,14 @@ export function ruleDescription(rule: PricelistRule): string {
       } else if (rule.bundleDiscountType === 'no_discount')
         desc = `Buy ${qty}+ → No discount (base price)`;
       else if (rule.bundleDiscountType === 'fixed')
-        desc = `Buy ${qty}+ → -₦${Number(rule.bundleDiscount || 0).toFixed(0)} per unit`;
+        desc = `Buy ${qty}+ → -${getCurrencySymbol()}${Number(rule.bundleDiscount || 0).toFixed(0)} per unit`;
       else desc = `Buy ${qty}+ → ${rule.bundleDiscount || 0}% off`;
       return withBundleTarget(desc, rule);
     }
     case 'cart_threshold': {
       const thresh = fmt(rule.thresholdAmount || 0);
       return rule.discountType === 'fixed'
-        ? `Spend ${thresh}+ → -₦${Number(rule.discountAmount || 0).toFixed(0)} off cart`
+        ? `Spend ${thresh}+ → -${getCurrencySymbol()}${Number(rule.discountAmount || 0).toFixed(0)} off cart`
         : `Spend ${thresh}+ → ${rule.discountPercentage || 0}% off cart`;
     }
     default:

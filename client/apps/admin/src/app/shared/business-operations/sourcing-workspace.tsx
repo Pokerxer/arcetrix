@@ -80,6 +80,7 @@ import {
   primary,
   Status,
 } from './ui';
+import { getCurrencySymbol } from '@/lib/currency';
 
 const editableStages = [
   'submitted',
@@ -301,7 +302,7 @@ export default function SourcingWorkspace({
           )}
           {request && !!productLines?.length && (
             <label className="flex items-center gap-2 text-sm text-gray-600">
-              Delivery fee (₦)
+              Delivery fee ({getCurrencySymbol()})
               <input
                 type="number"
                 inputMode="decimal"
@@ -1327,7 +1328,7 @@ function LineEditor({
         </LineCell>
         {editable &&
         (!allocated || rows.every((row) => row.saved?.manualCost)) ? (
-          <LineCell title="Platform Cost (₦)" htmlFor={`cost-${line.itemId}`}>
+          <LineCell title={`Platform Cost (${getCurrencySymbol()})`} htmlFor={`cost-${line.itemId}`}>
             <input
               id={`cost-${line.itemId}`}
               className={lineInput}
@@ -1376,7 +1377,7 @@ function LineEditor({
           </LineCell>
         )}
         {editable ? (
-          <LineCell title="Unit Price (₦)" htmlFor={`price-${line.itemId}`}>
+          <LineCell title={`Unit Price (${getCurrencySymbol()})`} htmlFor={`price-${line.itemId}`}>
             <input
               id={`price-${line.itemId}`}
               className={lineInput}

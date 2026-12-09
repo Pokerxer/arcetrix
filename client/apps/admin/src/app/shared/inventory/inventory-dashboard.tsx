@@ -39,10 +39,11 @@ import OperationsGrid from './inventory-dashboard-operations';
 import DashboardPanels from './inventory-dashboard-panels';
 import InventoryHeader, { ErrorBanner } from './inventory-dashboard-header';
 import { flatRowSizeLabel } from '@/utils/size-variant-label';
+import { getCurrencyCode, getCurrencyLocale } from '@/lib/currency';
 
-const ngn = new Intl.NumberFormat('en-NG', {
+const ngn = new Intl.NumberFormat(getCurrencyLocale(), {
   style: 'currency',
-  currency: 'NGN',
+  currency: getCurrencyCode(),
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });

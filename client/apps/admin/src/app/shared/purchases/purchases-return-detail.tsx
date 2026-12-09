@@ -28,6 +28,7 @@ import type { VendorReturn } from '@/services/vendorReturn.service';
 import { STATUS_BADGE, returnStatusLabel } from './types';
 import { fmtCur } from './purchases-analytics-helpers';
 import { printReturnInvoice } from '@/utils/purchaseInvoice';
+import { getCurrencyCode } from '@/lib/currency';
 
 const CONDITION_BADGE: Record<string, string> = {
   damaged: 'bg-red-100 text-red-700',
@@ -305,7 +306,7 @@ export default function PurchasesReturnDetail({ id }: { id: string }) {
 
   const total = ret.totalAmount ?? ret.items.reduce((s, i) => s + i.amount, 0);
   const totalQty = ret.items.reduce((s, i) => s + i.quantity, 0);
-  const cur = ret.currency ?? 'NGN';
+  const cur = ret.currency ?? getCurrencyCode();
 
   const timelineSteps = [
     {

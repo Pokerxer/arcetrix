@@ -80,7 +80,8 @@ async function recordVendorRefund({ id, tenantId, userId, data }, deps = {}) {
     }
     doc.refunds = [...(doc.refunds || []), refund];
     await doc.save({ session });
-    if (!doc.currency || doc.currency === 'NGN') {
+    if (require('../constants/currencies').isBaseCurrency(doc.currency,
+      await require('../plugins/tenantCurrencyDefault').tenantCurrency(tenantId))) {
       await journal({ tenantId, date: refund.date, lines: refundLines(doc, refund, previous),
         source: 'vendor_return', refDoc: refund._id, refDocType: 'VendorReturnRefund',
         entryType: 'refund', memo: `Refund ${doc.returnNumber}: ${clean.reference || clean.method}`,

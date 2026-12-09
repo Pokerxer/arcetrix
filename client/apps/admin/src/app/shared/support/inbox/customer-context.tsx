@@ -17,16 +17,17 @@ import { Text, Title } from 'rizzui';
 import { InboxErrorState } from './inbox-state-views';
 import { useCustomerContext } from './use-mail';
 import type { CustomerOrder } from './types';
+import { getCurrencyCode, getCurrencyLocale } from '@/lib/currency';
 
 /**
  * Naira, matching the orders module's own formatter. `en-NG` with no decimals:
  * every price in this system is a whole number of naira, and "₦125,400.00" in a
  * dense side panel is noise.
  */
-function formatMoney(amount: number, currency = 'NGN') {
-  return new Intl.NumberFormat('en-NG', {
+function formatMoney(amount: number, currency = getCurrencyCode()) {
+  return new Intl.NumberFormat(getCurrencyLocale(), {
     style: 'currency',
-    currency: currency || 'NGN',
+    currency: currency || getCurrencyCode(),
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   }).format(Number.isFinite(amount) ? amount : 0);

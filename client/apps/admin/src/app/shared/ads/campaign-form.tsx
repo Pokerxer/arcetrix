@@ -28,6 +28,7 @@ import PairingProductPicker, {
 import FormSection from './form-section';
 import CampaignBudgetFields from './campaign-budget-fields';
 import CampaignSavedPanel from './campaign-saved-panel';
+import { getCurrencySymbol } from '@/lib/currency-ngn';
 
 const SURFACE_OPTIONS: { value: AdSurface; label: string; hint: string }[] = [
   { value: 'pdp', label: 'Product page (PDP)', hint: 'Sponsored slot in the product rails' },
@@ -255,7 +256,7 @@ export default function CampaignForm() {
             <span className="text-xs text-gray-400">
               {surfaces.length} surface{surfaces.length !== 1 ? 's' : ''}
               {tariff !== null
-                ? ` · ₦${tariff.toLocaleString('en-NG')} per click`
+                ? ` · ${getCurrencySymbol()}${tariff.toLocaleString('en-NG')} per click`
                 : ''}
             </span>
           </div>

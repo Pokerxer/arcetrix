@@ -20,6 +20,7 @@ import {
   ProductDetailsInput,
   productDetailsSchema,
 } from '@/validators/product-details.schema';
+import { displayCurrency, getCurrencyCode, getCurrencyLocale } from '@/lib/currency';
 
 export default function ProductDetailsSummery({
   product,
@@ -136,13 +137,13 @@ const formatPrice = (value: number | undefined | null, currency: string) => {
     return null;
   }
   try {
-    return new Intl.NumberFormat('en-NG', {
+    return new Intl.NumberFormat(getCurrencyLocale(), {
       style: 'currency',
-      currency: currency || 'NGN',
+      currency: displayCurrency(currency || getCurrencyCode()),
       maximumFractionDigits: 0,
     }).format(Number(value));
   } catch {
-    return `${currency || 'NGN'} ${Number(value).toLocaleString()}`;
+    return `${currency || getCurrencyCode()} ${Number(value).toLocaleString()}`;
   }
 };
 

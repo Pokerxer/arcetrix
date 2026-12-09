@@ -6,6 +6,7 @@ import type {
   OpenBill,
   PaymentSide,
 } from '@/services/arAp.service';
+import { getCurrencyCode } from '@/lib/currency';
 export type AccountingDocument = OpenInvoice | OpenBill;
 export function documentView(doc: AccountingDocument, side: PaymentSide) {
   const invoice = doc as OpenInvoice;
@@ -93,17 +94,17 @@ export function documentCsv(docs: AccountingDocument[], side: PaymentSide) {
     'Issued',
     'Due date',
     'Status',
-    'Total (NGN)',
-    'Paid (NGN)',
-    'Credited (NGN)',
-    'Outstanding (NGN)',
+    `Total (${getCurrencyCode()})`,
+    `Paid (${getCurrencyCode()})`,
+    `Credited (${getCurrencyCode()})`,
+    `Outstanding (${getCurrencyCode()})`,
     ...(side === 'customer'
       ? [
           'Source',
           'Return status',
           'Returned units',
-          'Verified refunds (NGN)',
-          'Posted credit notes (NGN)',
+          `Verified refunds (${getCurrencyCode()})`,
+          `Posted credit notes (${getCurrencyCode()})`,
         ]
       : []),
   ];

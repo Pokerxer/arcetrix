@@ -19,6 +19,7 @@ import {
   type CatalogProduct,
 } from './sales-catalog-pricing';
 import type { ProductLineSelection } from './product-line-search';
+import { getCurrencyCode } from '@/lib/currency';
 export type { CatalogProduct, CatalogSize } from './sales-catalog-pricing';
 
 export interface SalesCatalogCardProps {
@@ -95,7 +96,7 @@ function Quantity({
 export default function SalesCatalogCard({
   product,
   pricelist,
-  currency = 'NGN',
+  currency = getCurrencyCode(),
   quantity = 0,
   sizeQuantities = {},
   onAdd,

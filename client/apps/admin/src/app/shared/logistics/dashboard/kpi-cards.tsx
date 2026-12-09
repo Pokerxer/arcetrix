@@ -4,7 +4,6 @@ import cn from '@core/utils/class-names';
 import { Text, Title } from 'rizzui';
 import {
   PiClockCountdownDuotone,
-  PiCurrencyNgnDuotone,
   PiPackageDuotone,
   PiTruckDuotone,
   PiWarningDuotone,
@@ -12,6 +11,7 @@ import {
 } from 'react-icons/pi';
 import { durationFromHours, naira } from '../format';
 import type { DashboardData } from '../types';
+import CurrencyGlyph from '@/components/currency-glyph';
 
 interface KpiCardsProps {
   data: DashboardData | null;
@@ -71,7 +71,7 @@ export default function KpiCards({ data, loading, className }: KpiCardsProps) {
       title: 'Cash with riders',
       value: kpis ? naira(kpis.codOutstanding) : '—',
       hint: 'Collected, not settled',
-      icon: <PiCurrencyNgnDuotone className="h-6 w-6" />,
+      icon: <CurrencyGlyph className="h-6 w-6" />,
       tone: kpis && kpis.codOutstanding > 0 ? 'text-orange' : 'text-gray-500',
     },
   ];

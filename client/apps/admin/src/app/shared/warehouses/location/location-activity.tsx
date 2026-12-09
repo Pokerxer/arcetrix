@@ -10,12 +10,13 @@ import { routes } from '@/config/routes';
 import { stockTransferService } from '@/services/stockTransfer.service';
 import { purchaseOrderService } from '@/services/purchaseOrder.service';
 import type { LocationRegister } from '@/services/location-summary.service';
+import { getCurrencySymbol } from '@/lib/currency';
 
 type Kind = 'transfers' | 'purchases' | 'sales';
 type Row = { id: string; href: string; number: string; detail: string; status?: string; amount?: number; date?: string };
 
 const LIMIT = 20;
-const naira = (value: number) => `₦${value.toLocaleString('en-NG', { maximumFractionDigits: 2 })}`;
+const naira = (value: number) => `${getCurrencySymbol()}${value.toLocaleString('en-NG', { maximumFractionDigits: 2 })}`;
 const refName = (ref: unknown) => (typeof ref === 'object' && ref && 'name' in ref ? String((ref as { name: string }).name) : '—');
 const refId = (ref: unknown) => (typeof ref === 'object' && ref && '_id' in ref ? String((ref as { _id: string })._id) : String(ref));
 

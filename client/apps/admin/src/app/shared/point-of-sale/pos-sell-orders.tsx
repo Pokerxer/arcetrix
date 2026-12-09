@@ -37,10 +37,10 @@ import {
   PiPrinter,
   PiReceipt,
   PiShoppingCart,
-  PiCurrencyNgn,
   PiWarningCircle,
 } from 'react-icons/pi';
 import toast from 'react-hot-toast';
+import CurrencyGlyph from '@/components/currency-glyph';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface OrderItem {
@@ -397,7 +397,7 @@ function SessionSummaryStrip({ orders }: { orders: SellOrder[] }) {
       </div>
 
       <div className="flex shrink-0 items-center gap-2 rounded-lg bg-[#b20202]/5 px-3 py-1.5">
-        <PiCurrencyNgn className="h-3.5 w-3.5 text-[#b20202]/70" />
+        <CurrencyGlyph className="h-3.5 w-3.5 text-[#b20202]/70" />
         <div>
           <p className="text-[9px] font-semibold uppercase tracking-widest text-[#b20202]/60">
             Revenue

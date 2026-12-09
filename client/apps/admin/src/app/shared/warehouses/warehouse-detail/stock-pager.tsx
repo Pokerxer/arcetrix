@@ -39,7 +39,8 @@ export default function StockPager({
         <b className="tabular-nums text-gray-800">
           {from.toLocaleString()}–{to.toLocaleString()}
         </b>{' '}
-        of <b className="tabular-nums text-gray-800">{total.toLocaleString()}</b>
+        of{' '}
+        <b className="tabular-nums text-gray-800">{total.toLocaleString()}</b>
       </span>
 
       <label className="inline-flex items-center gap-2 text-gray-500">

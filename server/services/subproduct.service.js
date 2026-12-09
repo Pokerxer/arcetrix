@@ -1255,7 +1255,7 @@ const createSubProduct = async (data, tenantId, user) => {
       })
       .populate({
         path: 'sizes',
-        select: 'size displayName unitType sellingPrice costPrice unitsPerPack sellingPriceMarkupOverridePct commissionPriceOverride packCommissionPriceOverride platformMarkupOverridePct packPlatformMarkupOverridePct stock availability markupPercentage roundUp saleDiscountPercentage salePrice compareAtPrice wholesalePrice sku barcode volumeMl weightGrams lowStockThreshold reorderPoint reorderQuantity isDefault isOnSale rank',
+        select: 'size displayName unitType colorName colorHexCode optionName image imageScope sellingPrice costPrice unitsPerPack sellingPriceMarkupOverridePct commissionPriceOverride packCommissionPriceOverride platformMarkupOverridePct packPlatformMarkupOverridePct stock availability markupPercentage roundUp saleDiscountPercentage salePrice compareAtPrice wholesalePrice sku barcode volumeMl weightGrams lowStockThreshold reorderPoint reorderQuantity isDefault isOnSale rank',
       })
       .populate({
         path: 'vendor',
@@ -1351,7 +1351,7 @@ const getSubProduct = async (subProductId, tenantId, options = {}) => {
     },
     {
       path: 'sizes',
-      select: 'size displayName sizeCategory unitType colorName optionName image imageScope dimensions shelfLifeDays venueServing servingSchemaVersion minOrderQuantity sellingPrice costPrice unitsPerPack sellingPriceMarkupOverridePct commissionPriceOverride packCommissionPriceOverride platformMarkupOverridePct packPlatformMarkupOverridePct markupPercentage roundUp saleDiscountPercentage salePrice compareAtPrice wholesalePrice currency stock reservedStock availableStock lowStockThreshold reorderLevel reorderQuantity availability sku barcode archivedBarcode packaging weightGrams volumeMl servingsPerUnit discountValue discountType discountStart discountEnd isDefault isOnSale rank totalSold',
+      select: 'size displayName sizeCategory unitType colorName colorHexCode optionName image imageScope dimensions shelfLifeDays venueServing servingSchemaVersion minOrderQuantity sellingPrice costPrice unitsPerPack sellingPriceMarkupOverridePct commissionPriceOverride packCommissionPriceOverride platformMarkupOverridePct packPlatformMarkupOverridePct markupPercentage roundUp saleDiscountPercentage salePrice compareAtPrice wholesalePrice currency stock reservedStock availableStock lowStockThreshold reorderLevel reorderQuantity availability sku barcode archivedBarcode packaging weightGrams volumeMl servingsPerUnit discountValue discountType discountStart discountEnd isDefault isOnSale rank totalSold',
     },
     {
       path: 'vendor',
@@ -1680,7 +1680,7 @@ const updateSubProduct = async (subProductId, updateData, tenantId, user = null)
   }
 
   if (data.currency !== undefined) {
-    const validCurrencies = ['NGN', 'USD', 'EUR', 'GBP'];
+    const validCurrencies = require('../constants/currencies').CURRENCY_CODES;
     if (!validCurrencies.includes(data.currency)) {
       throw new ValidationError('Invalid currency');
     }

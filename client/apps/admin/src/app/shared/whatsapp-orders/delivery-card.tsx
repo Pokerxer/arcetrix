@@ -5,6 +5,7 @@ import * as Icon from 'react-icons/pi';
 import AddressAutocomplete from '@core/components/google-map/delivery-address-autocomplete';
 import LocationPickerMap from '@core/components/google-map/delivery-location-map';
 import type useDeliveryQuote from './use-delivery-quote';
+import { getCurrencySymbol } from '@/lib/currency-ngn';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
 
@@ -267,7 +268,7 @@ export default function DeliveryCard({
               'Delivery quote unavailable.'
             ) : quote.baseFee !== null ? (
               <>
-                Calculated ₦{quote.baseFee.toLocaleString()} ·{' '}
+                Calculated {getCurrencySymbol()}{quote.baseFee.toLocaleString()} ·{' '}
                 {quote.info?.source === 'google'
                   ? quote.info.distanceKm == null
                     ? 'Road distance rate'
@@ -289,7 +290,7 @@ export default function DeliveryCard({
           )}
           {value.feeOverride !== undefined && (
             <label className="flex max-w-xs flex-col gap-1 text-xs font-medium text-gray-700">
-              Manual delivery fee (₦)
+              Manual delivery fee ({getCurrencySymbol()})
               <input
                 type="number"
                 min={0}

@@ -16,7 +16,6 @@ import {
   PiWarningCircle,
   PiToggleLeft,
   PiToggleRight,
-  PiCurrencyNgn,
   PiListPlus,
   PiMinus,
   PiMagnifyingGlass,
@@ -27,6 +26,8 @@ import {
 } from 'react-icons/pi';
 import { formatCurrency } from '@/app/shared/point-of-sale/utils';
 import POSNavHeader from '@/app/shared/point-of-sale/pos-nav-header';
+import { getCurrencySymbol } from '@/lib/currency';
+import CurrencyGlyph from '@/components/currency-glyph';
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
@@ -1357,10 +1358,10 @@ function ComboModal({
                     {priceMode === 'fixed' && (
                       <div className="min-w-[130px] flex-1">
                         <label className="mb-1.5 block text-[11px] font-semibold text-gray-500">
-                          Price (₦)
+                          Price ({getCurrencySymbol()})
                         </label>
                         <div className="relative">
-                          <PiCurrencyNgn className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                          <CurrencyGlyph className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
                           <input
                             type="number"
                             min={0}

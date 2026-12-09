@@ -22,6 +22,7 @@ import toast from 'react-hot-toast';
 import type { BannerFormData } from '@/types/banner.types';
 import { bannerService } from '@/services/banner.service';
 import { CollapsibleSection } from './form-fields';
+import { getCurrencySymbol } from '@/lib/currency';
 
 const STOREFRONT = (
   process.env.NEXT_PUBLIC_PLATFORM_URL || 'https://drinksharbour.com'
@@ -171,7 +172,7 @@ export function PromotionSeoSection({
 
         <Input
           label="Page headline"
-          placeholder="e.g. Spend ₦1.5M, get a Johnnie Walker Blue Label free"
+          placeholder={`e.g. Spend ${getCurrencySymbol()}1.5M, get a Johnnie Walker Blue Label free`}
           value={pageTitle}
           maxLength={100}
           onChange={(e) => set('pageTitle', e.target.value)}

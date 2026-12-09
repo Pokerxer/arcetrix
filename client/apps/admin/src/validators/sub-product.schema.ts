@@ -1,6 +1,7 @@
 import { MIN_TENANT_LABEL_SCORE } from '@/utils/name-similarity';
 import { z } from 'zod';
 import { resolveSubProductPricing } from '@/utils/sub-product-pricing';
+import { getCurrencyCode } from '@/lib/currency';
 
 // Helper to convert empty strings to null for optional number fields
 const optionalNumber = z.preprocess(
@@ -50,7 +51,7 @@ export const sizeOptionSchema = z.object({
   compareAtPrice: optionalNumber,
   costPrice: optionalNumber,
   wholesalePrice: optionalNumber,
-  currency: z.string().default('NGN'),
+  currency: z.string().default(getCurrencyCode()),
   markupPercentage: z.preprocess(
     (val) => (val === '' || val === null || val === undefined) ? 25 : Number(val),
     z.number().min(0).max(500).default(25)
@@ -93,20 +94,22 @@ export const sizeOptionSchema = z.object({
   sku: z.string().optional(),
   barcode: z.string().optional(),
   // Non-beverage color variants (server/models/Size.js). colorName keeps the
-  // user's spelling verbatim; colorHexCode must be a complete #RRGGBB value —
-  // incomplete/half-typed input is treated as "not set" rather than blocking
-  // the save (the swatch + text input make a full value trivial to enter).
+  // user's spelling verbatim. An emptied field is sent as '' / null so the
+  // server CLEARS it — `undefined` would be dropped from the JSON and the
+  // server would keep the old value (the "my edit didn't save" bug).
+  // colorHexCode: a complete #RRGGBB is uppercased; empty or half-typed is
+  // sent as null (cleared) — the row shows that warning before saving.
   colorName: z.preprocess(
-    (val) => {
-      if (typeof val !== 'string') return val ?? undefined;
-      const trimmed = val.trim();
-      return trimmed === '' ? undefined : trimmed;
-    },
-    z.string().max(60).optional()
+    (val) => (typeof val === 'string' ? val.trim() : val == null ? '' : val),
+    z.string().max(60)
   ),
   colorHexCode: z.preprocess(
-    (val) => (typeof val === 'string' && /^#?[0-9a-fA-F]{6}$/.test(val.trim()) ? val.trim().toUpperCase() : undefined),
-    z.string().optional()
+    (val) => {
+      if (typeof val !== 'string') return null;
+      const hex = val.trim().replace(/^#/, '');
+      return /^[0-9a-fA-F]{6}$/.test(hex) ? `#${hex.toUpperCase()}` : null;
+    },
+    z.string().nullable()
   ),
   packaging: z.string().optional(),
   minOrderQuantity: optionalPositiveNumber,
@@ -171,7 +174,7 @@ const subProductDataSchema = z.object({
   sku: z.string().optional(),
   baseSellingPrice: optionalPositiveNumber,
   costPrice: optionalPositiveNumber,
-  currency: z.string().default('NGN'),
+  currency: z.string().default(getCurrencyCode()),
   taxRate: z.preprocess(
     (val) => (val === '' || val === null || val === undefined) ? 0 : Number(val),
     z.number().min(0).max(100).default(0)

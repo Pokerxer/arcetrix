@@ -1,7 +1,8 @@
 'use client';
 import React from 'react';
+import { getCurrencyCode, getCurrencyLocale } from '@/lib/currency-ngn';
 const fmtNgn = (n: number) =>
-  new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', minimumFractionDigits: 0 }).format(n);
+  new Intl.NumberFormat(getCurrencyLocale(), { style: 'currency', currency: getCurrencyCode(), minimumFractionDigits: 0 }).format(n);
 
 export default function BuilderReviewPanel({ customerName, customerPhone, productCount, unitCount, subtotal, shippingFee, total, deliverySummary }: {
   customerName: string; customerPhone: string; productCount: number; unitCount: number;

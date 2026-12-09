@@ -23,6 +23,7 @@ import {
   MetricBox,
   usePrefersReducedMotion,
 } from './widget-parts';
+import { getCurrencySymbol } from '@/lib/currency';
 
 const FALLBACK = Array.from({ length: 12 }, (_, i) => ({
   month: [
@@ -206,9 +207,9 @@ export default function TenantRevenueWidget({
                       axisLine={false}
                       tickLine={false}
                       width={46}
-                      tick={<CustomYAxisTick prefix="₦" />}
+                      tick={<CustomYAxisTick prefix={getCurrencySymbol()} />}
                     />
-                    <Tooltip content={<CustomTooltip prefix="₦" />} />
+                    <Tooltip content={<CustomTooltip prefix={getCurrencySymbol()} />} />
                     <Area
                       type="monotone"
                       dataKey="totalSales"

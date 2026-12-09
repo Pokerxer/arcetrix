@@ -19,10 +19,11 @@ import {
 } from './inventory-stock-history';
 import { movementCost } from './inventory-movement-view';
 import { fmtAmt } from '@/utils/print/print-shared';
+import { getCurrencyCode } from '@/lib/currency';
 export type MovementInfoRow = { label: string; value: string; href?: string };
 const known = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
-export const movementMoney = (value: unknown) => (known(value) ? fmtAmt(value, 'NGN') : '—');
+export const movementMoney = (value: unknown) => (known(value) ? fmtAmt(value, getCurrencyCode()) : '—');
 export function movementDetails(move: InventoryMovement) {
   const warehouse = (label: string, value: InventoryMovement['warehouse']): MovementInfoRow => ({
     label,

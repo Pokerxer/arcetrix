@@ -1,3 +1,4 @@
+import { getCurrencyCode, isBaseCurrency } from '@/lib/currency';
 export interface InvoiceProductLine {
   lineType: string;
   subProductId?: string;
@@ -9,7 +10,7 @@ export function invoiceReadiness(
   lines: InvoiceProductLine[],
   total: number,
   dueDate: string,
-  currency = 'NGN'
+  currency = getCurrencyCode()
 ) {
   const products = lines.filter(
     (line) => line.lineType === 'product' && line.subProductId
@@ -42,8 +43,8 @@ export function invoiceReadiness(
   }
   const issueError =
     saveError ||
-    (currency !== 'NGN'
-      ? 'Invoices can only be issued in NGN.'
+    (!isBaseCurrency(currency)
+      ? `Invoices can only be issued in ${getCurrencyCode()}.`
       : !Number.isFinite(total) || total <= 0
         ? 'The invoice must have a positive total before it can be issued.'
         : '');

@@ -66,6 +66,7 @@ import {
 } from '@/utils/transformers/subProduct.transformer';
 import { defaultValues, formParts } from './form-utils';
 import { ValidationSummary } from '@/components/validation-summary';
+import { getCurrencyCode } from '@/lib/currency';
 
 const ProductHistoryPanel = dynamic(() => import('./ProductHistoryPanel'), { ssr: false });
 
@@ -1209,7 +1210,7 @@ function SubProductForm({
               // Price = the size price(s) when the form carries priced size
               // rows (range across sizes); base price only as fallback.
               ...resolveToolbarPrice(watch('subProductData')),
-              currency: watch('subProductData.currency') || 'NGN',
+              currency: watch('subProductData.currency') || getCurrencyCode(),
               purchased: statPurchased,
               sold: statSold,
               onHistory: setHistoryPanel,

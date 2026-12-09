@@ -10,6 +10,7 @@ import { isBeverageProductType } from '@/utils/product-types';
 //   visibility[], lastSoldRange, lastRestockRange.
 
 import type { FilterConfig } from './components/AdvancedFilters';
+import { symbolFor } from '@/lib/currency';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -98,7 +99,8 @@ export type GridSortKey =
   | 'stock_desc'
   | 'best_selling';
 
-export type GroupKey = 'product_type' | 'category' | 'brand' | 'status' | 'stock_level';
+export type GroupKey =
+  'product_type' | 'category' | 'brand' | 'status' | 'stock_level';
 
 /** Structural subset of SPSearchChip (OdooSearchPanel) — keeps this module UI-free. */
 export interface SearchChip {
@@ -127,15 +129,11 @@ export const LOW_STOCK_THRESHOLD = 10;
 /** Default reorder point used by needs_reorder filters when none is set. */
 export const DEFAULT_REORDER_POINT = 5;
 
-export const CURRENCY_SYMBOLS: Record<string, string> = {
-  NGN: '₦',
-  USD: '$',
-  EUR: '€',
-  GBP: '£',
-  ZAR: 'R',
-  KES: 'KSh',
-  GHS: '₵',
-};
+export const CURRENCY_SYMBOLS: Record<string, string> = new Proxy(
+  {},
+  // Any code → its symbol; base-currency codes (incl. legacy NGN) → the tenant's.
+  { get: (_t, key) => (typeof key === 'string' ? symbolFor(key) : undefined) }
+);
 
 export function currencySymbol(code?: string): string {
   if (!code) return '';
@@ -143,7 +141,10 @@ export function currencySymbol(code?: string): string {
 }
 
 /** Gross margin % of a selling/cost pair (0 when the price is not positive). */
-export function marginPercentage(sellingPrice: number, costPrice: number): number {
+export function marginPercentage(
+  sellingPrice: number,
+  costPrice: number
+): number {
   if (!sellingPrice || sellingPrice <= 0) return 0;
   return ((sellingPrice - (costPrice || 0)) / sellingPrice) * 100;
 }
@@ -154,7 +155,9 @@ export function effectivePrice(p: SubProductListItem): number {
 }
 
 /** Low-stock check honouring an explicit threshold when provided. */
-export function isLowStock(p: Pick<SubProductListItem, 'totalStock' | 'lowStockThreshold'>): boolean {
+export function isLowStock(
+  p: Pick<SubProductListItem, 'totalStock' | 'lowStockThreshold'>
+): boolean {
   const stock = p.totalStock ?? 0;
   return stock > 0 && stock <= (p.lowStockThreshold ?? LOW_STOCK_THRESHOLD);
 }
@@ -197,7 +200,8 @@ export const initialFilters: FilterConfig = {
 type Range2 = [number, number];
 
 const rangeActive = ([min, max]: Range2) => min > 0 || max > 0;
-const dateRangeActive = (r: { from: string; to: string }) => Boolean(r.from || r.to);
+const dateRangeActive = (r: { from: string; to: string }) =>
+  Boolean(r.from || r.to);
 
 export function activeFilterCount(af: FilterConfig): number {
   let count = 0;
@@ -275,10 +279,15 @@ function triState(value: boolean | null, actual: unknown): boolean {
   return value ? Boolean(actual) : !actual;
 }
 
-type LabelFields = Pick<SubProductListItem, 'tenantLabel' | 'tenantLabelProduct' | 'product'>;
+type LabelFields = Pick<
+  SubProductListItem,
+  'tenantLabel' | 'tenantLabelProduct' | 'product'
+>;
 
 const refId = (ref: unknown): string =>
-  ref && typeof ref === 'object' ? String((ref as { _id?: unknown })._id ?? '') : String(ref ?? '');
+  ref && typeof ref === 'object'
+    ? String((ref as { _id?: unknown })._id ?? '')
+    : String(ref ?? '');
 
 /**
  * A label was written for one product. If the listing now points at another
@@ -287,7 +296,8 @@ const refId = (ref: unknown): string =>
  * treated as written for the current product.
  */
 export function isTenantLabelStale(p: LabelFields): boolean {
-  if (!p.tenantLabel?.trim() || !p.tenantLabelProduct || !p.product) return false;
+  if (!p.tenantLabel?.trim() || !p.tenantLabelProduct || !p.product)
+    return false;
   return refId(p.tenantLabelProduct) !== refId(p.product);
 }
 
@@ -324,7 +334,11 @@ function matchesChip(p: SubProductListItem, chip: SearchChip): boolean {
 
   switch (chip.field) {
     case 'product':
-      return matchesAny(p.tenantLabel) || matchesAny(p.product?.name) || matchesAny(p.sku);
+      return (
+        matchesAny(p.tenantLabel) ||
+        matchesAny(p.product?.name) ||
+        matchesAny(p.sku)
+      );
     case 'category':
     case 'pos_category':
       return matchesAny(p.product?.category?.name);
@@ -336,7 +350,9 @@ function matchesChip(p: SubProductListItem, chip: SearchChip): boolean {
     case 'attributes':
       return (
         matchesAny(p.sku) ||
-        p.sizes?.some((s: SizeVariant) => matchesAny(s.displayName || s.size)) ||
+        p.sizes?.some((s: SizeVariant) =>
+          matchesAny(s.displayName || s.size)
+        ) ||
         false
       );
     default:
@@ -378,7 +394,10 @@ function matchesQuickFilter(p: SubProductListItem, key: string): boolean {
   }
 }
 
-function matchesVisibilityFacet(p: SubProductListItem, values: string[]): boolean {
+function matchesVisibilityFacet(
+  p: SubProductListItem,
+  values: string[]
+): boolean {
   return values.some((v) => {
     switch (v) {
       case 'published':
@@ -426,7 +445,10 @@ function matchesStockStatusFacet(
   });
 }
 
-function matchesAdvancedFilters(p: SubProductListItem, f: FilterConfig): boolean {
+function matchesAdvancedFilters(
+  p: SubProductListItem,
+  f: FilterConfig
+): boolean {
   if (f.status.length > 0 && !f.status.includes(p.status)) return false;
 
   if (f.stockStatus.length > 0 && !matchesStockStatusFacet(p, f.stockStatus))
@@ -437,10 +459,12 @@ function matchesAdvancedFilters(p: SubProductListItem, f: FilterConfig): boolean
 
   if (f.beverageTypes.length > 0) {
     const t = p.product?.type?.toLowerCase() || '';
-    if (!f.beverageTypes.some((bt) => t.includes(bt.toLowerCase()))) return false;
+    if (!f.beverageTypes.some((bt) => t.includes(bt.toLowerCase())))
+      return false;
   }
 
-  if (f.isAlcoholic !== null && !isBeverageProductType(p.product?.type)) return false;
+  if (f.isAlcoholic !== null && !isBeverageProductType(p.product?.type))
+    return false;
   if (!triState(f.isAlcoholic, p.product?.isAlcoholic)) return false;
 
   if (
@@ -467,25 +491,42 @@ function matchesAdvancedFilters(p: SubProductListItem, f: FilterConfig): boolean
   )
     return false;
 
-  if (rangeActive(f.priceRange) && !inRange(p.baseSellingPrice || 0, f.priceRange))
+  if (
+    rangeActive(f.priceRange) &&
+    !inRange(p.baseSellingPrice || 0, f.priceRange)
+  )
     return false;
-  if (rangeActive(f.marginRange) &&
-    !inRange(marginPercentage(p.baseSellingPrice || 0, p.costPrice || 0), f.marginRange))
+  if (
+    rangeActive(f.marginRange) &&
+    !inRange(
+      marginPercentage(p.baseSellingPrice || 0, p.costPrice || 0),
+      f.marginRange
+    )
+  )
     return false;
   if (rangeActive(f.stockRange) && !inRange(p.totalStock || 0, f.stockRange))
     return false;
   if (rangeActive(f.abvRange) && !inRange(p.product?.abv || 0, f.abvRange))
     return false;
-  if (rangeActive(f.volumeRange) && !inRange(p.product?.volumeMl || 0, f.volumeRange))
+  if (
+    rangeActive(f.volumeRange) &&
+    !inRange(p.product?.volumeMl || 0, f.volumeRange)
+  )
     return false;
   if (rangeActive(f.salesRange) && !inRange(p.totalSold || 0, f.salesRange))
     return false;
   if (rangeActive(f.viewsRange) && !inRange(p.viewCount || 0, f.viewsRange))
     return false;
-  if (rangeActive(f.conversionRange) && !inRange(p.conversionRate || 0, f.conversionRange))
+  if (
+    rangeActive(f.conversionRange) &&
+    !inRange(p.conversionRate || 0, f.conversionRange)
+  )
     return false;
 
-  if (dateRangeActive(f.dateRange) && !matchesDateRange(p.createdAt, f.dateRange))
+  if (
+    dateRangeActive(f.dateRange) &&
+    !matchesDateRange(p.createdAt, f.dateRange)
+  )
     return false;
   if (
     dateRangeActive(f.lastSoldRange) &&
@@ -551,7 +592,10 @@ export function filterSubProducts(
   } = input;
 
   const quickFilterKeys = Array.from(quickFilters ?? []);
-  let result = includesArchivedListings({ ...input, quickFilters: quickFilterKeys })
+  let result = includesArchivedListings({
+    ...input,
+    quickFilters: quickFilterKeys,
+  })
     ? items
     : items.filter((p) => p.status !== 'archived');
 
@@ -561,7 +605,9 @@ export function filterSubProducts(
   else if (statusFilter === 'low_stock')
     result = result.filter((p) => p.status !== 'archived' && isLowStock(p));
   else if (statusFilter === 'out_of_stock')
-    result = result.filter((p) => p.status !== 'archived' && (p.totalStock ?? 0) === 0);
+    result = result.filter(
+      (p) => p.status !== 'archived' && (p.totalStock ?? 0) === 0
+    );
 
   // Visibility dropdown
   if (visibilityFilter === 'published')
@@ -582,13 +628,16 @@ export function filterSubProducts(
 
   // Quick filters (all active keys must pass)
   if (quickFilterKeys.length > 0)
-    result = result.filter((p) => quickFilterKeys.every((k) => matchesQuickFilter(p, k)));
+    result = result.filter((p) =>
+      quickFilterKeys.every((k) => matchesQuickFilter(p, k))
+    );
 
   // Custom rule engine (predicate compiled by the caller)
   if (customMatch) result = result.filter(customMatch);
 
   // Advanced filter panel
-  if (advancedFilters) result = result.filter((p) => matchesAdvancedFilters(p, advancedFilters));
+  if (advancedFilters)
+    result = result.filter((p) => matchesAdvancedFilters(p, advancedFilters));
 
   return result;
 }
@@ -681,10 +730,19 @@ export function computeStats(
   const published = current.filter((p) => p.isPublished).length;
   const draft = current.length - published;
   const archived = all.length - current.length;
-  const discontinued = current.filter((p) => p.status === 'discontinued').length;
+  const discontinued = current.filter(
+    (p) => p.status === 'discontinued'
+  ).length;
 
   if (serverStats && serverStats.total != null) {
-    return { ...serverStats, total: serverStats.total!, published, draft, archived, discontinued } as Stats;
+    return {
+      ...serverStats,
+      total: serverStats.total!,
+      published,
+      draft,
+      archived,
+      discontinued,
+    } as Stats;
   }
 
   return {

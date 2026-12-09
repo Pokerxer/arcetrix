@@ -16,6 +16,7 @@ import {
   PiClock,
 } from 'react-icons/pi';
 import type { Warehouse } from '@/services/warehouse.service';
+import { getCurrencySymbol } from '@/lib/currency';
 
 export interface AdjustmentData {
   type: string;
@@ -426,7 +427,7 @@ export function ServerAdjustmentModal({
               </div>
               <div>
                 <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-gray-400">
-                  Unit Cost (₦)
+                  Unit Cost ({getCurrencySymbol()})
                 </label>
                 <input
                   type="number"

@@ -1,4 +1,6 @@
 const mongoose = require("mongoose");
+const { baseCurrencyIn } = require("../../constants/currencies");
+const { tenantCurrency } = require("../../plugins/tenantCurrencyDefault");
 const Invoice = require("../../models/CustomerInvoice");
 const { invoiceReturnMap, noReturns, returnFilter } = require("./returns");
 const { bad, dateRange, escapeSearch } = require("../accounting.query");
@@ -38,7 +40,7 @@ async function listInvoices(
   if (scope === "credit")
     Object.assign(filter, {
       state: "posted", source: "sales", reconciliationIssue: "",
-      currency: { $in: ["NGN", null] },
+      currency: baseCurrencyIn(await tenantCurrency(tenantId)),
     });
   else
   if (scope === "open")

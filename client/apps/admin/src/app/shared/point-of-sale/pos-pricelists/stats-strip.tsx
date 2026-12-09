@@ -4,11 +4,12 @@ import React from 'react';
 import { PiTag, PiReceipt, PiSealPercent, PiInfo } from 'react-icons/pi';
 import { BRAND } from '@/app/shared/point-of-sale/pricelist-constants';
 import type { Pricelist } from './types';
+import { getCurrencyCode } from '@/lib/currency';
 
 export default function StatsStrip({ rows }: { rows: Pricelist[] }) {
   const totalSelectable = rows.filter((p) => p.isSelectable).length;
   const totalWebsite = rows.filter((p) => p.website).length;
-  const currencies = new Set(rows.map((r) => r.currency || 'NGN')).size;
+  const currencies = new Set(rows.map((r) => r.currency || getCurrencyCode())).size;
 
   const stats = [
     { label: 'Total (shown)', value: String(rows.length), icon: <PiTag className="h-4 w-4" /> },

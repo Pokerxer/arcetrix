@@ -39,6 +39,7 @@ import { ServerMovementsList } from '../ecommerce/sub-product/create-edit/invent
 import AdjustStockModal from './warehouse-detail/adjust-stock-modal';
 import type { AdjustType } from '@/services/warehouseStock.service';
 import { productStockKpis } from './product-stock-helpers';
+import { getCurrencySymbol } from '@/lib/currency';
 
 type Tab = 'inventory' | 'history';
 
@@ -268,7 +269,7 @@ export default function ProductInventoryPage({
           <Kpi label="Available" value={kpis.available.toLocaleString()} icon={<PiCubeBold className="h-4 w-4" />} tone="green" />
           <Kpi
             label="Stock value"
-            value={kpis.value === null ? '—' : `₦${Math.round(kpis.value).toLocaleString()}`}
+            value={kpis.value === null ? '—' : `${getCurrencySymbol()}${Math.round(kpis.value).toLocaleString()}`}
             title={
               kpis.value === null
                 ? 'No cost basis on file'

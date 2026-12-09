@@ -23,7 +23,6 @@ import {
   PiX,
   PiMagnifyingGlass,
   PiUser,
-  PiCurrencyNgn,
   PiTag,
   PiCalendar,
   PiArrowSquareOut,
@@ -37,9 +36,11 @@ import {
   PiHourglass,
   PiPrinter,
 } from 'react-icons/pi';
+import CurrencyGlyph from '@/components/currency-glyph';
 import { inventoryService } from '@/services/inventory.service';
 import type { InventoryMovement } from '@/services/inventory.service';
 import { posApi } from '@/app/shared/point-of-sale/api';
+import { getCurrencyCode, getCurrencySymbol, isBaseCurrency } from '@/lib/currency';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
 
@@ -247,8 +248,8 @@ function formatType(type: string) {
   );
 }
 
-function fmtMoney(n: number, sym = '₦') {
-  return `${sym}${(n ?? 0).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+function fmtMoney(n: number, sym = getCurrencySymbol()) {
+  return `${sym}${(n ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 // ── Print helper ─────────────────────────────────────────────────────────────
@@ -1166,9 +1167,9 @@ function POView({ order, onReturn }: { order: any; onReturn?: () => void }) {
               </span>
             </div>
           )}
-          {order.currency && order.currency !== 'NGN' && (
+          {order.currency && !isBaseCurrency(order.currency) && (
             <div className="flex items-center gap-3 px-3 py-2.5 text-xs">
-              <PiCurrencyNgn className="h-3.5 w-3.5 shrink-0 text-gray-400" />
+              <CurrencyGlyph className="h-3.5 w-3.5 shrink-0 text-gray-400" />
               <span className="w-24 shrink-0 text-gray-500">Currency</span>
               <span className="font-medium text-gray-700">
                 {order.currency}

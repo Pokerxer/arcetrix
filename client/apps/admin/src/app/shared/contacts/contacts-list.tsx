@@ -39,8 +39,9 @@ import ContactForm, {
   StatusBadge,
   fullName,
 } from './contact-form';
+import { getCurrencySymbol } from '@/lib/currency';
 
-const naira = (n: number) => `₦${Math.round(n).toLocaleString('en-NG')}`;
+const naira = (n: number) => `${getCurrencySymbol()}${Math.round(n).toLocaleString('en-NG')}`;
 
 // ── Stat card ────────────────────────────────────────────────────────────────
 

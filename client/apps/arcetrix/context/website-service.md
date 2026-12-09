@@ -34,6 +34,9 @@ from the existing Form & Frame demo assets.
 
 ## The connection to Arcetrix Core
 
+Websites **require** a Core subscription (owner decision, 2026-12-08). The
+connection is included, never described as optional.
+
 - Business updates products, prices, and availability in Core; the site displays what
   is **approved for that channel**.
 - Orders and quote requests from the site flow back into Core for staff to handle.

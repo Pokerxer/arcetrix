@@ -3,14 +3,15 @@
 import { useState, type ReactNode } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import type { SubProductInput } from '@/validators/sub-product.schema';
-import { PiCurrencyNgn, PiRuler, PiTag } from 'react-icons/pi';
+import { PiRuler, PiTag } from 'react-icons/pi';
+import CurrencyGlyph from '@/components/currency-glyph';
 import SubProductBasicInfo from './basic-info';
 import SubProductPricing from './pricing';
 import SubProductSizes from './sizes';
 
 const sections = [
   { id: 'product-info', label: 'Product Info', icon: PiTag },
-  { id: 'product-pricing', label: 'Pricing', icon: PiCurrencyNgn },
+  { id: 'product-pricing', label: 'Pricing', icon: CurrencyGlyph },
   { id: 'product-sizes', label: 'Sizes', icon: PiRuler },
 ];
 

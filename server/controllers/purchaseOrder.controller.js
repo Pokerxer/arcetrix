@@ -2252,7 +2252,7 @@ const PURCHASE_SETTING_VALIDATORS = {
   autoGenerateBill: (v) => typeof v === "boolean",
   allowPartialReceipts: (v) => typeof v === "boolean",
   rfqValidityDays: (v) => typeof v === "number" && v >= 0 && v <= 365,
-  defaultCurrency: (v) => ["NGN", "USD", "EUR", "GBP"].includes(v),
+  defaultCurrency: (v) => require("../constants/currencies").isSupportedCurrency(v),
   defaultLeadTimeDays: (v) => typeof v === "number" && v >= 0 && v <= 365,
   defaultPaymentTerms: (v) => typeof v === "string" && v.length <= 100,
   defaultReceivingLocation: (v) => typeof v === "string" && v.length <= 200,
