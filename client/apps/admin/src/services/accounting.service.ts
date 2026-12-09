@@ -24,6 +24,20 @@ export type JournalEntryType =
   | 'inventory_adjust'
   | 'reversal';
 
+/** POST /api/accounting/fx-revaluations result (server services/accounting.fxRevaluation.js). */
+export interface FxRevaluationResult {
+  currency: string;
+  baseCurrency: string;
+  bankAccount: string;
+  foreignBalance: number;
+  rate: number;
+  asOf: string;
+  bookedBefore: number;
+  revaluedTo: number;
+  difference: number;
+  entryId: string | null;
+}
+
 export interface Account {
   _id: string;
   code: string;
@@ -304,6 +318,19 @@ class AccountingService {
       }
     );
     return this.unwrap<Account[]>(res, 'Failed to load chart of accounts');
+  }
+
+  /** Revalue a currency bank account (e.g. 1110 Bank (USD)) to its statement balance. */
+  async fxRevaluation(
+    token: string,
+    body: { currency: string; foreignBalance: number; date?: string }
+  ): Promise<Envelope<FxRevaluationResult>> {
+    const res = await fetch(`${API_URL}/api/accounting/fx-revaluations`, {
+      method: 'POST',
+      headers: this.getHeaders(token),
+      body: JSON.stringify(body),
+    });
+    return this.unwrap<FxRevaluationResult>(res, 'Failed to revalue account');
   }
 
   async createAccount(
