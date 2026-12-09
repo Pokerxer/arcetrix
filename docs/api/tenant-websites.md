@@ -66,7 +66,7 @@ All paths below are relative to the base URL.
 
 | Method | Path | Scope | Result |
 | --- | --- | --- | --- |
-| GET | /store | storefront:read | Tenant name, slug, logo, colour, currency and shipping methods |
+| GET | /store | storefront:read | Tenant name, slug, logo, colour, currency (NGN: the base and delivery-fee currency; each offer carries its own) and shipping methods |
 | GET | /banners | storefront:read | Published tenant banners, with placement and device filters |
 | GET | /products | storefront:read | Tenant offers with pagination |
 | GET | /products/:id | storefront:read | One offer and its active size variants |
@@ -128,14 +128,31 @@ public keys are returned.
 An offer's `id` is the tenant **SubProduct** ID, not its central `productId`.
 Send the offer ID as `subProductId`. Its `variants[].id` is a **Size** ID and is
 sent as `sizeId`. If `requiresVariant` is true, choosing a listed variant is
-mandatory. Price is in NGN; variants expose the same `sellingPrice` used by
-quotes, current `availableStock`, `maxOrderQuantity`, volume and pack size.
+mandatory. Prices are in the offer's `currency`; variants expose the same
+`sellingPrice` (in their own `currency`) used by quotes, current `availableStock`, `maxOrderQuantity`, volume and pack size.
+Each variant also carries its dimensions, `null` when unset: `size` (the size
+code, also in `label`), `displayName`, `colorName`, `colorHex` (`#RRGGBB`) and
+`optionName` (e.g. a strap style). Sites render these as colour/size pickers.
+`images` lists the variant's own photos (`[]` when it has none; then use the
+offer's `images`), and `imageScope` says whether they belong to the exact
+variant, its colour or its option.
 When `requiresVariant` is false, `baseSellingPrice` is the price for buying
 without a size selection; `sellingPrice` is the lowest base/variant price.
 Use `availability` to decide if the offer is purchasable and check stock on the
 selected variant. Active sold-out variants retain their price for display but expose
 zero stock and cannot be purchased. Legacy `in_stock` sizes are supported.
 Offers with no valid selling price cannot be purchased.
+**Currency (2026-12-09).** Every price is in its listing's own currency and is
+never converted: the size's `currency`, else the listing's (missing = NGN). Each
+variant carries `currency`; the offer's `currency` is the listing's (or, when nothing
+is priced in it, its first priced variant's) and its `sellingPrice` is the lowest
+price **in that currency**. A USD watch saved at 1600 is served as `currency: "USD"`,
+`sellingPrice: 1600` and charged USD 1,600 through Paystack. Only currencies Paystack
+charges are sellable: **NGN, USD, GHS, ZAR, KES** (all ×100 minor units). A price in
+any other currency counts as unpriced: no `sellingPrice`, not `availability: true`,
+and `/cart/quote` (so `/checkout`) returns 400 "Product is priced in EUR, which this
+storefront cannot charge". Paystack must have the currency enabled on the paying
+account, or initialisation fails (the checkout becomes `uncertain`).
 
 Published active tenant offers reference approved public Products, or the
 same tenant's own pending submissions (immediately sellable in that tenant's
@@ -158,6 +175,17 @@ const cart = {
 const quote = (await drinks('/cart/quote', { method: 'POST', body: cart })).data;
 // { currency, items, subtotal, shippingFee, total, shipping }
 ```
+
+**One currency per order.** All lines must share one currency; a cart mixing
+currencies (e.g. a USD watch and an NGN watch) returns **400** "Cart mixes currencies
+(NGN, USD); check out each currency separately". Websites split such a bag into one
+checkout per currency. The quote's `currency` is the order's. Item prices are never
+converted. Delivery zones are priced in NGN, so for another currency the zone fee,
+`freeThreshold` and `remaining` are converted with the **tenant's own exchange rates**
+(Accounting → Exchange rates; direct, inverse or via NGN), and `shipping` adds
+`currency` and `rateFromNgn`. With no usable rate, a standard-delivery quote returns
+**400** "Delivery cannot be quoted in USD: no NGN exchange rate is set" (never a
+guessed rate); pickup needs no rate. The browser never sends prices or currency.
 
 `shippingMethod` can be `standard` or `pickup`. Pickup has no delivery fee;
 standard delivery requires a Nigerian state and uses the existing server zone
@@ -207,7 +235,8 @@ only outside production. The URL controls navigation, never payment status.
 
 The server creates a pending Order, reserves both parent and variant stock in
 a MongoDB transaction and initializes Paystack with its own unique reference,
-NGN currency and computed amount in kobo. Request retries return the same
+the order's currency and computed amount in minor units (×100; the field is
+still named `amountKobo` on the checkout row, which now also stores `currency`). Request retries return the same
 checkout. Reusing a key with different request content returns **409**.
 Concurrent carts cannot reserve stock beyond its available quantity.
 
@@ -230,7 +259,12 @@ const order = (await drinks('/checkout/' + savedCheckoutId)).data;
 
 Do not trust callback query parameters, client-supplied reference/amount or a
 browser claim of success. The server matches Paystack status, reference,
-currency and amount to the persisted checkout. Signed Paystack webhooks also
+currency (the checkout's own; rows from before 2026-12-09 are NGN) and amount to
+the persisted checkout. The Order stores the same `currency`, and its
+`paymentDetails.currency` is the currency Paystack reports. A paid non-NGN order is
+posted to the tenant's NGN ledger at the tenant's own exchange rate on the paid date
+(receipt to `1110 Bank (USD)` etc.; rate stored on the Order as `accountingFx`); with
+no rate it stays `accountingStatus: needs_review`. Signed Paystack webhooks also
 settle it if the customer closes the browser before returning.
 
 Checkout reads, verification and cancellation require the **issuing key** and

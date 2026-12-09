@@ -12,7 +12,7 @@ function options(account) {
 }
 async function initialize(checkout) {
   const response = await axios.post('https://api.paystack.co/transaction/initialize', {
-    email: checkout.email, amount: checkout.amountKobo, currency: 'NGN', reference: checkout.reference,
+    email: checkout.email, amount: checkout.amountKobo, currency: checkout.currency || 'NGN', reference: checkout.reference,
     callback_url: checkout.returnUrl, metadata: { integrationCheckout: checkout._id, tenant: String(checkout.tenant), orderId: String(checkout.order) },
   }, options(checkout.paymentAccount));
   const data = response.data?.data;

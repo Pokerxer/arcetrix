@@ -26,7 +26,7 @@ async function settlePayment(reference, payment) {
       const set = { paymentStatus: 'paid', paidAt: new Date(payment.paidAt || Date.now()),
         paymentMethod: normalizePaymentMethod(payment.channel) || 'card',
         paymentDetails: { method: 'paystack', transactionId: payment.transactionId, reference,
-          amount: payment.amount, currency: 'NGN', channel: payment.channel, paidAt: new Date(payment.paidAt || Date.now()) } };
+          amount: payment.amount, currency: payment.currency, channel: payment.channel, paidAt: new Date(payment.paidAt || Date.now()) } };
       if (late) {
         set.accountingStatus = 'needs_review';
         set.accountingIssue = 'Payment received after checkout cancellation; review refund before fulfillment';

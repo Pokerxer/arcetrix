@@ -1,5 +1,6 @@
 // models/ExchangeRate.js
 const mongoose = require('mongoose');
+const { CURRENCY_CODES } = require('../constants/currencies');
 const { Schema } = mongoose;
 const { ObjectId } = Schema;
 
@@ -14,13 +15,13 @@ const exchangeRateSchema = new Schema(
     fromCurrency: {
       type: String,
       required: true,
-      enum: ['NGN', 'USD', 'EUR', 'GBP'],
+      enum: CURRENCY_CODES,
       uppercase: true,
     },
     toCurrency: {
       type: String,
       required: true,
-      enum: ['NGN', 'USD', 'EUR', 'GBP'],
+      enum: CURRENCY_CODES,
       uppercase: true,
     },
     rate: {

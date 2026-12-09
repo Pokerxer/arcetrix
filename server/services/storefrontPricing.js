@@ -2,6 +2,7 @@
 const { ValidationError } = require('../utils/errors');
 const { applyDiscount } = require('../utils/pricing');
 const { cleanSpecifications } = require('../utils/businessSpecifications');
+const { chargeable, toMinor } = require('./storefrontCurrency');
 const id = value => String(value?._id ?? value ?? '');
 const money = value => Math.round(value * 100) / 100;
 const objectId = value => typeof value === 'string' && /^[a-f\d]{24}$/i.test(value);
@@ -21,7 +22,21 @@ function pagination(query) {
   const page = number('page', 1, 100000), limit = number('limit', 20, 100);
   return { page, limit, skip: (page - 1) * limit };
 }
-function retailPrice(sp, size, now = new Date()) {
+// Each listing is quoted and charged (Paystack) in its own currency: the size's, else the
+// listing's; missing = schema default NGN. A price is never converted or passed off as
+// another currency; one Paystack cannot charge (storefrontCurrency.js) counts as unpriced.
+const STOREFRONT_CURRENCY = 'NGN';
+function priceCurrency(sp, size) {
+  return String((size ? size.currency || sp.currency : sp.currency) || STOREFRONT_CURRENCY).toUpperCase();
+}
+// The retail price in its own currency, never converted (replaced the NGN-only
+// retailPrice on 2026-12-09). A currency Paystack cannot charge is unpriced.
+function listingPrice(sp, size, now = new Date()) {
+  const currency = priceCurrency(sp, size);
+  if (!chargeable(currency)) throw new ValidationError(`Product is priced in ${currency}, which this storefront cannot charge`);
+  return { price: discountedPrice(sp, size, now), currency };
+}
+function discountedPrice(sp, size, now) {
   let price = size ? size.sellingPrice : sp.baseSellingPrice;
   const discount = size
     ? { type: size.discountType, value: size.discountValue, start: size.discountStart, end: size.discountEnd }
@@ -35,15 +50,26 @@ function retailPrice(sp, size, now = new Date()) {
 const media = rows => (rows || []).map(row => ({ url: row.url, alt: row.alt || '' })).filter(row => row.url);
 function publicProduct(sp, sizes = []) {
   const product = sp.product;
-  const pricedSizes = sizes.filter(size => { try { retailPrice(sp, size); return true; } catch { return false; } });
-  const variants = pricedSizes.map(size => ({ id: id(size), label: size.size, volume: size.volumeMl,
-    unitsPerPack: size.unitsPerPack || 1, sellingPrice: retailPrice(sp, size),
+  const priced = sizes.flatMap(size => { try { return [{ size, ...listingPrice(sp, size) }]; } catch { return []; } });
+  // size/colorName/optionName are the variant's dimensions (apparel, watches): sites
+  // render them as pickers. All verbatim; absent on rows that never set them.
+  const variants = priced.map(({ size, price, currency }) => ({ id: id(size), label: size.size, volume: size.volumeMl,
+    size: size.size || null, displayName: size.displayName || null, colorName: size.colorName || null,
+    colorHex: size.colorHexCode || null, optionName: size.optionName || null,
+    // Photos of this variant (e.g. the rose-gold one); [] when it has none of its own.
+    images: media([size.image, ...(size.images || [])].filter(Boolean)), imageScope: size.imageScope || null,
+    unitsPerPack: size.unitsPerPack || 1, sellingPrice: price, currency,
     availableStock: size.availability === 'out_of_stock' ? 0 : Math.max(0, Math.min(sp.availableStock || 0, size.availableStock || 0)),
     maxOrderQuantity: size.maxOrderQuantity || 1000 }));
-  let basePrice = null;
-  if (sp.sellWithoutSizeVariants) { try { basePrice = retailPrice(sp); } catch { /* Unpriced records cannot be sold. */ } }
-  const prices = variants.map(v => v.sellingPrice);
-  if (basePrice != null) prices.push(basePrice);
+  let base = null;
+  if (sp.sellWithoutSizeVariants) { try { base = listingPrice(sp); } catch { /* Unpriced records cannot be sold. */ } }
+  const basePrice = base?.price ?? null;
+  // The offer's currency is the listing's when anything is priced in it, else the first
+  // priced variant's. Its "from" price is the lowest within that currency only.
+  const offers = [...variants.map(v => ({ price: v.sellingPrice, currency: v.currency })), ...(base ? [base] : [])];
+  const listing = priceCurrency(sp);
+  const currency = offers.some(o => o.currency === listing) ? listing : offers[0]?.currency ?? listing;
+  const prices = offers.filter(o => o.currency === currency).map(o => o.price);
   const sellingPrice = prices.length ? Math.min(...prices) : null;
   return { id: id(sp), productId: id(product), name: product.name, slug: product.slug, sku: sp.sku,
     shortDescription: sp.shortDescriptionOverride || product.shortDescription || '',
@@ -55,7 +81,7 @@ function publicProduct(sp, sizes = []) {
     shelfLife: product.shelfLife || '', barcode: product.barcode || '',
     // Re-cleaned on read: only the type's public spec keys ever leave the API.
     specifications: cleanSpecifications(product.specifications, product.type),
-    currency: 'NGN', sellingPrice, baseSellingPrice: basePrice,
+    currency, sellingPrice, baseSellingPrice: basePrice,
     availableStock: sp.availableStock || 0, availability: (sp.availableStock || 0) > 0 && (basePrice != null || variants.some(v => v.availableStock > 0)),
     variants, requiresVariant: !sp.sellWithoutSizeVariants };
 }
@@ -77,8 +103,11 @@ function normalizeCart(body) {
   return [...merged.values()].sort((a, b) => `${a.subProductId}:${a.sizeId}`.localeCompare(`${b.subProductId}:${b.sizeId}`));
 }
 function paymentMatches(checkout, payment) {
-  return payment?.status === 'success' && payment.reference === checkout.reference && payment.currency === 'NGN' &&
+  // amountKobo is the charge in minor units (×100) of the checkout's currency; rows from
+  // before multi-currency have no currency and are NGN.
+  return payment?.status === 'success' && payment.reference === checkout.reference &&
+    payment.currency === (checkout.currency || STOREFRONT_CURRENCY) &&
     (!checkout.paymentAccount || payment.paymentAccount === checkout.paymentAccount) &&
-    Number.isFinite(payment.amount) && Math.round(payment.amount * 100) === checkout.amountKobo;
+    Number.isFinite(payment.amount) && toMinor(payment.amount) === checkout.amountKobo;
 }
-module.exports = { id, money, objectId, onlyKeys, pagination, retailPrice, publicProduct, normalizeCart, paymentMatches };
+module.exports = { id, money, objectId, onlyKeys, pagination, listingPrice, priceCurrency, STOREFRONT_CURRENCY, publicProduct, normalizeCart, paymentMatches };
