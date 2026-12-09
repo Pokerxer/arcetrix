@@ -36,6 +36,9 @@ router.get('/journal-entries/:id', ctrl.getJournalEntry);
 router.post('/journal-entries/:id/reverse', ctrl.reverseJournalEntry);
 router.delete('/journal-entries/:id', ctrl.deleteJournalEntry);
 
+// FX gain/loss: revalue a currency bank account (services/accounting.fxRevaluation.js).
+router.post('/fx-revaluations', require('../controllers/accountingFx.controller').createFxRevaluation);
+
 router.get('/accounts', ctrl.getAccounts);
 router.post('/accounts', ctrl.createAccount);
 router.put('/accounts/:id', ctrl.updateAccount);

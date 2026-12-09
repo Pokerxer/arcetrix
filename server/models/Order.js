@@ -267,7 +267,7 @@ const orderSchema = new Schema(
     // Currency used for this order
     currency: {
       type: String,
-      enum: ['NGN', 'USD', 'EUR', 'GBP'],
+      enum: ['NGN', 'USD', 'EUR', 'GBP', 'GHS', 'KES', 'ZAR'], // GHS/KES/ZAR: storefront orders charged by Paystack
       default: 'NGN',
     },
 
@@ -344,6 +344,11 @@ const orderSchema = new Schema(
     accountingStatus: { type: String, enum: ['pending', 'posted', 'needs_review'], default: 'pending' },
     accountingIssue: { type: String, default: '' },
     accountingCheckedAt: Date,
+    // Rate used to post a non-base-currency website order to the ledger (services/accounting.orderFx.js).
+    accountingFx: {
+      type: new Schema({ currency: String, baseCurrency: String, rate: Number, asOf: Date, source: String }, { _id: false }),
+      default: undefined,
+    },
 
     refundDetails: {
       refundId: String,
