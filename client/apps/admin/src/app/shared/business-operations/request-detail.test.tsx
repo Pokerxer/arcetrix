@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import RequestDetail from './request-detail';
+import RequestPage from '@/app/(hydrogen)/business-operations/requests/[id]/page';
 
 vi.mock('next-auth/react', () => ({
   useSession: () => ({ data: { user: { role: 'admin', token: 'admin-signed' } }, status: 'authenticated' }),
@@ -58,6 +59,16 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   window.history.replaceState(null, '', '/');
+});
+
+test('the detail return link restores validated queue filters', async () => {
+  vi.stubGlobal('fetch', stubApi());
+  render(await RequestPage({
+    params: Promise.resolve({ id: 'request-1' }),
+    searchParams: Promise.resolve({ q: 'gin & tonic', stage: 'review', recurring: 'true', page: '2', next: 'https://example.invalid/' }),
+  }));
+  expect(screen.getByRole('link', { name: 'Procurement requests' }).getAttribute('href'))
+    .toBe('/business-operations/requests?q=gin+%26+tonic&stage=review&recurring=true&page=2');
 });
 
 test('renders the workflow stepper and mounts only the active tab', async () => {
