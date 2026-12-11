@@ -500,14 +500,22 @@ export default function CheckoutPage() {
   )];
 
   const vendorKey = vendorIds.sort().join(',');
-  const quoteParams = new URLSearchParams({
+  const shippingDestination = {
     state: form.state,
-    lga: form.lga || '',
+    lga: form.lga,
+    ...(addressDetails && Number.isFinite(addressDetails.lat) && Number.isFinite(addressDetails.lon)
+      ? { coordinates: { latitude: addressDetails.lat, longitude: addressDetails.lon } }
+      : {}),
+  };
+  const quoteParams = new URLSearchParams({
+    state: shippingDestination.state,
+    lga: shippingDestination.lga,
     subtotal: String(subtotal),
+    checkout: 'true',
   });
-  if (addressDetails?.lat && addressDetails?.lon) {
-    quoteParams.set('lat', String(addressDetails.lat));
-    quoteParams.set('lon', String(addressDetails.lon));
+  if (shippingDestination.coordinates) {
+    quoteParams.set('lat', String(shippingDestination.coordinates.latitude));
+    quoteParams.set('lon', String(shippingDestination.coordinates.longitude));
   }
   if (vendorIds.length >= 2) quoteParams.set('vendors', vendorKey);
   const shippingQuery = quoteParams.toString();
@@ -587,13 +595,14 @@ export default function CheckoutPage() {
   const deliveryFeeResolved = !!shippingRate && hasCurrentShippingQuote && !shippingLoading;
   const shipping    = hasCurrentShippingQuote ? shippingRate?.fee ?? 0 : 0;
   const shippingZone = shippingRate?.label ?? '';
-  const marketplaceDeliveryTiming = shippingRate?.source === 'parcel'
+  const sameDayDelivery = shippingRate?.deliveryDaysMin === 0 && shippingRate.deliveryDaysMax === 0;
+  const marketplaceDeliveryTiming = sameDayDelivery ? 'Same-day delivery' : shippingRate?.source === 'parcel'
     ? `Est. ${shippingRate.deliveryDaysMin}–${shippingRate.deliveryDaysMax} business days.`
     : toApiState(form.state) === 'Federal Capital Territory'
     ? ABUJA_DELIVERY_ELIGIBILITY
     : ELSEWHERE_DELIVERY_WINDOW;
   const tenantDeliveryEstimate = !isMainSite && shippingRate
-    ? `Est. ${shippingRate.deliveryDaysMin}–${shippingRate.deliveryDaysMax} business days`
+    ? sameDayDelivery ? 'Same-day delivery' : `Est. ${shippingRate.deliveryDaysMin}–${shippingRate.deliveryDaysMax} business days`
     : '';
   // The server's verdict on free delivery for a first purchase. `perkLine` is
   // null whenever there is nothing waived, so every use site can fall through
@@ -733,14 +742,12 @@ export default function CheckoutPage() {
     }));
 
   const buildShipping = () => ({
+    ...shippingDestination,
     address: form.address,
-    lga: form.lga,
     city: form.lga,   // keep city = lga for backend compat
-    state: form.state,
     zipCode: form.zipCode,
     country: form.country,
     ...(shippingRate ? { shippingZone: shippingRate.zone, shippingLabel: shippingRate.label } : {}),
-    ...(addressDetails ? { coordinates: { latitude: addressDetails.lat, longitude: addressDetails.lon } } : {}),
   });
 
   const buildShippingInfo = () => shippingRate ? ({
@@ -786,10 +793,18 @@ export default function CheckoutPage() {
       price:        getEffectiveUnitPrice(item),
     })),
     couponCode:  appliedCoupon || null,
-    shipping:    { state: form.state, lga: form.lga },
+    shipping:    shippingDestination,
     shippingFee: shipping,
     shippingInfo: buildShippingInfo(),
   });
+
+  const paymentStartError = (response: { code?: string; message?: string }, fallback: string) => {
+    if (response.code === 'CHECKOUT_DELIVERY_QUOTE_CHANGED') {
+      retryShippingQuote(attempt => attempt + 1);
+      return new Error('We’re refreshing your delivery quote. Review the updated total before paying.');
+    }
+    return new Error(response.message || fallback);
+  };
 
   // ── After successful payment: create order ────────────────────────────────
   const createOrderAfterPayment = async (paymentDetails: any) => {
@@ -901,7 +916,7 @@ export default function CheckoutPage() {
           const query = new URLSearchParams(previous);
           setPreviousPaymentUrl(`/payment/verify?${query}`);
         }
-        throw new Error(data.message || 'Could not initialise payment');
+        throw paymentStartError(data, 'Could not initialise payment');
       }
 
       const pending = {
@@ -996,7 +1011,7 @@ export default function CheckoutPage() {
         body: JSON.stringify({ amount: total, checkout: buildCheckoutContext() }),
       });
       const payData = await payRes.json();
-      if (!payRes.ok || !payData.success) throw new Error(payData.message || 'Wallet payment failed');
+      if (!payRes.ok || !payData.success) throw paymentStartError(payData, 'Wallet payment failed');
 
       const orderId = await createOrderAfterPayment({
         method: 'wallet',
@@ -1028,7 +1043,7 @@ export default function CheckoutPage() {
         body: JSON.stringify({ code: giftCardCode.trim(), amount: total, checkout: buildCheckoutContext() }),
       });
       const payData = await payRes.json();
-      if (!payRes.ok || !payData.success) throw new Error(payData.message || 'Gift card payment failed');
+      if (!payRes.ok || !payData.success) throw paymentStartError(payData, 'Gift card payment failed');
 
       const orderId = await createOrderAfterPayment({
         method: 'gift_card',
@@ -1815,8 +1830,8 @@ export default function CheckoutPage() {
                       <div className="rounded-xl border border-gray-100 bg-gray-50 px-3.5 py-2.5 flex items-start gap-1.5 text-xs text-gray-600">
                         <Icon.PiCalendarCheckBold size={13} className="text-gray-400 mt-0.5 flex-shrink-0" />
                         <DeliveryEta
-                          daysMin={shippingRate.deliveryDaysMin ?? 0}
-                          daysMax={shippingRate.deliveryDaysMax ?? 0}
+                          daysMin={shippingRate.deliveryDaysMin}
+                          daysMax={shippingRate.deliveryDaysMax}
                           fallback={isMainSite ? marketplaceDeliveryTiming : tenantDeliveryEstimate}
                         />
                       </div>

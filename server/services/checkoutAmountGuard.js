@@ -28,13 +28,10 @@
 //   shippingInfo { baseFee, ... } — the pre-waiver fee the order write
 //                recomputes the waiver against
 
-const { ValidationError } = require('../utils/errors');
+const { CheckoutDeliveryQuoteError, ValidationError } = require('../utils/errors');
 const { isParcelCheckoutRequest } = require('./delivery/parcelFlow');
 
 const minor = (n) => Math.round(Number(n) * 100);
-const deliveryFeeError = () => new ValidationError(
-  'Delivery fee could not be verified. Please refresh your delivery quote and try again.',
-);
 
 /** Rebuild the totals the order write will resolve, from server-priced data. */
 async function resolveExpectedTotal({ items, couponCode, shipping, shippingFee, shippingInfo, user, req }) {
@@ -85,7 +82,7 @@ async function resolveExpectedTotal({ items, couponCode, shipping, shippingFee, 
   if (typeof deliveryState !== 'string' || !deliveryState.trim() ||
       !Number.isSafeInteger(shippingFee) || shippingFee < 0 ||
       !Number.isSafeInteger(quotedBaseFee) || quotedBaseFee < 0) {
-    throw deliveryFeeError();
+    throw new CheckoutDeliveryQuoteError();
   }
   // Match the order write's parcel scope and delivery-option contract.
   const parcelFlow = isParcelCheckoutRequest(shippingInfo, req);
@@ -104,7 +101,7 @@ async function resolveExpectedTotal({ items, couponCode, shipping, shippingFee, 
           items: lines, shipping, subtotal,
         }).catch(() => null)
       : zoneQuote;
-    if (!distanceQuote || quotedBaseFee !== distanceQuote.fee) throw deliveryFeeError();
+    if (!distanceQuote || quotedBaseFee !== distanceQuote.fee) throw new CheckoutDeliveryQuoteError();
   }
   const perk = await resolveFirstOrderPerk({
     user: user || null, subtotal, state: deliveryState, baseFee: quotedBaseFee,
@@ -112,9 +109,9 @@ async function resolveExpectedTotal({ items, couponCode, shipping, shippingFee, 
   const resolvedShippingFee = perk?.eligible ? perk.payableFee : quotedBaseFee;
   if (resolvedShippingFee !== shippingFee) {
     if (shippingFee < quotedBaseFee || resolvedShippingFee < quotedBaseFee) {
-      throw new ValidationError('Your delivery discount has changed. Please refresh your delivery quote and try again.');
+      throw new CheckoutDeliveryQuoteError('Your delivery discount has changed. Please refresh your delivery quote and try again.');
     }
-    throw deliveryFeeError();
+    throw new CheckoutDeliveryQuoteError();
   }
 
   return {

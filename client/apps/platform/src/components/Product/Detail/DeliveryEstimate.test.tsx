@@ -141,7 +141,7 @@ describe('DeliveryEta at checkout', () => {
   });
 
   it('uses destination timing copy when the quote lacks delivery days', () => {
-    render(<DeliveryEta daysMin={0} daysMax={0} fallback="Timing depends on your destination." />);
+    render(<DeliveryEta fallback="Timing depends on your destination." />);
     expect(screen.getByText('Timing depends on your destination.')).toBeTruthy();
   });
 });

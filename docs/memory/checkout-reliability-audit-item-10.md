@@ -32,10 +32,14 @@ Date: 2026-12-05 (audit item 10 — High, checkout/payment reliability)
      - `server/controllers/payment.controller.js` `initializeKorapayPayment`
      - `server/controllers/wallet.controller.js` `payWithWallet` (before the debit)
      - `server/controllers/giftcard.controller.js` `payWithGiftCard` (before the debit)
-   - The checkout page sends the item list + coupon + `{state, lga}` + displayed fee +
+   - The checkout page sends the item list + coupon + `{state, lga, coordinates?}` + displayed fee +
      `shippingInfo.baseFee` with every payment init (`buildCheckoutContext()`), so a stale cart
      or stale quote now fails **before** the charge instead of stranding a captured payment at
      the order write ("Payment amount or currency does not match order").
+   - The quote query, payment and saved order reuse the same destination. Road quotes require the
+     map pin at payment initialization so the guard can recompute the fee. A
+     `CHECKOUT_DELIVERY_QUOTE_CHANGED` response refreshes the quote and waits for the customer
+     to confirm the new total before starting payment again.
    - Client subtotal now rounds each line the way the order write rounds `itemSubtotal`
      (per-line `Math.round(v*100)/100` before summing), so an honest checkout matches exactly.
    - Tests: `server/__tests__/checkoutAmountGuard.test.js` (12 tests, mocked services).

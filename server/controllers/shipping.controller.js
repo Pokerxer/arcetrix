@@ -12,7 +12,9 @@ const {
 const { WAREHOUSE } = require('../services/ors.service');
 const { getDistanceShippingQuote } = require('../services/delivery/distanceShippingQuote');
 const { isPerkEnabled, resolveFirstOrderPerk } = require('../services/firstOrderPerk.service');
-const { FIRST_ORDER_PERK } = require('../services/firstOrderPerk.helpers');
+const { FIRST_ORDER_PERK, normaliseState } = require('../services/firstOrderPerk.helpers');
+
+const lagosHour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Lagos', hour: 'numeric', hourCycle: 'h23' });
 
 /**
  * Fold the first-purchase delivery waiver into a quote.
@@ -54,6 +56,7 @@ async function applyFirstOrderPerk(result, { user, subtotal, state }) {
  *   subtotal – cart subtotal in NGN
  *   lat, lon – customer coordinates (enables distance-based pricing)
  *   vendors  – comma-separated tenant IDs (enables multi-vendor route pricing)
+ *   checkout – storefront quotes include the same-day Abuja window before noon Lagos time
  *
  * Logic:
  *   1. If customer coords provided:
@@ -70,9 +73,13 @@ const getShippingRate = asyncHandler(async (req, res) => {
     lat,
     lon,
     vendors = '',
+    checkout,
   } = req.query;
 
   const sub = parseFloat(subtotal) || 0;
+  const sameDay = checkout === 'true' && normaliseState(state) === 'FCT - Abuja' &&
+    Number(lagosHour.format(new Date())) < 12;
+  const timing = sameDay ? { deliveryDaysMin: 0, deliveryDaysMax: 0 } : {};
   try {
     const distanceQuote = await getDistanceShippingQuote({
       state, subtotal: sub, latitude: lat, longitude: lon,
@@ -85,6 +92,7 @@ const getShippingRate = asyncHandler(async (req, res) => {
         success: true,
         data: {
           ...result,
+          ...timing,
           freeThreshold: threshold,
           remaining: result.isFree ? 0 : Math.max(0, threshold - sub),
           warehouse: WAREHOUSE,
@@ -105,6 +113,7 @@ const getShippingRate = asyncHandler(async (req, res) => {
     success: true,
     data: {
       ...result,
+      ...timing,
       freeThreshold: threshold,
       remaining: result.isFree ? 0 : Math.max(0, threshold - sub),
       source: 'zone',

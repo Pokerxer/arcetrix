@@ -162,7 +162,7 @@ function calculateShippingByDistance(distanceKm, subtotal, state) {
   // Delivery day estimate based on road distance
   let daysMin, daysMax;
   if (distanceKm <= 50) {
-    daysMin = 1; daysMax = 1;          // same-day / next-day within Abuja metro
+    daysMin = 1; daysMax = 1;
   } else if (distanceKm <= 200) {
     daysMin = 1; daysMax = 2;
   } else if (distanceKm <= 500) {
@@ -171,12 +171,13 @@ function calculateShippingByDistance(distanceKm, subtotal, state) {
     daysMin = 3; daysMax = 6;
   }
 
+  const roundedDistanceKm = Math.round(distanceKm);
   return {
     fee,
-    distanceKm: Math.round(distanceKm),
+    distanceKm: roundedDistanceKm,
     method: 'distance',
     isFree: false,
-    label: `Road delivery (~${Math.round(distanceKm)} km)`,
+    label: roundedDistanceKm > 0 ? `Road delivery (~${roundedDistanceKm} km)` : 'Road delivery',
     deliveryDaysMin: daysMin,
     deliveryDaysMax: daysMax,
   };
