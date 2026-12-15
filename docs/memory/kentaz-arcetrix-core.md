@@ -1,0 +1,23 @@
+# Kentaz Emporium tenant migration assessment
+
+## Evidence from 12 December 2026
+
+- Kentaz's authenticated admin showed 1,561 products on the unfiltered catalogue, nine purchase records all marked received, and an empty online Orders list. POS history redirected to cashier sign-in. The product count covers catalogue entries, with variants counted separately during the future preflight.
+- The Atlas connector reports that direct MCP access is disabled. The configured Kentaz MongoDB connection was blocked by the workspace and the configured Core database endpoint refused the local connection. Collection counts, existing Core tenant records, deployed indexes and setting values remain unverified.
+- Arcetrix Core is the tenant dashboard in `client/apps/admin`. The shared backend supports private Product identities, tenant-owned SubProducts, retail Size variants and location stock. Use one General Retail tenant with scoped fashion, beauty and home taxonomy as applicable. Confirm whether the Kentaz tenant already exists before provisioning an owner.
+- Verification passed 49 existing Core tests covering catalogue scope, variant identity, sizing, industry taxonomy, warehouse helpers and opening stock, and 19 Kentaz tests covering variant SKUs. No records were copied and no database settings were changed.
+
+## Catalogue and stock import
+
+1. Obtain a read-only products JSON export with the full `variants` arrays and the category list. The Kentaz admin CSV exports only the first variant SKU and price and sums all variants' stock. Its current authenticated products endpoint returns complete product documents. Export the fields needed for mapping and retain the source IDs.
+2. Preflight the full catalogue. Count products, variants and units. Flag duplicate and blank SKUs or barcodes, repeated normalized size and colour combinations, ambiguous category and size labels, negative stock, missing costs, and price exceptions. Verify photo URLs and map actual source statuses. Use clear exceptions for rows requiring review.
+3. Map each product to a private Product identity and Kentaz SubProduct. Map each sellable combination to its own Size row, preserving Kentaz SKU as the scan code where applicable. Keep numeric codes as strings. Map size, colour and hex, actual charged price, cost, comparison price and image references. Use stable source product and variant IDs for retry-safe mapping. Check a product-level barcode for ambiguity before mapping it to a specific variant.
+4. Reuse the Core product, variant and inventory services with a Kentaz-specific input adapter. The current generic importer omits colour and matches returned rows by size label alone. Establish the target's private-catalogue creation setting, retail variant indexes and tenant plan capacity before the pilot. Current Pro allows 2,000 SubProducts and is the first standard plan that fits 1,561 if each catalogue product becomes one listing and the destination has sufficient remaining capacity.
+5. Rehearse 10 to 20 representative products, including matching clothing sizes in two colours, footwear, multi-option beauty products and single-unit items. Match exact variants and warehouse records and verify current labels at a POS till. Confirm an unrelated tenant and the beverage marketplace cannot see the catalogue. Verify a repeat import creates zero extra listings or opening movements.
+6. At operational cutover, reconcile a fresh stock snapshot against Kentaz transactions through the cutoff. Assign confirmed quantities to the shop or warehouse that actually holds the units. Use the inventory opening workflow so location balances, variant quantities and movements agree. Import current counts once, then begin posting new transactions in Core from the agreed cutoff.
+
+## Historical data
+
+Keep Kentaz available as the historical source during the initial rollout. Review contacts separately for phone and email deduplication, and invite staff with Core roles. Map historic sales, refunds, purchases, orders, stock counts and movements to source snapshots if they need to appear in Core reports. Kentaz stores several historical variant links as array positions. Confirm against the historical label or SKU and leave ambiguous references for review. Preserve original amounts, tax, payment and receipt identifiers. Historical imports must avoid issuing stock, receiving stock, sending receipts or reprocessing payments.
+
+Therapy bookings include intake and notes and should remain in Kentaz for this retail migration. Podcast bookings can be evaluated separately. Keep the standalone database available and plan a separate change if the public Kentaz site later needs to read the Core tenant catalogue.

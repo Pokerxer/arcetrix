@@ -33,10 +33,10 @@ interface Props {
   fallback?: string;
 }
 
-export function formatDeliveryDateRange(daysMin?: number, daysMax?: number): string | null {
+export function formatDeliveryDateRange(daysMin?: number, daysMax?: number, quotedAt = Date.now()): string | null {
   if (daysMin == null || daysMax == null || !Number.isInteger(daysMin) || !Number.isInteger(daysMax) || daysMin < 0 || daysMax < daysMin) return null;
   // Lagos is UTC+1 year-round. Use its calendar date even on browsers elsewhere.
-  const today = new Date(Date.now() + 60 * 60 * 1000);
+  const today = new Date(quotedAt + 60 * 60 * 1000);
   const from = DAY_FMT.format(addBusinessDays(today, daysMin));
   return daysMin === daysMax ? from : `${from} – ${DAY_FMT.format(addBusinessDays(today, daysMax))}`;
 }

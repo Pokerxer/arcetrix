@@ -220,11 +220,15 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ productData, relatedProdu
   }, [activeSize, defaultSize, linkedOffer, vendorSizes]);
 
   const effectiveSize = selectedSizeData?.size ?? '';
+  // The product's primary image is the main photo until the shopper picks a
+  // size (or arrives on a link to one); only then does a variant photo lead.
+  const chosenVariant = activeSize || (!explicitSeller.current && linkedOffer) ? selectedSizeData : null;
   const images = resolveVariantGallery(
-    selectedSizeData,
+    chosenVariant,
     vendorSizes,
     selectedVendor?.imagesOverride || [],
-    productData?.images || []
+    productData?.images || [],
+    productData?.primaryImage
   );
   const galleryKey = images.map(image => image.url).join('|');
   useEffect(() => {

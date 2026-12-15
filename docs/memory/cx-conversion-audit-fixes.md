@@ -354,9 +354,16 @@ corporate/gifting/house-parties/catalogueOffers/events green; platform
 typecheck clean, lint 0 errors (51 pre-existing warnings), test:shop 192/192.
 Server untouched (all occasion routes auth-gated + rate-limited).
 
+## December 13 continuation
+
+- The mobile hero fits existing campaign artwork during slide motion and keeps the configured desktop treatment. The automatic chat invitation runs only on desktop discovery routes. At 360px the storefront had no horizontal overflow and Ask AI opened the chat panel.
+- The full cart validates price and stock when saved items arrive. Product and cart delivery previews use the selected offer and delivery area. The local same-day estimate requires the server cutoff verdict and exclusively local fulfilment.
+- Checkout refreshes a stale zone fallback fee if road pricing becomes available. Wallet is selected only when a confirmed balance covers an eligible whole-naira quote. Checkout displays kobo when present and routes those totals to a supported hosted method. The carrier booking path checks the reviewed account credential before reserving funds.
+- The focused server run passed 114 tests, plus two MongoDB carrier checks. Storefront checks passed 214 shop, 28 search and 19 banner tests. TypeScript passed and lint reported zero errors and 50 warnings. [December 13 issue assignments and checks](../superpowers/specs/RESUME-cx-conversion-followups.md#december-13-follow-up).
+
 ## Known follow-ups
 
-- The [continued browser baseline](../superpowers/specs/RESUME-cx-conversion-followups.md#continued-audit-browser-baseline) records a 360px artwork crop and an overlapping automatic AI invitation for the homepage and floating-support issue owners.
+- The [December 13 follow-up](../superpowers/specs/RESUME-cx-conversion-followups.md#december-13-follow-up) records the fixes and checks for mobile banner fitting, the floating AI invitation, cart hydration, and delivery and checkout follow-ups.
 - Collection-point checkout needs confirmed fulfilment locations and an order workflow for park collection.
 - Home1 legacy cards (NewArrivals/BestSellers/Trending/TabFeatures) are unrendered
   legacy code, untouched.

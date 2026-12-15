@@ -13,10 +13,9 @@ const prefix = '/api/partners/v1/celebut';
 const oid = () => new mongoose.Types.ObjectId();
 const mongoUri = process.env.DRINKSHARBOUR_VENUE_TEST_MONGO_URI;
 
-function configure(t, ids) {
+function configure(t) {
   const settings = {
     CELEBUT_CATALOGUE_KEY_SHA256: createHash('sha256').update(key).digest('hex'),
-    CELEBUT_CATALOGUE_PRODUCT_IDS: ids.join(','),
     MARKET_FOUNDATIONS_ENABLED: 'false',
   };
   for (const [name, value] of Object.entries(settings)) {
@@ -52,7 +51,7 @@ function start() {
 }
 
 test('Celebut only accepts its dedicated key and validates request parameters', async t => {
-  configure(t, [oid()]);
+  configure(t);
   const request = start();
   for (const authorization of ['', 'Bearer dhk_' + 'ab'.repeat(32), 'Bearer dhc_' + '00'.repeat(32)]) {
     assert.equal((await request('/products', { headers: { authorization } })).status, 401);
@@ -62,7 +61,7 @@ test('Celebut only accepts its dedicated key and validates request parameters', 
     assert.equal((await request(route)).status, 400);
   }
   assert.equal((await request('/products', { method: 'POST' })).status, 405);
-  delete process.env.CELEBUT_CATALOGUE_PRODUCT_IDS;
+  delete process.env.CELEBUT_CATALOGUE_KEY_SHA256;
   assert.equal((await request()).status, 503);
 });
 
@@ -73,7 +72,7 @@ test('the feed applies the catalogue scope and returns only public pricing field
   const WarehouseStock = require('../models/WarehouseStock');
   const [first, second, tenantId, listingId, sizeId, foreignSizeId, warehouse, foreignTenantId] =
     Array.from({ length: 8 }, oid);
-  configure(t, [first, second]);
+  configure(t);
 
   const firstProduct = { _id: first, name: 'Wine', slug: 'wine', type: 'wine', originCountry: 'France', tastingNotes: { aroma: ['cherry'] }, foodPairings: ['pasta'],
     images: [{ url: 'https://images.example.com/wine.webp', uploadedBy: oid() }] };
@@ -83,7 +82,7 @@ test('the feed applies the catalogue scope and returns only public pricing field
     return query;
   };
   t.mock.method(Product, 'find', filter => {
-    assert.deepEqual(filter._id, { $in: [String(first), String(second)] });
+    assert.equal(filter._id, undefined);
     assert.equal(filter.status, 'approved');
     assert.equal(filter.isPublished, true);
     assert.deepEqual(filter.publicationScope, { $ne: 'tenant_private' });
@@ -95,7 +94,7 @@ test('the feed applies the catalogue scope and returns only public pricing field
   const large = { ...size, _id: oid(), size: '1L', volumeMl: 1000, sellingPrice: 19000,
     commissionPriceOverride: 19000, packCommissionPriceOverride: 17000, unitsPerPack: 4 };
   t.mock.method(SubProduct, 'find', filter => {
-    assert.deepEqual(filter.product, { $in: [String(first)] });
+    assert.deepEqual(filter.product, { $in: [String(first), String(second)] });
     assert.equal(filter.isPublished, true);
     assert.deepEqual(filter.visibleInOnlineStore, { $ne: false });
     return leanQuery([{ _id: listingId, product: first,
@@ -115,7 +114,7 @@ test('the feed applies the catalogue scope and returns only public pricing field
   assert.equal(response.status, 200, JSON.stringify(response.json()));
   assert.deepEqual(response.json(), {
     success: true,
-    nextCursor: String(first),
+    nextCursor: null,
     data: [{
       id: String(first), slug: 'wine', name: 'Wine', description: null, type: 'wine', originCountry: 'France', tastingNotes: { aroma: ['cherry'] }, foodPairings: ['pasta'],
       brand: null, category: null, subcategory: null, alcoholic: true, abv: null, currency: 'NGN',
@@ -126,7 +125,7 @@ test('the feed applies the catalogue scope and returns only public pricing field
   });
 });
 
-test('Celebut pages approved products and returns only public priced variants from eligible stock', {
+test('Celebut pages purchasable catalogue products and excludes unpublished or unavailable products', {
   skip: !mongoUri && 'Requires a disposable MongoDB test instance',
 }, async t => {
   const dbName = 'celebut_test_' + oid();
@@ -142,7 +141,7 @@ test('Celebut pages approved products and returns only public priced variants fr
   const [first, second, privateProduct, draft, retail, excluded, unpublished] = Array.from({ length: 7 }, oid);
   const [tenant, hiddenTenant, warehouse, otherWarehouse, listing, hiddenListing, size, hiddenSize, foreignSize, noStockSize] =
     Array.from({ length: 10 }, oid);
-  configure(t, [first, second, privateProduct, draft, retail, unpublished]);
+  configure(t);
   const product = { name: 'Wine', type: 'wine', status: 'approved', isPublished: true, isAlcoholic: true, abv: 13,
     images: [{ url: 'https://images.example.com/wine.webp', uploadedBy: oid() }] };
   await db.collection('products').insertMany([
@@ -179,12 +178,11 @@ test('Celebut pages approved products and returns only public priced variants fr
   assert.equal(initial.status, 200);
   assert.match(initial.headers.get('cache-control'), /no-store/);
   const page = await initial.json();
-  assert.equal(page.nextCursor, String(first));
+  assert.equal(page.nextCursor, null);
   assert.deepEqual(page.data.map(row => row.id), [String(first)]);
-  const next = await (await request('/products?limit=1&cursor=' + page.nextCursor)).json();
-  assert.deepEqual(next.data.map(row => row.id), [String(second)]);
+  const next = await (await request('/products?limit=1&cursor=' + String(first))).json();
+  assert.deepEqual(next.data, []);
   assert.equal(next.nextCursor, null);
-  assert.deepEqual(next.data[0].variants, []);
   const detail = await (await request('/products/' + first)).json();
   assert.deepEqual(detail.data, page.data[0]);
   assert.deepEqual(detail.data.images, [{ url: product.images[0].url, alt: null }]);
@@ -192,13 +190,13 @@ test('Celebut pages approved products and returns only public priced variants fr
     { id: String(size), name: '750ml', volumeMl: 750, unitPrice: 11000, packPrice: null, unitsPerPack: 1, packagingType: null, minOrderQuantity: 1, orderIncrement: 1, maxOrderableQuantity: 1, available: true },
     { id: String(noStockSize), name: '750ml', volumeMl: 750, unitPrice: 11000, packPrice: null, unitsPerPack: 1, packagingType: null, minOrderQuantity: 1, orderIncrement: 1, maxOrderableQuantity: 0, available: false },
   ]);
-  for (const id of [privateProduct, draft, retail, excluded, unpublished]) {
+  for (const id of [second, privateProduct, draft, retail, excluded, unpublished]) {
     assert.equal((await request('/products/' + id)).status, 404);
   }
 });
 
 test('order intake uses a separate key and the exact size pack rate', async t => {
-  configure(t, [oid()]);
+  configure(t);
   const prior = process.env.CELEBUT_ORDERS_KEY_SHA256;
   t.after(() => {
     if (prior === undefined) delete process.env.CELEBUT_ORDERS_KEY_SHA256;
@@ -258,11 +256,11 @@ test('Celebut retries return the same reserved order and changed payloads confli
   const input = { reference: 'order-12', customerPaymentReference: 'pay-12',
     recipient: { fullName: 'Example', phone: '+2348000000000', addressLine1: 'Example Street', city: 'Abuja', state: 'FCT' },
     items: [{ productId, sizeId, quantity: 2, unitPriceMinor: 100000 }] };
-  const first = await submit([productId], input);
+  const first = await submit(input);
   assert.equal(first.replayed, false);
   assert.equal(first.order.subtotal, 2000);
-  assert.equal((await submit([productId], input)).order.orderNumber, first.order.orderNumber);
-  await assert.rejects(() => submit([productId], { ...input, giftMessage: 'Changed' }), /reference already used/i);
+  assert.equal((await submit(input)).order.orderNumber, first.order.orderNumber);
+  await assert.rejects(() => submit({ ...input, giftMessage: 'Changed' }), /reference already used/i);
   assert.equal(persist.mock.callCount(), 1);
 });
 
@@ -281,7 +279,7 @@ test('a Celebut order persists, settles into merchant queues and reports seller 
   process.env.MERCHANT_FULFILLMENT_ENABLED = 'true';
   const db = mongoose.connection.db;
   const [wine, tenant, warehouse, listing, size] = Array.from({ length: 5 }, oid);
-  configure(t, [wine]);
+  configure(t);
   await db.collection('tenants').insertOne({ _id: tenant, slug: 'celebut-order-shop', status: 'approved',
     subscriptionStatus: 'active', revenueModel: 'selling_price_markup', sellingPriceMarkupPercentage: 10,
     warehouseSettings: { defaultWarehouse: warehouse } });
@@ -299,9 +297,9 @@ test('a Celebut order persists, settles into merchant queues and reports seller 
   const body = { reference: 'CB-DB-1', customerPaymentReference: 'PAY-1', ageVerified: true,
     items: [{ productId: String(wine), sizeId: String(size), quantity: 2, unitPriceMinor: 1100000 }],
     recipient: { fullName: 'Recipient', phone: '+2348000000000', addressLine1: '1 Street', city: 'Abuja', state: 'FCT' } };
-  const { order, replayed } = await orders.submit([String(wine)], body);
+  const { order, replayed } = await orders.submit(body);
   assert.equal(replayed, false);
-  assert.equal((await orders.submit([String(wine)], body)).replayed, true);
+  assert.equal((await orders.submit(body)).replayed, true);
   const stock = await db.collection('warehousestocks').findOne({ size });
   assert.equal(stock.reservedQuantity, 2);
 

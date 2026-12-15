@@ -359,9 +359,11 @@ export const routes = {
   multiStep: '/multi-step',
   multiStep2: '/multi-step-2',
   forms: {
-    profileSettings: '/forms/profile-settings',
-    notificationPreference: '/forms/profile-settings/notification',
-    personalInformation: '/forms/profile-settings/profile',
+    // The signed-in user's account pages moved under /profile (Account module);
+    // the old /forms/profile-settings/* URLs redirect there.
+    profileSettings: '/profile/settings',
+    notificationPreference: '/profile/notifications',
+    personalInformation: '/profile/settings',
     newsletter: '/forms/newsletter',
   },
   settings: '/settings',
@@ -369,6 +371,12 @@ export const routes = {
   billing: '/settings/billing',
   emailTemplates: '/email-templates',
   profile: '/profile',
+  account: {
+    profile: '/profile',
+    settings: '/profile/settings',
+    security: '/profile/security',
+    notifications: '/profile/notifications',
+  },
   welcome: '/welcome',
   comingSoon: '/coming-soon',
   accessDenied: '/access-denied',

@@ -1,21 +1,41 @@
 const Notification = require('../models/Notification');
-const { allowedTypes } = require('./tenantNotificationRecipients');
+const { allowedTypes, wantsInApp, wantsEmail } = require('./tenantNotificationRecipients');
+const { sendInsightDigests } = require('./tenantNotificationEmail');
+// `options.email` is set only by scheduled runs (product-insights job, expiry
+// scan). Inbox page loads also sync stock alerts through here, and they must
+// never send mail. Only notices this run INSERTED (new episodes, not
+// refreshed ones) go into the digest, so re-runs never repeat an email.
 async function deliverInsights(
   tenantId,
   drafts,
   recipients,
   now = new Date(),
   model = Notification,
+  options = {},
 ) {
   let delivered = 0;
   const batch = [];
+  const pairs = [];
+  const fresh = new Map();
+  const noteInsert = (pair) => {
+    if (!pair || !wantsEmail(pair.recipient, pair.draft.type)) return;
+    const key = String(pair.recipient._id);
+    if (!fresh.has(key)) fresh.set(key, { recipient: pair.recipient, drafts: [] });
+    fresh.get(key).drafts.push(pair.draft);
+  };
   const flush = async () => {
     if (!batch.length) return;
     const operations = batch.splice(0);
+    const opPairs = pairs.splice(0);
+    const markUpserts = (result) => {
+      const ids = result?.upsertedIds || result?.result?.upsertedIds;
+      if (ids && typeof ids === 'object') for (const index of Object.keys(ids)) noteInsert(opPairs[Number(index)]);
+    };
     if (typeof model.bulkWrite === 'function') {
       try {
-        await model.bulkWrite(operations, { ordered: false });
+        markUpserts(await model.bulkWrite(operations, { ordered: false }));
       } catch (error) {
+        markUpserts(error.result);
         const failures = error.writeErrors || error.result?.getWriteErrors?.();
         const concerns =
           error.writeConcernErrors || error.result?.getWriteConcernErrors?.();
@@ -35,9 +55,10 @@ async function deliverInsights(
       }
     } else {
       // Small adapters can expose updateOne; production uses bounded bulk writes.
-      for (const { updateOne: op } of operations) {
+      for (const [index, { updateOne: op }] of operations.entries()) {
         try {
-          await model.updateOne(op.filter, op.update, { upsert: true });
+          const result = await model.updateOne(op.filter, op.update, { upsert: true });
+          if (result?.upsertedCount > 0 || result?.upsertedId) noteInsert(opPairs[index]);
         } catch (error) {
           if (error.code !== 11000) throw error;
           await model.updateOne(op.filter, op.update, { upsert: false });
@@ -54,6 +75,7 @@ async function deliverInsights(
       )
         continue;
       if (!allowedTypes(recipient).includes(draft.type)) continue;
+      if (!wantsInApp(recipient, draft.type, draft.priority)) continue;
       const filter = {
         tenant: tenantId,
         recipient: recipient._id,
@@ -81,10 +103,13 @@ async function deliverInsights(
         },
       };
       batch.push({ updateOne: { filter, update, upsert: true } });
+      pairs.push({ recipient, draft });
       if (batch.length === 500) await flush();
     }
   await flush();
-  return { delivered };
+  if (!options.email || !fresh.size) return { delivered, emailed: 0 };
+  const { emailed } = await sendInsightDigests(tenantId, [...fresh.values()], options);
+  return { delivered, emailed };
 }
 async function resolveStockEpisodes(
   tenantId,

@@ -1419,7 +1419,7 @@
   "tags": [
     {
       "name": "Catalogue",
-      "description": "Read the approved catalogue. Uses the catalogue key."
+      "description": "Read published marketplace beverages with at least one orderable size. Follow nextCursor even for a short or empty page. Uses the catalogue key."
     },
     {
       "name": "Orders",

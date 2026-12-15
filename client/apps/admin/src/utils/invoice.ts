@@ -56,7 +56,7 @@ export interface InvoiceOrder {
 
 export const DEFAULT_STORE: InvoiceStore = {
   name: 'DRINKS HARBOUR',
-  logoSrc: '/logo.png',
+  logoSrc: '/drinksharbour-logo.png',
   address: ['Nigeria', '39 Gana Street, Maitama, Abuja'],
 };
 
@@ -77,7 +77,7 @@ function itemName(it: InvoiceItem): string {
 /** Returns derived values common to both HTML builder and React preview */
 export function deriveInvoiceData(order: InvoiceOrder, store: InvoiceStore = DEFAULT_STORE) {
   const storeName  = store.name.toUpperCase();
-  const logoSrc    = store.logoSrc || '/logo.png';
+  const logoSrc    = store.logoSrc || '/drinksharbour-logo.png';
   const address    = store.address ?? DEFAULT_STORE.address ?? [];
 
   const amount     = order.totalAmount ?? order.total ?? 0;

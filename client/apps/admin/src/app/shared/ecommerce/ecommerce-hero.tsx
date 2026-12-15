@@ -42,7 +42,7 @@ export default function EcommerceHero() {
       : null;
 
   const title = isTenantUser ? 'Store Dashboard' : 'Marketplace';
-  const eyebrow = isTenantUser ? tenant?.name ?? 'DrinksHarbour' : 'DrinksHarbour';
+  const eyebrow = isTenantUser ? tenant?.name ?? 'Arcetrix Core' : 'Arcetrix Core';
 
   return (
     <div
@@ -67,8 +67,8 @@ export default function EcommerceHero() {
               />
             ) : (
               <Image
-                src="/logo-short.png"
-                alt="DrinksHarbour"
+                src="/arcetrix-mark-white.png"
+                alt="Arcetrix Core"
                 width={38}
                 height={38}
                 className="rounded-xl"

@@ -1,5 +1,6 @@
 'use client';
 
+import { activeTenantLabel } from '@/app/shared/ecommerce/sub-product/sub-product-list/filtering';
 import { sizeVariantLabel } from '@/utils/size-variant-label';
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
@@ -237,7 +238,8 @@ function ProductSearch({
   function mapProducts(raw: any[]): ProductOption[] {
     return raw.map((sp: any) => ({
       _id: sp._id,
-      name: sp.product?.name ?? sp.name ?? sp.productName ?? '',
+      // Tenant's own listing name wins (utils/tenantLabel, 2026-12-14).
+      name: activeTenantLabel(sp) || (sp.product?.name ?? sp.name ?? sp.productName ?? ''),
       sku: sp.sku ?? '',
       platformCostPrice: sp.costPrice ?? sp.platformCostPrice ?? 0,
       sellWithoutSizeVariants: sp.sellWithoutSizeVariants ?? false,

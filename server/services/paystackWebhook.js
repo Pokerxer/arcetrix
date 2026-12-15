@@ -18,6 +18,10 @@ async function processEvent(event) {
     await require('./venue/collections').verifyVenuePayment({ reference: data.reference });
     return;
   }
+  if (data.reference.startsWith('dhp-')) { // Inspect & Pay at Pickup — never throws; flag off / provider refused → suspense
+    await require('./pickup/settlement').handleWebhook(data);
+    return;
+  }
   if (data.reference.startsWith('dhw-')) {
     if (!await settlement.settlePayment(data.reference, payment)) throw new ConflictError('Checkout payment reference not found');
     return;

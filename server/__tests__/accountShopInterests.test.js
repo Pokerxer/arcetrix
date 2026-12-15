@@ -12,11 +12,15 @@ test('ordinary profile updates cannot set or expose account Shop interests', asy
   const original = { generation: 'current', events: [event] };
   const doc = { ...user, shopInterestSync: original, save: async () => {}, populate: async () => {}, toObject() { return { ...this }; } };
   t.mock.method(User, 'findById', async () => doc);
-  const result = await updateUser(String(user._id), {
+  // shopInterestSync itself is stripped; the dotted path is outside the
+  // admin-editable allowlist, so the whole update is refused (400).
+  await assert.rejects(updateUser(String(user._id), {
     shopInterestSync: { generation: 'other', events: [] }, 'shopInterestSync.generation': 'other',
-  }, user._id, user.role);
+  }, user._id, user.role), { statusCode: 400 });
   assert.equal(doc.shopInterestSync, original);
   assert.equal(doc['shopInterestSync.generation'], undefined);
+  const result = await updateUser(String(user._id), { shopInterestSync: { generation: 'other', events: [] } }, user._id, user.role);
+  assert.equal(doc.shopInterestSync, original);
   assert.equal(result.shopInterestSync, undefined);
 });
 

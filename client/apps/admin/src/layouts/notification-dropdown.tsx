@@ -19,6 +19,14 @@ export default function NotificationDropdown({
     isMobile = useMedia('(max-width: 480px)', false);
   const inbox = useNotifications({ limit: 8 });
   const count = inbox.data.unreadCount;
+  const close = () => setIsOpen(false);
+  // Following a notice's own action link leaves the bell: close it and mark
+  // that notice read, as opening it on /notifications does.
+  const followAction = (id: string) => {
+    close();
+    const notice = inbox.data.notifications.find((n) => n._id === id);
+    if (notice && !notice.isRead) void inbox.markRead(id);
+  };
   const trigger = cloneElement(children, {
     'aria-label': `Notifications${count ? `, ${count} unread` : ''}`,
     children: (
@@ -42,13 +50,22 @@ export default function NotificationDropdown({
       <Popover.Trigger>{trigger}</Popover.Trigger>
       <Popover.Content className="z-[9999] p-0 dark:bg-gray-100">
         <div className="w-[min(360px,calc(100vw-24px))] text-left rtl:text-right">
-          <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
-            <h2 className="text-base font-semibold">Notifications</h2>
+          <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-3">
+            <div>
+              <h2 className="text-base font-semibold">Notifications</h2>
+              <p className="text-xs text-gray-500" aria-live="polite">
+                {inbox.loading && !inbox.data.notifications.length
+                  ? 'Loading…'
+                  : count
+                    ? `${count} unread`
+                    : 'No unread notifications'}
+              </p>
+            </div>
             <button
               type="button"
-              onClick={inbox.markAllRead}
-              disabled={inbox.busy || !count}
-              className="text-xs font-medium text-gray-600 disabled:opacity-40"
+              onClick={() => void inbox.markAllRead()}
+              disabled={inbox.busy || inbox.loading || !count}
+              className="rounded text-xs font-medium text-gray-600 hover:text-gray-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40"
             >
               Mark all as read
             </button>
@@ -61,11 +78,12 @@ export default function NotificationDropdown({
               busy={inbox.busy}
               onRetry={inbox.refresh}
               onRead={inbox.markRead}
+              onAction={followAction}
             />
           </div>
           <Link
             href="/notifications"
-            onClick={() => setIsOpen(false)}
+            onClick={close}
             className="block border-t border-gray-100 p-3 text-center text-sm font-medium hover:underline"
           >
             View all notifications

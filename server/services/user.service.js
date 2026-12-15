@@ -9,7 +9,7 @@ const RefreshToken = require('../models/RefreshToken');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
-const { NotFoundError, ValidationError, AuthorizationError } = require('../utils/errors');
+const { NotFoundError, ValidationError, AuthorizationError, ForbiddenError } = require('../utils/errors');
 const mongoose = require('mongoose');
 const emailService = require('./email.service');
 const verificationService = require('./verification.service');
@@ -130,9 +130,6 @@ const registerUser = async (userData, options = {}) => {
     console.error('Failed to send verification email:', err.message);
   }
 
-  // Generate auth token
-  const token = generateAuthToken(user);
-
   // Registration issues a refresh token for the same reason login does: without
   // one the session is a single 7-day access token with no renewal path. The
   // mobile client's apiFetch short-circuits on a null refreshToken, so it would
@@ -147,6 +144,7 @@ const registerUser = async (userData, options = {}) => {
     userAgent: userAgent || undefined,
     ipAddress: ipAddress || undefined,
   });
+  const token = generateAuthToken(user, refreshTokenObj.jti);
 
   // Remove sensitive data
   const userResponse = sanitizeUser(user.toObject());
@@ -305,15 +303,18 @@ const loginUser = async (email, password, options = {}) => {
     user.lastFailedLogin = new Date();
 
     // Lock account after 5 failed attempts
+    const security = require('./accountSecurity.service');
     if (user.failedLoginAttempts >= 5) {
       user.accountLockedUntil = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
       await user.save();
+      await security.recordSecurityEvent(user, security.SECURITY_ACTIONS.ACCOUNT_LOCKED, { ipAddress, userAgent, result: 'failure' });
       throw new AuthorizationError(
         'Account locked due to multiple failed login attempts. Please try again in 15 minutes or reset your password.'
       );
     }
 
     await user.save();
+    await security.recordSecurityEvent(user, security.SECURITY_ACTIONS.SIGN_IN_FAILED, { ipAddress, userAgent, result: 'failure' });
     throw new ValidationError('Invalid email or password');
   }
 
@@ -369,11 +370,10 @@ const loginUser = async (email, password, options = {}) => {
     };
   }
 
-  // Generate auth token
-  const token = generateAuthToken(user);
-
-  // Create + persist refresh token (with jti for revocation/rotation)
+  // Create + persist refresh token (with jti for revocation/rotation). The
+  // access token carries its jti as `sid` so the session list can mark it.
   const refreshTokenObj = generateRefreshToken(user);
+  const token = generateAuthToken(user, refreshTokenObj.jti);
   await RefreshToken.store({
     jti: refreshTokenObj.jti,
     tokenHash: hashToken(refreshTokenObj.token),
@@ -383,6 +383,10 @@ const loginUser = async (email, password, options = {}) => {
     userAgent: userAgent || undefined,
     ipAddress: ipAddress || undefined,
   });
+  {
+    const security = require('./accountSecurity.service');
+    await security.recordSecurityEvent(user, security.SECURITY_ACTIONS.SIGN_IN, { ipAddress, userAgent });
+  }
 
   // Remove sensitive data
   const userResponse = sanitizeUser(user.toObject());
@@ -413,8 +417,8 @@ const completeMfaLogin = async (userId, options = {}) => {
   user.lastLoginUserAgent = userAgent || user.lastLoginUserAgent;
   await user.save();
 
-  const token = generateAuthToken(user);
   const refreshTokenObj = generateRefreshToken(user);
+  const token = generateAuthToken(user, refreshTokenObj.jti);
   await RefreshToken.store({
     jti: refreshTokenObj.jti,
     tokenHash: hashToken(refreshTokenObj.token),
@@ -424,6 +428,10 @@ const completeMfaLogin = async (userId, options = {}) => {
     userAgent: userAgent || undefined,
     ipAddress: ipAddress || undefined,
   });
+  {
+    const security = require('./accountSecurity.service');
+    await security.recordSecurityEvent(user, security.SECURITY_ACTIONS.SIGN_IN, { ipAddress, userAgent, detail: 'with two-factor code' });
+  }
 
   const userResponse = sanitizeUser(user.toObject());
   return {
@@ -441,7 +449,8 @@ const completeMfaLogin = async (userId, options = {}) => {
  * - Rotates: revokes the old refresh token, issues a new one
  * - Rejects if user is not active or token is revoked
  */
-const refreshAuthToken = async (refreshToken, req) => {
+// `client` = { ipAddress, userAgent } from utils/clientContext (display only).
+const refreshAuthToken = async (refreshToken, client) => {
   try {
     const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET || process.env.JWT_SECRET);
 
@@ -481,18 +490,20 @@ const refreshAuthToken = async (refreshToken, req) => {
     }
 
     // ── Rotation: revoke the old refresh token, issue a new one ─────────────
-    const newToken = generateAuthToken(user);
+    const sessionId = storedToken.sessionId || storedToken.jti;
+    const newToken = generateAuthToken(user, sessionId);
     const newRefreshObj = generateRefreshToken(user);
 
-    // Store the new refresh token
+    // Store the new refresh token (same sign-in, so same sessionId)
     await RefreshToken.store({
+      sessionId,
       jti: newRefreshObj.jti,
       tokenHash: hashToken(newRefreshObj.token),
       userId: user._id,
       tenantId: user.tenant?._id || user.tenant || undefined,
       expiresAt: newRefreshObj.expiresAt,
-      userAgent: req?.headers?.['user-agent'] || undefined,
-      ipAddress: req?.ip || undefined,
+      userAgent: client?.userAgent || undefined,
+      ipAddress: client?.ipAddress || undefined,
     });
 
     // Mark the old refresh token as rotated (revokes it)
@@ -674,6 +685,14 @@ const findUserByEmail = async (email) => {
 /**
  * Update user
  */
+// Fields PUT /api/users/:id (and bulk update) may write. Authority fields
+// (role/status/tenant/customRole/verification) are further gated by role below.
+const ADMIN_EDITABLE_USER_FIELDS = new Set([
+  'firstName', 'lastName', 'displayName', 'email', 'phone', 'avatar',
+  'dateOfBirth', 'language', 'preferredCurrency',
+  'role', 'status', 'isEmailVerified', 'isAgeVerified', 'tenant', 'customRole', 'isActive',
+]);
+
 const updateUser = async (userId, updateData, requestingUserId, requestingUserRole) => {
   if (!mongoose.Types.ObjectId.isValid(userId)) {
     throw new ValidationError('Invalid user ID format');
@@ -719,6 +738,22 @@ const updateUser = async (userId, updateData, requestingUserId, requestingUserRo
     delete updateData.role;
   }
 
+  // Only a super admin may grant a platform-admin role, edit a super admin, or
+  // change their own authority (mirrors createUserAsAdmin). Without this an
+  // `admin` could promote itself — or anyone — to super_admin via PUT /:id.
+  const isSuperAdmin = requestingUserRole === 'super_admin';
+  if (!isSuperAdmin) {
+    if (updateData.role !== undefined && ['admin', 'super_admin'].includes(updateData.role)) {
+      throw new ForbiddenError('Only a super admin can grant an admin or super admin role');
+    }
+    if (user.role === 'super_admin') {
+      throw new ForbiddenError('Only a super admin can modify a super admin account');
+    }
+    if (isSelf && ['role', 'tenant', 'customRole', 'status'].some((f) => updateData[f] !== undefined)) {
+      throw new ForbiddenError('You cannot change your own role, tenant, custom role or status');
+    }
+  }
+
   // Super admin cannot be changed by anyone
   if (user.role === 'super_admin' && updateData.role && updateData.role !== 'super_admin') {
     throw new AuthorizationError('Cannot modify super admin role');
@@ -762,6 +797,15 @@ const updateUser = async (userId, updateData, requestingUserId, requestingUserRo
   ];
   
   protectedFields.forEach(field => delete updateData[field]);
+
+  // Allowlist (not a denylist): anything else — wallet/loyalty balances, MFA
+  // state, POS permissions, HR record — must change only through its own
+  // service, never through a generic user PUT. Reject so callers see it.
+  const rejected = Object.keys(updateData)
+    .filter((key) => updateData[key] !== undefined && !ADMIN_EDITABLE_USER_FIELDS.has(key));
+  if (rejected.length) {
+    throw new ValidationError(`These fields cannot be updated here: ${rejected.join(', ')}`);
+  }
 
   // Update email
   if (updateData.email && updateData.email !== user.email) {
@@ -883,30 +927,67 @@ const permanentlyDeleteUser = async (userId) => {
 /**
  * Change password
  */
-const changePassword = async (userId, currentPassword, newPassword) => {
-  const user = await User.findById(userId).select('+passwordHash');
+const PASSWORD_STRENGTH = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]/;
+const MAX_PASSWORD_FAILURES = 5;
+const PASSWORD_LOCK_MS = 15 * 60 * 1000;
 
-  if (!user) {
-    throw new NotFoundError('User not found');
-  }
-
-  // Verify current password
-  const isPasswordValid = await bcrypt.compare(currentPassword, user.passwordHash);
-  if (!isPasswordValid) {
-    throw new ValidationError('Current password is incorrect');
-  }
-
-  // Validate new password
-  if (newPassword.length < 8) {
+function assertPasswordStrength(newPassword) {
+  if (typeof newPassword !== 'string' || newPassword.length < 8) {
     throw new ValidationError('Password must be at least 8 characters long');
   }
-
-  const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]/;
-  if (!passwordRegex.test(newPassword)) {
+  if (newPassword.length > 128) {
+    throw new ValidationError('Password cannot exceed 128 characters');
+  }
+  if (!PASSWORD_STRENGTH.test(newPassword)) {
     throw new ValidationError(
       'Password must contain at least one uppercase letter, one lowercase letter, one number, and one special character'
     );
   }
+}
+
+/**
+ * Re-prove the signed-in user's password before a sensitive self-service
+ * change (password change, MFA enable/disable). Wrong guesses count toward the
+ * same 5-strike / 15-minute lockout as login, so a stolen session cannot
+ * brute-force the password. Returns the user doc with +passwordHash.
+ */
+const verifyOwnPassword = async (userId, currentPassword, select = '+passwordHash') => {
+  if (typeof currentPassword !== 'string' || !currentPassword) {
+    throw new ValidationError('Current password is required');
+  }
+  if (currentPassword.length > 128) {
+    throw new ValidationError('Password cannot exceed 128 characters');
+  }
+  const user = await User.findById(userId).select(select);
+  if (!user) throw new NotFoundError('User not found');
+
+  // Accounts created by invite/checkout may have no password yet; bcrypt
+  // would throw on an undefined hash (500).
+  if (!user.passwordHash) {
+    throw new ValidationError('This account has no password yet. Use "Forgot password" to set one.');
+  }
+  if (user.accountLockedUntil && user.accountLockedUntil > new Date()) {
+    throw new ForbiddenError('Too many incorrect password attempts. Try again later or reset your password.');
+  }
+  if (!(await bcrypt.compare(currentPassword, user.passwordHash))) {
+    user.failedLoginAttempts = (user.failedLoginAttempts || 0) + 1;
+    user.lastFailedLogin = new Date();
+    if (user.failedLoginAttempts >= MAX_PASSWORD_FAILURES) {
+      user.accountLockedUntil = new Date(Date.now() + PASSWORD_LOCK_MS);
+    }
+    await user.save();
+    throw new ValidationError('Current password is incorrect');
+  }
+  return user;
+};
+
+const changePassword = async (userId, currentPassword, newPassword) => {
+  if (typeof currentPassword !== 'string' || typeof newPassword !== 'string') {
+    throw new ValidationError('Please provide current password and new password');
+  }
+  assertPasswordStrength(newPassword);
+
+  const user = await verifyOwnPassword(userId, currentPassword);
 
   // Check if new password is same as old
   const isSamePassword = await bcrypt.compare(newPassword, user.passwordHash);
@@ -926,6 +1007,10 @@ const changePassword = async (userId, currentPassword, newPassword) => {
 
   // Revoke ALL refresh tokens for this user (force re-login on all devices)
   await RefreshToken.revokeAllForUser(userId, userId, 'password_change');
+  // And retire every access token now, legacy ones (no iat precision games) included.
+  const security = require('./accountSecurity.service');
+  await security.bumpTokenVersion(userId);
+  await security.recordSecurityEvent(user, security.SECURITY_ACTIONS.PASSWORD_CHANGED);
 
   return {
     message: 'Password changed successfully',
@@ -1021,6 +1106,9 @@ const resetPassword = async (resetToken, newPassword) => {
 
   // Revoke ALL refresh tokens for this user (force re-login on all devices)
   await RefreshToken.revokeAllForUser(user._id, user._id, 'password_change');
+  const security = require('./accountSecurity.service');
+  await security.bumpTokenVersion(user._id);
+  await security.recordSecurityEvent(user, security.SECURITY_ACTIONS.PASSWORD_CHANGED, { detail: 'reset by email link' });
 
   return {
     message: 'Password has been reset successfully. You can now login with your new password.',
@@ -1179,46 +1267,11 @@ const verifyAge = async (userId, dateOfBirth, verificationMethod = 'self_declara
 /**
  * Update user preferences
  */
-const updateUserPreferences = async (userId, preferences) => {
-  const user = await User.findById(userId);
-
-  if (!user) {
-    throw new NotFoundError('User not found');
-  }
-
-  // Validate preferences structure
-  const validPreferenceKeys = [
-    'notifications',
-    'emailNotifications',
-    'smsNotifications',
-    'language',
-    'currency',
-    'theme',
-    'newsletter',
-    'promotionalEmails',
-  ];
-
-  const invalidKeys = Object.keys(preferences).filter(
-    key => !validPreferenceKeys.includes(key)
-  );
-
-  if (invalidKeys.length > 0) {
-    throw new ValidationError(`Invalid preference keys: ${invalidKeys.join(', ')}`);
-  }
-
-  // Merge preferences
-  user.preferences = {
-    ...user.preferences,
-    ...preferences,
-  };
-
-  await user.save();
-
-  return {
-    message: 'Preferences updated successfully',
-    preferences: user.preferences,
-  };
-};
+// Kept for importers; the old body merged keys the schema does not declare,
+// so strict mode silently dropped every one. Delegates to the allowlisted
+// self-service implementation.
+const updateUserPreferences = async (userId, preferences) =>
+  require('./selfAccount.service').updateOwnPreferences({ _id: userId }, preferences);
 
 /**
  * Get user profile (self)
@@ -1246,13 +1299,11 @@ const updateUserAvatar = async (userId, avatarUrl) => {
     throw new NotFoundError('User not found');
   }
 
-  // Validate URL format
-  const urlRegex = /^(https?:\/\/)?([\da-z\.-]+)\.([a-z\.]{2,6})([\/\w \.-]*)*\/?$/;
-  if (!urlRegex.test(avatarUrl)) {
-    throw new ValidationError('Invalid avatar URL format');
-  }
+  // Validated with new URL() + https + host allowlist. The previous regex
+  // backtracked exponentially (24 chars ≈ 3 s).
+  const url = require('./selfAccount.service').parseAvatarUrl(avatarUrl);
 
-  user.avatar = avatarUrl;
+  user.avatar = { url };
   await user.save();
 
   return {
@@ -1462,6 +1513,9 @@ const bulkUpdateUsers = async (userIds, updateData, requestingUserId, requesting
     'passwordResetExpires',
   ];
   protectedFields.forEach(f => delete updateData[f]);
+  Object.keys(updateData).forEach((f) => {
+    if (!ADMIN_EDITABLE_USER_FIELDS.has(f) || f === 'email' || f === 'customRole') delete updateData[f];
+  });
 
   // Build tenant-scoped filter for non-super_admin callers
   const baseFilter = {
@@ -1555,14 +1609,18 @@ const searchUsers = async (searchTerm, options = {}) => {
 /**
  * Generate JWT auth token
  */
-function generateAuthToken(user) {
+function generateAuthToken(user, sessionId) {
   const payload = {
     userId: user._id,
     email: user.email,
     role: user.role,
     tenant: user.tenant,
     jti: crypto.randomUUID(), // unique token id for revocation tracking
+    // Revocation generation: protect rejects the token once User.tokenVersion moves on.
+    tv: Number.isInteger(user.tokenVersion) ? user.tokenVersion : 0,
   };
+  // Sign-in this token belongs to (RefreshToken.sessionId).
+  if (sessionId) payload.sid = String(sessionId);
 
   return jwt.sign(payload, process.env.JWT_SECRET, {
     expiresIn: process.env.JWT_EXPIRES_IN || '7d',
@@ -1788,6 +1846,8 @@ module.exports = {
   deleteUser,
   permanentlyDeleteUser,
   changePassword,
+  assertPasswordStrength,
+  verifyOwnPassword,
   requestPasswordReset,
   resetPassword,
   verifyEmail,

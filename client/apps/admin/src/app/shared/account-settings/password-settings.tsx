@@ -1,189 +1,223 @@
-// @ts-nocheck
 'use client';
-
-import { useState } from 'react';
-import type { Controller, SubmitHandler } from 'react-hook-form';
-import { PiDesktop } from 'react-icons/pi';
-import { Form } from '@core/ui/form';
-import { Button, Password, Title, Text } from 'rizzui';
-import cn from '@core/utils/class-names';
-import { ProfileHeader } from '@/app/shared/account-settings/profile-settings';
-import HorizontalFormBlockWrapper from '@/app/shared/account-settings/horiozontal-block';
+// Account Settings → Password & security: change password, then two-factor.
+// A password change revokes every session server-side (passwordChangedAt +
+// refresh-token revocation), so success signs this browser out too.
+import { useCallback, useState, type FormEvent } from 'react';
+import { useSession } from 'next-auth/react';
+import { Button, Password, Text, Title } from 'rizzui';
+import { PiCheckCircleFill, PiCircle } from 'react-icons/pi';
+import { signOutAndRevoke } from '@/utils/sign-out';
+import HorizontalFormBlockWrapper from './horiozontal-block';
+import MfaSettings from './mfa-settings';
+import ActiveSessions from './active-sessions';
+import SecurityActivity from './security-activity';
+import { AccountError, AccountLoading } from './account-load-state';
+import { changeMyPassword } from './account-api';
 import {
-  passwordFormSchema,
-  PasswordFormTypes,
-} from '@/validators/password-settings.schema';
+  PASSWORD_RULES,
+  validatePasswordChange,
+  type FieldErrors,
+  type PasswordValues,
+} from './account-format';
+import { useMyAccount } from './use-my-account';
 
-export default function PasswordSettingsView({
-  settings,
-}: {
-  settings?: PasswordFormTypes;
-}) {
-  const [isLoading, setLoading] = useState(false);
-  const [reset, setReset] = useState({});
+const EMPTY: PasswordValues = {
+  currentPassword: '',
+  newPassword: '',
+  confirmPassword: '',
+};
 
-  const onSubmit: SubmitHandler<PasswordFormTypes> = (data) => {
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      console.log('Password settings data ->', data);
-      setReset({
-        currentPassword: '',
-        newPassword: '',
-        confirmedPassword: '',
-      });
-    }, 600);
-  };
-
+export default function PasswordSettingsView() {
+  const { token, account, loading, error, reload, replace } = useMyAccount();
+  const { update } = useSession();
+  const [activityKey, setActivityKey] = useState(0);
+  // The server retires every access token after MFA on/off and "sign out
+  // other sessions". Ask NextAuth for a fresh one now (this device's refresh
+  // token is still valid) so the next request does not 401.
+  const rotateTokens = useCallback(async () => {
+    try {
+      await update({ forceRefresh: true });
+    } finally {
+      setActivityKey((n) => n + 1);
+    }
+  }, [update]);
+  if (loading && !account) return <AccountLoading />;
+  if (error && !account)
+    return <AccountError message={error} onRetry={reload} />;
+  if (!account) return null;
   return (
-    <>
-      <Form<PasswordFormTypes>
-        validationSchema={passwordFormSchema}
-        resetValues={reset}
-        onSubmit={onSubmit}
-        className="@container"
-        useFormProps={{
-          mode: 'onChange',
-          defaultValues: {
-            ...settings,
-          },
-        }}
-      >
-        {({ register, control, formState: { errors }, getValues }) => {
-          return (
-            <>
-              <ProfileHeader
-                title="Olivia Rhye"
-                description="olivia@example.com"
-              />
-
-              <div className="mx-auto w-full max-w-screen-2xl">
-                <HorizontalFormBlockWrapper
-                  title="Current Password"
-                  titleClassName="text-base font-medium"
-                >
-                  <Password
-                    {...register('currentPassword')}
-                    placeholder="Enter your password"
-                    error={errors.currentPassword?.message}
-                  />
-                </HorizontalFormBlockWrapper>
-
-                <HorizontalFormBlockWrapper
-                  title="New Password"
-                  titleClassName="text-base font-medium"
-                >
-                  <Controller
-                    control={control}
-                    name="newPassword"
-                    render={({ field: { onChange, value } }) => (
-                      <Password
-                        placeholder="Enter your password"
-                        helperText={
-                          getValues().newPassword.length < 8 &&
-                          'Your current password must be more than 8 characters'
-                        }
-                        onChange={onChange}
-                        error={errors.newPassword?.message}
-                      />
-                    )}
-                  />
-                </HorizontalFormBlockWrapper>
-
-                <HorizontalFormBlockWrapper
-                  title="Confirm New Password"
-                  titleClassName="text-base font-medium"
-                >
-                  <Controller
-                    control={control}
-                    name="confirmedPassword"
-                    render={({ field: { onChange, value } }) => (
-                      <Password
-                        placeholder="Enter your password"
-                        onChange={onChange}
-                        error={errors.confirmedPassword?.message}
-                      />
-                    )}
-                  />
-                </HorizontalFormBlockWrapper>
-
-                <div className="mt-6 flex w-auto items-center justify-end gap-3">
-                  <Button type="button" variant="outline">
-                    Cancel
-                  </Button>
-                  <Button type="submit" variant="solid" isLoading={isLoading}>
-                    Update Password
-                  </Button>
-                </div>
-              </div>
-            </>
-          );
-        }}
-      </Form>
-      <LoggedDevices className="mt-10" />
-    </>
+    <div className="mx-auto w-full max-w-screen-2xl @container">
+      <PasswordForm token={token} />
+      <MfaSettings
+        account={account}
+        token={token}
+        onChanged={reload}
+        onAccount={replace}
+        onTokensRotated={rotateTokens}
+      />
+      <ActiveSessions token={token} onTokensRotated={rotateTokens} />
+      <SecurityActivity token={token} refreshKey={activityKey} />
+    </div>
   );
 }
 
-// Logged devices
-function LoggedDevices({ className }: { className?: string }) {
-  return (
-    <div className={cn('mx-auto w-full max-w-screen-2xl', className)}>
-      <div className="border-b border-dashed border-muted">
-        <Title as="h2" className="mb-3 text-xl font-bold text-gray-900">
-          Where you’re logged in
+export function PasswordForm({
+  token,
+  onChanged = () => void signOutAndRevoke(),
+}: {
+  token: string;
+  onChanged?: () => void;
+}) {
+  const [values, setValues] = useState<PasswordValues>(EMPTY);
+  const [errors, setErrors] = useState<FieldErrors<keyof PasswordValues>>({});
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [done, setDone] = useState(false);
+
+  const set =
+    (key: keyof PasswordValues) => (event: { target: { value: string } }) => {
+      const next = { ...values, [key]: event.target.value };
+      setValues(next);
+      if (errors[key]) setErrors(validatePasswordChange(next));
+    };
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    const found = validatePasswordChange(values);
+    setErrors(found);
+    setSaveError('');
+    if (Object.keys(found).length) return;
+    setSaving(true);
+    try {
+      await changeMyPassword(token, values.currentPassword, values.newPassword);
+      setValues(EMPTY);
+      setDone(true);
+      window.setTimeout(onChanged, 2500);
+    } catch (err) {
+      setSaveError(
+        err instanceof Error
+          ? err.message
+          : 'Your password could not be changed.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (done) {
+    return (
+      <div
+        role="status"
+        className="my-8 rounded-lg border border-green-200 bg-green-50 p-4"
+      >
+        <Title as="h2" className="text-base font-semibold text-green-800">
+          Password changed
         </Title>
-        <Text className="mb-6 text-sm text-gray-500">
-          We’ll alert you via olivia@untitledui.com if there is any unusual
-          activity on your account.
+        <Text className="mt-1 text-sm text-green-800">
+          For your security you have been signed out everywhere. Sign in again
+          with your new password.
+        </Text>
+        <Button className="mt-3" size="sm" onClick={onChanged}>
+          Sign in again
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <form noValidate onSubmit={onSubmit} aria-label="Change password">
+      <div className="border-b border-dashed border-muted py-8">
+        <Title as="h2" className="text-lg font-semibold text-gray-900">
+          Password
+        </Title>
+        <Text className="mt-1 text-sm text-gray-500">
+          Changing your password signs you out on every device.
         </Text>
       </div>
-      <div className="flex items-center gap-6 border-b border-dashed border-muted py-6">
-        <PiDesktop className="h-7 w-7 text-gray-500" />
-        <div>
-          <div className="mb-2 flex items-center gap-2">
-            <Title
-              as="h3"
-              className="text-base font-medium text-gray-900 dark:text-gray-700"
-            >
-              2018 Macbook Pro 15-inch
-            </Title>
-            <Text
-              as="span"
-              className="relative hidden rounded-md border border-muted py-1.5 pe-2.5 ps-5 text-xs font-semibold text-gray-900 before:absolute before:start-2.5 before:top-1/2 before:h-1.5 before:w-1.5 before:-translate-y-1/2 before:rounded-full before:bg-green sm:block"
-            >
-              Active Now
-            </Text>
-          </div>
-          <div className="flex items-center gap-2">
-            <Text className="text-sm text-gray-500">Melbourne, Australia</Text>
-            <span className="h-1 w-1 rounded-full bg-gray-600" />
-            <Text className="text-sm text-gray-500">22 Jan at 4:20pm</Text>
-          </div>
-          <Text
-            as="span"
-            className="relative mt-2 inline-block rounded-md border border-muted py-1.5 pe-2.5 ps-5 text-xs font-semibold text-gray-900 before:absolute before:start-2.5 before:top-1/2 before:h-1.5 before:w-1.5 before:-translate-y-1/2 before:rounded-full before:bg-green sm:hidden"
-          >
-            Active Now
-          </Text>
-        </div>
+      <HorizontalFormBlockWrapper
+        title="Current password"
+        childrenWrapperClassName="@3xl:grid-cols-1"
+      >
+        <Password
+          label="Current password"
+          autoComplete="current-password"
+          value={values.currentPassword}
+          onChange={set('currentPassword')}
+          error={errors.currentPassword}
+        />
+      </HorizontalFormBlockWrapper>
+      <HorizontalFormBlockWrapper title="New password">
+        <Password
+          label="New password"
+          autoComplete="new-password"
+          value={values.newPassword}
+          onChange={set('newPassword')}
+          error={errors.newPassword}
+          aria-describedby="password-rules"
+        />
+        <Password
+          label="Confirm new password"
+          autoComplete="new-password"
+          value={values.confirmPassword}
+          onChange={set('confirmPassword')}
+          error={errors.confirmPassword}
+        />
+        <ul
+          id="password-rules"
+          className="col-span-full grid gap-1 text-sm sm:grid-cols-2"
+        >
+          {PASSWORD_RULES.map((rule) => {
+            const met = rule.test(values.newPassword);
+            return (
+              <li
+                key={rule.id}
+                className={
+                  met
+                    ? 'flex items-center gap-2 text-green-700'
+                    : 'flex items-center gap-2 text-gray-500'
+                }
+              >
+                {met ? (
+                  <PiCheckCircleFill aria-hidden />
+                ) : (
+                  <PiCircle aria-hidden />
+                )}
+                <span>
+                  {rule.label}
+                  <span className="sr-only">
+                    {met ? ' (met)' : ' (not met)'}
+                  </span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </HorizontalFormBlockWrapper>
+      {saveError && (
+        <Text
+          role="alert"
+          className="mt-6 rounded-md bg-red-50 p-3 text-sm text-red-700"
+        >
+          {saveError}
+        </Text>
+      )}
+      <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+        <Button
+          type="button"
+          variant="outline"
+          disabled={saving}
+          onClick={() => {
+            setValues(EMPTY);
+            setErrors({});
+            setSaveError('');
+          }}
+        >
+          Clear
+        </Button>
+        <Button type="submit" isLoading={saving}>
+          Update password
+        </Button>
       </div>
-      <div className="flex items-center gap-6 py-6">
-        <PiDesktop className="h-7 w-7 text-gray-500" />
-        <div>
-          <Title
-            as="h3"
-            className="mb-2 text-base font-medium text-gray-900 dark:text-gray-700"
-          >
-            2020 Macbook Air M1
-          </Title>
-          <div className="flex items-center gap-2">
-            <Text className="text-sm text-gray-500">Melbourne, Australia</Text>
-            <span className="h-1 w-1 rounded-full bg-gray-600" />
-            <Text className="text-sm text-gray-500">22 Jan at 4:20pm</Text>
-          </div>
-        </div>
-      </div>
-    </div>
+    </form>
   );
 }

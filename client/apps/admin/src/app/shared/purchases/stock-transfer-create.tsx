@@ -1,5 +1,6 @@
 'use client';
 
+import { activeTenantLabel } from '@/app/shared/ecommerce/sub-product/sub-product-list/filtering';
 import { sizeVariantLabel } from '@/utils/size-variant-label';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -591,7 +592,8 @@ export default function StockTransferCreate({
             subProductId: String(spId),
             sizeId: szId ? String(szId) : undefined,
             sizeName: sz ? sizeVariantLabel(sz) : undefined,
-            name: sp?.product?.name ?? sp?.sku ?? 'Product',
+            // Tenant's own listing name wins (utils/tenantLabel, 2026-12-14).
+            name: (sp && activeTenantLabel(sp)) || (sp?.product?.name ?? sp?.sku ?? 'Product'),
             sku: sz?.sku ?? sp?.sku ?? '',
             productSku: sp?.sku,
             image: sp?.imagesOverride?.[0]?.url || sp?.product?.images?.[0]?.url,

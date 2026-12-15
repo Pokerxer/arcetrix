@@ -1,11 +1,6 @@
-// @ts-nocheck
-import ProfileSettingsView from '@/app/shared/account-settings/profile-settings';
-import { metaObject } from '@/config/site.config';
+import { redirect } from 'next/navigation';
 
-export const metadata = {
-  ...metaObject('Profile'),
-};
-
-export default function ProfileSettingsFormPage() {
-  return <ProfileSettingsView />;
+// Account pages moved under /profile (Account module). Kept so old links and bookmarks still work.
+export default function RetiredProfileSettingsRoute() {
+  redirect('/profile/settings');
 }

@@ -62,6 +62,24 @@ const mfaVerifyLimiter = rateLimit({
   validate: { xForwardedForHeader: false, forwardedHeader: false },
 });
 
+// Per-ACCOUNT limiter for password re-proof endpoints (change-password, MFA
+// enable/disable). Keyed by user id so rotating IPs does not help a stolen
+// session; failures also count toward the 5-strike account lockout.
+const accountSecretLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => `user:${req.user?._id || req.ip}`,
+  message: { success: false, message: 'Too many attempts. Please try again later.' },
+  validate: { xForwardedForHeader: false, forwardedHeader: false, keyGeneratorIpFallback: false },
+});
+
+// Lazy: imageUpload.middleware creates upload dirs at load (serverless-unsafe),
+// same reason routes/upload.routes.js defers it.
+const avatarUpload = (req, res, next) =>
+  require('../middleware/imageUpload.middleware').uploadAvatar(req, res, next);
+
 // ============================================================
 // VALIDATION RULES
 // ============================================================
@@ -336,6 +354,13 @@ router.use(protect);
  * @route GET /api/users/me
  */
 router.get('/me', userController.getMyProfile);
+
+// Own sessions (refresh tokens) and security activity. Static paths sit
+// before any /:id route; every handler scopes by req.user._id.
+router.get('/me/sessions', userController.listMySessions);
+router.post('/me/sessions/revoke-others', accountSecretLimiter, userController.revokeMyOtherSessions);
+router.delete('/me/sessions/:id', accountSecretLimiter, userController.revokeMySession);
+router.get('/me/security-activity', userController.getMySecurityActivity);
 const { accountShopInterests } = require('../services/accountShopInterests');
 const shopInterestsHandler = require('../utils/asyncHandler')(async (req, res) => {
   const change = req.method === 'PATCH' ? req.body || {} : null;
@@ -370,6 +395,7 @@ router.put(
  */
 router.post(
   '/change-password',
+  accountSecretLimiter,
   changePasswordValidation,
   validate,
   userController.changePassword
@@ -396,12 +422,13 @@ router.patch('/preferences', userController.updatePreferences);
  * Update avatar
  * @route POST /api/users/avatar
  */
-router.post(
-  '/avatar',
-  [body('avatarUrl').isURL().withMessage('Please provide a valid avatar URL')],
-  validate,
-  userController.updateAvatar
-);
+router.post('/avatar', avatarUpload, userController.updateAvatar);
+
+/**
+ * Remove avatar
+ * @route DELETE /api/users/avatar
+ */
+router.delete('/avatar', userController.removeAvatar);
 
 /**
  * Logout
@@ -413,7 +440,13 @@ router.post('/logout', userController.logoutUser);
  * MFA: Start setup — generate TOTP secret + QR otpauth URL
  * @route POST /api/users/mfa/enable
  */
-router.post('/mfa/enable', mfaController.enableMfa);
+router.post('/mfa/enable', accountSecretLimiter, mfaController.enableMfa);
+
+/**
+ * MFA: regenerate backup codes — { currentPassword }; old codes stop working
+ * @route POST /api/users/mfa/backup-codes
+ */
+router.post('/mfa/backup-codes', accountSecretLimiter, mfaController.regenerateBackupCodes);
 
 /**
  * MFA: Verify setup — confirm code, enable MFA, return backup codes
@@ -434,6 +467,7 @@ router.post(
 router.post(
   '/mfa/disable',
   mfaVerifyLimiter,
+  accountSecretLimiter,
   [body('code').notEmpty().withMessage('Verification code is required')],
   validate,
   mfaController.disableMfa

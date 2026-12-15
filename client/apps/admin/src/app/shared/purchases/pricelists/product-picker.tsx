@@ -1,5 +1,6 @@
 'use client';
 
+import { activeTenantLabel } from '@/app/shared/ecommerce/sub-product/sub-product-list/filtering';
 import { sizeVariantLabel } from '@/utils/size-variant-label';
 
 import { useEffect, useRef, useState } from 'react';
@@ -70,8 +71,9 @@ export function ProductPicker({
     onPick({
       ...emptyLine(),
       subProductId: p._id,
-      subProductName: p.product?.name ?? '',
-      productName: p.product?.name ?? '',
+      // Tenant's own listing name wins (utils/tenantLabel, 2026-12-14).
+      subProductName: activeTenantLabel(p) || (p.product?.name ?? ''),
+      productName: activeTenantLabel(p) || (p.product?.name ?? ''),
       sku: size?.sku ?? p.sku,
       sizeId: size?._id,
       sizeName: size ? sizeVariantLabel(size) : undefined,

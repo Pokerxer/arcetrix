@@ -49,6 +49,8 @@ const CartPage = () => {
   const [giftError, setGiftError] = useState('');
   const [startingGiftCheckout, setStartingGiftCheckout] = useState(false);
   const viewCartFired = useRef(false);
+  const cartReady = isClient && cartStatus === 'loaded';
+  const shouldValidate = cartReady && cartCount > 0;
   const deliveryItems = cartState.cartArray.flatMap(item => item.selectedSubProductId ? [{
     subProductId: item.selectedSubProductId, sizeId: item.selectedSizeId, quantity: item.quantity,
   }] : []);
@@ -71,13 +73,10 @@ const CartPage = () => {
     }
   }, [isClient, cartState.cartArray]);
 
-  // Auto-validate cart stock & prices on load
+  // Match the drawer and validate when the cart becomes loaded and populated.
   useEffect(() => {
-    if (isClient && cartState.cartArray.length > 0) {
-      validateCartItems();
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isClient]);
+    if (shouldValidate) validateCartItems();
+  }, [shouldValidate]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Helper: get validation result for a cart item
   const getValidation = (item: any) => {
@@ -196,8 +195,6 @@ const CartPage = () => {
   // resolves), so until `cartStatus === 'loaded'` an empty array means "we
   // don't know yet" — render line-item placeholders, not the empty state.
   // State machine: idle → loading → loaded(empty | items).
-  const cartReady = isClient && cartStatus === 'loaded';
-
   if (!cartReady && cartCount === 0) {
     return (
       <div className="min-h-screen bg-gray-50">

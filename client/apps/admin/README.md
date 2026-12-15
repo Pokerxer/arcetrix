@@ -1,6 +1,6 @@
-# DrinksHarbour admin
+# Arcetrix Core
 
-Back-office application for DrinksHarbour platform administrators and tenant
+Back-office application for platform administrators and tenant
 teams. Includes POS, inventory, purchasing, sales, HR and reporting. Tenant access
 is enforced by the API as well as the dashboard navigation.
 
@@ -9,14 +9,25 @@ From the repository root, use Node from `.nvmrc` and pnpm11.9.0:
 ```bash
 pnpm --dir client install --frozen-lockfile
 cp client/apps/admin/.env.local.example client/apps/admin/.env.local
-pnpm --dir client --filter admin dev
+pnpm --dir client --filter arcetrix-core dev
 ```
 
 Use the app's `type:check`, `lint`, `test` and `build` scripts before release.
 See [release procedures](../../../docs/operations/release.md) and
 [source handover requirements](../../../docs/operations/source-handover.md).
-Internal shared-package names retain compatibility; product branding is
-DrinksHarbour. Third-party provenance and license notices must be retained.
+## Branding
+
+Arcetrix Core uses the company mark from `client/apps/arcetrix/src/app/icon.svg`.
+The admin loads `public/arcetrix-wordmark.png` and uses the supplied red-on-white
+192px PNG as `public/arcetrix-mark-white.png` for dashboard navigation.
+Keep `public/arcetrix-mark.png` as a byte-identical copy for running Webpack
+sessions that compiled against the previous filename.
+The root layout advertises `public/arcetrix-favicon.ico` with the supplied
+16px, 32px and 48px red-on-white frames. `public/favicon.ico` serves the same
+icon at the standard fallback path. The supplied Apple touch and Android PNGs
+are mapped to the admin touch icon and the POS manifest in `public/`. Tenant
+branding takes precedence where configured. The DrinksHarbour kiosk and invoice fallback
+use `/drinksharbour-logo.png` for marketplace identity.
 
 ## Upload authorization
 

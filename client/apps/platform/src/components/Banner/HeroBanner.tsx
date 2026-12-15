@@ -42,17 +42,6 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
   const [isPaused, setIsPaused]     = useState(false);
   const [imgErrors, setImgErrors]   = useState<Record<string, boolean>>({});
   const reduceMotion = useReducedMotion();
-  // Phones (< sm). The artwork is a wide desktop banner; on a phone it must
-  // never be cropped (see `fitContain`). Starts false so SSR and the first
-  // client render agree.
-  const [isPhone, setIsPhone] = useState(false);
-  useEffect(() => {
-    const query = window.matchMedia('(max-width: 639px)');
-    const sync = () => setIsPhone(query.matches);
-    sync();
-    query.addEventListener('change', sync);
-    return () => query.removeEventListener('change', sync);
-  }, []);
   // Respect prefers-reduced-motion: no auto-advancing, parallax, or blur wipes.
   const effectiveAutoPlay = autoPlay && !reduceMotion;
 
@@ -112,11 +101,7 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
   // ~1.34:1, so 'cover' cut off up to half the artwork — headline included.
   // Phones therefore always fit the whole artwork (and the frame drops the
   // minimum below), whatever imageFit says. Desktop keeps the admin's choice.
-  // The fit itself is CSS (`max-sm:object-contain`, no hydration flash);
-  // `isPhone` only flattens the parallax, whose 1.08 scale would crop again.
-  const imageOnly = !(cur.title || cur.subtitle || cur.description || (cur.ctaText && cur.ctaLink && cur.ctaLink !== '#'));
-  const coverDesktop = cur.imageFit === 'cover';
-  const fitContain = !coverDesktop || (isPhone && imageOnly);
+  const fitContain = cur.imageFit !== 'cover';
 
   // A fully designed banner carries its own headline, CTA and feature row in
   // the artwork. When the admin leaves every copy field empty we treat it as
@@ -124,6 +109,9 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
   // CTA would sit on top of the ones baked into the image.
   const hasCta = !!(cur.ctaText && cur.ctaLink && cur.ctaLink !== '#');
   const hasCopy = !!(cur.title || cur.subtitle || cur.description || hasCta);
+  // Override Motion's inline transforms on both layers so mobile containment
+  // holds from first paint through slide transitions and viewport changes.
+  const mobileArtworkTransform = hasCopy ? '' : 'max-sm:!transform-none';
   // Image-only slides keep the 2:1 frame on phones (no 280px minimum, which
   // only exists to give overlay copy room) so the artwork fills it.
   const phoneFrame = hasCopy
@@ -311,7 +299,7 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
           }}
           // Stack incoming and outgoing slides in one cell so mobile copy
           // can set the frame height while both slides cross-fade.
-          className={`absolute inset-0 ${isHomeHero && hasCopy ? 'max-sm:relative max-sm:col-start-1 max-sm:row-start-1' : ''}`}
+          className={`absolute inset-0 ${mobileArtworkTransform} ${isHomeHero && hasCopy ? 'max-sm:relative max-sm:col-start-1 max-sm:row-start-1' : ''}`}
         >
           {/* Background — deepest parallax layer (background image) */}
           <div
@@ -319,7 +307,7 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
             // Only in `contain` mode: the letterbox bars need a colour. In
             // `cover` mode the image fills the frame, so painting this would
             // be invisible anyway — left off to keep the shipped output exact.
-            style={fitContain || imageOnly ? { backgroundColor: slide.backgroundColor || '#1A1A2E' } : undefined}
+            style={fitContain || !hasCopy ? { backgroundColor: slide.backgroundColor || '#1A1A2E' } : undefined}
           >
             <motion.div
               custom={direction}
@@ -331,14 +319,14 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
                 x: { type: 'spring', stiffness: 90, damping: 28, mass: 1.4 },
                 scale: { duration: 1.3, ease: [0.16, 1, 0.3, 1] },
               }}
-              className="absolute inset-0"
+              className={`absolute inset-0 ${mobileArtworkTransform}`}
             >
               {imgSrc && (
                 <Image
                   src={imgSrc}
                   alt={slide.image.alt || slide.title || ''}
                   fill
-                  className={!coverDesktop ? 'object-contain' : imageOnly ? 'object-cover max-sm:object-contain' : 'object-cover'}
+                  className={fitContain ? 'object-contain' : hasCopy ? 'object-cover' : 'object-cover max-sm:object-contain'}
                   priority
                   sizes="100vw"
                   unoptimized={gifSrc}

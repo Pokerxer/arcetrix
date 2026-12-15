@@ -690,3 +690,82 @@ changed files. Not browser-checked (local dev needs the user's sign-in).
   modal opens from the pencil, typing replaces the name, Jameson 0% blocked,
   "Wild Turky Honey" 94%, card unchanged while typing, Esc leaves "All changes
   saved". Nothing applied/saved (local API = live Atlas).
+
+## Documents show the tenant name — 2026-12-14 (IN PROGRESS, UNCOMMITTED)
+User: "the tenant's listing name should be what is displayed on purchases, sales, pos etc".
+Rule (same as order history): on READ, a product line whose listing has an ACTIVE
+tenant label shows that label; lines without a label keep their stored name snapshot.
+DONE (server, load-checked only, NO tests yet):
+- `server/utils/tenantLineNames.js`: `applyTenantLineNames(docs, tenantId, {idKey,nameKey})`
+  (one batched, tenant-scoped SubProduct lookup), `PURCHASE_LINES`/`TRANSFER_LINES`
+  (subProductId/subProductName), `SALES_LINES` (subproduct/name; section/note lines skipped).
+- purchaseOrder.controller: getPurchaseOrder + getPurchaseOrders apply it; enrichPOItems
+  fallback name uses the label.
+- stockTransfer.controller: getStockTransfer + getStockTransfers apply it; enrichItems fallback uses the label.
+- salesOrder.controller: getSalesOrder + getSalesOrders (paginated path) apply it.
+DONE 2026-12-14 (follow-up session, UNCOMMITTED, test-first):
+1. Sales grouped list (`groupBy`): group docs go through ONE batched
+   `applyTenantLineNames` call, split back per group. The grouped fetch projects
+   `-items`, so today it is a no-op (no lines → no SubProduct query); pinned so the
+   two list paths cannot drift.
+2. Admin pickers name NEW lines `activeTenantLabel(sp) || <old fallback>`:
+   purchases-create, purchases-edit, purchases-product-line-search,
+   stock-transfer-create, sales/product-line-search (exact + smart search),
+   sales/sales-catalog-data (RawProduct gained tenantLabel fields),
+   purchases/pricelists/product-picker, pos-loyalty (picker + chip names),
+   pos-combo-picker, warehouses/product-inventory-page. filtering.ts:
+   `activeTenantLabel`/`isTenantLabelStale` take a loose `TenantLabelSource`
+   so raw API rows type-check. Fetches checked: `/api/subproducts` list+detail and
+   `/api/scan/smart-search` already return the label; POS products already do
+   (and rename product.name); **`/api/warehouses/:id/stock` did NOT** — its
+   subProduct populate now selects `tenantLabel tenantLabelProduct` (tenant-scoped
+   route; storefront untouched).
+4. Tests: `server/__tests__/tenantLineNames.test.js` (8: label wins, no label keeps
+   snapshot, stale ignored, foreign tenant ignored + scoped query, section/note
+   untouched, purchase keys + no mutation, no lines/no tenant → no query, grouped
+   list), `server/__tests__/tenantLabelPickerFields.test.js` (warehouse stock
+   populate), admin `sub-product-list/tenant-label-pickers.test.tsx` (4: helper
+   types, catalogue mapper, sales + purchase line search picks).
+   Verified: server label/sales/warehouse/transfer/purchase suites 349 pass 10 skip
+   0 fail; admin sales+sub-product+purchases+POS+warehouses 1382 pass, 11 fail =
+   known localStorage failures in profit-analysis.test.tsx only; admin tsc exit 0.
+   Not browser-checked.
+
+## Shops and warehouses show the tenant name — 2026-12-15 (UNCOMMITTED)
+User: "same thing for shops and warehouses". Server-side only (pages read
+`product.name` / `productName`, so no client change). Tenant-scoped routes only:
+- `warehouse.service` getWarehouseStock (`/api/warehouses/:id/stock`, shop + warehouse
+  detail) and getStockByWarehouse (`/api/subproducts/:id/stock-by-warehouse`, product
+  page): `subProduct` passes through `withTenantProductName` (product.name = label,
+  product.platformName = catalogue name). getAllStock (`/stock/all`, inventory +
+  stock analysis): `productName` = label; its populate now selects the label fields.
+- `warehouseHistory.products` (history product filter) and `warehouseHistory.service`
+  movement rows: label first.
+- `warehouseProfitTaxonomy` (location profit analysis, already a tenant-scoped
+  listing lookup): row.product = label. Search runs after, so it matches the label.
+Tests: `server/__tests__/tenantLabelWarehouseNames.test.js` (7). Server label/
+warehouse/inventory/location/transfer suites 261 pass 18 skip 0 fail. Not browser-checked.
+
+## Vendor documents show the tenant name — 2026-12-15 (UNCOMMITTED)
+User said yes to vendor bills, vendor returns and purchase agreements (was LEFT item 3).
+All three keep a `subProductId`/`subProductName` snapshot (no populate), so they reuse
+`applyTenantLineNames` with new field sets `VENDOR_BILL_LINES`, `VENDOR_RETURN_LINES`,
+`PURCHASE_AGREEMENT_LINES` (`server/utils/tenantLineNames.js`). Tenant read paths:
+- `vendorBill.controller` getVendorBill (bill lines + the attached `returns` from
+  getBillReturns) and getVendorBills.
+- `vendorReturn.controller` getVendorReturn (return lines + the populated `vendorBill`
+  lines) and getVendorReturns.
+- `purchaseAgreement.controller` getPurchaseAgreement (lines + `tenderResponses[].items`)
+  and getPurchaseAgreements.
+No server PDF/print for these (the admin builds prints from the read data). All three
+models have symmetric toJSON/toObject `{virtuals:true}`, as do the populated models, so
+returning `toObject` copies keeps the response shape.
+Admin: `purchases-agreement-create.tsx` ProductPicker (now a named export) names new
+lines `activeTenantLabel(sp) || product.name…` (POS products endpoint returns the label
+fields). Bill-create and return-create copy names from `getPurchaseOrder`, already
+labelled server-side — unchanged. Stored snapshots on create are untouched.
+Tests: `server/__tests__/tenantLabelVendorDocs.test.js` (9: rule per field set incl. stale,
+foreign tenant, scoped query; detail + list per document type through the real
+controllers with stubbed models); admin `purchases/purchases-agreement-picker-label.test.tsx` (2).
+Verified: server vendor/agreement/tenantLabel/tenantLineNames suites 122 pass 0 fail;
+admin purchases + sub-product-list 324 pass; admin tsc exit 0. Not browser-checked.

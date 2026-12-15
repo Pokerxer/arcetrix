@@ -2,7 +2,14 @@ import type {
   NotificationCategory,
   TenantNotice,
 } from '@/services/notification.service';
-export type InboxChip = 'unread' | 'urgent' | 'today' | 'week' | 'actionable';
+// 'unread' and 'read' are the read-state filter; the toolbar keeps them exclusive.
+export type InboxChip =
+  | 'unread'
+  | 'read'
+  | 'urgent'
+  | 'today'
+  | 'week'
+  | 'actionable';
 export interface InboxFilters {
   category: NotificationCategory;
   chips: Set<InboxChip>;
@@ -15,7 +22,8 @@ export const emptyFilters = (): InboxFilters => ({
   query: '',
   priority: '',
 });
-// Mirrors server/services/tenantNotificationRecipients.js CATEGORIES.
+// Mirrors server/services/tenantNotificationRecipients.js CATEGORIES +
+// PLATFORM_CATEGORIES.
 const categories: Record<string, NotificationCategory> = {
   low_stock_alert: 'stock',
   product_performance: 'performance',
@@ -23,11 +31,17 @@ const categories: Record<string, NotificationCategory> = {
   product_approved: 'products',
   product_rejected: 'products',
   batch_expiry_alert: 'expiry',
+  new_product_pending: 'approvals',
+  new_review_pending: 'approvals',
+  new_tenant_registration: 'newTenants',
+  system_alert: 'system',
+  general: 'system',
 };
+export const categoryOfType = (type: string) => categories[type];
 export function safeAction(url?: string) {
   if (!url || url.length > 500) return false;
   if (
-    /^\/(?:inventory\/stock|sub-products(?:\/[a-f\d]{24})?|ecommerce\/reviews|products\/pending)\/?$/.test(
+    /^\/(?:inventory\/stock|sub-products(?:\/[a-f\d]{24})?|ecommerce\/reviews|products\/pending|occasion-requests(?:\/[a-f\d]{24})?)\/?$/.test(
       url
     )
   )
@@ -105,6 +119,7 @@ export function filterNotices(
           .includes(query)) &&
       (!filters.priority || n.priority === filters.priority) &&
       (!filters.chips.has('unread') || !n.isRead) &&
+      (!filters.chips.has('read') || n.isRead) &&
       (!filters.chips.has('actionable') || safeAction(n.actionUrl)) &&
       (!filters.chips.has('urgent') || n.priority === 'urgent') &&
       (!filters.chips.has('today') || dayAge(n.createdAt, now) === 0) &&
@@ -122,6 +137,9 @@ export function unreadByCategory(
     suggestions: 0,
     products: 0,
     expiry: 0,
+    approvals: 0,
+    newTenants: 0,
+    system: 0,
   };
   for (const n of notices)
     if (!n.isRead) {

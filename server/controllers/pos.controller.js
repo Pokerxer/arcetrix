@@ -388,6 +388,10 @@ function endOfDay(d = new Date()) {
   return e;
 }
 
+// Inspect & Pay at Pickup sales are Order{source:'pos', channel:'pickup'} but were paid
+// online to DrinksHarbour, never into the till — keep them out of POS takings/reports.
+const NOT_PICKUP = { $ne: 'pickup' };
+
 /**
  * Scope an Order query to a tenant.
  *
@@ -404,7 +408,7 @@ function tenantScope(tenantId) {
 
 /** Aggregate POS orders by payment method for a time range */
 async function getPOSOrderStats(tenantId, from, to, scope = {}) {
-  const orders = await Order.find({ 'items.tenant': tenantId, ...scope, source:'pos',
+  const orders = await Order.find({ 'items.tenant': tenantId, ...scope, source:'pos', channel: NOT_PICKUP,
     paymentStatus:{$in:['paid','partially_refunded','refunded']}, isVoided:{$ne:true},
     createdAt:{$gte:from,$lte:to} }).lean();
   return summarizeNetOrders(await linkedReturns.projectPOSReturns(orders, tenantId));
@@ -511,7 +515,7 @@ exports.getPOSDashboard = asyncHandler(async (req, res) => {
     POSSession.findOne({ tenant: tenantId, ...shopFilter(req), status: 'open' })
       .populate('openedBy activeCashier', 'firstName lastName posName')
       .sort({ openedAt: -1 }),
-    Order.find({ 'items.tenant': tenantId, ...shopFilter(req), source: 'pos', paymentStatus: { $in: ['paid', 'partially_refunded', 'refunded'] }, isVoided: { $ne: true } })
+    Order.find({ 'items.tenant': tenantId, ...shopFilter(req), source: 'pos', channel: NOT_PICKUP, paymentStatus: { $in: ['paid', 'partially_refunded', 'refunded'] }, isVoided: { $ne: true } })
       .select('orderNumber totalAmount tipAmount roundingAmount paymentMethod paymentStatus placedAt createdAt items refunds linkedSalesOrder salesReturns')
       .sort({ createdAt: -1 })
       .limit(10)
@@ -523,7 +527,7 @@ exports.getPOSDashboard = asyncHandler(async (req, res) => {
   sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
   sevenDaysAgo.setHours(0, 0, 0, 0);
 
-  const chartOrders = await Order.find({ ...tenantScope(tenantId), ...shopFilter(req), source:'pos',
+  const chartOrders = await Order.find({ ...tenantScope(tenantId), ...shopFilter(req), source:'pos', channel: NOT_PICKUP,
     paymentStatus:{$in:['paid','partially_refunded','refunded']}, isVoided:{$ne:true},
     createdAt:{$gte:sevenDaysAgo,$lte:endOfDay(now)} }).lean();
   const chartRows = await linkedReturns.projectPOSReturns(chartOrders,tenantId);
@@ -3842,7 +3846,7 @@ exports.getPOSOrderAnalysis = asyncHandler(async (req, res) => {
   const tenantId = req.tenant?._id;
   if (!tenantId) return res.status(400).json({ success: false, message: 'Tenant context required' });
 
-  const filter = { 'items.tenant': tenantId, source: 'pos', ...shopFilter(req) };
+  const filter = { 'items.tenant': tenantId, source: 'pos', channel: NOT_PICKUP, ...shopFilter(req) };
   const from = req.query.from ? new Date(req.query.from) : null;
   const to = req.query.to ? new Date(req.query.to) : null;
   if (from && !Number.isNaN(from.getTime())) filter.createdAt = { $gte: from };
@@ -3888,7 +3892,7 @@ exports.getAllPOSOrders = asyncHandler(async (req, res) => {
   const limit = resolvePageLimit(req.query.limit);
   const skip  = (page - 1) * limit;
 
-  const filter = { 'items.tenant': tenantId, ...shopFilter(req), source: 'pos' };
+  const filter = { 'items.tenant': tenantId, ...shopFilter(req), source: 'pos', channel: NOT_PICKUP };
 
   const orders = await reportOrderQuery(filter)
     .select(REPORT_ORDER_FIELDS)

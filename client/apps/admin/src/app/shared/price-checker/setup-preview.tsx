@@ -20,7 +20,7 @@ export function SetupPreview({ value, options }: { value: KioskInput; options: K
           color: dark ? '#faf9f6' : '#272323',
         }}
       >
-        <span className="pc-preview-brand">DrinksHarbour</span>
+        <span className="pc-preview-brand">Arcetrix Core</span>
         <PiBarcode style={{ color: settings.accent || '#b20202' }} aria-hidden="true" />
         <h3>
           Check a<br />

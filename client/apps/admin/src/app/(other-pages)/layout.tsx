@@ -34,7 +34,7 @@ export default function OtherPagesLayout({
             <Image
               src={siteConfig.logo}
               alt={siteConfig.title}
-              className="dark:invert"
+              className="h-8 w-auto dark:brightness-0 dark:invert"
               priority
             />
           </Link>

@@ -44,6 +44,9 @@ function Inbox({
   range: { startDate: string; endDate: string };
   setRange: (start: string, end: string) => void;
 }) {
+  // Platform admins get approvals / new businesses / system tabs; with a
+  // business they get those plus the business tabs.
+  const tabSet = inbox.tabSet ?? 'tenant';
   const [filters, setFilters] = useState(emptyFilters),
     [order, setOrder] = useState('date'),
     [checked, setChecked] = useState(new Set<string>()),
@@ -154,6 +157,7 @@ function Inbox({
         <NotificationToolbar
           order={order}
           setOrder={setOrder}
+          tabSet={tabSet}
           filters={filters}
           onChange={changeFilters}
           counts={unreadByCategory(notices)}
@@ -247,7 +251,12 @@ function Inbox({
               </div>
             )}
           </div>
-          <NotificationDetailPanel notice={selectedNotice} close={close} />
+          <NotificationDetailPanel
+            notice={selectedNotice}
+            close={close}
+            busy={inbox.busy}
+            onMarkUnread={(id) => void inbox.markUnread(id)}
+          />
         </div>
       </div>
     </section>

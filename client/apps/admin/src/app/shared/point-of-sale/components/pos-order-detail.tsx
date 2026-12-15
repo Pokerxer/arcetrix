@@ -409,11 +409,13 @@ function ReturnReceiptScreen({
   result,
   originalOrder,
   items,
+  storeName,
   onClose,
 }: {
   result: POSRefundResponse;
   originalOrder: DetailOrder;
   items: HistoryItem[];
+  storeName: string;
   onClose: () => void;
 }) {
   const dateStr = new Date().toLocaleString('en-GB', {
@@ -471,7 +473,7 @@ function ReturnReceiptScreen({
                   letterSpacing: '0.1em',
                 }}
               >
-                DRINKS HARBOUR
+                {storeName}
               </p>
               <p style={{ fontSize: 11, fontWeight: 700, color: '#b20202' }}>RETURN RECEIPT</p>
             </div>
@@ -833,7 +835,7 @@ export default function POSOrderDetail({
     const _rawLogo = tenant?.logo;
     const _logoSrc =
       (typeof _rawLogo === 'string' ? _rawLogo?.trim() : (_rawLogo as any)?.url?.trim()) ||
-      '/logo.png';
+      '/drinksharbour-logo.png';
 
     const ng = (v: number) =>
       `${getCurrencySymbol()}${v.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -1676,6 +1678,7 @@ export default function POSOrderDetail({
           result={returnResult}
           originalOrder={order}
           items={items}
+          storeName={(tenant?.name || 'DRINKS HARBOUR').toUpperCase()}
           onClose={() => {
             setReturnResult(null);
             setActiveTab('returns');

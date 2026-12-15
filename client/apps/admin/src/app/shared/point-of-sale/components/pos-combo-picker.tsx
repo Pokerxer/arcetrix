@@ -1,5 +1,6 @@
 'use client';
 
+import { activeTenantLabel } from '@/app/shared/ecommerce/sub-product/sub-product-list/filtering';
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { resolveSubProductThumb } from '@/app/shared/ecommerce/sub-product/image-utils';
 import Image from 'next/image';
@@ -488,7 +489,8 @@ export default function POSComboPicker({
           subProductId: String(sp._id),
           productId: String(sp.product?._id ?? sp._id),
           sizeId,
-          name: sp.product?.name || 'Product',
+          // Tenant's own listing name wins (utils/tenantLabel, 2026-12-14).
+          name: activeTenantLabel(sp) || sp.product?.name || 'Product',
           variant,
           sku,
           image: spThumb(sp),

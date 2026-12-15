@@ -18,6 +18,7 @@ import { routes } from '@/config/routes';
 import { purchaseAgreementService } from '@/services/purchaseAgreement.service';
 import { vendorService } from '@/services/vendor.service';
 import { posApi } from '@/app/shared/point-of-sale/api';
+import { activeTenantLabel } from '@/app/shared/ecommerce/sub-product/sub-product-list/filtering';
 import type { Vendor } from './types';
 import { CURRENCIES, CURRENCY_SYMBOLS, fmtAmount } from './types';
 import BaseCurrencyEquivalent from './base-currency-equivalent';
@@ -172,7 +173,7 @@ interface ProductPick {
   sizeName?: string;
 }
 
-function ProductPicker({
+export function ProductPicker({
   value,
   token,
   onSelect,
@@ -202,7 +203,8 @@ function ProductPicker({
         });
         const picks: ProductPick[] = [];
         (res?.products ?? []).forEach((sp: any) => {
-          const name = sp.product?.name ?? sp.name ?? sp.productName ?? '';
+          // Tenant's own listing name first (stale labels ignored), then platform name.
+          const name = activeTenantLabel(sp) || (sp.product?.name ?? sp.name ?? sp.productName ?? '');
           const sizes = sp.sizes ?? [];
           if (sp.sellWithoutSizeVariants || sizes.length === 0) {
             picks.push({

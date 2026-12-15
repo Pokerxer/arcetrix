@@ -13,7 +13,8 @@
     "test:venue": "vitest run --config vitest.venue.config.ts",
     "test:shop": "vitest run --config vitest.shop.config.ts",
     "test:banner": "vitest run --config vitest.banner.config.ts",
-    "test:search": "vitest run --config vitest.search.config.ts"
+    "test:search": "vitest run --config vitest.search.config.ts",
+    "test:pickup": "vitest run --config vitest.pickup.config.ts"
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",

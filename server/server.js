@@ -322,6 +322,10 @@ app.use('/api/business', require('./routes/businessCommerce.routes'));
 app.use('/api/contacts',           require('./routes/contact.routes'));
 app.use('/api/sales-orders',       salesOrderRoutes);
 app.use('/api/scan',               scanRoutes);
+// Inspect & Pay at Pickup — platform admin (404 unless PICKUP_FEATURE_ENABLED=true)
+app.use('/api/admin/pickup',       require('./routes/pickupAdmin.routes'));
+app.use('/api/pickup',             require('./routes/pickupCustomer.routes'));
+app.use('/api/pos/pickup',         require('./routes/pickupPos.routes')); // before /api/pos
 app.use('/api/pos',                require('./routes/pos.routes'));
 app.use('/api/pos-combos',         require('./routes/posCombo.routes'));
 // ── Customer account: platform wallet, gift cards, loyalty (Corks & Points) ──
@@ -542,6 +546,8 @@ async function startServer() {
       require('./jobs/billingReconciliation.job').startBillingReconciliationCron();
       require('./jobs/integrationCheckout.job').startIntegrationCheckoutCron();
       require('./jobs/tenantProductInsights.job').startTenantProductInsightsCron();
+      // Inspect & Pay at Pickup expiry — each tick is a no-op unless PICKUP_FEATURE_ENABLED=true
+      require('./jobs/pickupExpiry.job').startPickupExpiryCron();
     }
 
     console.log('\n┌──────────────────────────────────────────────────────┐');

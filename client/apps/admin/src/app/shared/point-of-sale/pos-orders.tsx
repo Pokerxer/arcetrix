@@ -397,7 +397,7 @@ function OrderDetail({ order, tenant, onClose }: { order: PosOrder; tenant?: POS
   const ng       = (v: number) => `${getCurrencySymbol()}${v.toLocaleString('en-NG',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
   const { label: stLabel, cls: stCls } = statusBadge(order);
   const rawLogo  = tenant?.logo;
-  const logoSrc  = ((typeof rawLogo==='string'?rawLogo:(rawLogo as any)?.url)?.trim())||'/logo.png';
+  const logoSrc  = ((typeof rawLogo==='string'?rawLogo:(rawLogo as any)?.url)?.trim())||'/drinksharbour-logo.png';
   const store    = (tenant?.name||'DRINKS HARBOUR').toUpperCase();
   const payLabel = splits.length > 0
     ? splits.map(s=>`${s.method.replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase())} ${ng(s.amount)}`).join(' + ')

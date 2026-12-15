@@ -179,3 +179,40 @@ it('ignores other-tenant change events and refreshes this tenant while visible',
   await act(async () => document.dispatchEvent(new Event('visibilitychange')));
   expect(request).toHaveBeenCalledTimes(3);
 });
+it('marks a read notice unread optimistically, PATCHes /:id/unread and rolls back on failure', async () => {
+  const read = { ...page(['r']), unreadCount: 0 };
+  read.notifications[0].isRead = true;
+  const request = vi
+    .spyOn(service, 'notificationRequest')
+    .mockResolvedValueOnce(read)
+    .mockResolvedValueOnce({ isRead: false } as never)
+    .mockRejectedValueOnce(Error('Nope'));
+  const { result } = renderHook(() => useNotificationInbox());
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  await act(async () => {
+    await result.current.markUnread('r');
+  });
+  expect(request.mock.calls[1][1]).toBe('/r/unread');
+  expect(result.current.data.notifications[0].isRead).toBe(false);
+  expect(result.current.data.unreadCount).toBe(1);
+  // Already unread: no request.
+  await act(async () => {
+    await result.current.markUnread('r');
+  });
+  expect(request).toHaveBeenCalledTimes(2);
+});
+it('rolls back a failed mark-unread', async () => {
+  const read = { ...page(['r']), unreadCount: 0 };
+  read.notifications[0].isRead = true;
+  vi.spyOn(service, 'notificationRequest')
+    .mockResolvedValueOnce(read)
+    .mockRejectedValueOnce(Error('Nope'));
+  const { result } = renderHook(() => useNotificationInbox());
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  await act(async () => {
+    await result.current.markUnread('r');
+  });
+  expect(result.current.data.notifications[0].isRead).toBe(true);
+  expect(result.current.data.unreadCount).toBe(0);
+  expect(result.current.error).toBe('Nope');
+});

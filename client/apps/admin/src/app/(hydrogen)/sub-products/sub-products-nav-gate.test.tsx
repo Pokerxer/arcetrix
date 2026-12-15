@@ -22,7 +22,7 @@ it('renders ModuleNavHeader chrome on the normal (non-POS) sub-products view', (
   mockSearchParams.mockReturnValue(new URLSearchParams());
   render(<SubProductsNavGate />);
 
-  expect(screen.getByRole('img', { name: 'DrinksHarbour' })).toBeTruthy();
+  expect(screen.getByRole('img', { name: 'Arcetrix Core' }).getAttribute('src')).toContain('arcetrix-mark-white.png');
   // The mobile Menu control's accessible label shows the active destination.
   const menuButton = screen.getByRole('button', { name: 'My Sub-Products' });
   expect(menuButton.getAttribute('aria-controls')).toBe('module-mobile-menu');

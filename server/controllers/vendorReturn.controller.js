@@ -23,6 +23,7 @@ async function generateReturnNumber(tenantId) {
 }
 
 const { adjustBillForReturn } = require('../services/vendorReturn.bill');
+const { applyTenantLineName, applyTenantLineNames, VENDOR_RETURN_LINES, VENDOR_BILL_LINES } = require('../utils/tenantLineNames');
 
 // @route   POST /api/vendor-returns
 // @desc    Create a new vendor return
@@ -172,7 +173,7 @@ exports.getVendorReturns = asyncHandler(async (req, res) => {
 
   res.json({
     success: true,
-    data: returns,
+    data: await applyTenantLineNames(returns, tenantId, VENDOR_RETURN_LINES),
     pagination: {
       currentPage: parseInt(page),
       totalPages: Math.ceil(total / limit),
@@ -217,9 +218,14 @@ exports.getVendorReturn = asyncHandler(async (req, res) => {
     });
   }
 
+  // Tenant's own listing names on return lines and the populated bill's lines.
+  const named = await applyTenantLineName(vendorReturn, tenantId, VENDOR_RETURN_LINES);
+  if (named.vendorBill && typeof named.vendorBill === 'object') {
+    named.vendorBill = await applyTenantLineName(named.vendorBill, tenantId, VENDOR_BILL_LINES);
+  }
   res.json({
     success: true,
-    data: vendorReturn,
+    data: named,
   });
 });
 

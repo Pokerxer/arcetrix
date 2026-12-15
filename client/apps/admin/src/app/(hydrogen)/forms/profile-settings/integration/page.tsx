@@ -1,11 +1,6 @@
-// @ts-nocheck
-import { metaObject } from '@/config/site.config';
-import IntegrationSettingsView from '@/app/shared/account-settings/integration-settings';
+import { redirect } from 'next/navigation';
 
-export const metadata = {
-  ...metaObject('Integration'),
-};
-
-export default function IntegrationSettingsFormPage() {
-  return <IntegrationSettingsView />;
+// Account pages moved under /profile (Account module). Kept so old links and bookmarks still work.
+export default function RetiredProfileSettingsRoute() {
+  redirect('/profile/settings');
 }

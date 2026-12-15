@@ -31,6 +31,18 @@ test('cleanup cancels a pending invitation', t => {
   assert.equal(shown, false);
 });
 
+test('an invitation that becomes ineligible before the timer fires is not recorded', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const session = storage();
+  let eligible = true;
+  let shown = false;
+  scheduleInvitation(session, () => { shown = true; }, () => eligible);
+  eligible = false;
+  t.mock.timers.tick(5000);
+  assert.equal(shown, false);
+  assert.equal(session.getItem(INVITATION_KEY), null);
+});
+
 test('opening or dismissing chat suppresses future invitations', t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const session = storage();

@@ -1,4 +1,5 @@
 const linkedReturns = require('../services/linkedReturns.service');
+const { applyTenantLineName, applyTenantLineNames, SALES_LINES } = require('../utils/tenantLineNames');
 const quotationReturns = require('../services/salesQuotationReturns');
 const { salespersonIdentity, mySalespersonQuery, saveSalesEdit } = require('../services/salesSalesperson');
 const orderPolicy = require('../services/salesOrderPolicy');
@@ -154,8 +155,14 @@ exports.getSalesOrders = asyncHandler(async (req, res) => {
     });
     // `truncated` is not decoration — the grouped path is unpaginated, so
     // without it a capped result is indistinguishable from a complete one.
+    // Lines show the tenant's own listing name, as on the paginated path. The
+    // grouped fetch projects `-items` today, so this is usually a no-op (no
+    // product lines → no SubProduct query); it keeps the two paths in step.
+    // One batched lookup for every group's docs, then split back in order.
+    const named = await applyTenantLineNames(groups.flatMap(group => group.docs), tenantId, SALES_LINES);
+    let at = 0;
     return res.json({ success: true, groups: groups.map(group => ({
-      ...group, docs: group.docs.map(markReturns),
+      ...group, docs: named.slice(at, (at += group.docs.length)).map(markReturns),
     })), truncated, fetched, total });
   }
 
@@ -170,8 +177,10 @@ exports.getSalesOrders = asyncHandler(async (req, res) => {
       SalesOrder.countDocuments(q),
     ])
   );
+  // Lines show the tenant's own listing name (utils/tenantLineNames).
+  const namedData = await applyTenantLineNames(data, tenantId, SALES_LINES);
   const rows = req.query.includeReturns === '1'
-    ? await linkedReturns.projectSalesReturns(data, tenantId) : data;
+    ? await linkedReturns.projectSalesReturns(namedData, tenantId) : namedData;
   paginatedResponse(res, await reservations.projectReservations(rows.map(markReturns),tenantId), buildPaginationMeta(pageNum, pageLimit, total));
 });
 
@@ -226,7 +235,7 @@ exports.getSalesOrder = asyncHandler(async (req, res) => {
     .lean();
   res.json({
     success: true,
-    data: { ...(await reservations.projectReservations(await linkedReturns.projectSalesReturns([so], tenantId),tenantId))[0], issuerBankAccounts: printableBankAccounts(payer?.bankAccounts) },
+    data: { ...(await applyTenantLineName((await reservations.projectReservations(await linkedReturns.projectSalesReturns([so], tenantId),tenantId))[0], tenantId, SALES_LINES)), issuerBankAccounts: printableBankAccounts(payer?.bankAccounts) },
   });
 });
 

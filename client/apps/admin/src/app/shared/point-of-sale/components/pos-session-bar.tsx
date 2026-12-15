@@ -637,8 +637,8 @@ function BrandBlock({
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src="/logo.png"
-            alt="Drinks Harbour"
+            src="/arcetrix-wordmark.png"
+            alt="Arcetrix Core"
             style={{
               height: 24,
               width: 'auto',

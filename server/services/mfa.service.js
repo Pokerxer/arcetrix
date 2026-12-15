@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const { NotFoundError, ValidationError } = require('../utils/errors');
+const { sealSecret, openSecret, isSealed, findBackupCode, newBackupCodes } = require('./mfaSecrets');
 
 const ISSUER = 'DrinksHarbour';
 
@@ -69,14 +70,67 @@ const buildOtpauthUrl = (secret, userEmail, issuer = ISSUER) => {
   return `otpauth://totp/${label}?${params}`;
 };
 
-const verifyTotp = (secret, code) => {
-  if (!secret || !/^\d{6}$/.test(code)) return false;
-  const keyBuf = base32Decode(secret);
-  const T = Math.floor(Date.now() / 1000 / 30);
+/**
+ * The 30-second time step `code` matches (window ±1), or null.
+ * `secret` may be sealed (enc:v1:) or legacy plaintext.
+ */
+const totpStep = (secret, code, now = Date.now()) => {
+  const plain = openSecret(secret);
+  if (!plain || typeof code !== 'string' || !/^\d{6}$/.test(code)) return null;
+  const keyBuf = base32Decode(plain);
+  const T = Math.floor(now / 1000 / 30);
   for (const delta of [-1, 0, 1]) {
-    if (hotpCode(keyBuf, T + delta) === code) return true;
+    if (hotpCode(keyBuf, T + delta) === code) return T + delta;
   }
-  return false;
+  return null;
+};
+
+/** Boolean check only. Does NOT stop a replay: sign-in paths use claimTotpStep. */
+const verifyTotp = (secret, code) => totpStep(secret, code) !== null;
+
+/**
+ * Spend a TOTP time step: succeeds only if no code from this step or a later
+ * one was accepted before, so a code (or an older one still in the window)
+ * cannot be replayed. Atomic, so two concurrent uses cannot both win.
+ * `extra` adds identity conditions; `set` rides along (e.g. a re-sealed secret).
+ */
+const claimTotpStep = async (userId, step, extra = {}, set = {}) => {
+  const result = await User.updateOne(
+    {
+      _id: userId,
+      ...extra,
+      $or: [{ mfaLastUsedStep: { $exists: false } }, { mfaLastUsedStep: null }, { mfaLastUsedStep: { $lt: step } }],
+    },
+    { $set: { mfaLastUsedStep: step, ...set } },
+  );
+  return result.modifiedCount === 1;
+};
+
+/** Remove one stored backup code atomically; false if it was already used. */
+const consumeBackupCode = async (userId, stored, extra = {}) => {
+  const result = await User.updateOne(
+    { _id: userId, ...extra, mfaBackupCodes: stored },
+    { $pull: { mfaBackupCodes: stored } },
+  );
+  return result.modifiedCount === 1;
+};
+
+/**
+ * Check a sign-in code: TOTP (replay-safe) or a backup code (spent once).
+ * A legacy plaintext secret is re-sealed in the same write.
+ * @returns {Promise<'totp'|'backup'|null>}
+ */
+const spendCode = async (user, code, extra = {}) => {
+  const step = totpStep(user.mfaSecret, code);
+  if (step !== null) {
+    const reseal = user.mfaSecret && !isSealed(user.mfaSecret)
+      ? { mfaSecret: sealSecret(user.mfaSecret) }
+      : {};
+    return (await claimTotpStep(user._id, step, extra, reseal)) ? 'totp' : null;
+  }
+  const stored = findBackupCode(user.mfaBackupCodes, code);
+  if (stored && (await consumeBackupCode(user._id, stored, extra))) return 'backup';
+  return null;
 };
 
 /**
@@ -86,6 +140,14 @@ const verifyTotp = (secret, code) => {
  * 3. Return the secret + otpauth URL for the client to display as a QR code
  * 4. Client scans QR, enters a verification code → calls verifyMfaSetup()
  */
+// Codes come straight from JSON bodies (the route validators are inert): a
+// number/array/object would reach .toUpperCase() and 500.
+function assertCode(code) {
+  if (typeof code !== 'string' || !code.trim() || code.length > 16) {
+    throw new ValidationError('Verification code must be text');
+  }
+}
+
 const enableMfa = async (userId) => {
   const user = await User.findById(userId);
   if (!user) throw new NotFoundError('User not found');
@@ -95,8 +157,10 @@ const enableMfa = async (userId) => {
   }
 
   const secret = generateTotpSecret();
-  user.mfaSecret = secret;
+  // Stored sealed; the plaintext leaves the server once, for the QR code.
+  user.mfaSecret = sealSecret(secret);
   user.mfaMethod = 'totp';
+  user.mfaLastUsedStep = undefined;
   // mfaEnabled stays false until the user verifies they can generate codes
   await user.save();
 
@@ -111,10 +175,11 @@ const enableMfa = async (userId) => {
 
 /**
  * Verify MFA setup — called after the user scans the QR code and enters a TOTP code.
- * If the code matches (real otplib verification), set mfaEnabled = true and
- * generate 8 one-time backup codes.
+ * If the code matches, set mfaEnabled = true and generate 8 one-time backup
+ * codes (stored hashed, returned in plain text this once).
  */
 const verifyMfaSetup = async (userId, code) => {
+  assertCode(code);
   const user = await User.findById(userId).select('+mfaSecret');
   if (!user) throw new NotFoundError('User not found');
 
@@ -126,23 +191,24 @@ const verifyMfaSetup = async (userId, code) => {
     throw new ValidationError('MFA is already enabled');
   }
 
-  if (!verifyTotp(user.mfaSecret, code)) {
+  const step = totpStep(user.mfaSecret, code);
+  if (step === null) {
     throw new ValidationError('Invalid verification code. Please try again.');
   }
 
+  const codes = newBackupCodes(8);
   user.mfaEnabled = true;
   user.mfaEnabledAt = new Date();
-
-  // Generate 8 one-time backup codes (8-char hex, uppercase)
-  user.mfaBackupCodes = Array.from({ length: 8 }, () =>
-    crypto.randomBytes(4).toString('hex').toUpperCase()
-  );
+  if (!isSealed(user.mfaSecret)) user.mfaSecret = sealSecret(user.mfaSecret);
+  // The setup code is spent: it cannot be replayed to sign in.
+  user.mfaLastUsedStep = step;
+  user.mfaBackupCodes = codes.stored;
 
   await user.save();
 
   return {
     message: 'MFA enabled successfully. Save your backup codes — you will need them if you lose access to your authenticator app.',
-    backupCodes: user.mfaBackupCodes,
+    backupCodes: codes.plain,
   };
 };
 
@@ -151,6 +217,7 @@ const verifyMfaSetup = async (userId, code) => {
  * Requires the current TOTP code or a backup code to prevent accidental lockout.
  */
 const disableMfa = async (userId, code) => {
+  assertCode(code);
   const user = await User.findById(userId).select('+mfaSecret +mfaBackupCodes');
   if (!user) throw new NotFoundError('User not found');
 
@@ -158,19 +225,9 @@ const disableMfa = async (userId, code) => {
     throw new ValidationError('MFA is not enabled for this account');
   }
 
-  // Accept either a TOTP code or a backup code
-  const isTotpValid = verifyTotp(user.mfaSecret, code);
-  const backupIndex = user.mfaBackupCodes.findIndex(
-    (c) => c.toUpperCase() === code.toUpperCase()
-  );
-
-  if (!isTotpValid && backupIndex === -1) {
+  // Accept either a TOTP code (not a replayed one) or an unused backup code
+  if (!(await spendCode(user, code))) {
     throw new ValidationError('Invalid verification code. Please try again.');
-  }
-
-  // Consume the backup code if that's what was used
-  if (backupIndex !== -1) {
-    user.mfaBackupCodes.splice(backupIndex, 1);
   }
 
   user.mfaEnabled = false;
@@ -178,6 +235,7 @@ const disableMfa = async (userId, code) => {
   user.mfaSecret = undefined;
   user.mfaBackupCodes = [];
   user.mfaEnabledAt = undefined;
+  user.mfaLastUsedStep = undefined;
   await user.save();
 
   return { message: 'MFA disabled successfully' };
@@ -185,10 +243,11 @@ const disableMfa = async (userId, code) => {
 
 /**
  * Verify a TOTP/backup code for a login MFA challenge.
- * Does NOT modify the user record (the login flow handles session issuance).
- * Returns the backup code index consumed, or -1 if a TOTP code was used.
+ * A TOTP code is accepted once per time step; a backup code is spent once.
+ * Both writes are atomic, so a code cannot win twice under concurrency.
  */
 const verifyLoginMfa = async (userId, code) => {
+  assertCode(code);
   const user = await User.findById(userId).select('+mfaSecret +mfaBackupCodes');
   if (!user) throw new NotFoundError('User not found');
   if (user.role === 'customer' && user.tenant) throw new ValidationError('Sign in through your store');
@@ -197,21 +256,8 @@ const verifyLoginMfa = async (userId, code) => {
     throw new ValidationError('MFA is not enabled for this account');
   }
 
-  // Try TOTP first
-  if (verifyTotp(user.mfaSecret, code)) {
-    return { method: 'totp' };
-  }
-
-  // Then try a backup code
-  const backupIndex = user.mfaBackupCodes.findIndex(
-    (c) => c.toUpperCase() === code.toUpperCase()
-  );
-  if (backupIndex !== -1) {
-    // Consume the backup code
-    user.mfaBackupCodes.splice(backupIndex, 1);
-    await user.save();
-    return { method: 'backup' };
-  }
+  const method = await spendCode(user, code, { mfaEnabled: true });
+  if (method) return { method };
 
   throw new ValidationError('Invalid MFA code. Please try again.');
 };
@@ -249,9 +295,14 @@ const verifyMfaVerifiedToken = (token) => {
 };
 
 module.exports = {
+  assertCode,
   generateTotpSecret,
   buildOtpauthUrl,
   verifyTotp,
+  totpStep,
+  claimTotpStep,
+  consumeBackupCode,
+  spendCode,
   enableMfa,
   verifyMfaSetup,
   disableMfa,

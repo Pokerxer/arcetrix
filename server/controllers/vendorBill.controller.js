@@ -9,6 +9,7 @@ const {
 } = require("../utils/errors");
 const { captureDocumentTax, reverseDocumentTax, effectiveTaxForFlow } = require("../services/tax.service");
 const { postDocumentEntry } = require("../services/accounting.posting");
+const { applyTenantLineName, applyTenantLineNames, VENDOR_BILL_LINES, VENDOR_RETURN_LINES } = require("../utils/tenantLineNames");
 
 /**
  * Helper to get tenant ID
@@ -138,9 +139,14 @@ const getVendorBill = asyncHandler(async (req, res) => {
   }
 
   const returns = await require('../services/vendorReturn.bill').getBillReturns(vendorBill, tenantId);
+  // Tenant's own listing names on bill + attached return lines (tenantLineNames).
+  const [named, namedReturns] = await Promise.all([
+    applyTenantLineName(vendorBill, tenantId, VENDOR_BILL_LINES),
+    applyTenantLineNames(returns, tenantId, VENDOR_RETURN_LINES),
+  ]);
   res.status(200).json({
     success: true,
-    data: { ...vendorBill.toObject(), returns },
+    data: { ...named, returns: namedReturns },
   });
 });
 
@@ -205,7 +211,7 @@ const getVendorBills = asyncHandler(async (req, res) => {
 
   res.status(200).json({
     success: true,
-    data: vendorBills,
+    data: await applyTenantLineNames(vendorBills, tenantId, VENDOR_BILL_LINES),
     pagination: {
       currentPage: page,
       totalPages: Math.ceil(totalCount / limit),

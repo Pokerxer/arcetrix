@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const { ValidationError, NotFoundError } = require('../utils/errors');
+const { activeTenantLabel } = require('../utils/tenantLabel');
 const { historyQuery } = require('./warehouseHistory.service');
 async function getWarehouseHistoryProducts(tenant, warehouse, deps = {}) {
   if (!mongoose.isValidObjectId(warehouse)) throw new ValidationError('Invalid warehouse');
@@ -20,13 +21,13 @@ async function getWarehouseHistoryProducts(tenant, warehouse, deps = {}) {
   const ids = [...new Set(groups.flat().filter(Boolean).map(String))];
   if (!ids.length) return [];
   const products = await SubProduct.find({ tenant, _id: { $in: ids } })
-    .select('sku product')
+    .select('sku product tenantLabel tenantLabelProduct')
     .populate('product', 'name')
     .lean();
   return products
     .map((row) => ({
       id: String(row._id),
-      label: `${row.product?.name || 'Product'}${row.sku ? ` · ${row.sku}` : ''}`,
+      label: `${activeTenantLabel(row) || row.product?.name || 'Product'}${row.sku ? ` · ${row.sku}` : ''}`,
     }))
     .sort((a, b) => a.label.localeCompare(b.label));
 }

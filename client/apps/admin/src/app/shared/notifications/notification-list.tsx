@@ -10,6 +10,7 @@ export default function NotificationList({
   onRetry,
   onRead,
   onOpen,
+  onAction,
 }: {
   notifications: TenantNotice[];
   loading: boolean;
@@ -18,6 +19,7 @@ export default function NotificationList({
   onRetry: () => void;
   onRead: (id: string) => void;
   onOpen?: (id: string) => void;
+  onAction?: (id: string) => void;
 }) {
   return (
     <div aria-busy={loading}>
@@ -57,6 +59,7 @@ export default function NotificationList({
               busy={busy}
               onRead={onRead}
               onOpen={onOpen}
+              onAction={onAction}
             />
           ))}
         </ul>

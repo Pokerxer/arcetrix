@@ -228,8 +228,8 @@ export default function PurchasesNavHeader() {
         className="flex shrink-0 items-center gap-2.5 border-r border-gray-200 py-2 pl-4 pr-5"
       >
         <Image
-          src="/logo-short.png"
-          alt="DrinksHarbour"
+          src="/arcetrix-mark-white.png"
+          alt="Arcetrix Core"
           width={30}
           height={30}
           className="rounded-full"

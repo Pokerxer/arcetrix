@@ -69,7 +69,7 @@ function DashboardContent({
             <PiBarcode />
             <span>SCAN. CHECK. DISCOVER.</span>
             <strong>Know your price.</strong>
-            <small>Powered by DrinksHarbour</small>
+            <small>Powered by Arcetrix Core</small>
           </div>
           <i />
         </div>

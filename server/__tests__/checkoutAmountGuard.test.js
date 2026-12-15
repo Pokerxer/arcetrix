@@ -149,6 +149,34 @@ test('recomputes the paid distance quote using coordinates and the current listi
   assert.equal(maps.mock.callCount(), 2);
 });
 
+test('refreshes a fallback zone quote when road pricing returns with a different fee', async (t) => {
+  mockHappyPath(t);
+  const key = process.env.GOOGLE_PLACES_API_KEY;
+  process.env.GOOGLE_PLACES_API_KEY = 'fixture-key';
+  t.after(() => {
+    if (key === undefined) delete process.env.GOOGLE_PLACES_API_KEY;
+    else process.env.GOOGLE_PLACES_API_KEY = key;
+  });
+  t.mock.method(require('../models/SubProduct'), 'find', () => ({
+    select: () => ({ lean: async () => [{ tenant: 'seller-1' }, { tenant: 'seller-1' }] }),
+  }));
+  let roadAvailable = false;
+  t.mock.method(globalThis, 'fetch', async () => {
+    if (!roadAvailable) return { ok: false, status: 503 };
+    return { ok: true, json: async () => ({ status: 'OK', rows: [{ elements: [
+      { status: 'OK', distance: { value: 7500 } },
+    ] }] }) };
+  });
+  const shipping = { ...CONTEXT.shipping, coordinates: { latitude: 9.08, longitude: 7.5 } };
+  const fallback = { ...CONTEXT, shipping, shippingInfo: { source: 'zone', baseFee: 2500 }, amount: 4500 };
+  assert.equal((await guard.verifyCheckoutAmount(fallback)).expectedTotal, 4500);
+
+  roadAvailable = true;
+  await assert.rejects(guard.verifyCheckoutAmount(fallback), { code: 'CHECKOUT_DELIVERY_QUOTE_CHANGED' });
+  const refreshed = { ...fallback, shippingInfo: { source: 'google', baseFee: 3500 }, shippingFee: 3500, amount: 5500 };
+  assert.equal((await guard.verifyCheckoutAmount(refreshed)).expectedTotal, 5500);
+});
+
 test('accepts a standing free-delivery quote without requesting a distance', async (t) => {
   mockHappyPath(t);
   zones.calculateShipping.mock.mockImplementation(() => ({ fee: 0, isFree: true }));

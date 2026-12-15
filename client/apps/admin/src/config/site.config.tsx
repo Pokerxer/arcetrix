@@ -1,7 +1,7 @@
 import { Metadata } from 'next';
-import logoImg from '@public/logo-wordmark.png';
+import logoImg from '@public/arcetrix-wordmark.png';
 import { LAYOUT_OPTIONS } from '@/config/enums';
-import logoIconImg from '@public/logo-short.png';
+import logoIconImg from '@public/arcetrix-mark-white.png';
 import { OpenGraph } from 'next/dist/lib/metadata/types/opengraph-types';
 
 enum MODE {
@@ -10,8 +10,8 @@ enum MODE {
 }
 
 export const siteConfig = {
-  title: 'DrinksHarbour Admin',
-  description: 'DrinksHarbour — Admin Dashboard',
+  title: 'Arcetrix Core',
+  description: 'Arcetrix Core business management dashboard',
   logo: logoImg,
   icon: logoIconImg,
   mode: MODE.LIGHT,
@@ -23,13 +23,14 @@ export const metaObject = (
   openGraph?: OpenGraph,
   description: string = siteConfig.description
 ): Metadata => {
+  const pageTitle = title ? `${title} - ${siteConfig.title}` : siteConfig.title;
   return {
-    title: title ? `${title} - DrinksHarbour Admin` : siteConfig.title,
+    title: pageTitle,
     description,
     openGraph: openGraph ?? {
-      title: title ? `${title} - DrinksHarbour Admin` : title,
+      title: pageTitle,
       description,
-      siteName: 'DrinksHarbour',
+      siteName: siteConfig.title,
       locale: 'en_US',
       type: 'website',
     },

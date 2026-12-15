@@ -115,13 +115,12 @@ async function verifyMfa(tenant, body) {
   }).select('+mfaSecret +mfaBackupCodes');
   if (!withSecrets || typeof body.code !== 'string' || body.code.length > 40)
     throw new ValidationError('Invalid MFA code');
-  const validTotp = require('./mfa.service').verifyTotp(
-    withSecrets.mfaSecret,
-    body.code,
-  );
-  const backup = (withSecrets.mfaBackupCodes || []).find(
-    (code) => code.toUpperCase() === body.code.toUpperCase(),
-  );
+  const mfa = require('./mfa.service');
+  const { findBackupCode } = require('./mfaSecrets');
+  const step = mfa.totpStep(withSecrets.mfaSecret, body.code);
+  const validTotp = step !== null;
+  // Stored codes may be keyed hashes (h1:) or legacy plaintext.
+  const backup = validTotp ? null : findBackupCode(withSecrets.mfaBackupCodes, body.code);
   if (!validTotp && !backup) {
     // Count failed MFA attempts without consuming a valid challenge.
     const Challenge = require('../models/TenantCustomerChallenge');
@@ -137,13 +136,11 @@ async function verifyMfa(tenant, body) {
     throw new ValidationError('Invalid MFA code');
   }
   await challenges.consume(tenant, user, 'mfa', body.pendingMfaToken);
-  if (!validTotp) {
-    const consumed = await User.updateOne(
-      { _id: user._id, ...customerIdentity(tenant), mfaBackupCodes: backup },
-      { $pull: { mfaBackupCodes: backup } },
-    );
-    if (!consumed.modifiedCount) throw new ValidationError('Invalid MFA code');
-  }
+  // Atomic spend: a TOTP step is accepted once (no replay), a backup code once.
+  const spent = validTotp
+    ? await mfa.claimTotpStep(user._id, step, customerIdentity(tenant))
+    : await mfa.consumeBackupCode(user._id, backup, customerIdentity(tenant));
+  if (!spent) throw new ValidationError('Invalid MFA code');
   return sessions.issue(tenant, user);
 }
 module.exports = {

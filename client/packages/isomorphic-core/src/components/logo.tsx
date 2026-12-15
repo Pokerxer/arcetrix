@@ -1,18 +1,15 @@
-// @ts-nocheck
-import Image from 'next/image';
+import Image, { type ImageProps } from 'next/image';
 
-interface LogoProps {
+interface LogoProps extends Omit<ImageProps, 'src' | 'alt' | 'width' | 'height'> {
   iconOnly?: boolean;
-  className?: string;
-  [key: string]: any;
 }
 
 export default function Logo({ iconOnly = false, className, ...props }: LogoProps) {
   if (iconOnly) {
     return (
       <Image
-        src="/logo-short.png"
-        alt="DrinksHarbour"
+        src="/arcetrix-mark-white.png"
+        alt="Arcetrix Core"
         width={32}
         height={32}
         className={className}
@@ -22,13 +19,11 @@ export default function Logo({ iconOnly = false, className, ...props }: LogoProp
   }
   return (
     <Image
-      src="/logo-wordmark.png"
-      alt="DrinksHarbour"
-      width={2172}
-      height={724}
-      style={{ width: 155, height: 24, objectFit: 'cover' }}
-      sizes="155px"
-      className={className}
+      src="/arcetrix-wordmark.png"
+      alt="Arcetrix Core"
+      width={123}
+      height={32}
+      className={`h-8 w-auto object-contain dark:brightness-0 dark:invert ${className ?? ''}`}
       {...props}
     />
   );

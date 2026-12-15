@@ -4,6 +4,8 @@ const mongoose = require("mongoose");
 const PurchaseOrder = require("../models/PurchaseOrder");
 const Tenant = require("../models/Tenant");
 const SubProduct = require("../models/SubProduct");
+const { applyTenantLineName, applyTenantLineNames, PURCHASE_LINES } = require('../utils/tenantLineNames');
+const { activeTenantLabel } = require('../utils/tenantLabel');
 const Size = require("../models/Size");
 const Warehouse = require("../models/Warehouse");
 const warehouseService = require("../services/warehouse.service");
@@ -75,7 +77,8 @@ const enrichPOItems = async (items, tenantId) => {
 
         if (subProduct) {
           if (!enriched.subProductName) {
-            enriched.subProductName = subProduct.product?.name || subProduct.sku;
+            // The tenant's own listing name first (spec 2026-11-17, documents 2026-12-14).
+            enriched.subProductName = activeTenantLabel(subProduct) || subProduct.product?.name || subProduct.sku;
           }
           if (!enriched.sku) {
             enriched.sku = subProduct.sku;
@@ -528,9 +531,11 @@ const getPurchaseOrder = asyncHandler(async (req, res) => {
     };
   });
 
+  // Lines show the tenant's own listing name (utils/tenantLineNames).
+  const named = await applyTenantLineName(data, tenantId, PURCHASE_LINES);
   res.status(200).json({
     success: true,
-    data: purchaseAccess.staffPurchaseView(req.user, data, staffGrants),
+    data: purchaseAccess.staffPurchaseView(req.user, named, staffGrants),
   });
 });
 
@@ -583,7 +588,8 @@ const getPurchaseOrders = asyncHandler(async (req, res) => {
 
   const totalCount = await PurchaseOrder.countDocuments(filter);
 
-  const documents = purchaseOrders.map(withDocumentCreatorName).map(po => purchaseAccess.staffPurchaseView(req.user, po, staffGrants));
+  const named = await applyTenantLineNames(purchaseOrders.map(withDocumentCreatorName), tenantId, PURCHASE_LINES);
+  const documents = named.map(po => purchaseAccess.staffPurchaseView(req.user, po, staffGrants));
   const data = req.query.analytics === 'true'
     ? await withPurchaseReceiptMetrics(documents, tenantId)
     : documents;

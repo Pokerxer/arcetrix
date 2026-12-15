@@ -70,6 +70,41 @@ enabling.
 "Destination not working"** from a crawl during the 404 window — **appealed 2026-12-04** (ad-group scope,
 "Appeal accepted"); then **ad edited + re-submitted 2026-12-04 ~04:00** (paths, +3 headlines, call goal off) → "Under review", ad strength Good, only Alcohol information (limited) left; check status before enabling. Popup ctaLink: **owner is changing it by hand** (agents don't touch it). See `promo-blue-label-reward.md` → Status.
 
+**Campaign check (2026-12-11, read-only):**
+- **Both campaigns are LIVE, not paused.** Change history: Dec 4 04:20 + 04:21 "Applied recommendation:
+  Paused campaign → 1 campaign active" (twice, owner's Google login, web client). Dec 7 15:49 "Customer
+  identity created" + "Terms and conditions accepted". Banner: "Complete advertiser verification — to
+  keep running ads". ARCON and the other §C/§D gates were still open when they went live.
+- Last 30 days: 670 impr, 61 clicks, **$10.12**, avg CPC $0.17, **0 conversions** (all conv. incl.
+  secondary = 0). By ad group: Blue Label reward 40 clicks/$6.68; Delivery Abuja 14/$2.28;
+  Christmas hampers 5/$0.82; Corporate gifts 2/$0.34; the 5 paused groups 0. Brand campaign ~0.
+- Search terms: Blue Label group mostly matches **Don Julio / Casamigos price lookups** ("don julio
+  price", "how much is don julio in nigeria", "casamigos price") → they land on the ₦1.5M reward page,
+  an intent mismatch.
+- **Fix built 2026-12-11 (owner approved the "two groups" option):**
+  - Blue Label reward (205511256711): ad-group **phrase negatives `"don julio"` + `"casamigos"`**,
+    live now. They also block that group's own keywords "don julio 1942 price", "buy don julio",
+    "casamigos tequila price", [don julio 1942]. That's intended; the conflict warning can be ignored.
+  - **Don Julio prices**, ad group **208499419171**, **PAUSED**. 11 keywords (phrase: don julio price,
+    price of don julio, don julio 1942 price, price of don julio 1942, how much is don julio, don julio
+    reposado price, don julio anejo price; exact: don julio price in nigeria, don julio 1942 price in
+    nigeria, price of don julio in nigeria, how much is don julio in nigeria). RSA final URL
+    `/brands/don-julio`, path don-julio/prices, 11 headlines / 4 descriptions, call goal unticked.
+  - **Casamigos prices**, ad group **201502001423**, **PAUSED**. 7 keywords. Google refused "casamigos
+    tequila price" and "price of casamigos in nigeria" (Alcohol information). They were dropped, and no
+    exception was requested. RSA final URL `/brands/casamigos`, path casamigos/prices, 10 H / 4 D,
+    call goal unticked.
+  - Prices in the ads = storefront `websitePrice` on 2026-12-11: Don Julio 1942 70cl ₦345,000 / 1.75L
+    ₦1,040,000, Añejo ₦160,000, Reposado ₦145,300; Casamigos Reposado ₦115,100, Añejo ₦122,500. No Don
+    Julio Blanco or Casamigos Blanco listings exist. **If any of these prices changes, edit the RSA
+    first** (a price mismatch is a policy and trust risk).
+  - The ad-group create flow saves the group as **Enabled**. Both were paused within ~2 min of saving,
+    while their keywords were still "Under review". There's no way to create one paused in the UI.
+  - **Left for the owner:** enable the two groups when ready. Until then, Don Julio/Casamigos searches
+    get no ad at all, since the negatives already removed them from Blue Label reward.
+- `04dfe67c` reached origin/main in the 12-04 backlog push; **GA4 now shows `whatsapp_click` with
+  stream data** → tracking verified live. No ad click has produced one yet.
+
 Gotcha for future builds: the RSA editor's **Calls** section has "Add a phone call lead
 conversion goal" pre-ticked; it silently re-adds the Phone-call goal. Untick it.
 

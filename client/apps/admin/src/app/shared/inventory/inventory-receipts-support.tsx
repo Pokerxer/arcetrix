@@ -365,7 +365,7 @@ export function printMoves(moves: InventoryMovement[], docTitle = 'Goods Receipt
         <h1>${docTitle}</h1>
         <p class="sub">${moves.length} line${moves.length === 1 ? '' : 's'} · printed ${fmtDateTime(new Date().toISOString())}</p>
       </div>
-      <div class="brand">DRINKSHARBOUR · INVENTORY</div>
+      <div class="brand">ARCETRIX CORE · INVENTORY</div>
     </div>
     <table>
       <thead><tr>

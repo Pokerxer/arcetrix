@@ -28,7 +28,7 @@ export default function BoronHeader() {
           aria-label="Site Logo"
           className="me-4 w-9 shrink-0 text-gray-900 hover:text-gray-800 lg:me-5 xl:hidden"
         >
-          <Logo iconOnly={true} className="invert dark:invert-0" />
+          <Logo iconOnly />
         </Link>
         <div className="hidden w-[270px] xl:inline-block 2xl:w-72">
           <Link
@@ -36,7 +36,7 @@ export default function BoronHeader() {
             aria-label="Site Logo"
             className="w-[155px] text-gray-900 hover:text-gray-800"
           >
-            <Logo className="max-w-[155px]" />
+            <Logo className="max-w-[155px] brightness-0 invert" />
           </Link>
         </div>
 

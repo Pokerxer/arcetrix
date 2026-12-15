@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const { id } = require('./linkedReturns.helpers');
+const { activeTenantLabel } = require('../utils/tenantLabel');
 
 const documentIds = values => [...new Set(values.filter(value => mongoose.isObjectIdOrHexString(value)))];
 
@@ -7,7 +8,7 @@ async function withWarehouseProfitTaxonomy(rows, tenant, deps = {}) {
   const listingIds = documentIds(rows.map(row => row.subproductId));
   const listings = listingIds.length
     ? await (deps.SubProduct || require('../models/SubProduct'))
-      .find({ tenant, _id: { $in: listingIds } }).select('product sku').lean()
+      .find({ tenant, _id: { $in: listingIds } }).select('product sku tenantLabel tenantLabelProduct').lean()
     : [];
   const byListing = new Map(listings.map(listing => [id(listing._id), listing]));
   const productIdFor = row => id(byListing.get(row.subproductId)?.product) || row.productId;
@@ -24,6 +25,8 @@ async function withWarehouseProfitTaxonomy(rows, tenant, deps = {}) {
     const taxonomy = taxonomyByProduct.get(productId);
     return {
       ...row, productId, sku: row.sku || byListing.get(row.subproductId)?.sku || '',
+      // The tenant's own listing name (2026-12-15); listings are tenant-scoped above.
+      product: (byListing.has(row.subproductId) && activeTenantLabel(byListing.get(row.subproductId))) || row.product,
       ...(taxonomy ? { taxonomy } : {}),
     };
   });

@@ -6,6 +6,7 @@ import {
 } from 'next-auth/jwt';
 import { pagesOptions } from './pages-options';
 import { MFA_REQUIRED_PREFIX } from './mfa-challenge';
+import { clientForwardHeaders } from './client-forwarding';
 import { ADMIN_ACCESS_ROLES, type UserRole } from '@/types/authorization';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
@@ -230,6 +231,7 @@ async function refreshAccessToken(refreshToken: string) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        ...(await clientForwardHeaders()),
       },
       body: JSON.stringify({ refreshToken }),
     });
@@ -340,12 +342,22 @@ export const authOptions: NextAuthOptions = {
         await refreshTenantPlan(token);
       }
 
+      // The API answered 401 TOKEN_REVOKED (User.tokenVersion moved on: a
+      // logout elsewhere, MFA change, "sign out other sessions"). The client's
+      // revocation handler asks for one forced refresh: if this session's
+      // refresh token is still valid it gets a fresh access token, otherwise
+      // the refresh fails, token.error is set and the client signs out.
+      const forceRefresh =
+        trigger === 'update' &&
+        (session as { forceRefresh?: unknown } | undefined)?.forceRefresh ===
+          true;
+
       // Refresh here, where the return value is re-encoded into the session
       // cookie, so the rotated refresh token survives to be used next time.
       if (
         token.accessToken &&
         token.refreshToken &&
-        isTokenExpiring(token.accessToken as string)
+        (forceRefresh || isTokenExpiring(token.accessToken as string))
       ) {
         try {
           const refreshedTokens = await refreshAccessToken(
@@ -396,6 +408,7 @@ export const authOptions: NextAuthOptions = {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
+              ...(await clientForwardHeaders()),
             },
             body: JSON.stringify({
               email: credentials.email,
@@ -494,7 +507,10 @@ export const authOptions: NextAuthOptions = {
         try {
           const response = await fetch(`${API_URL}/api/users/mfa/verify`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              ...(await clientForwardHeaders()),
+            },
             body: JSON.stringify({
               pendingMfaToken: credentials.pendingMfaToken,
               code: credentials.code,

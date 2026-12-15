@@ -7,7 +7,7 @@ export default function RetailToolsPage() {
   return (
     <div className="pc-admin pc-tools-home">
       <header>
-        <span className="pc-eyebrow">DRINKSHARBOUR ERM</span>
+        <span className="pc-eyebrow">ARCETRIX CORE</span>
         <h1>
           Better tools for
           <br />

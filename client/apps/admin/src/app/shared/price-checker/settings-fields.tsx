@@ -109,7 +109,7 @@ export function SettingsFields({ register }: { register: UseFormRegister<KioskIn
           </label>
         </div>
         <p className="pc-help">
-          DrinksHarbour branding stays visible. Use high-contrast colors for screens viewed from a
+          Arcetrix Core branding stays visible. Use high-contrast colors for screens viewed from a
           distance.
         </p>
       </section>

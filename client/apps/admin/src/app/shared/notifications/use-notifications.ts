@@ -7,6 +7,7 @@ import {
   type NotificationPage,
 } from '@/services/notification.service';
 const CHANGED = 'drinksharbour:notifications-changed';
+const FOCUS_GAP_MS = 5_000;
 const empty = (page: number, limit: number): NotificationPage => ({
   notifications: [],
   total: 0,
@@ -133,20 +134,33 @@ export function useNotifications(
   useEffect(() => {
     mounted.current = true;
     void load();
+    // Bell/inbox auto-refresh: every minute while the tab is visible (the
+    // timer skips hidden tabs), plus once when the tab or window regains
+    // focus. Focus and visibilitychange usually fire together, so a refresh
+    // within FOCUS_GAP_MS of the last one is skipped.
+    let lastRefresh = Date.now();
     const visible = () => {
-      if (document.visibilityState === 'visible') void load();
+      if (document.visibilityState !== 'visible') return;
+      lastRefresh = Date.now();
+      void load();
+    };
+    const focused = () => {
+      if (Date.now() - lastRefresh < FOCUS_GAP_MS) return;
+      visible();
     };
     const changed = (event: Event) => {
       if ((event as CustomEvent<string>).detail === sessionKey) void load();
     };
     const timer = token ? window.setInterval(visible, 60_000) : undefined;
     document.addEventListener('visibilitychange', visible);
+    window.addEventListener('focus', focused);
     window.addEventListener(CHANGED, changed);
     return () => {
       mounted.current = false;
       request.current?.abort();
       if (timer) window.clearInterval(timer);
       document.removeEventListener('visibilitychange', visible);
+      window.removeEventListener('focus', focused);
       window.removeEventListener(CHANGED, changed);
     };
   }, [load, token, identity, sessionKey]);

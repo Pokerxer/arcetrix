@@ -1,5 +1,5 @@
 import ModuleNavHeader from '@/app/shared/module-nav-header';
-import { PiSlidersDuotone, PiNewspaperDuotone } from 'react-icons/pi';
+import { PiNewspaperDuotone } from 'react-icons/pi';
 
 /**
  * POS-style module chrome: nav header + content canvas. Responsive rules
@@ -16,7 +16,6 @@ export default function FormsLayout({
         <ModuleNavHeader
           brand="Forms"
           tabs={[
-            { label: 'Profile Settings', href: '/forms/profile-settings', icon: <PiSlidersDuotone /> },
             { label: 'Newsletter', href: '/forms/newsletter', icon: <PiNewspaperDuotone /> },
           ]}
         />

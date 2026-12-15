@@ -24,6 +24,15 @@ export default function PlatformOpsLayout({
               href: '/platform-ops',
               icon: <PiShieldCheckBold />,
             },
+            ...(process.env.NEXT_PUBLIC_PICKUP_ENABLED === 'true'
+              ? [
+                  {
+                    label: 'Pickup reconciliation',
+                    href: '/platform-ops/pickup-reconciliation',
+                    icon: <PiShieldCheckBold />,
+                  },
+                ]
+              : []),
           ]}
         />
       </div>

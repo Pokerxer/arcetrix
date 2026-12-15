@@ -284,6 +284,16 @@ type LabelFields = Pick<
   'tenantLabel' | 'tenantLabelProduct' | 'product'
 >;
 
+/**
+ * The fields the label helpers read, loosely typed so pickers can pass raw API
+ * listings (subproducts, POS products, warehouse stock rows) — 2026-12-14.
+ */
+export type TenantLabelSource = {
+  tenantLabel?: string | null;
+  tenantLabelProduct?: unknown;
+  product?: unknown;
+};
+
 const refId = (ref: unknown): string =>
   ref && typeof ref === 'object'
     ? String((ref as { _id?: unknown })._id ?? '')
@@ -295,14 +305,14 @@ const refId = (ref: unknown): string =>
  * until the tenant keeps or drops it. Legacy labels (no recorded product) are
  * treated as written for the current product.
  */
-export function isTenantLabelStale(p: LabelFields): boolean {
+export function isTenantLabelStale(p: TenantLabelSource): boolean {
   if (!p.tenantLabel?.trim() || !p.tenantLabelProduct || !p.product)
     return false;
   return refId(p.tenantLabelProduct) !== refId(p.product);
 }
 
 /** The tenant label to show, or '' when there is none or it is stale. */
-export function activeTenantLabel(p: LabelFields): string {
+export function activeTenantLabel(p: TenantLabelSource): string {
   return isTenantLabelStale(p) ? '' : p.tenantLabel?.trim() || '';
 }
 

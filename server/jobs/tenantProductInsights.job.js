@@ -39,7 +39,7 @@ const defaultDeps = {
 };
 async function scanTenantProducts(
   tenantId,
-  { now = new Date(), includeSales = false, recipientId } = {},
+  { now = new Date(), includeSales = false, recipientId, email = false } = {},
   deps = defaultDeps,
 ) {
   const w = reportingWindows(now),
@@ -95,7 +95,8 @@ async function scanTenantProducts(
       );
       drafts.push(...notices);
     }
-    delivered += (await deps.deliver(tenantId, drafts, recipients, now))
+    // email: only the cron run below asks for the opt-in digest (never inbox loads).
+    delivered += (await deps.deliver(tenantId, drafts, recipients, now, undefined, { email: email && !recipientId }))
       .delivered;
     last = products[products.length - 1]._id;
   }
@@ -131,7 +132,7 @@ const scanAllTenants = createSweep(async (includeSales) => {
     .lean()
     .cursor()) {
     try {
-      await scanTenantProducts(t._id, { includeSales });
+      await scanTenantProducts(t._id, { includeSales, email: true });
     } catch {
       console.error(
         `[product insights] tenant ${t._id} scan failed; retry on next scheduled scan`,

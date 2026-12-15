@@ -27,6 +27,7 @@ export const NAV_ITEMS = [
   ...(process.env.NEXT_PUBLIC_VENUE_EXPERIENCE_ENABLED === 'true' ? [{ icon: Icon.PiCalendarCheckBold, label: 'Reservations', href: '/my-account/reservations' }] : []),
   { icon: Icon.PiSquaresFourBold, label: 'Overview',        href: '/my-account' },
   { icon: Icon.PiPackageBold,     label: 'My Orders',       href: '/my-account/orders' },
+  ...(process.env.NEXT_PUBLIC_PICKUP_ENABLED === 'true' ? [{ icon: Icon.PiStorefrontBold, label: 'Pickup', href: '/my-account/pickup' }] : []),
   { icon: Icon.PiWalletBold,      label: 'Wallet',          href: '/my-account/wallet' },
   { icon: Icon.PiGiftBold,        label: 'Gift Cards',      href: '/my-account/gift-cards' },
   { icon: Icon.PiStarBold,        label: 'Corks & Points',  href: '/my-account/loyalty' },

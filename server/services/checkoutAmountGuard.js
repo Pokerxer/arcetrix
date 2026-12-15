@@ -96,12 +96,16 @@ async function resolveExpectedTotal({ items, couponCode, shipping, shippingFee, 
     });
   } else {
     const zoneQuote = calculateShipping(deliveryState, deliveryLga, subtotal);
-    const distanceQuote = shippingInfo?.source === 'google' && !zoneQuote.isFree
+    const quotedByDistance = shippingInfo?.source === 'google';
+    // A zone quote with coordinates may have been a fallback while road pricing was unavailable.
+    const recheckDistance = quotedByDistance || (shippingInfo?.source === 'zone' && shipping?.coordinates);
+    const distanceQuote = recheckDistance && !zoneQuote.isFree
       ? await require('./delivery/distanceShippingQuote').getCheckoutDistanceShippingQuote({
           items: lines, shipping, subtotal,
         }).catch(() => null)
-      : zoneQuote;
-    if (!distanceQuote || quotedBaseFee !== distanceQuote.fee) throw new CheckoutDeliveryQuoteError();
+      : null;
+    const currentQuote = distanceQuote ?? (quotedByDistance && !zoneQuote.isFree ? null : zoneQuote);
+    if (!currentQuote || quotedBaseFee !== currentQuote.fee) throw new CheckoutDeliveryQuoteError();
   }
   const perk = await resolveFirstOrderPerk({
     user: user || null, subtotal, state: deliveryState, baseFee: quotedBaseFee,

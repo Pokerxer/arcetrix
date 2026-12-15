@@ -831,6 +831,13 @@ const tenantSchema = new Schema(
       ],
       default: [],
     },
+
+    // Inspect & Pay at Pickup — vendor switch (platform admin only, audited).
+    // Default off; enabling the vendor enables no branch. See
+    // docs/superpowers/specs/RESUME-inspect-pay-pickup.md.
+    pickup: {
+      enabled: { type: Boolean, default: false },
+    },
   },
   {
     timestamps: true,

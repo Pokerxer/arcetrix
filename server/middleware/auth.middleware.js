@@ -14,6 +14,26 @@ const {
 } = require('./tenant.middleware');
 
 /**
+ * Instant revocation (User.tokenVersion). A token minted with `tv` must match
+ * the user's current version. A token from before `tv` existed has no claim and
+ * stays valid only while the version is still 0, so deploying this logs nobody
+ * out, and the first logout / password change / MFA change / "sign out other
+ * sessions" retires those legacy tokens too.
+ */
+function tokenVersionMatches(decoded, user) {
+  const current = Number.isInteger(user?.tokenVersion) ? user.tokenVersion : 0;
+  if (decoded?.tv === undefined) return current === 0;
+  return decoded.tv === current;
+}
+
+// Distinct code so clients can tell "refresh once" apart from other 401s.
+function tokenRevokedError() {
+  const error = new UnauthorizedError('Session was signed out - please sign in again');
+  error.code = 'TOKEN_REVOKED';
+  return error;
+}
+
+/**
  * Protect routes - verifies JWT and attaches user to req
  * Alias: authenticate
  */
@@ -49,7 +69,7 @@ const protect = asyncHandler(async (req, res, next) => {
     // JWT payload uses userId, not id
     const userId = decoded.userId || decoded.id;
     req.user = await User.findById(userId)
-      .select('_id email role tenant status firstName lastName passwordChangedAt mfaEnabled customRole +customRoleAssignmentId venueDeniedActions')
+      .select('_id email role tenant status firstName lastName passwordChangedAt tokenVersion mfaEnabled customRole +customRoleAssignmentId venueDeniedActions')
       .lean();
 
     if (!req.user) {
@@ -70,6 +90,8 @@ const protect = asyncHandler(async (req, res, next) => {
         throw new UnauthorizedError('Token invalidated by recent password change — please log in again');
       }
     }
+
+    if (!tokenVersionMatches(decoded, req.user)) throw tokenRevokedError();
 
     req.user.customPermissions = await loadCustomPermissions(req.user);
     next();
@@ -115,7 +137,7 @@ const optionalProtect = asyncHandler(async (req, res, next) => {
     // JWT payload uses userId, not id
     const userId = decoded.userId || decoded.id;
     req.user = await User.findById(userId)
-      .select('_id email role tenant status firstName lastName passwordChangedAt customRole')
+      .select('_id email role tenant status firstName lastName passwordChangedAt tokenVersion customRole')
       .lean();
 
     if (req.user?.status !== 'active' || (req.user?.role === 'customer' && req.user.tenant)) req.user = null;
@@ -128,6 +150,7 @@ const optionalProtect = asyncHandler(async (req, res, next) => {
       }
     }
 
+    if (req.user && !tokenVersionMatches(decoded, req.user)) req.user = null;
     if (req.user) req.user.customPermissions = await loadCustomPermissions(req.user);
     next();
   } catch (error) {
@@ -285,4 +308,5 @@ module.exports = {
   tenantAdminOrSuperAdmin,
   tenantUserOnly,
   optionalProtect,
+  tokenVersionMatches,
 };

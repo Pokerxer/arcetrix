@@ -8,13 +8,19 @@ const { validateDateRange } = require("../utils/notificationDateRange");
 const { escapeRegex } = require("../utils/escapeRegex");
 const Notification = require("../models/Notification");
 const { syncTenantStockAlerts } = require("./tenantStockAlerts");
-const { getTenantId } = require("../utils/tenantContext");
+const { getTenantId, normalizeTenantId } = require("../utils/tenantContext");
 const {
   ValidationError,
   NotFoundError,
   ForbiddenError,
 } = require("../utils/errors");
-const { CATEGORIES, allowedTypes } = require("./tenantNotificationRecipients");
+// Tenant + platform categories (platform admins filter approvals/newTenants/system).
+const {
+  ALL_CATEGORIES: CATEGORIES,
+  allowedTypes,
+  isPlatformAdmin,
+  PLATFORM_TYPES,
+} = require("./tenantNotificationRecipients");
 const { effectivePermissions } = require("./effectivePermissions.service");
 const { safeNotificationAction } = require("../utils/notificationAction");
 const DEMAND_METADATA = [
@@ -74,6 +80,11 @@ function parseOptions(q = {}, now = new Date()) {
     throw new ValidationError("Invalid notification category");
   if (q.unreadOnly !== undefined && !["true", "false"].includes(q.unreadOnly))
     throw new ValidationError("Invalid unreadOnly");
+  // Read-state filter. `unreadOnly=true` is the older spelling of state=unread.
+  if (q.state !== undefined && !["all", "unread", "read"].includes(q.state))
+    throw new ValidationError("Invalid read state");
+  if (q.state !== undefined && q.unreadOnly === "true" && q.state !== "unread")
+    throw new ValidationError("Conflicting read filters");
   if (
     q.search !== undefined &&
     (typeof q.search !== "string" || q.search.length > 200)
@@ -111,14 +122,15 @@ function parseOptions(q = {}, now = new Date()) {
     limit: integer(q.limit, 20, 50),
     category,
     ...(q.type ? { type: q.type } : {}),
-    unreadOnly: q.unreadOnly === "true",
+    unreadOnly: q.unreadOnly === "true" || q.state === "unread",
+    readOnly: q.state === "read",
   };
 }
 function inboxScope(req, now) {
   const user = req.user;
   if (!user || user.status !== "active")
     throw new ForbiddenError("Notification access unavailable");
-  const platform = ["super_admin", "admin"].includes(user.role) && !user.tenant;
+  const platform = isPlatformAdmin(user);
   // Do not resolve a client-selected tenant for inbox identity.
   if (!platform && !user.tenant)
     throw new ForbiddenError("Tenant identity required");
@@ -132,6 +144,16 @@ function inboxScope(req, now) {
     ],
   };
   if (!platform) scope.tenant = getTenantId(req);
+  // A platform admin with a tenant: platform notices are account-wide (they
+  // carry the submitting tenant, if any), tenant notices only from its OWN
+  // tenant (the JWT one, never a client-selected tenant).
+  else if (user.tenant)
+    scope.$and.push({
+      $or: [
+        { type: { $in: PLATFORM_TYPES } },
+        { tenant: normalizeTenantId(user.tenant) },
+      ],
+    });
   return scope;
 }
 function publicNotice(row, user, now = new Date()) {
@@ -183,7 +205,11 @@ function createInboxService(
     async list(req) {
       const now = clock(),
         o = parseOptions(req.query, now),
-        base = inboxScope(req, now);
+        // `scope` stays untouched: it is the account-wide unread count the bell
+        // shows. Every filter (category, type, timeframe, search, read state)
+        // goes on copies, so none of them can change unreadCount.
+        scope = inboxScope(req, now),
+        base = { ...scope, $and: [...scope.$and] };
       await syncStock(req);
       if (o.range) {
         if (o.category === "expiry")
@@ -201,6 +227,7 @@ function createInboxService(
       if (o.category === "expiry")
         query.$and = [...base.$and, ...expiryConditions(o.expiryStatus, now)];
       if (o.unreadOnly) query.isRead = false;
+      if (o.readOnly) query.isRead = true;
       if (o.search)
         query.$and = [
           ...query.$and,
@@ -234,8 +261,10 @@ function createInboxService(
                 )
                 .lean(),
           model.countDocuments(query),
-          model.countDocuments({ ...base, isRead: false }),
-          model.countDocuments({ ...query, isRead: false }),
+          model.countDocuments({ ...scope, isRead: false }),
+          o.readOnly
+            ? Promise.resolve(0)
+            : model.countDocuments({ ...query, isRead: false }),
         ],
       );
       return {
@@ -256,6 +285,28 @@ function createInboxService(
       const row = await model.findOneAndUpdate(
         { ...scope, isRead: false },
         { $set: { isRead: true, readAt: now } },
+        { new: true },
+      );
+      if (row) return publicNotice(row, req.user, now);
+      const existing = await model
+        .findOne(scope)
+        .select(
+          "type title message priority isRead createdAt readAt actionUrl actionLabel metadata",
+        )
+        .lean();
+      if (!existing) throw new NotFoundError("Notification not found");
+      return publicNotice(existing, req.user, now);
+    },
+    // PATCH /:id/unread — same scope as markRead (own row, own tenant, allowed
+    // type), so another user's id is a 404. Idempotent.
+    async markUnread(req) {
+      if (!/^[a-f\d]{24}$/i.test(req.params.id || ""))
+        throw new ValidationError("Invalid notification ID");
+      const now = clock();
+      const scope = { ...inboxScope(req, now), _id: req.params.id };
+      const row = await model.findOneAndUpdate(
+        { ...scope, isRead: true },
+        { $set: { isRead: false }, $unset: { readAt: 1 } },
         { new: true },
       );
       if (row) return publicNotice(row, req.user, now);

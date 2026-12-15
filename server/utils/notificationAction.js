@@ -12,7 +12,7 @@ const CHILDREN = new Set([
 function safeNotificationAction(value) {
   if (typeof value !== 'string' || value.length > 500) return false;
   if (
-    /^\/(?:inventory\/stock|sub-products(?:\/[a-f\d]{24})?|ecommerce\/reviews|products\/pending)\/?$/.test(
+    /^\/(?:inventory\/stock|sub-products(?:\/[a-f\d]{24})?|ecommerce\/reviews|products\/pending|occasion-requests(?:\/[a-f\d]{24})?)\/?$/.test(
       value,
     )
   )

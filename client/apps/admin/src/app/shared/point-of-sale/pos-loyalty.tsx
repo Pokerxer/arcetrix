@@ -1,6 +1,7 @@
 // @ts-nocheck
 'use client';
 
+import { activeTenantLabel } from '@/app/shared/ecommerce/sub-product/sub-product-list/filtering';
 import { useState, useEffect, useId } from 'react';
 import { resolveSubProductThumb } from '@/app/shared/ecommerce/sub-product/image-utils';
 import { useRouter } from 'next/navigation';
@@ -826,7 +827,8 @@ function ItemPicker({
           seen.add(pid);
           items.push({
             id: pid,
-            name: sp.product?.name ?? sp.sku,
+            // Tenant's own listing name wins (utils/tenantLabel, 2026-12-14).
+            name: activeTenantLabel(sp) || (sp.product?.name ?? sp.sku),
             image: resolveSubProductThumb(sp),
           });
         }
@@ -873,7 +875,7 @@ function ItemPicker({
         const map: Record<string, string> = {};
         const sps = d.data?.subProducts || d.subProducts || [];
         sps.forEach((sp: any) => {
-          if (sp.product?._id) map[sp.product._id] = sp.product.name;
+          if (sp.product?._id) map[sp.product._id] = activeTenantLabel(sp) || sp.product.name;
         });
         setProductNames((prev) => ({ ...prev, ...map }));
       })

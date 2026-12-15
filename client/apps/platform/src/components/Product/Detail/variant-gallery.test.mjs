@@ -31,3 +31,19 @@ test('a shared named option can provide a photo across sizes', () => {
   assert.deepEqual(resolveVariantGallery({ optionName: ' citrus ' }, [scent], [listing], [catalog]), [detail, listing]);
   assert.deepEqual(resolveVariantGallery({ optionName: 'Rose' }, [scent], [], [catalog]), [catalog]);
 });
+
+test('the product primary image leads the catalog gallery', () => {
+  const primary = { url: 'https://example.com/primary.png' };
+  assert.deepEqual(resolveVariantGallery(null, [], [], [catalog, primary], primary), [primary, catalog]);
+  assert.deepEqual(resolveVariantGallery(null, [], [], [catalog, { ...primary, isPrimary: true }]), [{ ...primary, isPrimary: true }, catalog]);
+});
+
+test('a seller gallery leads with the product primary image', () => {
+  const sellerPrimary = { url: 'https://example.com/seller-primary.png', isPrimary: true };
+  assert.deepEqual(resolveVariantGallery(null, [], [listing, sellerPrimary], [catalog], catalog), [catalog, listing, sellerPrimary]);
+  assert.deepEqual(resolveVariantGallery(null, [], [listing, sellerPrimary], [catalog]), [sellerPrimary, listing]);
+});
+
+test('a chosen variant photo still leads before the primary image', () => {
+  assert.deepEqual(resolveVariantGallery({ image: detail }, [], [], [catalog, listing], listing), [detail, listing, catalog]);
+});

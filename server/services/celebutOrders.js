@@ -116,7 +116,7 @@ function orderLine(request, row, ageVerified) {
   };
 }
 
-async function submit(allowedIds, body) {
+async function submit(body) {
   const input = normalize(body);
   const orderNumber = 'CB-' + hash(input.reference).slice(0, 32);
   const fingerprint = hash(JSON.stringify(input));
@@ -129,7 +129,6 @@ async function submit(allowedIds, body) {
   const existing = await replay();
   if (existing) return existing;
   const productIds = [...new Set(input.items.map(item => item.productId))];
-  if (productIds.some(id => !allowedIds.includes(id))) throw new ConflictError('Product is unavailable to Celebut');
   try {
     const offers = await catalogue.orderOffers(productIds);
     const items = input.items.map(item => orderLine(item, offers.get(item.sizeId), input.ageVerified));

@@ -40,7 +40,7 @@ export default function Sidebar({ className, isExpanded, onToggle }: SidebarProp
     >
       <div className="sticky top-0 z-40 flex items-center justify-between bg-gray-0/10 px-6 pb-5 pt-5 dark:bg-gray-100/5 2xl:px-8 2xl:pt-6">
         {isMainSite ? (
-          /* ── Platform admin: standard DrinksHarbour logo ── */
+          /* ── Platform admin: Arcetrix Core logo ── */
           <Link
             href={'/'}
             aria-label="Site Logo"

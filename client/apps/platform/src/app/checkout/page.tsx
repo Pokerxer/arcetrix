@@ -1,7 +1,7 @@
 'use client';
 
 import { checkoutAttemptKey, finishCheckoutAttempt } from '@/lib/checkoutAttempt.mjs';
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -28,6 +28,7 @@ import CheckoutGiftSection, { useGiftPackaging } from '@/components/Checkout/Che
 import DeliveryEta from '@/components/Checkout/DeliveryEta';
 import DeliveryOptionPicker, { type DeliveryOptionType, type DeliveryOptionQuote } from '@/components/Checkout/DeliveryOptionPicker';
 import CheckoutTrustPolicy from '@/components/Checkout/CheckoutTrustPolicy';
+import CheckoutPickupOption from '@/components/Checkout/pickup/CheckoutPickupOption';
 import { loadGuestAddressDraft, saveGuestAddressDraft } from '@/lib/guestAddress';
 import { clearGiftMessage, giftCheckoutPath, readGiftMessage } from '@/lib/giftCartDraft';
 import { visibleSizeLabel } from '@/lib/visibleSizeLabel';
@@ -37,8 +38,13 @@ import { lagosTodayISO, validateGiftDetails, buildGiftPayload, type GiftDetails,
 
 const FREE_DELIVERY_THRESHOLD = 2_000_000;
 
-const fmt = (n: number) =>
-  new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(n);
+const wholeNaira = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 });
+const fractionalNaira = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const roundToKobo = (amount: number) => Math.round(amount * 100) / 100;
+const fmt = (amount: number) => {
+  const rounded = roundToKobo(amount);
+  return (Number.isInteger(rounded) ? wholeNaira : fractionalNaira).format(rounded);
+};
 
 interface ShippingRate {
   /** What the customer pays — already net of any first-order waiver. */
@@ -76,18 +82,15 @@ function toApiState(state: string): string {
   return state;
 }
 
-// Only methods the customer can actually complete. "Coming soon" and
-// capability-gated entries must NOT be rendered disabled — a payment option
-// the customer can see but not finish is a broken payment attempt waiting to
-// happen (audit item 10). OPay is filtered at render time by its live
-// availability probe below; when the gateway is unavailable it simply does
-// not appear.
+// OPay is only shown when its gateway probe confirms availability. Wallet
+// and gift card eligibility can also depend on the customer's quoted total.
 const PAYMENT_METHODS = [
   { id: 'wallet',        name: 'DH Wallet',  description: 'Pay instantly from your DrinksHarbour balance', icon: Icon.PiWalletBold,      badge: 'Instant' },
   { id: 'gift_card',     name: 'Gift Card',  description: 'Redeem a DrinksHarbour gift card code',         icon: Icon.PiGiftBold,        badge: null },
   { id: 'bank_transfer', name: 'Card or Bank Transfer', description: 'Pay securely with Korapay',           icon: Icon.PiBankBold,        badge: null },
   { id: 'opay',          name: 'OPay',       description: 'Continue to OPay to pay securely',              icon: Icon.PiShieldCheckBold, badge: null },
 ] as const;
+type PaymentMethod = (typeof PAYMENT_METHODS)[number]['id'] | 'card' | 'cash_on_delivery';
 
 // ─── Input field ─────────────────────────────────────────────────────────────
 
@@ -167,15 +170,13 @@ export default function CheckoutPage() {
   const [mounted,         setMounted]         = useState(false);
   const [isLoading,       setIsLoading]       = useState(false);
   const [error,           setError]           = useState('');
-  const [selectedPayment, setSelectedPayment] = useState<string | null>(null);
+  const [selectedPayment, setSelectedPayment] = useState<PaymentMethod | null>(null);
   /** OPay renders only when its gateway probe answers "enabled" — never as a
    *  disabled row, and never before the probe answers (no flash of a broken
    *  method). */
   const [opayAvailability, setOpayAvailability] = useState<'checking' | 'enabled' | 'disabled'>('checking');
   const [previousPaymentUrl, setPreviousPaymentUrl] = useState('');
   const canPayWithOpay = isMainSite && opayAvailability === 'enabled';
-  const eligiblePayment = selectedPayment && (selectedPayment === 'opay' ? canPayWithOpay : isAuthenticated || selectedPayment === 'bank_transfer');
-  const activePayment = eligiblePayment ? selectedPayment : isAuthenticated ? 'wallet' : 'bank_transfer';
 
   useEffect(() => {
     if (!isMainSite) return;
@@ -187,7 +188,8 @@ export default function CheckoutPage() {
     return () => controller.abort();
   }, [isMainSite]);
   const [couponDiscount,  setCouponDiscount]  = useState(0);
-  const [walletBalance,   setWalletBalance]   = useState<number | null>(null);
+  const [wallet, setWallet] = useState<{ userId: string; balance: number } | null>(null);
+  const walletUserId = user?._id;
   const [giftCardCode,    setGiftCardCode]    = useState('');
   const [giftCardInfo,    setGiftCardInfo]    = useState<{ balance: number; cardNumber: string | null } | null>(null);
   const [giftCardChecking, setGiftCardChecking] = useState(false);
@@ -371,11 +373,23 @@ export default function CheckoutPage() {
         if (def && !enteringGiftCheckout) applyAddressToForm(def);
       })
       .catch(() => {});
-    fetchWithAuth(`${API_URL}/api/wallet`)
-      .then(r => r.json())
-      .then(d => { if (d.success) setWalletBalance(d.data?.balance ?? 0); })
-      .catch(() => setWalletBalance(0));
   }, [authLoading, isAuthenticated, isMainSite, applyAddressToForm]);
+
+  useEffect(() => {
+    setWallet(null);
+    if (authLoading || !isAuthenticated || !walletUserId) return;
+    const controller = new AbortController();
+    fetchWithAuth(`${API_URL}/api/wallet`, { signal: controller.signal })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => {
+        const balance = d?.data?.balance;
+        if (!controller.signal.aborted && d?.success && typeof balance === 'number' && Number.isFinite(balance)) {
+          setWallet({ userId: walletUserId, balance });
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [authLoading, isAuthenticated, walletUserId]);
 
   // Persist the guest's checkout details as they type, so the next visit
   // opens prefilled. Signed-in customers have server-side saved addresses
@@ -446,20 +460,6 @@ export default function CheckoutPage() {
     });
   }, [mounted, shippingRate, cartState.cartArray]);
 
-  const paymentInfoFired = useRef(false);
-  useEffect(() => {
-    if (!mounted || cartState.cartArray.length === 0 || paymentInfoFired.current) return;
-    if (activePayment !== 'wallet') {
-      paymentInfoFired.current = true;
-      gtagEvent('add_payment_info', {
-        currency: 'NGN',
-        value: subtotal,
-        payment_type: activePayment,
-        items: cartState.cartArray.map(i => ({ item_id: i.sku ?? i.slug ?? i._id ?? i.id, item_name: i.name, price: i.price, quantity: i.quantity })),
-      });
-    }
-  }, [mounted, activePayment, cartState.cartArray]);
-
   // ── Fetch LGA list when state changes ────────────────────────────────────
   useEffect(() => {
     if (!form.state) { setLgaList([]); setShippingRate(null); setShippingQuoteFailed(false); return; }
@@ -488,7 +488,7 @@ export default function CheckoutPage() {
   // total the server resolves — to the kobo, which the payment-initialisation
   // guard now requires.
   const subtotal = cartState.cartArray.reduce(
-    (s, i) => s + Math.round(getEffectiveUnitPrice(i) * (i.quantity || 1) * 100) / 100,
+    (s, i) => s + roundToKobo(getEffectiveUnitPrice(i) * (i.quantity || 1)),
     0,
   );
 
@@ -611,7 +611,47 @@ export default function CheckoutPage() {
   const perkApplied = !!perk?.eligible;
   const perkLine    = describeDeliveryLine(perk);
   const discount  = Math.min(couponDiscount, subtotal);
-  const total     = Math.max(0, subtotal - discount + shipping);
+  const total     = roundToKobo(Math.max(0, subtotal - discount + shipping));
+
+  const storedValueUnavailable = deliveryFeeResolved && (total <= 0 || !Number.isInteger(total));
+  const walletBalance = isAuthenticated && !authLoading && wallet && wallet.userId === walletUserId ? wallet.balance : null;
+  const walletInsufficient = deliveryFeeResolved && walletBalance !== null && walletBalance < total;
+  const canPayWithWallet = deliveryFeeResolved && !storedValueUnavailable && walletBalance !== null && !walletInsufficient;
+  const canShowPayment = (method: PaymentMethod) => method === 'opay' ? canPayWithOpay : isAuthenticated || method === 'bank_transfer';
+  const canSelectPayment = (method: PaymentMethod) => {
+    if (!canShowPayment(method)) return false;
+    if (method === 'wallet') return canPayWithWallet;
+    if (method === 'gift_card') return !storedValueUnavailable;
+    return true;
+  };
+  const activePayment = selectedPayment && canSelectPayment(selectedPayment)
+    ? selectedPayment
+    : canPayWithWallet ? 'wallet' : 'bank_transfer';
+
+  // Cart validation is asynchronous. Recheck the stored-value method and
+  // quoted amount before sending a debit if checkout changed during validation.
+  const storedValuePaymentKey = deliveryFeeResolved && (activePayment === 'wallet' || activePayment === 'gift_card')
+    ? JSON.stringify([activePayment, walletUserId, quoteKey, total])
+    : null;
+  const currentStoredValuePaymentKey = useRef(storedValuePaymentKey);
+  useLayoutEffect(() => {
+    currentStoredValuePaymentKey.current = storedValuePaymentKey;
+    return () => { currentStoredValuePaymentKey.current = null; };
+  }, [storedValuePaymentKey]);
+
+  const paymentInfoFired = useRef(false);
+  useEffect(() => {
+    if (!mounted || !deliveryFeeResolved || cartState.cartArray.length === 0 || paymentInfoFired.current) return;
+    if (activePayment !== 'wallet') {
+      paymentInfoFired.current = true;
+      gtagEvent('add_payment_info', {
+        currency: 'NGN',
+        value: subtotal,
+        payment_type: activePayment,
+        items: cartState.cartArray.map(i => ({ item_id: i.sku ?? i.slug ?? i._id ?? i.id, item_name: i.name, price: i.price, quantity: i.quantity })),
+      });
+    }
+  }, [mounted, deliveryFeeResolved, activePayment, subtotal, cartState.cartArray]);
 
   // ── Form helpers ──────────────────────────────────────────────────────────
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -1150,8 +1190,16 @@ export default function CheckoutPage() {
       return;
     }
 
-    if (activePayment === 'wallet') { await validateBeforeCheckout(submitWalletPay); return; }
-    if (activePayment === 'gift_card') { await validateBeforeCheckout(submitGiftCardPay); return; }
+    if (activePayment === 'wallet' || activePayment === 'gift_card') {
+      await validateBeforeCheckout(async () => {
+        if (!storedValuePaymentKey || currentStoredValuePaymentKey.current !== storedValuePaymentKey) {
+          setError('Checkout changed. Review your total and payment method before paying.');
+          return;
+        }
+        await (activePayment === 'wallet' ? submitWalletPay : submitGiftCardPay)();
+      });
+      return;
+    }
     if (activePayment === 'card') { await validateBeforeCheckout(initStripe); return; }
     if (activePayment === 'bank_transfer' || activePayment === 'opay') {
       await validateBeforeCheckout(() => initHostedPayment(activePayment === 'opay' ? 'opay' : 'korapay'));
@@ -1568,6 +1616,8 @@ export default function CheckoutPage() {
                   </div>
                 </div>
 
+                <CheckoutPickupOption />
+
                 {/* Payment method */}
                 <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
                   <div className="flex items-center gap-2.5 px-5 py-4 border-b border-gray-100 bg-gradient-to-r from-gray-900 to-red-950">
@@ -1603,10 +1653,17 @@ export default function CheckoutPage() {
 
                     {!showStripeForm && (
                       <div className="space-y-2.5">
-                        {PAYMENT_METHODS.filter(({ id }) => id === 'opay' ? canPayWithOpay : isAuthenticated || id === 'bank_transfer').map(({ id, name, description, icon: Ic, badge }) => {
+                        {PAYMENT_METHODS.filter(({ id }) => canShowPayment(id)).map(({ id, name, description, icon: Ic, badge }) => {
                           const active = activePayment === id;
-                          const walletInsufficient = id === 'wallet' && walletBalance !== null && walletBalance < total;
-                          const disabled = walletInsufficient;
+                          const disabled = !canSelectPayment(id);
+                          let details: string = description;
+                          if (storedValueUnavailable && (id === 'wallet' || id === 'gift_card')) {
+                            details = 'Available for positive whole-naira totals only';
+                          } else if (id === 'wallet' && walletBalance === null) {
+                            details = 'Wallet balance unavailable';
+                          } else if (id === 'wallet' && !deliveryFeeResolved) {
+                            details = 'Confirm delivery to check if you can pay with Wallet';
+                          }
                           return (
                             <div key={id}>
                               <label
@@ -1623,6 +1680,7 @@ export default function CheckoutPage() {
                                   name="payment"
                                   checked={active}
                                   disabled={disabled}
+                                  onClick={() => { if (active) setSelectedPayment(id); }}
                                   onChange={() => { setSelectedPayment(id); setGiftCardError(''); }}
                                   className="peer sr-only"
                                 />
@@ -1634,7 +1692,7 @@ export default function CheckoutPage() {
                                 <div className="flex-1 min-w-0">
                                   <div className="flex items-center gap-2 flex-wrap">
                                     <p className={`font-bold text-sm ${active ? 'text-red-800' : 'text-gray-800'}`}>{name}</p>
-                                    {badge && !walletInsufficient && (
+                                    {badge && !disabled && (
                                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-green-100 text-green-700">{badge}</span>
                                     )}
                                     {id === 'wallet' && walletBalance !== null && (
@@ -1645,7 +1703,7 @@ export default function CheckoutPage() {
                                       </span>
                                     )}
                                   </div>
-                                  <p className="text-xs text-gray-400 mt-0.5">{description}</p>
+                                  <p className="text-xs text-gray-400 mt-0.5">{details}</p>
                                 </div>
                                 <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-all ${
                                   active ? 'border-red-700 bg-red-700' : 'border-gray-300'

@@ -82,10 +82,10 @@ export default function BrandAuthLayout({
             // Keep the supplied full-color emblem on a contrasting badge.
             <span className="inline-flex items-center rounded-2xl bg-white px-6 py-3.5 shadow-lg shadow-black/10">
               <Image
-                src="/logo-full.png"
-                alt="DrinksHarbour"
+                src="/arcetrix-wordmark.png"
+                alt="Arcetrix Core"
                 width={270}
-                height={90}
+                height={70}
                 className="h-auto w-[270px] max-w-full object-contain"
                 priority
               />
@@ -119,7 +119,7 @@ export default function BrandAuthLayout({
 
         {/* footer */}
         <p className="relative z-10 text-sm text-white/55">
-          © {year} DrinksHarbour. All rights reserved.
+          © {year} Arcetrix. All rights reserved.
         </p>
       </aside>
 
@@ -134,10 +134,10 @@ export default function BrandAuthLayout({
               </span>
             ) : (
               <Image
-                src="/logo-full.png"
-                alt="DrinksHarbour"
+                src="/arcetrix-wordmark.png"
+                alt="Arcetrix Core"
                 width={240}
-                height={80}
+                height={62}
                 className="h-auto max-w-full object-contain"
                 priority
               />

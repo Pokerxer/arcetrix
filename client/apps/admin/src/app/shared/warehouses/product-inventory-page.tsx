@@ -10,6 +10,7 @@
 // stocked rows only carry identity as populated refs). Reuses the sub-product
 // page's LocationsTab + HistoryTab pieces.
 
+import { activeTenantLabel } from '@/app/shared/ecommerce/sub-product/sub-product-list/filtering';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -85,7 +86,8 @@ function identityFromRows(rows: WarehouseStockRow[]): ProductIdentity {
       ? first.subProduct
       : null;
   return {
-    name: sp?.product?.name ?? '',
+    // Tenant's own listing name wins (utils/tenantLabel, 2026-12-14).
+    name: (sp && activeTenantLabel(sp)) || (sp?.product?.name ?? ''),
     sku: sp?.sku ?? '',
     image:
       sp?.imagesOverride?.[0]?.url ??

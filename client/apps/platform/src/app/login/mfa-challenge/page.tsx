@@ -15,6 +15,11 @@ function MfaChallengeContent() {
   const [error, setError] = useState('');
   const [pendingMfaToken, setPendingMfaToken] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
+  // Backup codes are 8 letters/digits (e.g. 9F3A61C0); the app code is 6 digits.
+  const [useBackupCode, setUseBackupCode] = useState(false);
+  const codeReady = useBackupCode
+    ? code.replace(/[\s-]/g, '').length >= 8
+    : /^\d{6}$/.test(code);
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Read the pending MFA token from URL or sessionStorage (set by the login page)
@@ -38,8 +43,12 @@ function MfaChallengeContent() {
       setError('MFA session expired. Please log in again.');
       return;
     }
-    if (!/^\d{6}$/.test(code.trim()) && code.trim().length < 6) {
-      setError('Please enter the 6-digit code from your authenticator app.');
+    if (!codeReady) {
+      setError(
+        useBackupCode
+          ? 'Please enter one of your 8-character backup codes.'
+          : 'Please enter the 6-digit code from your authenticator app.'
+      );
       return;
     }
     setIsLoading(true);
@@ -59,8 +68,10 @@ function MfaChallengeContent() {
     }
   };
 
-  const inputBase =
-    'w-full px-4 py-4 rounded-lg border-2 outline-none transition-all text-center text-3xl font-bold tracking-[0.5em] text-gray-900 placeholder:text-gray-300 placeholder:text-base placeholder:tracking-normal';
+  // 8+ characters at the 6-digit size overflow a 375px phone: smaller, tighter.
+  const inputBase = `w-full px-4 py-4 rounded-lg border-2 outline-none transition-all text-center font-bold text-gray-900 placeholder:text-gray-300 placeholder:text-base placeholder:tracking-normal ${
+    useBackupCode ? 'text-2xl tracking-[0.2em] font-mono' : 'text-3xl tracking-[0.5em]'
+  }`;
   const inputCls = error
     ? `${inputBase} border-red-300 focus:border-red-500 bg-red-50/30`
     : `${inputBase} border-gray-200 focus:border-[#b20202]`;
@@ -93,7 +104,9 @@ function MfaChallengeContent() {
               </div>
               <h2 className="text-xl font-black text-gray-900 mb-2">Two-Factor Authentication</h2>
               <p className="text-sm text-gray-500">
-                Enter the 6-digit code from your authenticator app to complete sign-in.
+                {useBackupCode
+                  ? 'Enter one of the backup codes you saved when you turned on two-factor sign-in. Each code works once.'
+                  : 'Enter the 6-digit code from your authenticator app to complete sign-in.'}
               </p>
             </div>
 
@@ -107,20 +120,28 @@ function MfaChallengeContent() {
             <form onSubmit={handleSubmit} noValidate className="space-y-5">
               <div>
                 <label htmlFor="mfa-code" className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">
-                  Authentication Code
+                  {useBackupCode ? 'Backup Code' : 'Authentication Code'}
                 </label>
                 <input
                   ref={inputRef}
                   id="mfa-code"
                   type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
+                  inputMode={useBackupCode ? 'text' : 'numeric'}
+                  autoComplete={useBackupCode ? 'off' : 'one-time-code'}
+                  autoCapitalize={useBackupCode ? 'characters' : undefined}
+                  maxLength={useBackupCode ? 16 : 6}
                   value={code}
-                  onChange={(e) => { setCode(e.target.value.replace(/\D/g, '')); setError(''); }}
+                  onChange={(e) => {
+                    setCode(
+                      useBackupCode
+                        ? e.target.value.toUpperCase().replace(/[^0-9A-Z\s-]/g, '')
+                        : e.target.value.replace(/\D/g, '')
+                    );
+                    setError('');
+                  }}
                   aria-invalid={error ? true : undefined}
                   aria-describedby={error ? 'mfa-error' : undefined}
-                  placeholder="123456"
+                  placeholder={useBackupCode ? '9F3A61C0' : '123456'}
                   className={inputCls}
                   disabled={isLoading}
                 />
@@ -128,7 +149,7 @@ function MfaChallengeContent() {
 
               <button
                 type="submit"
-                disabled={isLoading || code.length !== 6}
+                disabled={isLoading || !codeReady}
                 className="w-full py-3 px-4 rounded-xl font-bold text-sm text-white bg-gradient-to-br from-[#b20202] to-[#8b0000] hover:from-[#8b0000] hover:to-[#6b0000] disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2 shadow-sm"
               >
                 {isLoading ? (
@@ -146,9 +167,20 @@ function MfaChallengeContent() {
             </form>
 
             <div className="mt-6 pt-6 border-t border-gray-100 text-center">
-              <p className="text-xs text-gray-500 mb-3">
-                Lost your device? Use a backup code (8-character hex from when you enabled MFA).
-              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setUseBackupCode((v) => !v);
+                  setCode('');
+                  setError('');
+                  setTimeout(() => inputRef.current?.focus(), 0);
+                }}
+                className="mb-3 text-xs font-semibold text-[#b20202] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b20202] rounded"
+              >
+                {useBackupCode
+                  ? 'Use the code from your authenticator app instead'
+                  : 'Lost your device? Use a backup code'}
+              </button>
               <Link
                 href="/login"
                 className="text-sm text-gray-600 hover:text-[#b20202] flex items-center justify-center gap-1.5 transition-colors"

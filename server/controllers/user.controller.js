@@ -1,6 +1,9 @@
 // controllers/user.controller.js
 
 const userService = require('../services/user.service');
+const { getClientContext } = require('../utils/clientContext');
+const selfAccount = require('../services/selfAccount.service');
+const { ValidationError } = require('../utils/errors');
 const asyncHandler = require('../utils/asyncHandler');
 const { successResponse } = require('../utils/response');
 const { ForbiddenError } = require('../utils/errors');
@@ -69,10 +72,12 @@ exports.loginUser = asyncHandler(async (req, res) => {
     });
   }
 
+  // Browser UA/IP when forwarded by the trusted admin server (display only)
+  const { ipAddress, userAgent } = getClientContext(req);
   const result = await userService.loginUser(req.savedEmail || email, password, {
     legacyEmail: email,
-    ipAddress: req.ip,
-    userAgent: req.get('User-Agent'),
+    ipAddress,
+    userAgent,
   });
 
   // Set auth cookies if the login succeeded and issued tokens
@@ -122,8 +127,9 @@ exports.getUserById = asyncHandler(async (req, res) => {
  * @access  Private
  */
 exports.getMyProfile = asyncHandler(async (req, res) => {
-  const user = await userService.getUserProfile(req.user._id);
+  const user = await selfAccount.getOwnProfile(req.user._id, req.user);
 
+  res.set('Cache-Control', 'private, no-store');
   successResponse(res, user, 'Profile retrieved successfully');
 });
 
@@ -149,12 +155,10 @@ exports.updateUser = asyncHandler(async (req, res) => {
  * @access  Private
  */
 exports.updateMyProfile = asyncHandler(async (req, res) => {
-  const user = await userService.updateUser(
-    req.user._id,
-    req.body,
-    req.user._id,
-    req.user.role
-  );
+  // Allowlist-only self update. Never userService.updateUser: that is the
+  // admin path and copies every non-denylisted body field onto the user.
+  const user = await selfAccount.updateOwnProfile(req.user._id, req.body, req.user);
+  res.set('Cache-Control', 'private, no-store');
 
   successResponse(res, user, 'Profile updated successfully');
 });
@@ -176,14 +180,18 @@ exports.deleteUser = asyncHandler(async (req, res) => {
  * @access  Private
  */
 exports.changePassword = asyncHandler(async (req, res) => {
-  const { currentPassword, newPassword } = req.body;
+  const { currentPassword, newPassword } = req.body || {};
 
-  if (!currentPassword || !newPassword) {
-    return res.status(400).json({
-      success: false,
-      message: 'Please provide current password and new password',
-    });
+  // The route's express-validator chain is inert; enforce shape here so a
+  // non-string never reaches bcrypt (which throws → 500).
+  if (typeof currentPassword !== 'string' || !currentPassword ||
+      typeof newPassword !== 'string' || !newPassword) {
+    throw new ValidationError('Please provide current password and new password');
   }
+  if (currentPassword.length > 128 || newPassword.length > 128) {
+    throw new ValidationError('Password cannot exceed 128 characters');
+  }
+  userService.assertPasswordStrength(newPassword);
 
   const result = await userService.changePassword(
     req.user._id,
@@ -191,7 +199,10 @@ exports.changePassword = asyncHandler(async (req, res) => {
     newPassword
   );
 
-  successResponse(res, result, 'Password changed successfully');
+  // Every refresh token is revoked and passwordChangedAt rejects every access
+  // token issued before now — including this one. Clear cookie sessions too.
+  clearAuthCookies(res);
+  successResponse(res, { ...result, reauthenticate: true }, 'Password changed successfully');
 });
 
 /**
@@ -307,7 +318,8 @@ exports.verifyAge = asyncHandler(async (req, res) => {
  * @access  Private
  */
 exports.updatePreferences = asyncHandler(async (req, res) => {
-  const result = await userService.updateUserPreferences(req.user._id, req.body);
+  const result = await selfAccount.updateOwnPreferences(req.user, req.body);
+  res.set('Cache-Control', 'private, no-store');
 
   successResponse(res, result, 'Preferences updated successfully');
 });
@@ -318,18 +330,20 @@ exports.updatePreferences = asyncHandler(async (req, res) => {
  * @access  Private
  */
 exports.updateAvatar = asyncHandler(async (req, res) => {
-  const { avatarUrl } = req.body;
-
-  if (!avatarUrl) {
-    return res.status(400).json({
-      success: false,
-      message: 'Please provide avatar URL',
-    });
-  }
-
-  const result = await userService.updateUserAvatar(req.user._id, avatarUrl);
+  const result = await selfAccount.setOwnAvatar(req.user._id, req.body || {}, req.file || null);
 
   successResponse(res, result, 'Avatar updated successfully');
+});
+
+/**
+ * @desc    Remove current user's avatar
+ * @route   DELETE /api/users/avatar
+ * @access  Private
+ */
+exports.removeAvatar = asyncHandler(async (req, res) => {
+  const result = await selfAccount.removeOwnAvatar(req.user._id);
+
+  successResponse(res, result, 'Avatar removed');
 });
 
 /**
@@ -427,10 +441,21 @@ exports.logoutUser = asyncHandler(async (req, res) => {
         refreshToken,
         process.env.JWT_REFRESH_SECRET || process.env.JWT_SECRET
       );
-      if (decodedRefresh?.jti) {
+      // Only the caller's own refresh token: a token belonging to someone
+      // else is ignored rather than revoked.
+      if (decodedRefresh?.jti && String(decodedRefresh.userId) === String(req.user?._id)) {
         await RefreshToken.revoke(decodedRefresh.jti, req.user?._id, 'logout').catch(() => {});
       }
     } catch { /* expired/invalid refresh token — nothing to revoke */ }
+  }
+
+  // Retire every access token this user holds (owner decision 2026-12-15).
+  // Other devices whose refresh token is still valid refresh once and stay
+  // signed in; a copied access token with no refresh token stops working now.
+  if (req.user?._id) {
+    const security = require('../services/accountSecurity.service');
+    await security.bumpTokenVersion(req.user._id);
+    await security.recordSecurityEvent(req.user, security.SECURITY_ACTIONS.SIGN_OUT, { req });
   }
 
   // Clear all auth cookies
@@ -514,7 +539,7 @@ exports.refreshAuthToken = asyncHandler(async (req, res) => {
     });
   }
 
-  const result = await userService.refreshAuthToken(refreshToken, req);
+  const result = await userService.refreshAuthToken(refreshToken, getClientContext(req));
 
   // Rotate the auth cookies with the new tokens
   if (result.token) {
@@ -646,4 +671,31 @@ exports.permanentlyDeleteUser = asyncHandler(async (req, res) => {
   const result = await userService.permanentlyDeleteUser(req.params.id);
 
   successResponse(res, result, 'User permanently deleted');
+});
+// ── Own sessions + security activity (accountSecurity.service) ─────────────
+const accountSecurity = require('../services/accountSecurity.service');
+const noStore = (res) => res.set('Cache-Control', 'private, no-store');
+
+/** @route GET /api/users/me/sessions */
+exports.listMySessions = asyncHandler(async (req, res) => {
+  noStore(res);
+  successResponse(res, await accountSecurity.listSessions(req.user, req.tokenPayload), 'Sessions retrieved');
+});
+
+/** @route DELETE /api/users/me/sessions/:id — own session only (404 otherwise) */
+exports.revokeMySession = asyncHandler(async (req, res) => {
+  noStore(res);
+  successResponse(res, await accountSecurity.revokeSession(req.user, req.params.id, req), 'Session signed out');
+});
+
+/** @route POST /api/users/me/sessions/revoke-others */
+exports.revokeMyOtherSessions = asyncHandler(async (req, res) => {
+  noStore(res);
+  successResponse(res, await accountSecurity.revokeOtherSessions(req.user, req), 'Other sessions signed out');
+});
+
+/** @route GET /api/users/me/security-activity */
+exports.getMySecurityActivity = asyncHandler(async (req, res) => {
+  noStore(res);
+  successResponse(res, await accountSecurity.securityActivity(req.user, { limit: req.query.limit }), 'Security activity retrieved');
 });

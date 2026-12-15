@@ -5,7 +5,7 @@ const Notification = require('../models/Notification');
 const Product = require('../models/Product');
 const Tenant = require('../models/Tenant');
 const User = require('../models/User');
-const { getTenantRecipients, allowedTypes } = require('./tenantNotificationRecipients');
+const { getTenantRecipients, allowedTypes, wantsInApp, filterPlatformRecipients } = require('./tenantNotificationRecipients');
 const { sendEmail } = require('./email.service');
 
 const {
@@ -20,8 +20,12 @@ const ADMIN_EMAIL = process.env.ADMIN_EMAIL || process.env.SENDER_EMAIL_ADDRESS 
  * Get all super-admin users
  */
 const getSuperAdmins = async () => {
-  return User.find({ role: 'super_admin', status: 'active' }).select('_id name email').lean();
+  return User.find({ role: 'super_admin', status: 'active' }).select('_id name email tenant notificationPreferences').lean();
 };
+// In-app recipients for a platform notice: super admins who have not switched
+// its category off (approvals / system). Urgent notices ignore the switch.
+const platformInboxRecipients = async (type, priority) =>
+  filterPlatformRecipients(await getSuperAdmins(), type, priority).map((admin) => admin._id);
 
 /**
  * Create in-app notification(s) for super-admins
@@ -213,12 +217,11 @@ const sendNewProductPendingNotification = async (productId, tenantId) => {
 
     const tenant = await Tenant.findById(tenantId).lean();
     
-    const superAdmins = await getSuperAdmins();
-    const recipientIds = superAdmins.map(admin => admin._id);
+    const recipientIds = await platformInboxRecipients('new_product_pending', 'high');
 
     const notificationMessage = `New product "${product.name}" (${product.type}) submitted by ${tenant?.name || 'Unknown tenant'} is pending approval.`;
 
-    const notification = await createNotification({
+    const notification = recipientIds.length ? await createNotification({
       type: 'new_product_pending',
       title: 'New Product Pending Approval',
       message: notificationMessage,
@@ -226,7 +229,9 @@ const sendNewProductPendingNotification = async (productId, tenantId) => {
       product: product._id,
       tenant: tenantId,
       priority: 'high',
-      actionUrl: `/admin/products/pending`,
+      // Arcetrix Core route (the old /admin/… path failed the inbox link
+      // allowlist, so the notice showed no link at all).
+      actionUrl: '/products/pending',
       actionLabel: 'Review Product',
       metadata: {
         productName: product.name,
@@ -235,7 +240,7 @@ const sendNewProductPendingNotification = async (productId, tenantId) => {
         tenantSlug: tenant?.slug,
       },
       recipients: recipientIds,
-    });
+    }) : null;
 
     const emailResult = await sendEmailToSuperAdmins(product, tenant);
 
@@ -299,7 +304,7 @@ const sendProductApprovedNotification = async (productId, approvedBy, decisionPr
 
     if (!product.submittingTenant) return { success: true, skipped: true };
     const recipients = (await getTenantRecipients(product.submittingTenant))
-      .filter(user => allowedTypes(user).includes('product_approved')).map(user => user._id);
+      .filter(user => allowedTypes(user).includes('product_approved') && wantsInApp(user, 'product_approved')).map(user => user._id);
     if (!recipients.length) return { success: true, skipped: true };
     const notification = await createNotification({
       recipients,
@@ -337,7 +342,7 @@ const sendProductRejectedNotification = async (productId, rejectedBy, reason, de
 
     if (!product.submittingTenant) return { success: true, skipped: true };
     const recipients = (await getTenantRecipients(product.submittingTenant))
-      .filter(user => allowedTypes(user).includes('product_rejected')).map(user => user._id);
+      .filter(user => allowedTypes(user).includes('product_rejected') && wantsInApp(user, 'product_rejected')).map(user => user._id);
     if (!recipients.length) return { success: true, skipped: true };
     const notification = await createNotification({
       recipients,
@@ -414,8 +419,8 @@ const sendNewReviewPendingNotification = async (reviewId) => {
 
   if (!review) return null;
 
-  const superAdmins = await getSuperAdmins();
-  if (!superAdmins.length) return null;
+  const recipientIds = await platformInboxRecipients('new_review_pending', 'normal');
+  if (!recipientIds.length) return null;
 
   const reviewerName =
     review.user?.name ||
@@ -439,7 +444,7 @@ const sendNewReviewPendingNotification = async (reviewId) => {
       rating: review.rating,
       reviewerName,
     },
-    recipients: superAdmins.map((a) => a._id),
+    recipients: recipientIds,
   });
 };
 

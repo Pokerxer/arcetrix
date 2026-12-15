@@ -159,6 +159,10 @@ const orderSchema = new Schema(
     integrationCheckout: { type: String, index: true },
     onlineStockVersion: { type: Number, immutable: true },
     salesChannel: { type: String, immutable: true, index: true },
+    // Inspect & Pay at Pickup: the POS sale created by pickup settlement. The
+    // customer paid DrinksHarbour (settlementOwner 'platform'), not the till.
+    channel: { type: String, enum: ['pickup'], immutable: true, default: undefined },
+    pickupReservation: { type: ObjectId, ref: 'PickupReservation', immutable: true, default: undefined },
     settlementOwner: { type: String, enum: ['tenant', 'platform'], immutable: true },
     paymentAccount: { type: String, immutable: true },
     tableServiceBooking: { type: ObjectId, ref: 'Booking' },
@@ -732,6 +736,7 @@ orderSchema.index({ 'celebut.settlementReference': 1 }, {
   unique: true, partialFilterExpression: { 'celebut.settlementReference': { $type: 'string' } },
 });
 orderSchema.index({ status: 1, paymentStatus: 1 });
+orderSchema.index({ pickupReservation: 1 }, { unique: true, partialFilterExpression: { pickupReservation: { $type: 'objectId' } } });
 orderSchema.index({ 'items.tenant': 1, status: 1 });
 orderSchema.index({ tenant: 1, venueBillForSession: 1 }, { unique: true, partialFilterExpression: { venueBillForSession: { $type: 'objectId' } } });
 orderSchema.index({ tenant: 1, venueServiceSession: 1 });

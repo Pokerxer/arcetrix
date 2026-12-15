@@ -2,6 +2,8 @@
 
 This is a disabled Shipbubble candidate integration, not approval of a real account/carrier or production activation. New quote/booking requires `MERCHANT_EXTERNAL_CARRIER_ENABLED=true` and an explicit current platform settings-authorized review of the original location, account reference, exact courier/service pairs, category, handling capabilities, limits, evidence and expiry. No review is seeded. `SHIPBUBBLE_ACCOUNT_<REFERENCE>` resolves the private original API key only on the server. No caller selects a URL or supplies credentials.
 
+Operator options report readiness only when the feature flag, current review and correctly formatted credential for the reviewed account are present. This local check does not contact Shipbubble. If the credential is missing or malformed after a quote, a new booking fails before reserving the shipping budget. Existing booking replays still return the recorded responsibility.
+
 ## Existing goods and money authority
 
 A carrier responsibility attaches to one existing manual-shipped V2 MerchantShipmentAllocation. Local rider allocations, direct/POS/venue orders and foreign/inconsistent records are denied. Original parent/channel/customer, complete MerchantOrderSet, exact purchased line/variant/tenant/location/quantity, accepted child money, consumed hold/unit ranges and original allocation are verified. Reserved/refunded ranges cannot create a new carrier responsibility. No carrier method ships, delivers, restocks, reverses COGS, takes a rider claim or collects another customer charge.
