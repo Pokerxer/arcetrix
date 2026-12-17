@@ -67,6 +67,7 @@ const bannerRoutes           = require('./routes/banner.routes');
 const reviewRoutes           = require('./routes/review.routes');
 const blogRoutes             = require('./routes/blog.routes');
 const chatbotRoutes          = require('./routes/chatbot.routes');
+const instagramWebhookRoutes = require('./routes/instagramWebhook.routes');
 const placesRoutes           = require('./routes/places.routes');
 const salesOrderRoutes       = require('./routes/salesOrder.routes');
 const scanRoutes             = require('./routes/scan.routes');
@@ -126,7 +127,7 @@ app.use(compression());
 app.use(express.json({
   limit: '10mb',
   verify: (req, res, buf) => {
-    if (req.originalUrl && (req.originalUrl.startsWith('/api/merchant-carrier/webhooks/') || req.originalUrl.startsWith('/api/erm/webhook') || req.originalUrl.split('?')[0] === '/api/payments/webhooks/paystack')) {
+    if (req.originalUrl && (req.originalUrl.startsWith('/api/merchant-carrier/webhooks/') || req.originalUrl.startsWith('/api/erm/webhook') || req.originalUrl.split('?')[0] === '/api/instagram/webhook' || req.originalUrl.split('?')[0] === '/api/payments/webhooks/paystack')) {
       req.rawBody = buf;
     }
   },
@@ -280,6 +281,7 @@ app.use('/api/banners',            bannerRoutes);
 app.use('/api/mail',               require('./routes/mail.routes'));
 app.use('/api/blog',               blogRoutes);
 app.use('/api/chatbot',            chatbotRoutes);
+app.use('/api/instagram/webhook',  instagramWebhookRoutes);
 app.use('/api/places',             placesRoutes);
 app.use('/api', require('./routes/market-foundations.routes'));
 app.use('/api', require('./routes/merchant-operations.routes'));
