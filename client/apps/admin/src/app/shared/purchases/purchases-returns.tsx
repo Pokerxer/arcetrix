@@ -22,6 +22,7 @@ import { vendorReturnService } from '@/services/vendorReturn.service';
 import type { VendorReturn } from '@/services/vendorReturn.service';
 import { STATUS_BADGE, returnStatusLabel } from './types';
 import { fmtCur } from './purchases-analytics-helpers';
+import { getCurrencyCode } from '@/lib/currency';
 
 type StatusFilter = 'all' | 'draft' | 'confirmed' | 'refunded' | 'requested' | 'shipped' | 'in_transit' | 'received' | 'rejected' | 'cancelled';
 type ViewMode = 'list' | 'grid';
@@ -289,7 +290,7 @@ export default function PurchasesReturns() {
           { icon: <PiArrowUUpLeft className="h-4 w-4 text-gray-600" />, bg: 'bg-gray-100', label: 'Total Returns', value: stats.totalCount },
           { icon: <PiArrowUUpLeft className="h-4 w-4 text-blue-600" />, bg: 'bg-blue-50', label: 'Draft', value: stats.draftCount },
           { icon: <PiArrowUUpLeft className="h-4 w-4 text-amber-600" />, bg: 'bg-amber-50', label: 'Awaiting Refund', value: stats.confirmedCount },
-          { icon: <PiCurrencyDollar className="h-4 w-4 text-green-600" />, bg: 'bg-green-50', label: 'Total Refunded', value: fmtCur(stats.totalRefunded, 'NGN') },
+          { icon: <PiCurrencyDollar className="h-4 w-4 text-green-600" />, bg: 'bg-green-50', label: 'Total Refunded', value: fmtCur(stats.totalRefunded, getCurrencyCode()) },
         ].map(({ icon, bg, label, value }) => (
           <div key={label} className="rounded-xl border border-gray-200 bg-white p-4">
             <div className={`mb-2 flex h-8 w-8 items-center justify-center rounded-lg ${bg}`}>

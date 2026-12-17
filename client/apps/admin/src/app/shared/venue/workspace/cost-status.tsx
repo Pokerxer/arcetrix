@@ -1,10 +1,11 @@
 import { Chip } from './controls';
+import { getCurrencyCode, getCurrencyLocale } from '@/lib/currency-ngn';
 export function costMoney(value: number | null | undefined) {
   return value == null
     ? 'Unknown'
-    : new Intl.NumberFormat('en-NG', {
+    : new Intl.NumberFormat(getCurrencyLocale(), {
         style: 'currency',
-        currency: 'NGN',
+        currency: getCurrencyCode(),
       }).format(value / 100);
 }
 export default function CostStatus({ status }: { status: string }) {

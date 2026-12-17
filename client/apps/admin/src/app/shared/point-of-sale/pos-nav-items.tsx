@@ -1,6 +1,7 @@
 import type React from 'react';
 import { routes } from '@/config/routes';
 import type { NavSubItem } from '@/app/shared/nav-dropdown-panel';
+import { PICKUP_ENABLED, PICKUP_ROUTE } from './pickup/flag';
 import {
   PiGaugeDuotone,
   PiReceiptDuotone,
@@ -34,6 +35,15 @@ export const navItems: NavItem[] = [
     icon: <PiReceiptDuotone />,
     items: [
       { label: 'Orders', href: routes.pos.orders, icon: <PiReceiptDuotone /> },
+      ...(PICKUP_ENABLED
+        ? [
+            {
+              label: 'Pickup Orders',
+              href: PICKUP_ROUTE,
+              icon: <PiStorefrontDuotone />,
+            },
+          ]
+        : []),
       {
         label: 'Sessions',
         href: routes.pos.sessions,

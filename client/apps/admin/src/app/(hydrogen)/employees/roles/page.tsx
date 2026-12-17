@@ -10,6 +10,7 @@ import {
   type EmployeeRole,
   type EmployeeRoleInput,
 } from '@/services/orgStructure.service';
+import { getCurrencySymbol } from '@/lib/currency';
 
 const EMPTY: EmployeeRoleInput = {
   name: '',
@@ -59,7 +60,7 @@ export default function EmployeeRolesPage() {
           header: 'Hourly cost',
           render: (r) => (
             <span className="tabular-nums text-gray-600">
-              {r.hourlyCost > 0 ? `₦${r.hourlyCost.toLocaleString()}` : '—'}
+              {r.hourlyCost > 0 ? `${getCurrencySymbol()}${r.hourlyCost.toLocaleString()}` : '—'}
             </span>
           ),
         },
@@ -97,7 +98,7 @@ export default function EmployeeRolesPage() {
             />
           </Field>
 
-          <Field label="Hourly cost" hint="(₦, 0 = not costed)">
+          <Field label="Hourly cost" hint={`(${getCurrencySymbol()}, 0 = not costed)`}>
             <input
               type="number"
               min={0}

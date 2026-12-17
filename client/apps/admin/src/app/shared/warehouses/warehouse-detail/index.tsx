@@ -18,19 +18,9 @@ import {
   type WarehouseInput,
 } from '@/services/warehouse.service';
 import type { WarehouseStockRow } from '@/services/warehouseStock.service';
-import WarehouseFormModal, {
-  warehouseToForm,
-} from '../warehouse-form-modal';
-import {
-  sizeIdOf,
-  subProductIdOf,
-} from '../warehouse-ref-helpers';
-import {
-  availOf,
-  sortValueOf,
-  statusOf,
-  type SortKey,
-} from './row-utils';
+import WarehouseFormModal, { warehouseToForm } from '../warehouse-form-modal';
+import { sizeIdOf, subProductIdOf } from '../warehouse-ref-helpers';
+import { availOf, sortValueOf, statusOf, type SortKey } from './row-utils';
 import {
   DEFAULT_PAGE_SIZE,
   filterStockRows,
@@ -354,10 +344,7 @@ export default function WarehouseDetail({
     [filteredRows]
   );
 
-  const exportColumns = useMemo(
-    () => buildExportColumns(lowStock),
-    [lowStock]
-  );
+  const exportColumns = useMemo(() => buildExportColumns(lowStock), [lowStock]);
 
   const lowOutCount = useMemo(
     () => rows.filter((r) => statusOf(r, lowStock) !== 'in_stock').length,
@@ -421,9 +408,7 @@ export default function WarehouseDetail({
             rows.length === 0 ? (
               <EmptyState />
             ) : (
-              <FilteredEmptyState
-                onClearFilters={clearFilters}
-              />
+              <FilteredEmptyState onClearFilters={clearFilters} />
             )
           ) : view === 'grid' ? (
             <>
@@ -443,9 +428,8 @@ export default function WarehouseDetail({
                       lowStock={lowStock}
                       lastSale={
                         lastSales
-                          ? (lastSales[
-                              `${subProductIdOf(r)}|${sizeIdOf(r)}`
-                            ] ?? null)
+                          ? (lastSales[`${subProductIdOf(r)}|${sizeIdOf(r)}`] ??
+                            null)
                           : undefined
                       }
                     />

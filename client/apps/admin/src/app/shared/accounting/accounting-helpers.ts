@@ -5,6 +5,7 @@
 
 import type { Account, JournalEntry, JournalEntryType } from '@/services/accounting.service';
 import { asLocalDate } from './report-status';
+import { getCurrencySymbol } from '@/lib/currency';
 
 export const ENTRY_TYPE_LABELS: Record<JournalEntryType | string, string> = {
   accrued_revenue: 'Accrued Revenue',
@@ -41,7 +42,7 @@ export const REFDOC_LABELS: Record<string, string> = {
 };
 
 export const fmtMoney = (n: number) =>
-  `₦ ${(Number(n) || 0).toLocaleString(undefined, {
+  `${getCurrencySymbol()} ${(Number(n) || 0).toLocaleString(undefined, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
@@ -50,9 +51,9 @@ export const fmtMoney = (n: number) =>
 export const fmtAxisMoney = (n: number): string => {
   const v = Number(n) || 0;
   const abs = Math.abs(v);
-  if (abs >= 1_000_000) return `₦${(v / 1_000_000).toFixed(1)}m`;
-  if (abs >= 1_000) return `₦${(v / 1_000).toFixed(0)}k`;
-  return `₦${Math.round(v)}`;
+  if (abs >= 1_000_000) return `${getCurrencySymbol()}${(v / 1_000_000).toFixed(1)}m`;
+  if (abs >= 1_000) return `${getCurrencySymbol()}${(v / 1_000).toFixed(0)}k`;
+  return `${getCurrencySymbol()}${Math.round(v)}`;
 };
 
 export const fmtDate = (iso?: string) =>

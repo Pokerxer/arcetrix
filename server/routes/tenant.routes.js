@@ -117,6 +117,12 @@ router.get('/document-templates', protect, attachTenant, requireOwnTenant, async
 router.put('/document-templates', protect, attachTenant, requireOwnTenant,
   authorizeTenantAction('settings:write'), asyncHandler(templateController.update));
 
+// Tenant currency (Settings → General). Literal path, so it sits before /:id.
+const tenantCurrencyController = require('../controllers/tenantCurrency.controller');
+router.get('/currency', protect, attachTenant, requireOwnTenant, asyncHandler(tenantCurrencyController.read));
+router.put('/currency', protect, attachTenant, requireOwnTenant,
+  authorizeTenantAction('settings:write'), asyncHandler(tenantCurrencyController.update));
+
 // ── Own-tenant read (AFTER the /admin and /slug literals, or it shadows them) ──
 // The admin client has always called this; it was never routed, so every
 // session-refresh fetch 404'd and a webhook plan change never reached the gates

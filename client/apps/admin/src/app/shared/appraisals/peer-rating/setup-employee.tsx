@@ -1,5 +1,6 @@
 import type { PeerEmployee } from '@/services/peerAppraisal.service';
 import type { RosterChoice } from './use-cycle-setup';
+import { getCurrencySymbol } from '@/lib/currency';
 export default function SetupEmployee({
   employee: p,
   eligible,
@@ -49,7 +50,7 @@ export default function SetupEmployee({
             Can appraise colleagues
           </label>
           <label className="text-xs text-gray-500">
-            {p.displayName} bonus allocation (₦)
+            {p.displayName} bonus allocation ({getCurrencySymbol()})
             <input
               type="number"
               min="0"

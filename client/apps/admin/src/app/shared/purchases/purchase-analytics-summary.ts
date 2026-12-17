@@ -9,6 +9,7 @@ import {
   poDate,
   toFiniteNumber,
 } from './purchases-analytics-helpers';
+import { getCurrencyCode } from '@/lib/currency';
 /** Ordered-value widgets follow the same projected ledger as graph/pivot/export. */
 export function buildPurchaseSummary(
   orders: PurchaseOrder[],
@@ -35,7 +36,7 @@ export function buildPurchaseSummary(
       summary.statusBreakdown[status as keyof typeof summary.statusBreakdown]++;
     if (order.approvalStatus && order.approvalStatus in summary.approvalBreakdown)
       summary.approvalBreakdown[order.approvalStatus as keyof typeof summary.approvalBreakdown]++;
-    const currency = order.currency || 'NGN';
+    const currency = order.currency || getCurrencyCode();
     const amount = (order.items || []).reduce(
       (sum, item) => sum + toBase(lineUntaxed(item) + lineTax(item), currency),
       0,

@@ -21,6 +21,7 @@ import {
 } from '@/app/shared/point-of-sale/store';
 import type { CartAppliedReward } from '@/app/shared/point-of-sale/store';
 import { formatCurrency } from '@/app/shared/point-of-sale/utils';
+import { getCurrencySymbol } from '@/lib/currency';
 
 export default function RewardsModal({ onClose }: { onClose: () => void }) {
   const {
@@ -71,7 +72,7 @@ export default function RewardsModal({ onClose }: { onClose: () => void }) {
       detail:
         item.reward?.discountType === 'pct' || item.type === 'pct'
           ? `${item.reward?.discountValue ?? item.value}% off`
-          : `₦${formatCurrency(item.reward?.discountValue ?? item.value)} off`,
+          : `${getCurrencySymbol()}${formatCurrency(item.reward?.discountValue ?? item.value)} off`,
     };
   }
 
@@ -233,7 +234,7 @@ export default function RewardsModal({ onClose }: { onClose: () => void }) {
         discValue: redeemValue,
         applyOn: 'order',
         maxDiscount: 0,
-        detail: `₦${formatCurrency(redeemValue)} redeemed (${loyaltyPoints} pts)`,
+        detail: `${getCurrencySymbol()}${formatCurrency(redeemValue)} redeemed (${loyaltyPoints} pts)`,
       });
     }
   }
@@ -367,7 +368,7 @@ export default function RewardsModal({ onClose }: { onClose: () => void }) {
                     detail:
                       dp.type === 'pct'
                         ? `${dp.value}%`
-                        : `₦${formatCurrency(dp.value)}`,
+                        : `${getCurrencySymbol()}${formatCurrency(dp.value)}`,
                   };
                   const disc = computeRewardDiscount(reward, items, total);
                   return (
@@ -410,7 +411,7 @@ export default function RewardsModal({ onClose }: { onClose: () => void }) {
                         >
                           {dp.type === 'pct'
                             ? `${dp.value}%`
-                            : `₦${formatCurrency(dp.value)}`}
+                            : `${getCurrencySymbol()}${formatCurrency(dp.value)}`}
                         </span>
                         {applied && (
                           <p className="mt-0.5 text-[10px] font-semibold text-[#b20202]">
@@ -497,7 +498,7 @@ export default function RewardsModal({ onClose }: { onClose: () => void }) {
                         >
                           {reward.discType === 'pct'
                             ? `${reward.discValue}% off`
-                            : `₦${formatCurrency(reward.discValue ?? 0)} off`}
+                            : `${getCurrencySymbol()}${formatCurrency(reward.discValue ?? 0)} off`}
                         </span>
                         {applied && (
                           <p
@@ -657,7 +658,7 @@ export default function RewardsModal({ onClose }: { onClose: () => void }) {
                         className={`font-bold ${canRedeem ? 'text-emerald-600' : 'text-gray-400'}`}
                       >
                         {loyaltyPoints >= minRedeem
-                          ? `₦${formatCurrency(redeemValue)}`
+                          ? `${getCurrencySymbol()}${formatCurrency(redeemValue)}`
                           : `Need ${minRedeem} pts min`}
                       </p>
                     </div>
@@ -674,8 +675,8 @@ export default function RewardsModal({ onClose }: { onClose: () => void }) {
                       }
                     >
                       {loyaltyApplied
-                        ? `✓ ₦${formatCurrency(redeemValue)} applied — click to remove`
-                        : `Apply ₦${formatCurrency(redeemValue)} loyalty discount`}
+                        ? `✓ ${getCurrencySymbol()}${formatCurrency(redeemValue)} applied — click to remove`
+                        : `Apply ${getCurrencySymbol()}${formatCurrency(redeemValue)} loyalty discount`}
                     </button>
                   )}
                   {!canRedeem &&

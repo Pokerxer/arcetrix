@@ -1,5 +1,6 @@
 import type { StockTransfer } from '@/services/stockTransfer.service';
 import { fmtCur } from './purchases-analytics-helpers';
+import { getCurrencyCode } from '@/lib/currency';
 
 type Actor = string | { name?: string } | null | undefined;
 type Event = {
@@ -71,7 +72,7 @@ export default function TransferHistory({ transfer: t }: { transfer: StockTransf
       color: 'bg-amber-500',
       detail:
         r.refundedValue != null
-          ? `Refunded ${fmtCur(r.refundedValue, t.currency || 'NGN')}${r.remainingValue != null ? ` · Remaining ${fmtCur(r.remainingValue, t.currency || 'NGN')}` : ''}`
+          ? `Refunded ${fmtCur(r.refundedValue, t.currency || getCurrencyCode())}${r.remainingValue != null ? ` · Remaining ${fmtCur(r.remainingValue, t.currency || getCurrencyCode())}` : ''}`
           : undefined,
     }),
   );

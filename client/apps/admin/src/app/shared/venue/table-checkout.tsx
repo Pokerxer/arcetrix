@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { RefreshCcw } from 'lucide-react';
 import VenueMenu from './venue-menu';
 import { buttonClass, fieldClass, panelClass, primaryButtonClass } from './workspace/controls';
+import { getCurrencySymbol } from '@/lib/currency-ngn';
 
 type Item = { _id: string; name: string; price: number };
 
@@ -47,7 +48,7 @@ function LegacyTableCheckout({ bookingId, token }: { bookingId: string; token: s
       <ul className="space-y-2">
         {items.map(item => (
           <li key={item._id} className="flex items-center justify-between gap-4">
-            <span className="text-sm font-medium">{item.name} · <span className="tabular-nums">₦{item.price.toLocaleString()}</span></span>
+            <span className="text-sm font-medium">{item.name} · <span className="tabular-nums">{getCurrencySymbol()}{item.price.toLocaleString()}</span></span>
             <input className={`${fieldClass} w-20`} type="number" name={item._id} min={0} max={100} defaultValue={0} aria-label={`Quantity for ${item.name}`} />
           </li>
         ))}

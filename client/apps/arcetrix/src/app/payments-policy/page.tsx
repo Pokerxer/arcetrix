@@ -13,7 +13,7 @@ export default function PaymentsPolicyPage() {
   return <PolicyPage title="Payments and refunds" intro="How we take website deposits and handle questions about charges, cancellations and refunds." sections={[
     { id: "deposit", title: "Website project deposits", body: <>
       <p>For a fixed package, the deposit is 50% of the build fee. Confirm your written project scope before paying. Checkout shows the package, full build price, deposit, build balance and monthly care charge.</p>
-      <p>The build balance is invoiced at approval before launch. Monthly care is billed separately starting at launch. The deposit checkout makes a single payment in Nigerian naira. Confirm any custom work, third-party charges and applicable taxes in your written quote before paying.</p>
+      <p>The build balance is invoiced at approval before launch. Monthly care is billed separately starting at launch. The deposit checkout makes a single payment in Nigerian naira. Prices on this site are shown in US dollars converted at the current exchange rate; the naira amount is what you pay. Confirm any custom work, third-party charges and applicable taxes in your written quote before paying.</p>
     </> },
     { id: "confirmation", title: "Payment confirmation", body: <>
       <p>Kora collects payment on its hosted page. Keep your Arcetrix reference so you can <Link href="/checkout/return/">check payment status</Link>. We apply the deposit to the project after Kora verifies the reference, currency and amount.</p>

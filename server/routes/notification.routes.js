@@ -10,6 +10,7 @@ function createNotificationRouter(auth = protect, service) {
   router.get('/', ctrl.list);
   router.patch('/read-all', ctrl.markAllRead);
   router.patch('/:id/read', ctrl.markRead);
+  router.patch('/:id/unread', ctrl.markUnread);
   return router;
 }
 module.exports = createNotificationRouter();

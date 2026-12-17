@@ -1,5 +1,7 @@
 // models/SalesOrder.js
 const mongoose = require('mongoose');
+const { CURRENCY_CODES } = require('../constants/currencies');
+const tenantCurrencyDefault = require('../plugins/tenantCurrencyDefault');
 const { Schema } = mongoose;
 const { ObjectId } = Schema;
 
@@ -93,7 +95,7 @@ const SalesOrderSchema = new Schema(
     },
     pricelist: { type: ObjectId, ref: 'Pricelist', default: null },
     appliedPricelist: { pricelistId: { type: ObjectId, ref: 'Pricelist' }, pricelistName: String },
-    currency: { type: String, default: 'NGN', enum: ['NGN', 'USD', 'EUR', 'GBP'] },
+    currency: { type: String, default: 'NGN', enum: CURRENCY_CODES },
 
     items: [lineSchema],
     subtotal:      { type: Number, default: 0 }, // gross: sum(unitPrice * qty), pre-discount
@@ -204,4 +206,6 @@ SalesOrderSchema.post('save', async function (doc) {
   if (doc.$locals.skipSalesInvoiceSync) return;
   await require('../services/customerInvoice/hooks').sourceSaved(doc, 'sales');
 });
+SalesOrderSchema.plugin(tenantCurrencyDefault);
+
 module.exports = mongoose.models.SalesOrder || mongoose.model('SalesOrder', SalesOrderSchema);

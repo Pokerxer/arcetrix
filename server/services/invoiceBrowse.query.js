@@ -3,8 +3,9 @@ const Order = require("../models/Order");
 const SalesOrder = require("../models/SalesOrder");
 const POSCustomer = require("../models/POSCustomer");
 const { bad, dateRange, escapeSearch } = require("./accounting.query");
+const { baseCurrencyIn } = require("../constants/currencies");
 
-const salesEligibility = {
+const baseSalesEligibility = {
   docType: "order",
   orderStatus: { $ne: "cancelled" },
   currency: { $in: ["NGN", null] },
@@ -18,10 +19,11 @@ const zero = (field) => ({ $ifNull: [field, 0] });
 
 function invoicePipeline(
   tenantId,
-  { status, from, to, search, page = 1, limit = 25 } = {},
+  { status, from, to, search, page = 1, limit = 25, baseCode } = {},
   posBalanceStages = [],
 ) {
   const tenant = new mongoose.Types.ObjectId(String(tenantId));
+  const salesEligibility = { ...baseSalesEligibility, currency: baseCurrencyIn(baseCode) };
   if (status && !["paid", "unpaid", "partial", "open"].includes(status))
     throw bad("Invalid invoice status");
   const pipeline = [

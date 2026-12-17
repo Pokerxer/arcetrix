@@ -12,7 +12,9 @@ const journal = require('./journalEntry.service');
 const { ensureDefaultCOA } = require('./chartOfAccounts.service');
 const { validatePayment, paymentLines } = require('./accountingPayment.helpers');
 const { round2 } = require('./accounting.helpers');
-const { bad, dateRange, AR_FILTER, AP_FILTER } = require('./accounting.query');
+const { bad, dateRange, arFilter, apFilter } = require('./accounting.query');
+const { tenantCurrency } = require('../plugins/tenantCurrencyDefault');
+const { isBaseCurrency } = require('../constants/currencies');
 const model = direction => direction === 'customer' ? CustomerPayment : VendorPayment;
 
 async function loadAllocations(tenantId, direction, allocations, session, cancelling = false) {
@@ -20,12 +22,15 @@ async function loadAllocations(tenantId, direction, allocations, session, cancel
   const key = ar ? 'salesOrder' : 'vendorBill';
   const Model = ar ? SalesOrder : VendorBill;
   const docs = [];
+  const baseCode = await tenantCurrency(tenantId);
+  const AR_FILTER = arFilter(baseCode);
+  const AP_FILTER = apFilter(baseCode);
   for (const allocation of allocations) {
     if (!mongoose.isValidObjectId(allocation[key])) throw bad('Invalid allocation document');
     const doc = await Model.findOne({ _id: allocation[key], tenant: tenantId,
       ...(cancelling ? {} : ar ? { currency: AR_FILTER.currency, docType: AR_FILTER.docType, orderStatus: AR_FILTER.orderStatus } : AP_FILTER) }).session(session);
     if (!doc) throw bad('Allocation document is not available in this tenant');
-    if (doc.currency && doc.currency !== 'NGN') throw bad('Accounting payments currently support NGN documents only');
+    if (!isBaseCurrency(doc.currency, baseCode)) throw bad(`Accounting payments currently support ${baseCode} documents only`);
     const total = Number(ar ? doc.total : doc.totalAmount) || 0;
     const effective = ar && !cancelling ? await require('./customerInvoice/creditBalance').effectiveCreditInvoice(tenantId, doc, session) : doc;
     const paid = Number(ar ? effective.amountPaid : doc.paidAmount) || 0;

@@ -197,7 +197,8 @@ export interface PurchaseSettings {
   autoGenerateBill: boolean;
   allowPartialReceipts: boolean;
   rfqValidityDays: number;
-  defaultCurrency: 'NGN' | 'USD' | 'EUR' | 'GBP';
+  /** Any code from lib/currency SUPPORTED_CURRENCIES; follows the tenant currency. */
+  defaultCurrency: string;
   defaultLeadTimeDays: number;
   defaultPaymentTerms: string;
   /** Free-text note, kept from before there was a picker. Not a Warehouse ref. */

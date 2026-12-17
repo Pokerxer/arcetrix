@@ -1,10 +1,11 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { retailPrice, publicProduct, pagination, normalizeCart, paymentMatches } = require('../services/storefrontPricing');
+const { listingPrice, publicProduct, pagination, normalizeCart, paymentMatches } = require('../services/storefrontPricing');
 const sp = { _id: 'sp', tenant: 'tenant', sku: 'SKU', baseSellingPrice: 5000, costPrice: 1,
   availableStock: 10, product: { _id: 'p', name: 'Wine', isAlcoholic: true, abv: 12,
     volumeMl: 750, images: [{ url: 'https://image', uploadedBy: 'private' }], internalNotes: 'private' } };
+const retailPrice = (sp, size) => listingPrice(sp, size).price;
 test('retail pricing uses tenant retail and active discounts without marketplace markup', () => {
   assert.equal(retailPrice(sp, { sellingPrice: 8000, discountType: 'percentage', discountValue: 10 }), 7200);
   assert.equal(retailPrice(sp, { sellingPrice: 8000, discountType: 'fixed', discountValue: 1000, discountEnd: '2020-01-01' }), 8000);
@@ -69,4 +70,31 @@ test('types without an override keep their industry specification keys', () => {
 
 test('products without specifications return an empty object', () => {
   assert.deepEqual(publicProduct(sp, []).specifications, {});
+});
+test('variants carry their size, colour and option dimensions verbatim', () => {
+  const [v] = publicProduct(sp, [{ _id: 'size', size: 'm', displayName: '40 mm', colorName: 'Rose gold', colorHexCode: '#B76E79',
+    optionName: 'Mesh strap', sellingPrice: 6000, availableStock: 3 }]).variants;
+  assert.deepEqual([v.size, v.displayName, v.colorName, v.colorHex, v.optionName], ['m', '40 mm', 'Rose gold', '#B76E79', 'Mesh strap']);
+  const [bare] = publicProduct(sp, [{ _id: 'size', sellingPrice: 6000, availableStock: 3 }]).variants;
+  assert.deepEqual([bare.colorName, bare.colorHex, bare.optionName], [null, null, null]);
+});
+test('variants carry their own photos without private media fields', () => {
+  const [v] = publicProduct(sp, [{ _id: 'size', colorName: 'Gold', image: { url: 'https://a', uploadedBy: 'x' },
+    images: [{ url: 'https://b', alt: 'Side' }], imageScope: 'color', sellingPrice: 6000, availableStock: 3 }]).variants;
+  assert.deepEqual(v.images, [{ url: 'https://a', alt: '' }, { url: 'https://b', alt: 'Side' }]);
+  assert.equal(v.imageScope, 'color');
+  assert.deepEqual(publicProduct(sp, [{ _id: 's', sellingPrice: 1, availableStock: 1 }]).variants[0].images, []);
+});
+test('prices saved in another currency are never served or charged as naira', () => {
+  const usd = { ...sp, currency: 'USD', baseSellingPrice: 1600 };
+  assert.deepEqual(listingPrice(usd), { price: 1600, currency: 'USD' });
+  assert.deepEqual(listingPrice(sp, { sellingPrice: 1600, currency: 'USD' }), { price: 1600, currency: 'USD' });
+  // A size without its own currency inherits the listing's.
+  assert.deepEqual(listingPrice(usd, { sellingPrice: 1600 }), { price: 1600, currency: 'USD' });
+  assert.deepEqual(listingPrice(sp, { sellingPrice: 1600, currency: 'ngn' }), { price: 1600, currency: 'NGN' });
+  assert.deepEqual(listingPrice({ baseSellingPrice: 5000 }), { price: 5000, currency: 'NGN' }); // legacy rows without currency are NGN
+  assert.throws(() => listingPrice({ ...sp, currency: 'EUR' }), /priced in EUR/); // not chargeable by Paystack
+  const offer = publicProduct({ ...usd, sellWithoutSizeVariants: true }, [{ _id: 's', sellingPrice: 1600, currency: 'USD', availableStock: 3 }]);
+  // Multi-currency (2026-12-09): the catalogue now serves it as USD, never as NGN.
+  assert.deepEqual([offer.currency, offer.sellingPrice, offer.variants[0].currency], ['USD', 1600, 'USD']);
 });

@@ -19,7 +19,8 @@ async function issueInvoice({ tenantId, id, dueDate, userId }) {
       ? ['draft', 'sent', 'accepted'].includes(doc.quoteStatus)
       : doc.docType === 'order' && doc.orderStatus === 'draft';
     if (!draft) throw bad('Only an active draft can be issued as an invoice');
-    if ((doc.currency && doc.currency !== 'NGN') || !(doc.total > 0)) throw bad('Invoice must have a positive NGN total');
+    const baseCode = await require('../plugins/tenantCurrencyDefault').tenantCurrency(tenantId);
+    if (!require('../constants/currencies').isBaseCurrency(doc.currency, baseCode) || !(doc.total > 0)) throw bad(`Invoice must have a positive ${baseCode} total`);
     if (doc.amountPaid > 0 || doc.creditedAmount > 0) throw bad('Reconcile existing payments or credits before issuing');
     if (!(doc.items || []).some(item => item.lineType === 'product' && item.subproduct && item.quantity > 0)) throw bad('Add at least one product');
     doc.docType = 'order';

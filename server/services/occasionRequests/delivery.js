@@ -8,11 +8,13 @@ async function sendReply(row){
 }
 function staffNotice(row,recipient){
  const followUp=row.lastCustomerMessageAt;
- return {recipient,type:'general',title:followUp?'Customer replied to an occasion request':'New occasion drinks request',message:`${row.reference} is ready in Occasion requests. Aim to reply within about 30 minutes.`,priority:'high',dedupKey:`occasion:${row._id}:${followUp?new Date(followUp).getTime():'initial'}`,metadata:{occasionRequestId:String(row._id)}};
+ return {recipient,type:'general',title:followUp?'Customer replied to an occasion request':'New occasion drinks request',message:`${row.reference} is ready in Occasion requests. Aim to reply within about 30 minutes.`,priority:'high',dedupKey:`occasion:${row._id}:${followUp?new Date(followUp).getTime():'initial'}`,actionUrl:/^[a-f\d]{24}$/i.test(String(row._id))?`/occasion-requests/${row._id}`:'/occasion-requests',actionLabel:'Open request',metadata:{occasionRequestId:String(row._id)}};
 }
 async function notifyStaff(row){
  const User=require('../../models/User'),Notification=require('../../models/Notification');
- const recipients=await User.find({role:{$in:['admin','super_admin']},status:'active'}).select('_id').limit(50).lean();
+ const {filterPlatformRecipients}=require('../tenantNotificationRecipients');
+ // Every platform admin (with or without a tenant) may switch the "system" category off; the notice is high, not urgent.
+ const recipients=filterPlatformRecipients(await User.find({role:{$in:['admin','super_admin']},status:'active'}).select('_id tenant notificationPreferences').limit(50).lean(),'general','high');
  if(recipients.length)await Notification.insertMany(recipients.map(user=>staffNotice(row,user._id)),{ordered:false});
 }
 module.exports={sendReply,notifyStaff,staffNotice};

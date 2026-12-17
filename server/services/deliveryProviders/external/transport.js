@@ -1,10 +1,19 @@
 'use strict';
 const { ConflictError } = require('../../../utils/errors');
-function secret(account) {
-  if (!/^[A-Z][A-Z0-9_]{0,59}$/.test(account || ''))
-    throw new ConflictError('Original carrier account reference unavailable');
+const isAccountReference = account => /^[A-Z][A-Z0-9_]{0,59}$/.test(account || '');
+
+function configuredCredential(account) {
   const value = process.env[`SHIPBUBBLE_ACCOUNT_${account}`];
-  if (typeof value !== 'string' || !/^sb_(sandbox|prod)_[A-Za-z0-9_-]+$/.test(value))
+  return /^sb_(sandbox|prod)_[A-Za-z0-9_-]+$/.test(value || '') ? value : undefined;
+}
+function hasCredential(account) {
+  return isAccountReference(account) && Boolean(configuredCredential(account));
+}
+function secret(account) {
+  if (!isAccountReference(account))
+    throw new ConflictError('Original carrier account reference unavailable');
+  const value = configuredCredential(account);
+  if (!value)
     throw new ConflictError('Original carrier account credential unavailable');
   return value;
 }
@@ -47,4 +56,4 @@ async function request(account, path, body) {
     throw new ConflictError('Carrier request was not confirmed');
   return result.data;
 }
-module.exports = { request, secret };
+module.exports = { request, secret, hasCredential };

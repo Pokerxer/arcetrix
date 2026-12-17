@@ -5,10 +5,15 @@ import Link from 'next/link';
 import type { CostHistoryEntry } from '@/services/warehouseLinePricing.service';
 import { routes } from '@/config/routes';
 import { transferNumberOf } from './line-pricing-utils';
+import { getCurrencyCode, symbolFor } from '@/lib/currency';
 
-const SYMBOL: Record<string, string> = { NGN: '₦', USD: '$', EUR: '€', GBP: '£' };
+const SYMBOL: Record<string, string> = new Proxy(
+  {},
+  // Any code → its symbol; base-currency codes (incl. legacy NGN) → the tenant's.
+  { get: (_t, key) => (typeof key === 'string' ? symbolFor(key) : undefined) }
+);
 
-export const fmtMoney = (v: number, currency = 'NGN'): string =>
+export const fmtMoney = (v: number, currency = getCurrencyCode()): string =>
   `${SYMBOL[currency] ?? `${currency} `}${v.toLocaleString(undefined, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,

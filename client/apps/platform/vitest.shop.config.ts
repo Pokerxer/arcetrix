@@ -5,6 +5,6 @@ export default defineConfig({
   // Next uses string plugin names; Vite needs plugin objects. DOM tests do not
   // assert generated CSS, so skip PostCSS here and verify scrolling in-browser.
   css: { postcss: { plugins: [] } },
-  test: { environment: 'jsdom', maxWorkers: 1, setupFiles: ['./vitest.shop.setup.ts'], include: ['src/components/Shop/**/*.test.tsx', 'src/components/Merchandising/**/*.test.tsx', 'src/components/Stores/**/*.test.tsx', 'src/components/Brands/**/*.test.tsx', 'src/app/brands/**/*.test.tsx', 'src/app/business/**/*.test.tsx', 'src/context/**/*.test.tsx', 'src/components/Product/**/*.test.tsx', 'src/lib/promoCopy.test.ts'] },
+  test: { environment: 'jsdom', maxWorkers: 1, setupFiles: ['./vitest.shop.setup.ts'], include: ['src/components/Shop/**/*.test.tsx', 'src/components/Merchandising/**/*.test.tsx', 'src/components/Stores/**/*.test.tsx', 'src/components/Brands/**/*.test.tsx', 'src/app/brands/**/*.test.tsx', 'src/app/business/**/*.test.tsx', 'src/app/checkout/**/*.test.tsx', 'src/context/**/*.test.tsx', 'src/components/Product/**/*.test.tsx', 'src/lib/promoCopy.test.ts'] },
   resolve: { alias: { '@': path.resolve(__dirname, 'src') } },
 });

@@ -1,5 +1,6 @@
 import type { Order } from '@/services/order.service';
 import { customerOf } from './order-meta';
+import { getCurrencyCode } from '@/lib/currency';
 
 const CSV_COLUMNS: { header: string; value: (o: Order) => string | number }[] =
   [
@@ -19,7 +20,7 @@ const CSV_COLUMNS: { header: string; value: (o: Order) => string | number }[] =
     { header: 'Tax', value: (o) => o.taxAmount ?? 0 },
     { header: 'Total', value: (o) => o.totalAmount ?? 0 },
     { header: 'Platform Profit', value: (o) => o.platformCommissionTotal ?? 0 },
-    { header: 'Currency', value: (o) => o.currency ?? 'NGN' },
+    { header: 'Currency', value: (o) => o.currency ?? getCurrencyCode() },
     { header: 'Status', value: (o) => o.status },
     { header: 'Payment Status', value: (o) => o.paymentStatus },
     { header: 'Payment Method', value: (o) => o.paymentMethod ?? '' },

@@ -8,7 +8,7 @@ import {
 } from "./hero-layout";
 
 const SHADE = {
-  ink: { top: "#6b0a0a", left: "#520303", right: TONES.core },
+  ink: { top: "#3a3232", left: "#241e1e", right: TONES.core },
   paper: { top: "#ffffff", left: "#f3f4f6", right: "#dcdee4" },
   orange: { top: TONES.accentLight, left: TONES.accent, right: TONES.accentDark },
 } as const;

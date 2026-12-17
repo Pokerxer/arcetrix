@@ -28,8 +28,9 @@ import type { Order } from '@/services/order.service';
 import { routes } from '@/config/routes';
 import { fraunces } from './contacts-fonts';
 import { Avatar, fullName, SourceBadge } from './contact-form';
+import { getCurrencySymbol } from '@/lib/currency';
 
-const naira = (n: number) => `₦${Math.round(n).toLocaleString('en-NG')}`;
+const naira = (n: number) => `${getCurrencySymbol()}${Math.round(n).toLocaleString('en-NG')}`;
 
 const PAGE_SIZE = 20;
 

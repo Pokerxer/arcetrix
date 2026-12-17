@@ -4,6 +4,7 @@ import type {
   GroupByOption,
   FilterCategory,
 } from './advanced-search-types';
+import { getCurrencyCode } from '@/lib/currency';
 
 // Every entry's `field` MUST be a real SalesOrder document path. The server
 // resolves a filter by that path and drops anything it does not recognise, so a
@@ -68,7 +69,7 @@ export const FILTER_CONFIGS: FilterConfig[] = [
     type: 'select',
     category: 'general',
     options: [
-      { label: 'NGN', value: 'NGN' },
+      { label: getCurrencyCode(), value: getCurrencyCode() },
       { label: 'USD', value: 'USD' },
       { label: 'EUR', value: 'EUR' },
       { label: 'GBP', value: 'GBP' },

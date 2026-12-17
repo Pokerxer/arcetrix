@@ -56,12 +56,19 @@ const refreshTokenSchema = new Schema(
     revokeReason: {
       type: String,
       trim: true,
-      enum: ['logout', 'password_change', 'security_incident', 'admin_revoke', 'refresh_rotation', 'account_suspended', null],
+      enum: ['logout', 'password_change', 'security_incident', 'admin_revoke', 'refresh_rotation', 'account_suspended', 'user_revoke', 'revoke_others', 'mfa_change', null],
       default: null,
     },
+    // Stable id of the sign-in this token belongs to. Carried across refresh
+    // rotation (each rotation is a new row with the same sessionId) and put in
+    // the access token as `sid`, so GET /me/sessions can mark the caller's own
+    // session. Rows from before this field fall back to their jti.
+    sessionId: { type: String, index: true },
     // Tracking
-    userAgent: { type: String, trim: true },
+    userAgent: { type: String, trim: true, maxlength: 512 },
     ipAddress: { type: String, trim: true },
+    // When the session last refreshed (= this row was issued by rotation).
+    lastUsedAt: { type: Date, default: Date.now },
     // Whether this token was used to issue a new refresh (rotation chain)
     rotated: {
       type: Boolean,
@@ -98,8 +105,10 @@ refreshTokenSchema.statics.store = async function (params) {
     user: params.userId,
     tenant: params.tenantId || undefined,
     expiresAt: params.expiresAt,
-    userAgent: params.userAgent,
+    sessionId: params.sessionId || params.jti,
+    userAgent: typeof params.userAgent === 'string' ? params.userAgent.slice(0, 512) : undefined,
     ipAddress: params.ipAddress,
+    lastUsedAt: new Date(),
   });
 };
 

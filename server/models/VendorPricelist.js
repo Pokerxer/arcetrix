@@ -1,5 +1,7 @@
 // models/VendorPricelist.js
 const mongoose = require('mongoose');
+const { CURRENCY_CODES } = require('../constants/currencies');
+const tenantCurrencyDefault = require('../plugins/tenantCurrencyDefault');
 const { Schema } = mongoose;
 const { ObjectId } = Schema;
 
@@ -29,7 +31,7 @@ const vendorPricelistSchema = new Schema(
     currency: {
       type: String,
       default: 'NGN',
-      enum: ['NGN', 'USD', 'EUR', 'GBP'],
+      enum: CURRENCY_CODES,
     },
     startDate: {
       type: Date,
@@ -188,6 +190,8 @@ vendorPricelistSchema.methods.getPriceForProduct = function(subProductId, sizeId
   });
   return item ? item.unitPrice : null;
 };
+
+vendorPricelistSchema.plugin(tenantCurrencyDefault);
 
 const VendorPricelist = mongoose.models.VendorPricelist || mongoose.model('VendorPricelist', vendorPricelistSchema);
 

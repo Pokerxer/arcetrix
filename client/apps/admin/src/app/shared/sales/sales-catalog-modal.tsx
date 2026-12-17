@@ -14,6 +14,7 @@ import SalesCatalogCard from './sales-catalog-card';
 import SalesCatalogueFilters from './sales-catalog-filters';
 import { useSalesCatalogue } from './use-sales-catalogue';
 import type { ProductLineSelection } from './product-line-search';
+import { getCurrencyCode } from '@/lib/currency';
 export type CatalogQtyMap = Record<string, number>;
 export interface SalesCatalogModalProps {
   open: boolean;
@@ -35,7 +36,7 @@ export default function SalesCatalogModal({
   token,
   warehouseId,
   warehouseName,
-  currency = 'NGN',
+  currency = getCurrencyCode(),
   pricelist,
   pricelistId,
   qtyMap,

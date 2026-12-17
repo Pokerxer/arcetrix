@@ -1,5 +1,6 @@
 'use client';
 
+import { activeTenantLabel } from '@/app/shared/ecommerce/sub-product/sub-product-list/filtering';
 import { sizeVariantLabel } from '@/utils/size-variant-label';
 
 import { useEffect, useRef, useState } from 'react';
@@ -9,6 +10,7 @@ import { posApi } from '@/app/shared/point-of-sale/api';
 import type { POSProduct } from '@/app/shared/point-of-sale/types';
 import { fmtCur } from '../purchases-analytics-helpers';
 import { emptyLine, type EditorLine } from './helpers';
+import { getCurrencyCode } from '@/lib/currency';
 
 export function ProductPicker({
   onPick,
@@ -69,8 +71,9 @@ export function ProductPicker({
     onPick({
       ...emptyLine(),
       subProductId: p._id,
-      subProductName: p.product?.name ?? '',
-      productName: p.product?.name ?? '',
+      // Tenant's own listing name wins (utils/tenantLabel, 2026-12-14).
+      subProductName: activeTenantLabel(p) || (p.product?.name ?? ''),
+      productName: activeTenantLabel(p) || (p.product?.name ?? ''),
       sku: size?.sku ?? p.sku,
       sizeId: size?._id,
       sizeName: size ? sizeVariantLabel(size) : undefined,
@@ -120,7 +123,7 @@ export function ProductPicker({
                 >
                   <span className="text-[#2a2420]">{sizeVariantLabel(s)}</span>
                   <span className="tabular-nums text-gray-400">
-                    {fmtCur(s.costPrice ?? 0, 'NGN')}
+                    {fmtCur(s.costPrice ?? 0, getCurrencyCode())}
                   </span>
                 </button>
               ))}
@@ -164,7 +167,7 @@ export function ProductPicker({
                     <span className="shrink-0 text-[11px] text-gray-400">
                       {p.sizes?.length
                         ? `${p.sizes.length} sizes`
-                        : fmtCur(p.costPrice ?? 0, 'NGN')}
+                        : fmtCur(p.costPrice ?? 0, getCurrencyCode())}
                     </span>
                   </button>
                 ))

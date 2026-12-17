@@ -2,10 +2,11 @@ import type { ReactNode } from 'react';
 import { PiCaretLeft, PiCaretRight, PiWarningCircle } from 'react-icons/pi';
 import { parseDate } from '@/app/shared/ecommerce/order/order-view/format';
 import styles from './intake.module.css';
+import { getCurrencyCode, getCurrencyLocale } from '@/lib/currency-ngn';
 
-const currency = new Intl.NumberFormat('en-NG', {
+const currency = new Intl.NumberFormat(getCurrencyLocale(), {
   style: 'currency',
-  currency: 'NGN',
+  currency: getCurrencyCode(),
   minimumFractionDigits: 0,
   maximumFractionDigits: 2,
 });

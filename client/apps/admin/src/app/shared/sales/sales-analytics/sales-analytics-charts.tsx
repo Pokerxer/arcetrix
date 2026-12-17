@@ -35,27 +35,28 @@ import {
   type SalesGroupByKey,
   type SalesMeasure,
 } from './sales-analytics-helpers';
+import { getCurrencySymbol } from '@/lib/currency';
 
 const AXIS_TICK = { fontSize: 11, fill: '#8a8177' };
 
 function fmtMoney(v: number): string {
-  return `₦${v.toLocaleString('en-NG', { maximumFractionDigits: 0 })}`;
+  return `${getCurrencySymbol()}${v.toLocaleString('en-NG', { maximumFractionDigits: 0 })}`;
 }
 
 function fmtAxis(v: number, measure: SalesMeasure): string {
   if (!IS_CURRENCY[measure]) {
     return v >= 1000 ? `${Math.round(v / 1000)}K` : String(Math.round(v));
   }
-  if (v >= 1_000_000) return `₦${(v / 1_000_000).toFixed(1)}M`;
-  if (v >= 1_000) return `₦${Math.round(v / 1_000)}K`;
-  return `₦${v}`;
+  if (v >= 1_000_000) return `${getCurrencySymbol()}${(v / 1_000_000).toFixed(1)}M`;
+  if (v >= 1_000) return `${getCurrencySymbol()}${Math.round(v / 1_000)}K`;
+  return `${getCurrencySymbol()}${v}`;
 }
 
 function fmtLabel(v: number, measure: SalesMeasure): string {
   if (!IS_CURRENCY[measure])
     return v >= 1000 ? `${(v / 1000).toFixed(1)}K` : String(Math.round(v));
   if (v >= 1_000_000)
-    return `₦${(v / 1_000_000).toFixed(v >= 10_000_000 ? 1 : 2)}M`;
+    return `${getCurrencySymbol()}${(v / 1_000_000).toFixed(v >= 10_000_000 ? 1 : 2)}M`;
   return fmtMoney(v);
 }
 
@@ -87,7 +88,7 @@ export function SalesDrillDrawer({
             </p>
             <h3 className="text-sm font-bold text-gray-900">{title}</h3>
             <p className="mt-0.5 text-xs text-gray-500">
-              {orders.length} document(s) · ₦
+              {orders.length} document(s) · {getCurrencySymbol()}
               {total.toLocaleString('en-NG', { maximumFractionDigits: 0 })}
             </p>
           </div>

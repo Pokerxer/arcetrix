@@ -8,11 +8,12 @@ import type { DocumentModel } from './doc-model';
 import { requestDocumentExport } from './document-export';
 import { fmtAmt, fmtDate } from './print-shared';
 import { invoiceTotals } from '@/app/shared/accounting/invoice-detail-helpers';
+import { getCurrencyCode } from '@/lib/currency';
 
 /** Saved invoices use the same renderer/preferences/dialog as inventory exports. */
 export function buildCustomerInvoice(invoice: SavedInvoice): DocumentModel {
   const issuer = invoice.detailContext?.issuer;
-  const money = (amount?: number) => fmtAmt(amount, invoice.currency || 'NGN');
+  const money = (amount?: number) => fmtAmt(amount, invoice.currency || getCurrencyCode());
   const banks = issuer?.bankAccounts || [];
   return {
     kind: 'invoice',

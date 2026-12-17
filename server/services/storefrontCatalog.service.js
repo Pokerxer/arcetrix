@@ -9,7 +9,7 @@ const { createSingleFlight } = require('../utils/singleFlight');
 const readOnce = createSingleFlight();
 const { catalogRows } = require('./storefrontMetadata.service');
 const { retailSizeWhereClause } = require('../constants/sizeChannels');
-const SIZE_FIELDS = '_id tenant subproduct size volumeMl unitsPerPack sellingPrice costPrice availableStock availability maxOrderQuantity discountType discountValue discountStart discountEnd';
+const SIZE_FIELDS = '_id tenant subproduct currency size displayName colorName colorHexCode optionName image images imageScope volumeMl unitsPerPack sellingPrice costPrice availableStock availability maxOrderQuantity discountType discountValue discountStart discountEnd';
 function catalogPipeline(tenant, query = {}, ids) {
   const match = { tenant: new Types.ObjectId(id(tenant)), isPublished: true, status: 'active', visibleInOnlineStore: { $ne: false } };
   if (ids) match._id = { $in: ids.map(value => new Types.ObjectId(value)) };

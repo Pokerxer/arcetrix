@@ -1,4 +1,8 @@
-import { isProductItem, type ProcurementRequest } from './records';
+import { routes } from '@/config/routes';
+import { isProductItem, requestStatuses, type ProcurementRequest } from './records';
+
+export const requestsPath = `${routes.businessOperations}/requests`;
+export const requestPageSize = 25;
 
 /** Stage tabs mirror `adminRequestStages` in server/routes/businessRequest.routes.js:
  *  every non-draft status belongs to exactly one tab. */
@@ -19,6 +23,44 @@ export type StageCounts = Partial<
 
 export const stageCount = (counts: StageCounts | undefined, stage: string) =>
   counts?.[(stage || 'all') as keyof StageCounts];
+
+export type RequestQueueFilter = {
+  q: string;
+  status: string;
+  stage: string;
+  recurring: boolean;
+  page: number;
+};
+
+export type RequestQueueParams = Partial<Record<keyof RequestQueueFilter, string | string[]>>;
+
+export function readRequestQueueFilter({ q, status, stage, recurring, page }: RequestQueueParams = {}): RequestQueueFilter {
+  const exactStatus = typeof status === 'string' && requestStatuses.includes(status) ? status : '';
+  const pageNumber = typeof page === 'string' && /^\d+$/.test(page) ? Number(page) : 1;
+  return {
+    q: typeof q === 'string' ? q.trim().slice(0, 80) : '',
+    status: exactStatus,
+    stage: exactStatus ? '' : requestStageTabs.find(([value]) => value === stage)?.[0] ?? '',
+    recurring: recurring === 'true',
+    page: Math.min(1000, Math.max(1, pageNumber)),
+  };
+}
+
+export function requestQueueQuery(filter: RequestQueueFilter) {
+  const query = new URLSearchParams();
+  if (filter.q) query.set('q', filter.q);
+  if (filter.status) query.set('status', filter.status);
+  if (filter.stage) query.set('stage', filter.stage);
+  if (filter.recurring) query.set('recurring', 'true');
+  if (filter.page > 1) query.set('page', String(filter.page));
+  return query;
+}
+
+export function requestQueueHref(filter: RequestQueueFilter, requestId?: string) {
+  const path = requestId ? `${requestsPath}/${encodeURIComponent(requestId)}` : requestsPath;
+  const query = requestQueueQuery(filter);
+  return query.size ? `${path}?${query}` : path;
+}
 
 /** Sections and notes are presentation rows; only product lines are sourced. */
 export const productLineCount = (row: Pick<ProcurementRequest, 'items'>) =>

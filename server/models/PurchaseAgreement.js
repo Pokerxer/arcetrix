@@ -1,5 +1,7 @@
 // models/PurchaseAgreement.js
 const mongoose = require('mongoose');
+const { CURRENCY_CODES } = require('../constants/currencies');
+const tenantCurrencyDefault = require('../plugins/tenantCurrencyDefault');
 const { Schema } = mongoose;
 const { ObjectId } = Schema;
 
@@ -43,7 +45,7 @@ const purchaseAgreementSchema = new Schema(
     currency: {
       type: String,
       default: 'NGN',
-      enum: ['NGN', 'USD', 'EUR', 'GBP'],
+      enum: CURRENCY_CODES,
     },
     startDate: {
       type: Date,
@@ -229,6 +231,8 @@ purchaseAgreementSchema.pre('save', function() {
     this.totalAmount = this.items.reduce((sum, item) => sum + (item.totalPrice || 0), 0);
   }
 });
+
+purchaseAgreementSchema.plugin(tenantCurrencyDefault);
 
 const PurchaseAgreement = mongoose.models.PurchaseAgreement || mongoose.model('PurchaseAgreement', purchaseAgreementSchema);
 

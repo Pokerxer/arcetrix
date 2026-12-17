@@ -1,5 +1,7 @@
 // models/VendorReturn.js
 const mongoose = require("mongoose");
+const { CURRENCY_CODES } = require('../constants/currencies');
+const tenantCurrencyDefault = require('../plugins/tenantCurrencyDefault');
 const { Schema } = mongoose;
 const { ObjectId } = Schema;
 
@@ -76,7 +78,7 @@ const VendorReturnSchema = new Schema(
     currency: {
       type: String,
       default: "NGN",
-      enum: ["NGN", "USD", "EUR", "GBP"],
+      enum: CURRENCY_CODES,
     },
     // Return items
     items: [
@@ -236,6 +238,8 @@ VendorReturnSchema.index({ tenant: 1, vendor: 1 });
 VendorReturnSchema.index({ tenant: 1, purchaseOrder: 1 });
 VendorReturnSchema.index({ tenant: 1, status: 1 });
 VendorReturnSchema.index({ tenant: 1, returnDate: -1 });
+
+VendorReturnSchema.plugin(tenantCurrencyDefault);
 
 const VendorReturn =
   mongoose.models.VendorReturn ||

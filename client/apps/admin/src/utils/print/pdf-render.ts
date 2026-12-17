@@ -23,7 +23,7 @@ export function renderDocument(model: DocumentModel, target?: jsPDF): jsPDF {
       title: `${m.docTitle} ${m.number}`,
       subject: `${m.docTitle} | ${t.name}`,
       author: m.companyName,
-      creator: 'DrinksHarbour ERM',
+      creator: 'Arcetrix Core',
     });
   const top = t.headerHeight + 16;
   let y = top;

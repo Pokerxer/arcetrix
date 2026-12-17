@@ -65,9 +65,12 @@ export async function getWarehouseLastSales(
   warehouseId: string,
   token: string
 ): Promise<WarehouseLastSales> {
-  const res = await fetch(`${API_URL}/api/warehouses/${warehouseId}/last-sales`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const res = await fetch(
+    `${API_URL}/api/warehouses/${warehouseId}/last-sales`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+    }
+  );
   if (!res.ok) {
     const err = await readError(res);
     throw new Error(err.message || 'Failed to load last sales');

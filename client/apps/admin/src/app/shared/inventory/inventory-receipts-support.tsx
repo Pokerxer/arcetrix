@@ -15,6 +15,7 @@ import {
 import { GroupItem } from '@/components/list-controls';
 import type { InventoryMovement } from '@/services/inventory.service';
 import { populatedSizeIdentity, sizeVariantLabel } from '@/utils/size-variant-label';
+import { getCurrencySymbol } from '@/lib/currency';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -222,7 +223,7 @@ export function fmtDateTime(d: string) {
 }
 
 export function fmtNgn(v: number) {
-  return `₦${v.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `${getCurrencySymbol()}${v.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 export function moveDate(m: InventoryMovement) {
@@ -364,7 +365,7 @@ export function printMoves(moves: InventoryMovement[], docTitle = 'Goods Receipt
         <h1>${docTitle}</h1>
         <p class="sub">${moves.length} line${moves.length === 1 ? '' : 's'} · printed ${fmtDateTime(new Date().toISOString())}</p>
       </div>
-      <div class="brand">DRINKSHARBOUR · INVENTORY</div>
+      <div class="brand">ARCETRIX CORE · INVENTORY</div>
     </div>
     <table>
       <thead><tr>

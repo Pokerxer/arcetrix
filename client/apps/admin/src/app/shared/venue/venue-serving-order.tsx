@@ -12,6 +12,7 @@ import {
   Notice,
   panelClass,
 } from './workspace/controls';
+import { getCurrencyCode, getCurrencyLocale } from '@/lib/currency-ngn';
 type Option = {
   id: string;
   label: string;
@@ -179,9 +180,9 @@ export default function VenueServingOrder({
                   <span className="ml-2 text-xs">
                     {option.type === 'instruction'
                       ? 'Preparation instruction'
-                      : new Intl.NumberFormat('en-NG', {
+                      : new Intl.NumberFormat(getCurrencyLocale(), {
                           style: 'currency',
-                          currency: 'NGN',
+                          currency: getCurrencyCode(),
                         }).format(option.unitPriceMinor / 100)}
                   </span>
                   <input

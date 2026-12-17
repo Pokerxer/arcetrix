@@ -415,3 +415,13 @@
     transition: none;
   }
 }
+
+/* Every Core plan includes (tasks/odoo-insights.md, pattern 5) */
+.includes { margin-top: clamp(24px, 3vw, 44px); padding: clamp(22px, 3vw, 40px); background: var(--price-tint); border: 1px solid var(--price-rule); border-radius: 6px; }
+.includes h3 { margin: 0; font-size: 20px; font-weight: 640; letter-spacing: -0.03em; }
+.includes ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 24px; margin-top: 14px; }
+.includes li { display: flex; flex-direction: column; gap: 4px; padding-left: 26px; position: relative; line-height: 1.5; }
+.includes li::before { content: "✓"; position: absolute; left: 0; top: 0; color: var(--accent-text); font-weight: 700; }
+.includes span { color: var(--price-muted); font-size: .9375rem; }
+@media (max-width: 900px) { .includes ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .includes ul { grid-template-columns: 1fr; } }

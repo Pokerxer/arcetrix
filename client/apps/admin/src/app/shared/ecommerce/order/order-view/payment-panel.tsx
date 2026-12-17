@@ -20,6 +20,7 @@ import { formatCurrency, shortDate, humanize } from './format';
 import { Modal } from './confirm-modal';
 import { PaymentBadge, Row } from './widgets';
 import { useOrderSession } from './permissions';
+import { getCurrencySymbol } from '@/lib/currency';
 
 const METHOD_META: Record<
   string,
@@ -343,7 +344,7 @@ export default function PaymentPanel({
               min="0"
               step="0.01"
               aria-label="Verified settlement amount in naira"
-              placeholder="Verified settlement amount (₦)"
+              placeholder={`Verified settlement amount (${getCurrencySymbol()})`}
               value={refundAmt}
               onChange={(e) => setRefundAmt(e.target.value)}
               className="mb-3 w-full rounded-lg border border-muted bg-gray-0 px-3 py-2 text-sm"

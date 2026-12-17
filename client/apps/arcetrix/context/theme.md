@@ -1,10 +1,31 @@
 ---
 name: theme
-description: Site theme decision ("dark Core" band over a paper page) and the CSS tokens that implement it.
+description: Site theme decision (all white with red accents, since 2026-12-08) and the CSS tokens that implement it.
 type: context
 ---
 
-# Theme — "dark Core" (now Core red)
+# Theme — all white, red accents (current, 2026-12-08)
+
+The user felt the full Core-red band was "too much red". Three mocked directions were shown: a charcoal band, all white with red accents, and a soft blush band. The user chose **all white with red accents**. Red is kept for the logo and a few accents.
+
+| Token / place | Value | Use |
+|---|---|---|
+| `--band-bg` | `linear-gradient(180deg,#ffffff,#f7f4f4)` | Header and hero band: white fading to a faint warm grey |
+| `.band` tokens | `--fg #1f1a1a`, `--muted #5a5050`, `--line #e7e1e1`, `--accent`/`--accent-text`/`--button` `#b20202`, `--button-text #fff` | The band is now light, so text is dark and buttons are red |
+| `--ink` / `--secondary` | `#1c1717` charcoal | Dark surfaces: featured Core offering card, homepage Core card, ownership cards, flow panel, website-preview frame, active switcher pill |
+| On charcoal | text `#fff`, muted `#d9d2d2`, red tag `#f87171` (6.6:1) | Never `#b20202` small text on charcoal (too dark) |
+| Header (`.glass-bar`) | `rgba(255,255,255,.9)` frosted, `#ece7e7` bottom rule | The logo mark shows red because it reads `--accent` |
+| `--glass-dark` | `rgba(255,255,255,.78)`, edge `rgba(31,26,26,.1)` | Light glass for hero labels, Solutions jump cards |
+| Hero 3D `TONES` | ink `#1c1717`, core `#2b2424`, line `#8f8585`, track `#ddd5d5`, accent (seams) `#e02424`; parcels cardboard `#d6b48e` | The glowing seams are the only red in the diagram. The hero Core label is charcoal with white text |
+| Shadows | `rgba(28,23,23,…)` | Replaced the maroon shadows |
+
+Where red still appears: the logo, primary buttons, `.tag`/accent text, focus rings, nav current item, link hovers, the Core-module tile tints and the 3D seams. Don't add red surfaces. If a section needs emphasis, use charcoal `--ink`.
+
+Verified 2026-12-08: typecheck, build and test:checkout (7 pass) pass. Browser-checked at 1024px on `/`, `/core/`, `/solutions/`, `/drinksharbour/` and `/websites/`, and at 375px on `/`. A computed-contrast scan of 14 routes found no light-on-light text. The Solutions callouts it flagged were `color-mix` false positives. One real issue was fixed: the website-preview caption on charcoal. Nothing on 1024px or 375px scrolls sideways. Uncommitted.
+
+The sections below record the **previous** red-band theme (2026-12-04). It has been superseded, and its token values no longer apply.
+
+# History — "dark Core" (Core red), 2026-12-04
 
 Decided 2026-12-04, out of three mocked directions (A refined editorial,
 B dark Core, C three front doors). B was chosen and built.
@@ -99,3 +120,12 @@ Tokens are in the "UI/UX pass" block at the end of `src/app/globals.css`.
 - **Active section:** `src/components/SectionNav.tsx` (client) observes the four
   sections and sets `aria-current="location"` on the matching link; styled as accent text
   plus a 2px underline so it isn't colour alone. Nothing is marked at the top of the page.
+
+## Display font (2026-12-08)
+
+At the user's request, page `h1`/`h2` headings use **Caveat** at weight 700. It is a handwritten Google font, loaded with `next/font/google` in `src/app/layout.tsx` as `--font-display`. It matches the playful headings on odoo.com ([odoo-insights.md](../tasks/odoo-insights.md)). Body text, `h3` and UI elements stay in Helvetica.
+
+- The rule is at the end of `src/app/globals.css`. It uses `!important` because module CSS sets tight negative tracking for Helvetica, which breaks a script font. `font-size-adjust: .43` makes Caveat match Helvetica's visual size. At `.5` the hero wrapped to three lines.
+- Opt out with `<main className="plain-headings">`. The policy pages, checkout and 404 page use it so legal and payment text stays plain.
+- The homepage hero puts a pale-pink "marker" swash under "Every channel." (`.marker` in `home.module.css`). Use it on one key phrase per page at most.
+- Caveat lacks some glyphs, such as ₦. Those fall back to Helvetica per glyph.

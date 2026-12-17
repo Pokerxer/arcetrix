@@ -19,10 +19,11 @@ import {
   sizeVariantLabel,
 } from '@/utils/size-variant-label';
 import { raisePoHref } from './inventory-procurement-helpers';
+import { getCurrencyCode, getCurrencyLocale } from '@/lib/currency';
 
-const ngn = new Intl.NumberFormat('en-NG', {
+const ngn = new Intl.NumberFormat(getCurrencyLocale(), {
   style: 'currency',
-  currency: 'NGN',
+  currency: getCurrencyCode(),
   maximumFractionDigits: 0,
 });
 

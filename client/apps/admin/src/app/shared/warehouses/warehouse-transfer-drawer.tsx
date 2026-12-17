@@ -9,6 +9,7 @@ import {
   warehouseStockService,
   type LastCost,
 } from '@/services/warehouseStock.service';
+import { getCurrencySymbol } from '@/lib/currency';
 
 interface Props {
   fromWarehouseId: string;
@@ -110,10 +111,10 @@ export default function WarehouseTransferDrawer({
             </span>
             <span className="text-right">
               <b className="tabular-nums text-gray-900">
-                ₦{lastCost.unitCost.toLocaleString()}
+                {getCurrencySymbol()}{lastCost.unitCost.toLocaleString()}
               </b>
               <span className="ml-2 text-xs text-gray-400">
-                ≈ ₦
+                ≈ {getCurrencySymbol()}
                 {(lastCost.unitCost * maxQuantity).toLocaleString(undefined, {
                   maximumFractionDigits: 0,
                 })}{' '}

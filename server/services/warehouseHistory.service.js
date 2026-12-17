@@ -7,6 +7,7 @@ const {
 } = require('./warehouseTransferTotals');
 const mongoose = require('mongoose');
 const { ValidationError, NotFoundError } = require('../utils/errors');
+const { activeTenantLabel } = require('../utils/tenantLabel');
 const { productIds, productCondition, addHistoryFilters } = require('./warehouseHistory.filters');
 const ref = (value) => String(value?._id || value || '');
 const kinds = ['purchases', 'transfers', 'movements', 'transfer_movements'];
@@ -119,7 +120,7 @@ function movementRow(doc) {
     reference: doc.reference || 'Stock movement',
     date: doc.createdAt,
     status: doc.type,
-    description: `${doc.subProduct?.product?.name || doc.subProduct?.sku || 'Product'}${doc.size?.size ? ` · ${doc.size.size}` : ''}`,
+    description: `${(doc.subProduct && activeTenantLabel(doc.subProduct)) || doc.subProduct?.product?.name || doc.subProduct?.sku || 'Product'}${doc.size?.size ? ` · ${doc.size.size}` : ''}`,
     quantity: doc.quantity,
     ...movementNetQuantities(doc),
     ...movementMetrics(doc),
@@ -163,7 +164,7 @@ async function getWarehouseHistory(tenant, warehouse, params = {}, deps = {}) {
     cursor = cursor
       .populate({
         path: 'subProduct',
-        select: 'sku product',
+        select: 'sku product tenantLabel tenantLabelProduct',
         populate: { path: 'product', select: 'name' },
       })
       .populate('size', 'size')

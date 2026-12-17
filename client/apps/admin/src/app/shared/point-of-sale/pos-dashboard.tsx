@@ -7,7 +7,6 @@ import {
   PiArrowRight,
   PiArrowsClockwise,
   PiShoppingCart,
-  PiCurrencyNgn,
   PiCreditCard,
   PiBank,
   PiDeviceMobile,
@@ -45,6 +44,8 @@ import {
   POSShop,
 } from '@/app/shared/point-of-sale/types';
 import POSNavHeader from './pos-nav-header';
+import { getCurrencySymbol } from '@/lib/currency';
+import CurrencyGlyph from '@/components/currency-glyph';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -74,7 +75,7 @@ function fmtDate(iso: string) {
 }
 
 const METHOD_ICON: Record<string, React.ReactNode> = {
-  cash: <PiCurrencyNgn className="h-4 w-4" />,
+  cash: <CurrencyGlyph className="h-4 w-4" />,
   card: <PiCreditCard className="h-4 w-4" />,
   bank_transfer: <PiBank className="h-4 w-4" />,
   mobile_money: <PiDeviceMobile className="h-4 w-4" />,
@@ -91,9 +92,9 @@ const METHOD_LABEL: Record<string, string> = {
 // ── Sales chart (Recharts ComposedChart — same pattern as customized-mix-chart) ─
 
 function fmtYAxis(v: number): string {
-  if (v >= 1_000_000) return `₦${(v / 1_000_000).toFixed(1)}M`;
-  if (v >= 1_000) return `₦${Math.round(v / 1_000)}K`;
-  return `₦${v}`;
+  if (v >= 1_000_000) return `${getCurrencySymbol()}${(v / 1_000_000).toFixed(1)}M`;
+  if (v >= 1_000) return `${getCurrencySymbol()}${Math.round(v / 1_000)}K`;
+  return `${getCurrencySymbol()}${v}`;
 }
 
 function SalesChart({
@@ -617,8 +618,8 @@ export default function POSDashboard() {
           <div className="flex items-center gap-4">
             <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/15 ring-2 ring-white/20">
               <Image
-                src="/logo-short.png"
-                alt="DrinksHarbour"
+                src="/arcetrix-mark-white.png"
+                alt="Arcetrix Core"
                 width={38}
                 height={38}
                 className="rounded-xl"
@@ -626,7 +627,7 @@ export default function POSDashboard() {
             </div>
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.15em] text-red-200">
-                DrinksHarbour
+                Arcetrix Core
               </p>
               <h1 className="mt-0.5 text-2xl font-bold text-white">
                 Point of Sale
@@ -717,7 +718,7 @@ export default function POSDashboard() {
                     ? `${salesGrowth >= 0 ? '↑' : '↓'} ${Math.abs(salesGrowth).toFixed(0)}% vs yesterday`
                     : undefined
                 }
-                icon={<PiCurrencyNgn className="h-5 w-5" />}
+                icon={<CurrencyGlyph className="h-5 w-5" />}
                 accent
               />
               <StatCard
@@ -823,7 +824,7 @@ export default function POSDashboard() {
                               <div className="flex items-center gap-1.5">
                                 <span className="text-gray-400">
                                   {METHOD_ICON[method] ?? (
-                                    <PiCurrencyNgn className="h-4 w-4" />
+                                    <CurrencyGlyph className="h-4 w-4" />
                                   )}
                                 </span>
                                 <span className="text-xs font-medium text-gray-700">

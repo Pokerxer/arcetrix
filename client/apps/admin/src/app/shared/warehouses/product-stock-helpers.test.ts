@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { WarehouseStockRow } from '@/services/warehouseStock.service';
-import { groupProductStock, lineValue, productStockKpis } from './product-stock-helpers';
+import {
+  groupProductStock,
+  lineValue,
+  productStockKpis,
+} from './product-stock-helpers';
 
 const row = (over: Partial<WarehouseStockRow> = {}): WarehouseStockRow =>
   ({
@@ -18,13 +22,19 @@ describe('line value', () => {
     expect(lineValue(row({ stockValue: 1_500 }))).toBe(1_500);
     expect(lineValue(row())).toBe(2_000);
     expect(lineValue(row({ size: { _id: 's1', size: '70cl' } }))).toBe(1_000);
-    expect(lineValue(row({ subProduct: { _id: 'sp1' }, size: { _id: 's1' } }))).toBeNull();
+    expect(
+      lineValue(row({ subProduct: { _id: 'sp1' }, size: { _id: 's1' } }))
+    ).toBeNull();
   });
 });
 
 describe('grouping by warehouse', () => {
   const rows = [
-    row({ warehouse: { _id: 'w2', name: 'Depot' }, currentQuantity: 3, reservedQuantity: 5 }),
+    row({
+      warehouse: { _id: 'w2', name: 'Depot' },
+      currentQuantity: 3,
+      reservedQuantity: 5,
+    }),
     row({ currentQuantity: 10, reservedQuantity: 2, stockValue: 1_000 }),
     row({ size: { _id: 's2', size: '1L', costPrice: 50 }, currentQuantity: 4 }),
     row({ warehouse: { _id: 'w3', name: 'Main' }, currentQuantity: 1 }),
@@ -68,7 +78,9 @@ describe('page KPIs', () => {
 
   it('value is null when no line has a cost basis', () => {
     expect(
-      productStockKpis([row({ subProduct: { _id: 'sp1' }, size: { _id: 's1' } })]).value,
+      productStockKpis([
+        row({ subProduct: { _id: 'sp1' }, size: { _id: 's1' } }),
+      ]).value
     ).toBeNull();
   });
 });

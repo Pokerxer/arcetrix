@@ -18,7 +18,7 @@
 .homeHero h1,
 .marketHero h1,
 .solutionsHero h1 {
-  color: #fff;
+  color: var(--fg);
   font-weight: 550;
   font-size: clamp(2.7rem, 6.2vw, 7.65rem);
   line-height: .96;
@@ -228,7 +228,7 @@
   border-bottom: 1px solid rgb(255 255 255 / .4);
   font-weight: 650;
 }
-.jumpList a:hover { color: #fee2e2; text-decoration: underline; text-underline-offset: .23em; }
+.jumpList a:hover { color: var(--accent-text); text-decoration: underline; text-underline-offset: .23em; }
 
 .solutionIntro > svg { color: var(--accent); margin-bottom: 14px; }
 .solutionIntro h2 { margin-block: 7px 13px; }

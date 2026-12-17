@@ -8,6 +8,8 @@ import { accountingService, type Account } from '@/services/accounting.service';
 import AccountingNavHeader from './accounting-nav-header';
 import CoaTable from './coa-table';
 import CoaFormModal from './coa-form-modal';
+import FxRevaluationModal from './fx-revaluation-modal';
+import { currencyBanks } from './fx-revaluation';
 
 /** /accounting/chart-of-accounts — grouped COA table + create/edit modal. */
 export default function AccountingChartOfAccounts() {
@@ -17,6 +19,8 @@ export default function AccountingChartOfAccounts() {
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Account | null>(null);
+  const [showFx, setShowFx] = useState(false);
+  const banks = currencyBanks(accounts);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -52,6 +56,16 @@ export default function AccountingChartOfAccounts() {
       <main className="mx-auto max-w-7xl px-4 py-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-xl font-semibold text-gray-900">Chart of Accounts</h1>
+          <div className="flex flex-wrap gap-2">
+          {banks.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowFx(true)}
+              className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-100"
+            >
+              Revalue currency account
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -62,6 +76,7 @@ export default function AccountingChartOfAccounts() {
           >
             <PiPlus size={16} /> New Account
           </button>
+          </div>
         </div>
 
         {loading ? (
@@ -83,6 +98,10 @@ export default function AccountingChartOfAccounts() {
             onClose={() => setShowForm(false)}
             onSaved={() => load()}
           />
+        )}
+
+        {showFx && (
+          <FxRevaluationModal banks={banks} onClose={() => setShowFx(false)} onPosted={() => load()} />
         )}
       </main>
     </div>

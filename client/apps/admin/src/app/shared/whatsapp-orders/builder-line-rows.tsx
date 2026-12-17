@@ -3,9 +3,10 @@
 import React from 'react';
 import * as Icon from 'react-icons/pi';
 import type { BuilderLine } from '@/services/whatsapp-order.service';
+import { getCurrencyCode, getCurrencyLocale, getCurrencySymbol } from '@/lib/currency-ngn';
 
 const fmtNgn = (n: number) =>
-  new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', minimumFractionDigits: 0 }).format(n);
+  new Intl.NumberFormat(getCurrencyLocale(), { style: 'currency', currency: getCurrencyCode(), minimumFractionDigits: 0 }).format(n);
 
 export default function BuilderProductRow({ line: l, sectionSubtotal, onOpenCatalog, onMatchProduct, onUpdate, onSetQuantity, onRemove, editingQuotation }: {
   line: BuilderLine; sectionSubtotal?: number;
@@ -83,7 +84,7 @@ export default function BuilderProductRow({ line: l, sectionSubtotal, onOpenCata
       <td className="px-3 py-2 text-right" data-label="Unit price">
         {editingQuotation && (l.preserveQuotePrice || l.subProductId) ? (
           <>
-            <input aria-label="Unit price (₦)" type="number" min={0.01} step={0.01} value={l.unitPrice ?? ''}
+            <input aria-label={`Unit price (${getCurrencySymbol()})`} type="number" min={0.01} step={0.01} value={l.unitPrice ?? ''}
               onChange={e => onUpdate(l.key, {
                 unitPrice: e.target.value === '' ? undefined : e.target.valueAsNumber,
                 preserveQuotePrice: true,

@@ -7,7 +7,7 @@ export default function CheckoutFrame({ title, intro, children }: { title: strin
   return (
     <div className="shell" id="top">
       <SiteHeader />
-      <main id="main">
+      <main id="main" className="plain-headings">
         <div className={`band ${styles.hero} ${styles.utilityHero}`}>
           <Link className={styles.back} href="/pricing/#websites">← Website pricing</Link>
           <p className={styles.kicker}>Website deposits</p>

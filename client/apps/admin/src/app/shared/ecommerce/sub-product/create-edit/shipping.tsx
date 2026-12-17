@@ -4,11 +4,13 @@
 import { useMemo, useState } from 'react';
 import { useFormContext, Controller } from 'react-hook-form';
 import {
-  PiTruck, PiWarning, PiPackage, PiCurrencyNgn, PiClock,
+  PiTruck, PiWarning, PiPackage, PiClock,
   PiCheckCircle, PiGift, PiWarehouse, PiStorefront, PiRuler,
   PiScales, PiAirplane, PiShieldWarning, PiTimer, PiCube,
   PiInfo, PiMapPin, PiCaretDown, PiCaretUp,
 } from 'react-icons/pi';
+import CurrencyGlyph from '@/components/currency-glyph';
+import { getCurrencySymbol } from '@/lib/currency';
 
 // ── Shared primitives ─────────────────────────────────────────────────────────
 
@@ -356,9 +358,9 @@ export default function SubProductShipping() {
         {isFreeShipping && (
           <div className="mt-3 grid gap-4 sm:grid-cols-2">
             <div>
-              <Label>Minimum Order Value (₦)</Label>
+              <Label>Minimum Order Value ({getCurrencySymbol()})</Label>
               <TextInput
-                icon={<PiCurrencyNgn className="h-4 w-4" />}
+                icon={<CurrencyGlyph className="h-4 w-4" />}
                 type="number" min="0" placeholder="0 = always free"
                 {...register('subProductData.shipping.freeShippingMinOrder', { valueAsNumber: true })}
               />
@@ -503,9 +505,9 @@ export default function SubProductShipping() {
       >
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <Label>Fixed Cost (₦) — optional</Label>
+            <Label>Fixed Cost ({getCurrencySymbol()}) — optional</Label>
             <TextInput
-              icon={<PiCurrencyNgn className="h-4 w-4" />}
+              icon={<CurrencyGlyph className="h-4 w-4" />}
               type="number" step="0.01" min="0"
               placeholder="Leave blank for calculated rate"
               {...register('subProductData.shipping.fixedShippingCost', { valueAsNumber: true })}
@@ -520,7 +522,7 @@ export default function SubProductShipping() {
                 Calculated Estimate
               </p>
               <p className="text-2xl font-black tabular-nums text-amber-700 mt-0.5">
-                ₦{estimatedCost.toLocaleString()}
+                {getCurrencySymbol()}{estimatedCost.toLocaleString()}
               </p>
               <p className="text-[10px] text-amber-500 mt-0.5">
                 Based on {chargeableWeight}g chargeable weight

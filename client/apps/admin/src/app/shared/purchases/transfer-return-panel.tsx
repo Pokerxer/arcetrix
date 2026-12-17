@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { stockTransferService, type StockTransfer } from '@/services/stockTransfer.service';
 import { fmtCur } from './purchases-analytics-helpers';
 import TransferReturnAllAction from './transfer-return-all-action';
+import { getCurrencyCode } from '@/lib/currency';
 
 export default function TransferReturnPanel({
   transfer,
@@ -61,7 +62,7 @@ export default function TransferReturnPanel({
       <p className="my-2 text-sm">
         Returned: <strong>{returned} units</strong> · Remaining transfer value:{' '}
         <strong>
-          {fmtCur(transfer.total ?? transfer.totalValue ?? 0, transfer.currency ?? 'NGN')}
+          {fmtCur(transfer.total ?? transfer.totalValue ?? 0, transfer.currency ?? getCurrencyCode())}
         </strong>
       </p>
       {canReturn && (

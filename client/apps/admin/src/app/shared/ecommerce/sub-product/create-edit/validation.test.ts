@@ -20,7 +20,7 @@ describe('validateSizeVariants', () => {
     expect(
       validateSizeVariants([{ size: ' 50CL ' }, { size: '50cl' }], false)
     ).toEqual([
-      'Duplicate size value " 50CL ". Each size value can only appear once per product.',
+      'Duplicate size value "50cl". Each size value can only appear once per product.',
     ]);
   });
 
@@ -40,5 +40,29 @@ describe('validateSizeVariants', () => {
 
   it('treats undefined sizes as empty when selling with variants', () => {
     expect(validateSizeVariants(undefined, false)).toEqual([]);
+  });
+
+  it('allows the same size in different colours or options', () => {
+    expect(
+      validateSizeVariants(
+        [
+          { size: 'm', colorName: 'Red' },
+          { size: 'm', colorName: 'Blue' },
+          { size: 'm', colorName: 'Blue', optionName: 'Slim fit' },
+        ],
+        false
+      )
+    ).toEqual([]);
+  });
+
+  it('flags an exact size + colour repeat, ignoring case and spaces', () => {
+    expect(
+      validateSizeVariants(
+        [{ size: 'm', colorName: 'Red' }, { size: 'M', colorName: ' red ' }],
+        false
+      )
+    ).toEqual([
+      'Duplicate variant "M · red". Give each row a different colour or option, or remove the extra row.',
+    ]);
   });
 });

@@ -14,6 +14,7 @@ import {
   PiPlus,
 } from 'react-icons/pi';
 import type { FilterConfig } from './AdvancedFilters';
+import { getCurrencySymbol } from '@/lib/currency';
 
 export interface Stats {
   total: number;
@@ -459,7 +460,7 @@ export function ActiveFiltersBar({
       {(advancedFilters.priceRange[0] > 0 ||
         advancedFilters.priceRange[1] > 0) && (
         <FilterBadge
-          label={`₦${advancedFilters.priceRange[0].toLocaleString()}-${advancedFilters.priceRange[1].toLocaleString()}`}
+          label={`${getCurrencySymbol()}${advancedFilters.priceRange[0].toLocaleString()}-${advancedFilters.priceRange[1].toLocaleString()}`}
           color="info"
           onClear={() => onClearAdvanced('priceRange')}
         />

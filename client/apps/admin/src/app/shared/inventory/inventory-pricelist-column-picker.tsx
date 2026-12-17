@@ -10,6 +10,7 @@ import {
   movePriceColumn,
   type ColumnSelection,
 } from './inventory-pricelist-settings';
+import { getCurrencyCode } from '@/lib/currency';
 
 interface Props {
   pricelists: PricelistLite[];
@@ -68,8 +69,8 @@ export default function PricelistColumnPicker({
                 </span>
                 <span className="text-gray-500">
                   {p._id
-                    ? `${pricelistRuleCount(p)} rules · ${p.currency || 'NGN'}`
-                    : 'Per unit · NGN'}
+                    ? `${pricelistRuleCount(p)} rules · ${p.currency || getCurrencyCode()}`
+                    : `Per unit · ${getCurrencyCode()}`}
                 </span>
               </button>
             );

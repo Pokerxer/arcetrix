@@ -21,7 +21,6 @@ import {
   PiCaretLeft,
   PiCaretRight,
   PiArrowsClockwise,
-  PiCurrencyNgn,
   PiCreditCard,
   PiBank,
   PiDeviceMobile,
@@ -51,6 +50,7 @@ import {
   PiFloppyDisk,
   PiTrash,
 } from 'react-icons/pi';
+import CurrencyGlyph from '@/components/currency-glyph';
 
 // ── Search / filter types ─────────────────────────────────────────────────────
 type FilterKey =
@@ -453,7 +453,7 @@ function cashierLabel(u?: { firstName: string; lastName: string; posName?: strin
 }
 
 const METHOD_ICONS: Record<string, React.ReactNode> = {
-  cash: <PiCurrencyNgn className="h-4 w-4" />,
+  cash: <CurrencyGlyph className="h-4 w-4" />,
   card: <PiCreditCard className="h-4 w-4" />,
   bank_transfer: <PiBank className="h-4 w-4" />,
   mobile_money: <PiDeviceMobile className="h-4 w-4" />,
@@ -1086,11 +1086,11 @@ function SessionDetail({
               {
                 label: 'Net Sales',
                 value: formatCurrency(session.totalSales),
-                icon: <PiCurrencyNgn className="h-4 w-4" />,
+                icon: <CurrencyGlyph className="h-4 w-4" />,
                 highlight: true,
               },
               { label: 'Refunds', value: formatCurrency(session.totalRefunds || 0), icon: <PiArrowCounterClockwise className="h-4 w-4" /> },
-              { label: 'Gross Sales', value: formatCurrency(session.grossRevenue ?? session.totalSales), icon: <PiCurrencyNgn className="h-4 w-4" /> },
+              { label: 'Gross Sales', value: formatCurrency(session.grossRevenue ?? session.totalSales), icon: <CurrencyGlyph className="h-4 w-4" /> },
               { label: 'Sales returns (stock only)', value: formatCurrency(session.salesReturnValue || 0), icon: <PiArrowCounterClockwise className="h-4 w-4" /> },
               { label: 'Duration', value: dur, icon: <PiTimer className="h-4 w-4" /> },
             ].map(({ label, value, icon, highlight }) => (
@@ -1871,7 +1871,7 @@ export default function POSSessions({ initialShopId }: { initialShopId?: string 
           {
             label: 'Net Sales',
             value: formatCurrency(totalSales),
-            icon: <PiCurrencyNgn className="h-4 w-4" />,
+            icon: <CurrencyGlyph className="h-4 w-4" />,
             highlight: true,
           },
           { label: 'Refunds', value: formatCurrency(totalSessionRefunds), icon: <PiArrowCounterClockwise className="h-4 w-4" /> },

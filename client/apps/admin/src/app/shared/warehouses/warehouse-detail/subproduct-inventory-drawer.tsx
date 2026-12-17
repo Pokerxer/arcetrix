@@ -50,6 +50,7 @@ import {
   getWarehouseLinePricing,
   type WarehouseLinePricing,
 } from '@/services/warehouseLinePricing.service';
+import { getCurrencyCode, getCurrencySymbol } from '@/lib/currency';
 
 // Pricing derivation mirrors the server's stock/all flattening
 // (server/services/warehouse.service.js → getAllStock): size-level prices win
@@ -271,8 +272,8 @@ export default function SubProductInventoryDrawer({
     typeof row.size === 'object' && row.size ? row.size.unitsPerPack : undefined;
   const currency =
     typeof row.subProduct === 'object' && row.subProduct
-      ? (row.subProduct.currency ?? 'NGN')
-      : 'NGN';
+      ? (row.subProduct.currency ?? getCurrencyCode())
+      : getCurrencyCode();
   const loc = [row.zone, row.aisle, row.shelf, row.bin].filter(Boolean);
 
   return (
@@ -504,7 +505,7 @@ export default function SubProductInventoryDrawer({
                         </b>
                         {m.unitCost != null && m.unitCost > 0 && (
                           <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium tabular-nums text-gray-600">
-                            @ ₦{m.unitCost.toLocaleString()}
+                            @ {getCurrencySymbol()}{m.unitCost.toLocaleString()}
                           </span>
                         )}
                         {meta.signed !== '=' &&

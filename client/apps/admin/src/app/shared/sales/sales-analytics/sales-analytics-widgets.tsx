@@ -29,9 +29,10 @@ import {
   type GroupRow,
   type ProdMeta,
 } from './sales-analytics-helpers';
+import { getCurrencySymbol } from '@/lib/currency';
 
 const naira = (v: number) =>
-  `₦${Math.round(v).toLocaleString('en-NG', { maximumFractionDigits: 0 })}`;
+  `${getCurrencySymbol()}${Math.round(v).toLocaleString('en-NG', { maximumFractionDigits: 0 })}`;
 
 const EYEBROW =
   'text-[11px] font-bold uppercase tracking-[0.18em] text-[#b20202]/70';

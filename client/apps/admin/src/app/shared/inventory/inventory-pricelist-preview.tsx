@@ -5,6 +5,7 @@ import {
 } from './inventory-pricelist-columns';
 import { type PricableStockLine } from './inventory-pricelist-print';
 import { flatRowSizeLabel } from '@/utils/size-variant-label';
+import { getCurrencyCode } from '@/lib/currency';
 export default function PricelistPreview({
   rows,
   columns,
@@ -66,7 +67,7 @@ export default function PricelistPreview({
                       ? '—'
                       : fmtAmt(
                           q.price,
-                          columns[i].pricelist?.currency || 'NGN'
+                          columns[i].pricelist?.currency || getCurrencyCode()
                         )}
                     {q.note && q.note !== 'Saved wholesale price' && (
                       <span className="block max-w-44 whitespace-normal text-[10px] text-amber-700">

@@ -19,6 +19,7 @@ import {
   orderStatusLabel,
   quoteStatusLabel,
 } from '../sales-helpers';
+import { getCurrencyCode } from '@/lib/currency';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -755,7 +756,7 @@ function computeMulti<O, I>(
 
 const SALES_ENGINE: EngineConfig<SalesOrder, SalesLineItem> = {
   itemsOf: (so) => so.items ?? [],
-  currencyOf: (so) => so.currency || 'NGN',
+  currencyOf: (so) => so.currency || getCurrencyCode(),
   idOf: (so) => so._id,
   orderKey: (so, dim) => getSalesG1Key(so, dim as SalesGroupByKey, PROD_META_REF),
   itemKey: (item, dim) =>

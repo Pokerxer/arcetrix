@@ -26,6 +26,7 @@ import type { VendorBill } from '@/services/vendorBill.service';
 import { vendorService } from '@/services/vendor.service';
 import type { Vendor } from '@/services/vendor.service';
 import { fmtPrice } from './types';
+import { getCurrencyCode, getCurrencySymbol } from '@/lib/currency';
 
 // ─── Types ────────────────────────────────────────────────────────
 type AgingBucket = 'current' | '1-30' | '31-60' | '60+';
@@ -34,9 +35,9 @@ type SortDir = 'asc' | 'desc';
 
 // ─── Helpers ──────────────────────────────────────────────────────
 function fmtShort(n: number) {
-  if (n >= 1_000_000) return `₦${(n / 1_000_000).toFixed(2)}M`;
-  if (n >= 1_000) return `₦${(n / 1_000).toFixed(1)}k`;
-  return `₦${n.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+  if (n >= 1_000_000) return `${getCurrencySymbol()}${(n / 1_000_000).toFixed(2)}M`;
+  if (n >= 1_000) return `${getCurrencySymbol()}${(n / 1_000).toFixed(1)}k`;
+  return `${getCurrencySymbol()}${n.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 }
 function fmtDate(s?: string) {
   if (!s) return '—';
@@ -135,9 +136,9 @@ function exportCSV(bills: VendorBill[], vendorName: string) {
     'Bill #',
     'Bill Date',
     'Due Date',
-    'Total (NGN)',
-    'Paid (NGN)',
-    'Balance Due (NGN)',
+    `Total (${getCurrencyCode()})`,
+    `Paid (${getCurrencyCode()})`,
+    `Balance Due (${getCurrencyCode()})`,
     'Days Overdue',
     'Status',
   ];
@@ -302,7 +303,7 @@ function PayModal({
             </div>
             <div className="relative">
               <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-gray-400">
-                ₦
+                {getCurrencySymbol()}
               </span>
               <input
                 type="number"
@@ -1132,10 +1133,10 @@ export default function PurchasesVendorOutstanding({
                     {displayed.length} bill{displayed.length !== 1 ? 's' : ''}
                   </td>
                   <td className="px-4 py-3 text-xs font-bold text-gray-700">
-                    {fmtPrice(displayedTotal, 'NGN')}
+                    {fmtPrice(displayedTotal, getCurrencyCode())}
                   </td>
                   <td className="px-4 py-3 text-xs font-black text-[#b20202]">
-                    {fmtPrice(displayedDue, 'NGN')}
+                    {fmtPrice(displayedDue, getCurrencyCode())}
                   </td>
                   <td colSpan={3} />
                 </tr>

@@ -2,6 +2,8 @@
 const asyncHandler = require("express-async-handler");
 const StockTransfer = require("../models/StockTransfer");
 const SubProduct = require("../models/SubProduct");
+const { activeTenantLabel } = require('../utils/tenantLabel');
+const { applyTenantLineName, applyTenantLineNames, TRANSFER_LINES } = require('../utils/tenantLineNames');
 const Size = require("../models/Size");
 const Warehouse = require("../models/Warehouse");
 const warehouseService = require("../services/warehouse.service");
@@ -112,7 +114,8 @@ async function enrichItems(items, tenantId) {
           .lean();
         if (sp) {
           if (!enriched.subProductName)
-            enriched.subProductName = sp.product?.name ?? sp.sku;
+            // The tenant's own listing name first (spec 2026-11-17, documents 2026-12-14).
+            enriched.subProductName = activeTenantLabel(sp) || (sp.product?.name ?? sp.sku);
           if (!enriched.sku) enriched.sku = sp.sku;
 
           // The Size that prices this line: the one chosen, or — for a
@@ -350,7 +353,8 @@ const getStockTransfers = asyncHandler(async (req, res) => {
 
   res.json({
     success: true,
-    data: transfers.map(withTransferCreatorName),
+    // Lines show the tenant's own listing name (utils/tenantLineNames).
+    data: await applyTenantLineNames(transfers.map(withTransferCreatorName), tenantId, TRANSFER_LINES),
     pagination: {
       page: pageNumber,
       limit: pageSize,
@@ -426,7 +430,7 @@ const getStockTransfer = asyncHandler(async (req, res) => {
       receive: access['transfer:receive'].includes(String(transfer.destinationWarehouse?._id)),
     };
   }
-  res.json({ success: true, data: withTransferCreatorName(transfer) });
+  res.json({ success: true, data: await applyTenantLineName(withTransferCreatorName(transfer), tenantId, TRANSFER_LINES) });
 });
 
 // PATCH /api/stock-transfers/:id

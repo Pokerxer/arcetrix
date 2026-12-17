@@ -1,4 +1,5 @@
 import type { DocumentModel, DocCell, DocAlign } from './doc-model';
+import { getCurrencyCode } from '@/lib/currency';
 const WINANSI_EXTRAS = '€‚ƒ„…†‡ˆ‰Š‹Œ' + 'Ž‘’“”•–—˜™š›' + 'œžŸ';
 
 const SUBSTITUTES: Record<string, string> = {
@@ -7,7 +8,7 @@ const SUBSTITUTES: Record<string, string> = {
   '✗': 'x',
   '✘': 'x',
   '−': '-', // − MINUS SIGN
-  '₦': 'NGN ', // ₦
+  '₦': `${getCurrencyCode()} `, // ₦
   '→': '->',
   '≤': '<=',
   '≥': '>=',

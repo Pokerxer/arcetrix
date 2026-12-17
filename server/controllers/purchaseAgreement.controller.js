@@ -3,6 +3,7 @@ const PurchaseAgreement = require('../models/PurchaseAgreement');
 const PurchaseOrder = require('../models/PurchaseOrder');
 const Vendor = require('../models/Vendor');
 const asyncHandler = require('../utils/asyncHandler');
+const { applyTenantLineName, applyTenantLineNames, PURCHASE_AGREEMENT_LINES } = require('../utils/tenantLineNames');
 
 const generateAgreementNumber = async (tenantId) => {
   const count = await PurchaseAgreement.countDocuments({ tenant: tenantId });
@@ -71,7 +72,12 @@ const getPurchaseAgreement = asyncHandler(async (req, res) => {
     return res.status(404).json({ success: false, message: 'Purchase agreement not found' });
   }
 
-  res.json({ success: true, data: agreement });
+  // Tenant's own listing names on agreement lines and tender-response lines.
+  const named = await applyTenantLineName(agreement, tenantId, PURCHASE_AGREEMENT_LINES);
+  if (Array.isArray(named.tenderResponses) && named.tenderResponses.length) {
+    named.tenderResponses = await applyTenantLineNames(named.tenderResponses, tenantId, PURCHASE_AGREEMENT_LINES);
+  }
+  res.json({ success: true, data: named });
 });
 
 const getPurchaseAgreements = asyncHandler(async (req, res) => {
@@ -95,7 +101,7 @@ const getPurchaseAgreements = asyncHandler(async (req, res) => {
 
   res.json({
     success: true,
-    data: agreements,
+    data: await applyTenantLineNames(agreements, tenantId, PURCHASE_AGREEMENT_LINES),
     pagination: {
       page: parseInt(page),
       limit: parseInt(limit),

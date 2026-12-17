@@ -6,6 +6,7 @@ import {
 } from '../../../../../../../packages/sales-money';
 import type { DraftLine, PricedLine } from './sales-line-types';
 import { fmtCur } from '../purchases/purchases-analytics-helpers';
+import { getCurrencyCode, getCurrencySymbol } from '@/lib/currency';
 const field =
   'w-full rounded-md border border-gray-200 bg-white px-2 py-1.5 text-right text-sm focus:border-brand focus:outline-none';
 export default function SalesLineInputs({
@@ -45,7 +46,7 @@ export default function SalesLineInputs({
             }
             className="shrink-0 rounded border border-gray-200 px-1 py-0.5 text-[10px] font-semibold text-gray-500 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
           >
-            {line.discountType === 'percentage' ? '%' : '₦'}
+            {line.discountType === 'percentage' ? '%' : getCurrencySymbol()}
           </button>
         </div>
         {line.discount > 0 && line.discountType === 'percentage' && (
@@ -53,7 +54,7 @@ export default function SalesLineInputs({
             −
             {fmtCur(
               Math.max(0, line.unitPrice * line.quantity - line.lineTotal),
-              'NGN',
+              getCurrencyCode(),
             )}
           </p>
         )}
@@ -69,7 +70,7 @@ export default function SalesLineInputs({
           className={field}
         />
         <p className="mt-1 text-right text-[10px] text-gray-500">
-          {fmtCur(line.taxAmount, 'NGN')} tax
+          {fmtCur(line.taxAmount, getCurrencyCode())} tax
         </p>
       </td>
     </>

@@ -20,9 +20,7 @@ router.use((req, res, next) => {
     return next();
   }
   const digest = process.env.CELEBUT_CATALOGUE_KEY_SHA256;
-  const ids = [...new Set((process.env.CELEBUT_CATALOGUE_PRODUCT_IDS || '')
-    .split(',').map(id => id.trim().toLowerCase()))];
-  if (!/^[a-f0-9]{64}$/.test(digest || '') || ids.length > 250 || ids.some(id => !objectId.test(id))) {
+  if (!/^[a-f0-9]{64}$/.test(digest || '')) {
     return next(new AppError('Celebut catalogue is unavailable', 503, true));
   }
 
@@ -36,7 +34,6 @@ router.use((req, res, next) => {
     res.set('WWW-Authenticate', 'Bearer realm="Celebut catalogue"');
     return next(new UnauthorizedError('Invalid Celebut API key'));
   }
-  req.celebutProductIds = ids;
   next();
 });
 
@@ -47,17 +44,17 @@ router.get('/products', asyncHandler(async (req, res) => {
       (cursor !== undefined && (typeof cursor !== 'string' || !objectId.test(cursor)))) {
     throw new ValidationError('Use a limit from 1 to 100 and a valid cursor');
   }
-  res.json({ success: true, ...await catalogue.listProducts(req.celebutProductIds, Number(limit), cursor) });
+  res.json({ success: true, ...await catalogue.listProducts(Number(limit), cursor) });
 }));
 
 router.get('/products/:id', asyncHandler(async (req, res) => {
   if (!objectId.test(req.params.id)) throw new ValidationError('Invalid product ID');
-  res.json({ success: true, data: await catalogue.getProduct(req.celebutProductIds, req.params.id.toLowerCase()) });
+  res.json({ success: true, data: await catalogue.getProduct(req.params.id.toLowerCase()) });
 }));
 
 router.post('/orders', asyncHandler(async (req, res) => {
   const orders = require('../services/celebutOrders');
-  const { order, replayed } = await orders.submit(req.celebutProductIds, req.body);
+  const { order, replayed } = await orders.submit(req.body);
   const { deliverAlert } = require('../services/celebutOrderAlerts');
   await deliverAlert(order._id).catch(() => console.error('Celebut order alert queued', order.orderNumber));
   res.status(replayed ? 200 : 201).json({ success: true, data: await orders.summarize(order) });

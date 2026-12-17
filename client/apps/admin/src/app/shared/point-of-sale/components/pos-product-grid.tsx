@@ -48,6 +48,7 @@ import {
 import { useBarcodeScanner } from '@/app/shared/point-of-sale/hooks/useBarcodeScanner';
 import { findPOSScanMatch } from './pos-size-scan';
 import toast from 'react-hot-toast';
+import { getCurrencySymbol } from '@/lib/currency';
 
 type ProductGridProps = {
   onAddToCart: (
@@ -138,7 +139,7 @@ function ComboCard({ combo, onOpen }: { combo: POSCombo; onOpen: () => void }) {
   const priceNode =
     combo.priceMode === 'fixed' ? (
       <span className="font-black text-[#b20202]">
-        ₦{combo.price.toLocaleString()}
+        {getCurrencySymbol()}{combo.price.toLocaleString()}
       </span>
     ) : combo.priceMode === 'markup_on_cost' ? (
       <span className="font-bold text-blue-600">

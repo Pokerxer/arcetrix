@@ -67,6 +67,7 @@ const bannerRoutes           = require('./routes/banner.routes');
 const reviewRoutes           = require('./routes/review.routes');
 const blogRoutes             = require('./routes/blog.routes');
 const chatbotRoutes          = require('./routes/chatbot.routes');
+const instagramWebhookRoutes = require('./routes/instagramWebhook.routes');
 const placesRoutes           = require('./routes/places.routes');
 const salesOrderRoutes       = require('./routes/salesOrder.routes');
 const scanRoutes             = require('./routes/scan.routes');
@@ -126,7 +127,7 @@ app.use(compression());
 app.use(express.json({
   limit: '10mb',
   verify: (req, res, buf) => {
-    if (req.originalUrl && (req.originalUrl.startsWith('/api/merchant-carrier/webhooks/') || req.originalUrl.startsWith('/api/erm/webhook') || req.originalUrl.split('?')[0] === '/api/payments/webhooks/paystack')) {
+    if (req.originalUrl && (req.originalUrl.startsWith('/api/merchant-carrier/webhooks/') || req.originalUrl.startsWith('/api/erm/webhook') || req.originalUrl.split('?')[0] === '/api/instagram/webhook' || req.originalUrl.split('?')[0] === '/api/payments/webhooks/paystack')) {
       req.rawBody = buf;
     }
   },
@@ -280,6 +281,7 @@ app.use('/api/banners',            bannerRoutes);
 app.use('/api/mail',               require('./routes/mail.routes'));
 app.use('/api/blog',               blogRoutes);
 app.use('/api/chatbot',            chatbotRoutes);
+app.use('/api/instagram/webhook',  instagramWebhookRoutes);
 app.use('/api/places',             placesRoutes);
 app.use('/api', require('./routes/market-foundations.routes'));
 app.use('/api', require('./routes/merchant-operations.routes'));
@@ -322,6 +324,10 @@ app.use('/api/business', require('./routes/businessCommerce.routes'));
 app.use('/api/contacts',           require('./routes/contact.routes'));
 app.use('/api/sales-orders',       salesOrderRoutes);
 app.use('/api/scan',               scanRoutes);
+// Inspect & Pay at Pickup — platform admin (404 unless PICKUP_FEATURE_ENABLED=true)
+app.use('/api/admin/pickup',       require('./routes/pickupAdmin.routes'));
+app.use('/api/pickup',             require('./routes/pickupCustomer.routes'));
+app.use('/api/pos/pickup',         require('./routes/pickupPos.routes')); // before /api/pos
 app.use('/api/pos',                require('./routes/pos.routes'));
 app.use('/api/pos-combos',         require('./routes/posCombo.routes'));
 // ── Customer account: platform wallet, gift cards, loyalty (Corks & Points) ──
@@ -542,6 +548,8 @@ async function startServer() {
       require('./jobs/billingReconciliation.job').startBillingReconciliationCron();
       require('./jobs/integrationCheckout.job').startIntegrationCheckoutCron();
       require('./jobs/tenantProductInsights.job').startTenantProductInsightsCron();
+      // Inspect & Pay at Pickup expiry — each tick is a no-op unless PICKUP_FEATURE_ENABLED=true
+      require('./jobs/pickupExpiry.job').startPickupExpiryCron();
     }
 
     console.log('\n┌──────────────────────────────────────────────────────┐');

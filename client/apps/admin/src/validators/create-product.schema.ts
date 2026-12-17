@@ -4,6 +4,7 @@ import { hospitalityProductTypeValues } from '@/utils/hospitality-product-types'
 import { retailProductTypeValues } from '@/utils/retail-product-types';
 import { z } from 'zod';
 import { fileSchema } from './common-rules';
+import { getCurrencyCode } from '@/lib/currency';
 
 // Numeric form inputs emit NaN when cleared (valueAsNumber on '') — treat
 // NaN/''/null as "unset" so the field's default applies instead of failing
@@ -47,7 +48,7 @@ const sizeOptionSchema = z.object({
   compareAtPrice: z.number().min(0).nullable().optional(),
   costPrice: z.number().min(0).nullable().optional(),
   wholesalePrice: z.number().min(0).nullable().optional(),
-  currency: z.string().default('NGN'),
+  currency: z.string().default(getCurrencyCode()),
 
   // Auto-calculation fields
   markupPercentage: z.number().min(0).max(500).default(25),
@@ -413,7 +414,7 @@ export const productFormSchema = z.object({
       sku: z.string().optional(),
       baseSellingPrice: z.number().min(0).nullable().optional(),
       costPrice: z.number().min(0).nullable().optional(),
-      currency: z.string().default('NGN'),
+      currency: z.string().default(getCurrencyCode()),
       taxRate: numberWithDefault(z.number().min(0).max(100), 0),
       marginPercentage: z.number().min(0).nullable().optional(),
       markupPercentage: z.number().min(0).max(500).default(25),

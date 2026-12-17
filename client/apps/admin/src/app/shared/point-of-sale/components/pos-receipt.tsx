@@ -13,6 +13,7 @@ import {
 } from '@/app/shared/point-of-sale/types';
 import { printReceiptElement } from './pos-receipt-print';
 import type { PaymentLine, AppliedCode, AppliedDiscount } from './pos-payment-types';
+import { getCurrencySymbol } from '@/lib/currency';
 
 // ── Receipt ───────────────────────────────────────────────────────────────────
 
@@ -794,7 +795,7 @@ export function ReceiptPaper({
                       <p style={{ fontSize: 9, ...R.muted, marginTop: 2 }}>
                         {nocSettings.type === 'pct'
                           ? `${nocSettings.value}% off`
-                          : `₦${(nocSettings.value ?? 0).toLocaleString()} off`}{' '}
+                          : `${getCurrencySymbol()}${(nocSettings.value ?? 0).toLocaleString()} off`}{' '}
                         your next order
                       </p>
                       <p style={{ fontSize: 9, ...R.muted }}>

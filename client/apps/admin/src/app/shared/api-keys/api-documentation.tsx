@@ -3,6 +3,7 @@ import WebsiteApiGuide from './website-api-guide';
 import ApiBannerReference from './api-banner-reference';
 import ApiReference from './api-reference';
 import ApiCustomerReference from './api-customer-reference';
+import { getCurrencyCode } from '@/lib/currency';
 
 const sections = [
   ['connection', 'Connect your server'],
@@ -31,7 +32,7 @@ export default function ApiDocumentation() {
         <p className="max-w-3xl text-sm leading-7 text-gray-500">
           Build a branded ecommerce website with your tenant catalogue, a
           shopping cart, delivery quotes, guest orders and hosted Paystack
-          payments. All amounts are in Nigerian Naira (NGN); your tenant remains
+          payments. All amounts are in Nigerian Naira ({getCurrencyCode()}); your tenant remains
           responsible for fulfillment.
         </p>
       </header>

@@ -67,7 +67,8 @@ it('renders POS-style module chrome with the super-admin queue tab', () => {
 
   // Module header chrome: launcher, brand logo, mobile menu control.
   expect(screen.getByRole('button', { name: 'Open apps' })).toBeTruthy();
-  expect(screen.getByRole('img', { name: 'DrinksHarbour' })).toBeTruthy();
+  const logoSrc = screen.getByRole('img', { name: 'Arcetrix Core' }).getAttribute('src');
+  expect(decodeURIComponent(logoSrc ?? '')).toContain('/arcetrix-mark-white.png');
   const menuButton = screen.getByRole('button', { name: 'All Products' });
   expect(menuButton.getAttribute('aria-controls')).toBe('module-mobile-menu');
   expect(menuButton.getAttribute('aria-expanded')).toBe('false');

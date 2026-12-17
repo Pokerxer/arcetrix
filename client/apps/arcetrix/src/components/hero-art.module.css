@@ -32,12 +32,12 @@
   gap: 2px;
   padding: 6px 10px 7px;
   border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--ink) 55%, transparent);
+  background: var(--glass-dark);
   color: var(--fg);
   border-radius: 4px;
   -webkit-backdrop-filter: saturate(1.6) blur(10px);
   backdrop-filter: saturate(1.6) blur(10px);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  box-shadow: 0 6px 18px -10px rgba(28, 23, 23, 0.3);
   white-space: nowrap;
   pointer-events: none;
   transform: translate(-50%, calc(-100% - 12px));
@@ -72,12 +72,12 @@
 }
 
 .label[data-kind="core"] {
-  border-color: #fff;
-  background: #fff;
-  color: #9a0101;
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
 }
 
-.label[data-kind="core"] small { color: #b20202; }
+.label[data-kind="core"] small { color: #f87171; }
 
 /* Caption row: legend for the moving parts, plus the motion control. */
 .caption {

@@ -8,6 +8,7 @@ import {
   hasBlockingBankAccountError,
   type BankAccountRow,
 } from '@/app/shared/point-of-sale/bank-account-rules';
+import TenantCurrencySettings from '@/app/shared/settings/tenant-currency-settings';
 import RetailLocationSettings from '@/app/shared/point-of-sale/components/retail-location-settings';
 import type { POSSettings, POSShop } from '@/app/shared/point-of-sale/types';
 import {
@@ -52,6 +53,7 @@ import {
   PiArrowsClockwise,
   PiArrowsLeftRight,
 } from 'react-icons/pi';
+import { SUPPORTED_CURRENCY_CODES, getCurrencyCode, getCurrencySymbol } from '@/lib/currency';
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -202,7 +204,7 @@ const D_POS: PosState = {
   sessionTimeoutMins: 0,
   requirePINOnUnlock: true,
   requireManagerPINForDiscount: false,
-  currencySymbol: '₦',
+  currencySymbol: getCurrencySymbol(),
   currencyPosition: 'before',
   decimalPlaces: 2,
   showCashierName: true,
@@ -881,7 +883,7 @@ const D_PURCH: PurchaseSettings = {
   autoGenerateBill: false,
   allowPartialReceipts: true,
   rfqValidityDays: 30,
-  defaultCurrency: 'NGN',
+  defaultCurrency: getCurrencyCode(),
   defaultLeadTimeDays: 7,
   defaultPaymentTerms: 'Net 30',
   defaultReceivingLocation: '',
@@ -1137,7 +1139,7 @@ export default function SettingsPage() {
           sessionTimeoutMins: s.sessionTimeoutMins ?? 0,
           requirePINOnUnlock: s.requirePINOnUnlock ?? true,
           requireManagerPINForDiscount: s.requireManagerPINForDiscount ?? false,
-          currencySymbol: s.currencySymbol ?? '₦',
+          currencySymbol: s.currencySymbol ?? getCurrencySymbol(),
           currencyPosition:
             (s.currencyPosition as PosState['currencyPosition']) ?? 'before',
           decimalPlaces: s.decimalPlaces ?? 2,
@@ -1538,8 +1540,8 @@ export default function SettingsPage() {
         {/* Content */}
         <div className="flex-1 overflow-auto">
           {activeModule === 'general' && (
-            <div className="px-8 py-10 text-sm text-gray-400">
-              General settings will appear here.
+            <div className="mx-auto max-w-3xl space-y-3 px-6 py-6">
+              <TenantCurrencySettings />
             </div>
           )}
 
@@ -1695,7 +1697,7 @@ export default function SettingsPage() {
                       }
                       className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-900 shadow-sm focus:border-[#b20202] focus:outline-none focus:ring-2 focus:ring-[#b20202]/20"
                     >
-                      {['NGN', 'USD', 'EUR', 'GBP'].map((c) => (
+                      {SUPPORTED_CURRENCY_CODES.map((c) => (
                         <option key={c} value={c}>
                           {c}
                         </option>
@@ -2123,10 +2125,10 @@ export default function SettingsPage() {
                           }
                           className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 outline-none focus:border-[#b20202] dark:bg-gray-800 dark:text-gray-100"
                         >
-                          <option value={1}>₦1</option>
-                          <option value={5}>₦5</option>
-                          <option value={10}>₦10</option>
-                          <option value={50}>₦50</option>
+                          <option value={1}>{getCurrencySymbol()}1</option>
+                          <option value={5}>{getCurrencySymbol()}5</option>
+                          <option value={10}>{getCurrencySymbol()}10</option>
+                          <option value={50}>{getCurrencySymbol()}50</option>
                         </select>
                       </div>
                     )}
@@ -2385,7 +2387,7 @@ export default function SettingsPage() {
                     {pos.loyaltyEnabled && (
                       <>
                         <Row
-                          label="Points earned per ₦1"
+                          label={`Points earned per ${getCurrencySymbol()}1`}
                           sub="Loyalty points credited per naira spent"
                           indent
                         >
@@ -2409,7 +2411,7 @@ export default function SettingsPage() {
                             onChange={(v) => setField('loyaltyPointsValue', v)}
                             min={0.01}
                             step={0.01}
-                            prefix="₦"
+                            prefix={getCurrencySymbol()}
                           />
                         </Row>
                         <Row
@@ -2716,7 +2718,7 @@ export default function SettingsPage() {
                         onChange={(v) => setField('minimumOrderAmount', v)}
                         min={0}
                         step={100}
-                        prefix="₦"
+                        prefix={getCurrencySymbol()}
                       />
                     </Row>
                   </SectionCard>
@@ -2818,10 +2820,10 @@ export default function SettingsPage() {
                   >
                     <TextInput
                       label="Currency symbol"
-                      sub="Symbol displayed next to every price (e.g. ₦, $, €)"
+                      sub={`Symbol displayed next to every price (e.g. ${getCurrencySymbol()}, $, €)`}
                       value={pos.currencySymbol}
                       onChange={(v) => setField('currencySymbol', v)}
-                      placeholder="₦"
+                      placeholder={getCurrencySymbol()}
                       maxLength={4}
                       width="w-20"
                     />
@@ -2836,8 +2838,8 @@ export default function SettingsPage() {
                         )
                       }
                       options={[
-                        { value: 'before', label: 'Before amount  (₦ 1,000)' },
-                        { value: 'after', label: 'After amount  (1,000 ₦)' },
+                        { value: 'before', label: `Before amount  (${getCurrencySymbol()} 1,000)` },
+                        { value: 'after', label: `After amount  (1,000 ${getCurrencySymbol()})` },
                       ]}
                     />
                     <SelectRow

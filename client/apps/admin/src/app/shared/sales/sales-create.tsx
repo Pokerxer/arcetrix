@@ -28,6 +28,7 @@ import { printProformaInvoice } from '@/utils/salesInvoice';
 import { editableSale } from './sales-edit-policy';
 import SalesEditControls from './sales-edit-controls';
 import SalesEditDelivery from './sales-edit-delivery';
+import { getCurrencyCode } from '@/lib/currency';
 
 export default function SalesCreate({
   mode = 'create',
@@ -108,7 +109,7 @@ export default function SalesCreate({
       autosave.isDirtyRef.current = false;
     },
   });
-  const currency = initial?.currency || 'NGN';
+  const currency = initial?.currency || getCurrencyCode();
   const readiness = invoiceReadiness(
     form.priced,
     form.grandTotal,

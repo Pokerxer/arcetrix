@@ -30,6 +30,7 @@ import {
   subProductIdOf,
   sizeIdOf,
 } from '../warehouse-ref-helpers';
+import { getCurrencySymbol } from '@/lib/currency';
 
 type Option = {
   type: AdjustType;
@@ -236,7 +237,7 @@ export default function AdjustStockModal({
             <p className="-mt-2 text-center text-xs text-gray-500">
               Last bought at{' '}
               <b className="tabular-nums text-gray-800">
-                ₦{lastCost.unitCost.toLocaleString()}
+                {getCurrencySymbol()}{lastCost.unitCost.toLocaleString()}
               </b>
               {lastCost.source === 'standard' ? (
                 <span className="text-gray-300"> · standard cost</span>
@@ -285,7 +286,7 @@ export default function AdjustStockModal({
             <label className="block text-sm font-medium text-gray-700">
               Unit cost{' '}
               <span className="font-normal text-gray-400">
-                (₦ per unit, optional)
+                ({getCurrencySymbol()} per unit, optional)
               </span>
               <input
                 type="number"

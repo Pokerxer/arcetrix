@@ -57,8 +57,9 @@ function createExpiryDependencies({
         allowedTypes(u).includes('batch_expiry_alert'),
       );
     },
+    // Only the scheduled expiry scan calls this: it may send the opt-in digest.
     async upsertMany(tenant, payloads, users, now) {
-      return deliver(id(tenant), payloads, users, now, notices);
+      return deliver(id(tenant), payloads, users, now, notices, { email: true });
     },
     async upsert(payload, _batch, now) {
       return deliver(

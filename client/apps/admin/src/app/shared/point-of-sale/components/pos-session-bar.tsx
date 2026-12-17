@@ -32,7 +32,6 @@ import {
   PiLockKey,
   PiTimer,
   PiShoppingCart,
-  PiCurrencyNgn,
   PiUserCircle,
   PiWarningCircle,
   PiCaretDown,
@@ -43,6 +42,8 @@ import {
 import toast from 'react-hot-toast';
 import { useOnlineStatus } from '../offline/use-online-status';
 import { getPendingCount, runSyncEngine } from '../offline/sync';
+import { getCurrencyCode, getCurrencySymbol, isBaseCurrency } from '@/lib/currency';
+import CurrencyGlyph from '@/components/currency-glyph';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
@@ -224,7 +225,7 @@ function CashInOutModal({
             </div>
             <div>
               <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-gray-400">
-                Amount (₦)
+                Amount ({getCurrencySymbol()})
               </label>
               <input
                 type="number"
@@ -597,7 +598,7 @@ function PricelistPicker({ token }: { token: string }) {
                 <PiTag className="h-4 w-4 shrink-0 text-gray-300" />
               )}
               <span className="flex-1 truncate text-left">{pl.name}</span>
-              {pl.currency && pl.currency !== 'NGN' && (
+              {pl.currency && !isBaseCurrency(pl.currency) && (
                 <span className="shrink-0 text-[10px] font-medium text-gray-400">
                   {pl.currency}
                 </span>
@@ -636,8 +637,8 @@ function BrandBlock({
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src="/logo.png"
-            alt="Drinks Harbour"
+            src="/arcetrix-wordmark.png"
+            alt="Arcetrix Core"
             style={{
               height: 24,
               width: 'auto',
@@ -840,7 +841,7 @@ export default function POSSessionBar({ className }: { className?: string }) {
         <LegacySessionLink error={openingError} />
         {showOpenDialog ? (
           <div className="flex items-center gap-2">
-            <span className="text-xs text-white/70">Opening cash (₦):</span>
+            <span className="text-xs text-white/70">Opening cash ({getCurrencySymbol()}):</span>
             <input
               type="number"
               value={openingCash}
@@ -920,7 +921,7 @@ export default function POSSessionBar({ className }: { className?: string }) {
             value={String(session.orderCount)}
           />
           <StatChip
-            icon={<PiCurrencyNgn className="h-3.5 w-3.5" />}
+            icon={<CurrencyGlyph className="h-3.5 w-3.5" />}
             label="Sales"
             value={formatCurrency(session.totalSales)}
             highlight

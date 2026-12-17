@@ -2,7 +2,6 @@
 
 import {
   PiArrowsClockwise,
-  PiCurrencyNgn,
   PiShoppingCart,
   PiReceipt,
   PiPackage,
@@ -11,6 +10,7 @@ import {
 import type { PurchaseAnalyticsSummary } from '@/services/purchaseAnalytics.service';
 import { fmtNaira, fmtCompact } from './purchases-analytics-helpers';
 import { fraunces } from './purchases-fonts';
+import CurrencyGlyph from '@/components/currency-glyph';
 
 export interface AnalyticsKpis {
   totalSpend: number;
@@ -78,7 +78,7 @@ export function AnalyticsHeader({
               Ordered Value (incl. tax)
             </p>
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/15">
-              <PiCurrencyNgn className="h-4 w-4" />
+              <CurrencyGlyph className="h-4 w-4" />
             </span>
           </div>
           <p

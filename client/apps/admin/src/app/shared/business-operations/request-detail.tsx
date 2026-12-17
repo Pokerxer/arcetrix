@@ -28,6 +28,7 @@ import { QuoteHistory } from './quote-history';
 import type { Quote } from './quote-types';
 import { isProductItem, type ProcurementRequest } from './records';
 import RequestHeader, { RequestStatusForm } from './request-header';
+import { requestsPath } from './request-queue-logic';
 import RequestStepper, { defaultRequestTab } from './request-stepper';
 import RequestTabs, {
   requestTabFromHash,
@@ -58,7 +59,7 @@ const sectionTabs: RequestTab[] = [
   'history',
 ];
 
-export default function RequestDetail({ id }: { id: string }) {
+export default function RequestDetail({ id, queueHref = requestsPath }: { id: string; queueHref?: string }) {
   const path = `/admin/requests/${encodeURIComponent(id)}`;
   const request = useBusinessResource<ProcurementRequest>(path, {
     retainOnError: true,
@@ -133,7 +134,7 @@ export default function RequestDetail({ id }: { id: string }) {
   };
   const back = (
     <Link
-      href={`${base}/requests`}
+      href={queueHref}
       className={`mb-4 inline-flex min-h-9 items-center gap-1.5 text-sm ${queueLink}`}
     >
       <PiArrowLeft className="size-4" aria-hidden /> Procurement requests

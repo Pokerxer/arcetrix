@@ -1,5 +1,7 @@
 // models/Pricelist.js
 const mongoose = require('mongoose');
+const { CURRENCY_CODES } = require('../constants/currencies');
+const tenantCurrencyDefault = require('../plugins/tenantCurrencyDefault');
 const { Schema } = mongoose;
 
 const priceRuleSchema = new Schema({
@@ -95,5 +97,7 @@ const pricelistSchema = new Schema({
 
 pricelistSchema.index({ tenant: 1, name: 1 });
 pricelistSchema.index({ tenant: 1, isDefault: 1 });
+
+pricelistSchema.plugin(tenantCurrencyDefault);
 
 module.exports = mongoose.model('Pricelist', pricelistSchema);

@@ -9,11 +9,12 @@ import {
 import { useTenant } from '@/context/TenantContext';
 import { useDashboard } from '@/app/shared/ecommerce/dashboard/use-dashboard';
 import { TENANT_ROLES } from '@/types/authorization';
+import { getCurrencySymbol } from '@/lib/currency';
 
 function fmt(n: number): string {
-  if (n >= 1_000_000) return `₦${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `₦${(n / 1_000).toFixed(0)}K`;
-  return `₦${n}`;
+  if (n >= 1_000_000) return `${getCurrencySymbol()}${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${getCurrencySymbol()}${(n / 1_000).toFixed(0)}K`;
+  return `${getCurrencySymbol()}${n}`;
 }
 
 /**
@@ -41,7 +42,7 @@ export default function EcommerceHero() {
       : null;
 
   const title = isTenantUser ? 'Store Dashboard' : 'Marketplace';
-  const eyebrow = isTenantUser ? tenant?.name ?? 'DrinksHarbour' : 'DrinksHarbour';
+  const eyebrow = isTenantUser ? tenant?.name ?? 'Arcetrix Core' : 'Arcetrix Core';
 
   return (
     <div
@@ -66,8 +67,8 @@ export default function EcommerceHero() {
               />
             ) : (
               <Image
-                src="/logo-short.png"
-                alt="DrinksHarbour"
+                src="/arcetrix-mark-white.png"
+                alt="Arcetrix Core"
                 width={38}
                 height={38}
                 className="rounded-xl"

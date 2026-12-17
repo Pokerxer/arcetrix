@@ -7,6 +7,8 @@ created: 2026-12-04
 completed: 2026-12-04
 ---
 
+> **Superseded 2026-12-08** by [homepage-leads.md](homepage-leads.md): the homepage now leads with Core.
+
 # Align homepage with three-offering positioning
 
 Source of truth: [context/company.md](../context/company.md).

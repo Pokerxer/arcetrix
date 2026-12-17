@@ -7,7 +7,6 @@ import toast from 'react-hot-toast';
 import {
   PiX,
   PiUser,
-  PiCurrencyNgn,
   PiCreditCard,
   PiBank,
   PiDeviceMobile,
@@ -58,7 +57,7 @@ import type {
 } from './pos-payment-types';
 
 const METHODS = [
-  { value: 'cash', label: 'Cash', icon: <PiCurrencyNgn className="h-5 w-5" /> },
+  { value: 'cash', label: 'Cash', icon: <CurrencyGlyph className="h-5 w-5" /> },
   {
     value: 'card',
     label: 'Card / POS',
@@ -88,6 +87,8 @@ import type {
   POSDiscountReward,
   POSRewardApplyOn,
 } from '@/app/shared/point-of-sale/types';
+import { getCurrencySymbol } from '@/lib/currency';
+import CurrencyGlyph from '@/components/currency-glyph';
 
 
 // Resolve the effective reward from a coupon/code (reward obj beats legacy fields)
@@ -1448,7 +1449,7 @@ export default function POSPaymentModal() {
               )}
               {roundingPreview !== 0 && (
                 <div className="flex items-center justify-between rounded-xl bg-gray-50 px-3 py-1.5 text-xs text-gray-600">
-                  <span>Rounding (nearest ₦{roundingIncrement})</span>
+                  <span>Rounding (nearest {getCurrencySymbol()}{roundingIncrement})</span>
                   <span className="font-bold text-gray-800">
                     {roundingPreview > 0 ? '+' : '−'}
                     {formatCurrency(Math.abs(roundingPreview))}

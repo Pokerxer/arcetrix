@@ -1,10 +1,11 @@
+import { getCurrencyCode } from '@/lib/currency';
 export const CART_KEY = 'isomorphic-cart';
 export const POS_CART_KEY = 'isomorphic-pos-cart';
 export const DUMMY_ID = 'FC6723757651DB74';
 export const CHECKOUT = 'isomorphic-checkout';
 // Platform currency is Nigerian Naira (₦) — see AGENTS.md. Keep in sync with
 // @core/utils/to-currency and @core/hooks/use-price.
-export const CURRENCY_CODE = 'NGN';
+export const CURRENCY_CODE = getCurrencyCode();
 export const LOCALE = 'en-NG';
 export const CURRENCY_OPTIONS = {
   formation: 'en-NG',

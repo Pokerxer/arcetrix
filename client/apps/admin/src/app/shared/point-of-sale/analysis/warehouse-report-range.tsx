@@ -5,8 +5,9 @@ import type {
   WarehouseProfitScope,
 } from '@/services/warehouseProfit.service';
 import { validAnalysisDateRange } from './warehouse-scope';
+import { SUPPORTED_CURRENCY_CODES, getCurrencyCode } from '@/lib/currency';
 
-const currencies = ['NGN', 'USD', 'EUR', 'GBP'] as const;
+const currencies = SUPPORTED_CURRENCY_CODES;
 const lagosDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' });
 const displayDay = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
@@ -17,7 +18,7 @@ const displayDay = new Intl.DateTimeFormat('en-GB', {
 
 export function pastWarehouseYear(
   now = new Date(),
-  currency: ProfitCurrency = 'NGN'
+  currency: ProfitCurrency = getCurrencyCode()
 ): WarehouseProfitScope {
   const end = lagosDay.format(now);
   const [year, month, day] = end.split('-').map(Number);

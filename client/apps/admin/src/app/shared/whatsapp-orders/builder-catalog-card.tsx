@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import Image from 'next/image';
 import { PiPackage, PiPlus } from 'react-icons/pi';
 import type { TenantOffer } from '@/services/whatsapp-order.service';
+import { getCurrencyCode, getCurrencyLocale } from '@/lib/currency-ngn';
 
 /** One cross-tenant catalogue row (SubProduct) as returned by
  *  GET /api/subproducts?status=active (super_admin/admin JWT — each row
@@ -146,9 +147,9 @@ export default function BuilderCatalogCard({
               <span className="mr-1 text-xs font-normal text-gray-500">
                 From
               </span>
-              {new Intl.NumberFormat('en-NG', {
+              {new Intl.NumberFormat(getCurrencyLocale(), {
                 style: 'currency',
-                currency: 'NGN',
+                currency: getCurrencyCode(),
                 maximumFractionDigits: 0,
               }).format(price)}
             </p>

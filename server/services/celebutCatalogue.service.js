@@ -35,7 +35,7 @@ const productMatch = {
 };
 
 function productQuery(ids) {
-  return Product.find({ ...productMatch, _id: ids })
+  return Product.find({ ...productMatch, ...(ids && { _id: ids }) })
     .select('name slug description shortDescription type brand category subCategory originCountry isAlcoholic abv images.url images.alt images.resourceType platformMarkup platformDiscount')
     .select(details.projection)
     .populate(details.populate)
@@ -143,7 +143,7 @@ const taxonomy = value => value?.name ? { name: value.name, slug: value.slug ?? 
 
 async function serialize(products) {
   const variants = await variantsByProduct(products);
-  return products.map(product => ({
+  return products.filter(product => variants.get(id(product)).some(variant => variant.available)).map(product => ({
     id: id(product),
     ...details.publicDetails(product),
     slug: product.slug,
@@ -163,18 +163,34 @@ async function serialize(products) {
   }));
 }
 
-async function listProducts(allowedIds, limit, cursor) {
-  const products = await productQuery({ $in: allowedIds, ...(cursor && { $gt: cursor }) })
-    .sort({ _id: 1 }).limit(limit + 1);
-  const page = products.slice(0, limit);
-  return { data: await serialize(page), nextCursor: products.length > limit ? id(page.at(-1)) : null };
+async function listProducts(limit, cursor) {
+  const data = [];
+  const batchSize = Math.max(limit, 50);
+
+  // Bound warehouse and pricing lookups per request. The cursor advances over
+  // unavailable products as well, even when a response has no eligible rows.
+  for (let batch = 0; batch < 4; batch++) {
+    const products = await productQuery(cursor ? { $gt: cursor } : undefined)
+      .sort({ _id: 1 }).limit(batchSize + 1);
+    const candidates = products.slice(0, batchSize);
+    if (!candidates.length) return { data, nextCursor: null };
+    const available = await serialize(candidates);
+    const remaining = limit - data.length;
+    data.push(...available.slice(0, remaining));
+    if (available.length > remaining) return { data, nextCursor: data.at(-1).id };
+
+    const hasMore = products.length > batchSize;
+    if (!hasMore) return { data, nextCursor: null };
+    cursor = id(candidates.at(-1));
+    if (data.length === limit) break;
+  }
+  return { data, nextCursor: cursor };
 }
 
-async function getProduct(allowedIds, productId) {
-  if (!allowedIds.includes(productId)) throw new NotFoundError('Product not found');
+async function getProduct(productId) {
   const products = await productQuery(productId).limit(1);
-  if (!products.length) throw new NotFoundError('Product not found');
   const [product] = await serialize(products);
+  if (!product) throw new NotFoundError('Product not found');
   return product;
 }
 

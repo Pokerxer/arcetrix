@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useTenant } from '@/context/TenantContext';
+import { ACCOUNT_UPDATED_EVENT } from '@/app/shared/account-settings/use-my-account';
 import {
   PiUserDuotone,
   PiGearDuotone,
@@ -28,8 +29,18 @@ export default function ProfileMenu({
 }) {
   const { data: session } = useSession();
   const { tenant } = useTenant();
+  // Name/photo saved in Account Settings this session. The session cookie
+  // keeps the sign-in values until the next sign-in (see RESUME Gaps).
+  const [saved, setSaved] = useState<{ displayName?: string; avatarUrl?: string }>({});
+  useEffect(() => {
+    const onUpdate = (event: Event) =>
+      setSaved((event as CustomEvent).detail || {});
+    window.addEventListener(ACCOUNT_UPDATED_EVENT, onUpdate);
+    return () => window.removeEventListener(ACCOUNT_UPDATED_EVENT, onUpdate);
+  }, []);
 
   const displayName =
+    saved.displayName ||
     session?.user?.name ||
     [session?.user?.firstName, session?.user?.lastName]
       .filter(Boolean)
@@ -37,7 +48,7 @@ export default function ProfileMenu({
     session?.user?.email?.split('@')[0] ||
     'User';
 
-  const avatarSrc = session?.user?.image || undefined;
+  const avatarSrc = saved.avatarUrl || session?.user?.image || undefined;
   const accentColor = tenant?.primaryColor || '#3b82f6';
 
   return (

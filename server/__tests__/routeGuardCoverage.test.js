@@ -68,6 +68,9 @@ function collectGuards() {
 // Every entry is a mutating endpoint that is unauthenticated ON PURPOSE.
 // Adding a line here is a security decision — say why.
 const PUBLIC_ALLOWLIST = new Set([
+  // Inspect & Pay at Pickup checkout eligibility — public by contract (RESUME
+  // §3.2): read-only quote, rate-limited, 404 unless PICKUP_FEATURE_ENABLED.
+  'POST pickupCustomer.routes.js /eligibility',
   // Celebut partner API. Not anonymous: celebutCatalogue.routes.js's own
   // router.use checks a per-integration bearer key (sha256 + timingSafeEqual) —
   // CELEBUT_ORDERS_KEY_SHA256 for /orders, CELEBUT_ALERT_WORKER_SECRET for

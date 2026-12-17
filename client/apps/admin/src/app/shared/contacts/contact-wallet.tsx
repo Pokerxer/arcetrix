@@ -31,8 +31,9 @@ import {
 import { routes } from '@/config/routes';
 import { fraunces } from './contacts-fonts';
 import { Avatar, fullName, SourceBadge } from './contact-form';
+import { getCurrencySymbol } from '@/lib/currency-ngn';
 
-const naira = (n: number) => `₦${Math.round(n).toLocaleString('en-NG')}`;
+const naira = (n: number) => `${getCurrencySymbol()}${Math.round(n).toLocaleString('en-NG')}`;
 
 const PAGE_SIZE = 20;
 
@@ -213,7 +214,7 @@ function WalletActionDrawer({
 
           <div className="mb-4">
             <label className="mb-1.5 block text-[10px] font-bold uppercase tracking-widest text-gray-400">
-              Amount (₦)
+              Amount ({getCurrencySymbol()})
             </label>
             <input
               type="number"

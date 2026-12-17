@@ -1,6 +1,7 @@
 // @ts-nocheck
 'use client';
 
+import { activeTenantLabel } from '@/app/shared/ecommerce/sub-product/sub-product-list/filtering';
 import { useState, useEffect, useId } from 'react';
 import { resolveSubProductThumb } from '@/app/shared/ecommerce/sub-product/image-utils';
 import { useRouter } from 'next/navigation';
@@ -30,7 +31,6 @@ import {
   PiArrowRight,
   PiCopy,
   PiCalendar,
-  PiCurrencyNgn,
   PiMagnifyingGlass,
   PiPackage,
   PiTrophy,
@@ -60,6 +60,7 @@ import type {
   POSRewardApplyOn,
   POSApplicableItems,
 } from '@/app/shared/point-of-sale/types';
+import { getCurrencySymbol } from '@/lib/currency';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
@@ -174,7 +175,7 @@ function TypeToggle({
       {(
         [
           ['pct', '%'],
-          ['fixed', '₦'],
+          ['fixed', getCurrencySymbol()],
         ] as const
       ).map(([t, lbl]) => (
         <button
@@ -826,7 +827,8 @@ function ItemPicker({
           seen.add(pid);
           items.push({
             id: pid,
-            name: sp.product?.name ?? sp.sku,
+            // Tenant's own listing name wins (utils/tenantLabel, 2026-12-14).
+            name: activeTenantLabel(sp) || (sp.product?.name ?? sp.sku),
             image: resolveSubProductThumb(sp),
           });
         }
@@ -873,7 +875,7 @@ function ItemPicker({
         const map: Record<string, string> = {};
         const sps = d.data?.subProducts || d.subProducts || [];
         sps.forEach((sp: any) => {
-          if (sp.product?._id) map[sp.product._id] = sp.product.name;
+          if (sp.product?._id) map[sp.product._id] = activeTenantLabel(sp) || sp.product.name;
         });
         setProductNames((prev) => ({ ...prev, ...map }));
       })
@@ -1228,11 +1230,11 @@ function RulesSection({
         </div>
         <div>
           <label className="mb-1.5 block text-[11px] font-semibold text-gray-400">
-            Min. order value (₦)
+            Min. order value ({getCurrencySymbol()})
           </label>
           <div className="relative">
             <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400">
-              ₦
+              {getCurrencySymbol()}
             </span>
             <input
               type="number"
@@ -1316,7 +1318,7 @@ function RewardSection({
             className="flex-1 rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm font-bold outline-none focus:border-[#b20202]"
           />
           <span className="text-sm font-semibold text-gray-500">
-            {value.discountType === 'pct' ? '%' : '₦'}
+            {value.discountType === 'pct' ? '%' : getCurrencySymbol()}
           </span>
         </div>
       </div>
@@ -1354,12 +1356,12 @@ function RewardSection({
         <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-gray-400">
           Max discount cap{' '}
           <span className="font-normal normal-case text-gray-300">
-            (optional — ₦0 = no cap)
+            (optional — {getCurrencySymbol()}0 = no cap)
           </span>
         </label>
         <div className="relative">
           <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400">
-            ₦
+            {getCurrencySymbol()}
           </span>
           <input
             type="number"
@@ -2637,7 +2639,7 @@ function BuyXGetYModal({
                   className="flex h-8 w-8 items-center justify-center rounded-lg border-2 text-[10px] font-black text-white"
                   style={{ backgroundColor: color, borderColor: color }}
                 >
-                  ₦
+                  {getCurrencySymbol()}
                 </div>
               ))}
               {buyQty > 5 && (
@@ -3204,7 +3206,7 @@ export default function POSLoyalty() {
                             {c.validTo &&
                               ` · Expires ${new Date(c.validTo).toLocaleDateString()}`}
                             {c.minOrderValue > 0 &&
-                              ` · Min ₦${c.minOrderValue.toLocaleString()}`}
+                              ` · Min ${getCurrencySymbol()}${c.minOrderValue.toLocaleString()}`}
                           </p>
                         </ListRow>
                       );
@@ -3378,7 +3380,7 @@ export default function POSLoyalty() {
                                 Earn rate
                               </p>
                               <p className="mt-0.5 text-xs text-gray-400">
-                                Points earned per ₦100 spent
+                                Points earned per {getCurrencySymbol()}100 spent
                               </p>
                             </div>
                             <div className="flex items-center gap-2">
@@ -3399,7 +3401,7 @@ export default function POSLoyalty() {
                                 className="w-20 rounded-xl border border-gray-200 px-3 py-2 text-center text-sm font-bold outline-none focus:border-[#d97706]"
                               />
                               <span className="text-xs text-gray-400">
-                                pts / ₦100
+                                pts / {getCurrencySymbol()}100
                               </span>
                             </div>
                           </div>
@@ -3571,11 +3573,11 @@ export default function POSLoyalty() {
                                 Points value
                               </p>
                               <p className="mt-0.5 text-xs text-gray-400">
-                                How much ₦1 point is worth when redeemed
+                                How much {getCurrencySymbol()}1 point is worth when redeemed
                               </p>
                             </div>
                             <div className="flex items-center gap-2">
-                              <span className="text-sm text-gray-400">₦</span>
+                              <span className="text-sm text-gray-400">{getCurrencySymbol()}</span>
                               <input
                                 type="number"
                                 min={0.01}
@@ -4005,7 +4007,7 @@ export default function POSLoyalty() {
                                   </label>
                                   <div className="relative">
                                     <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-amber-500">
-                                      ₦
+                                      {getCurrencySymbol()}
                                     </span>
                                     <input
                                       type="number"
@@ -4081,7 +4083,7 @@ export default function POSLoyalty() {
                                 )}
                                 <div className="flex justify-between px-4 py-2.5 text-xs text-gray-600">
                                   <span>
-                                    Points earned on ₦
+                                    Points earned on {getCurrencySymbol()}
                                     {calcOrder.toLocaleString()} order
                                   </span>
                                   <strong className="text-amber-700">
@@ -4117,7 +4119,7 @@ export default function POSLoyalty() {
                                     }
                                   >
                                     {canRedeem && redeemNaira > 0
-                                      ? `₦${redeemNaira.toLocaleString()} off`
+                                      ? `${getCurrencySymbol()}${redeemNaira.toLocaleString()} off`
                                       : '—'}
                                   </strong>
                                 </div>
@@ -4296,7 +4298,7 @@ export default function POSLoyalty() {
                                     {p.reward?.discountType === 'pct' ||
                                     p.type === 'pct'
                                       ? `${p.reward?.discountValue ?? p.value}% off`
-                                      : `₦${formatCurrency(p.reward?.discountValue ?? p.value)} off`}
+                                      : `${getCurrencySymbol()}${formatCurrency(p.reward?.discountValue ?? p.value)} off`}
                                   </span>
                                   {status === 'live' && (
                                     <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-600">
@@ -4565,7 +4567,7 @@ export default function POSLoyalty() {
                                     ? (d.reward?.discountType ?? d.type) ===
                                       'pct'
                                       ? `${d.reward?.discountValue ?? d.value}% off`
-                                      : `₦${formatCurrency(d.reward?.discountValue ?? d.value)} off`
+                                      : `${getCurrencySymbol()}${formatCurrency(d.reward?.discountValue ?? d.value)} off`
                                     : '—'}
                                 </span>
                                 {expired && (
@@ -5036,13 +5038,13 @@ export default function POSLoyalty() {
                           </p>
                           <p className="mt-0.5 text-xs text-gray-400">
                             Customer must spend at least this on the current
-                            order to receive the coupon (₦0 = every order
+                            order to receive the coupon ({getCurrencySymbol()}0 = every order
                             qualifies)
                           </p>
                         </div>
                         <div className="relative shrink-0">
                           <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400">
-                            ₦
+                            {getCurrencySymbol()}
                           </span>
                           <input
                             type="number"
@@ -5128,7 +5130,7 @@ export default function POSLoyalty() {
                             className="w-24 rounded-xl border border-gray-200 px-3 py-2.5 text-center text-sm font-bold outline-none focus:border-[#be185d]"
                           />
                           <span className="w-4 text-sm text-gray-400">
-                            {nocType === 'pct' ? '%' : '₦'}
+                            {nocType === 'pct' ? '%' : getCurrencySymbol()}
                           </span>
                         </div>
                       </div>
@@ -5165,12 +5167,12 @@ export default function POSLoyalty() {
                           </p>
                           <p className="mt-0.5 text-xs text-gray-400">
                             The coupon can only be applied to orders above this
-                            amount (₦0 = no minimum)
+                            amount ({getCurrencySymbol()}0 = no minimum)
                           </p>
                         </div>
                         <div className="relative shrink-0">
                           <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400">
-                            ₦
+                            {getCurrencySymbol()}
                           </span>
                           <input
                             type="number"
@@ -5262,11 +5264,11 @@ export default function POSLoyalty() {
                                 >
                                   {nocType === 'pct'
                                     ? `${nocValue}% OFF`
-                                    : `₦${nocValue.toLocaleString()} OFF`}
+                                    : `${getCurrencySymbol()}${nocValue.toLocaleString()} OFF`}
                                 </p>
                                 {nocMinRedeemOrder > 0 && (
                                   <p className="mt-0.5 text-[9px] text-gray-400">
-                                    on orders over ₦
+                                    on orders over {getCurrencySymbol()}
                                     {nocMinRedeemOrder.toLocaleString()}
                                   </p>
                                 )}
@@ -5299,12 +5301,12 @@ export default function POSLoyalty() {
                         <PiArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                         <span>
                           {nocMinOrder > 0
-                            ? `Issued when a customer spends ₦${nocMinOrder.toLocaleString()}+`
+                            ? `Issued when a customer spends ${getCurrencySymbol()}${nocMinOrder.toLocaleString()}+`
                             : 'Issued after every purchase'}
                           {' → '}code printed on receipt
                           {' → '}customer redeems on next visit
                           {nocMinRedeemOrder > 0
-                            ? ` (orders ₦${nocMinRedeemOrder.toLocaleString()}+)`
+                            ? ` (orders ${getCurrencySymbol()}${nocMinRedeemOrder.toLocaleString()}+)`
                             : ''}
                         </span>
                       </div>

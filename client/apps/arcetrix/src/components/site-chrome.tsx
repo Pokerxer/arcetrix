@@ -23,7 +23,8 @@ export function SiteHeader() {
   return <div className="band glass-bar"><header className="site-header">
     <Link className="brand" href="/" aria-label="Arcetrix home"><Mark/>Arcetrix</Link>
     <SectionNav />
-    <Link className="header-action" href="/contact/">Contact us <Arrow/></Link>
+    {/* Plain <a>: next/link prevents default, and ContactDialog ignores prevented clicks. */}
+    <a className="header-action" href="/contact/?interest=core" data-contact="demo">Book a demo <Arrow/></a>
   </header></div>;
 }
 

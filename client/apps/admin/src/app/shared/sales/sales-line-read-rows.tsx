@@ -3,6 +3,7 @@
 
 import { fmtCur } from '../purchases/purchases-analytics-helpers';
 import type { SalesLineItem } from '@/services/salesOrder.service';
+import { getCurrencyCode } from '@/lib/currency';
 
 /** True for section or note lines (everything that isn't a priced product line). */
 export function isNonProductLine(item: SalesLineItem): boolean {
@@ -39,7 +40,7 @@ export function NonProductLineRow({
   item,
   cols,
   subtotal,
-  currency = 'NGN',
+  currency = getCurrencyCode(),
 }: {
   item: SalesLineItem;
   cols: number;

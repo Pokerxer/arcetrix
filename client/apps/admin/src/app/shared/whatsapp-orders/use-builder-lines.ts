@@ -7,12 +7,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import type { BuilderLine } from '@/services/whatsapp-order.service';
+import { getCurrencyCode, getCurrencyLocale } from '@/lib/currency-ngn';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
 const PREVIEW_DEBOUNCE_MS = 350;
 
 const fmtNgn = (n: number) =>
-  new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format(n);
+  new Intl.NumberFormat(getCurrencyLocale(), { style: 'currency', currency: getCurrencyCode(), maximumFractionDigits: 0 }).format(n);
 
 /** Per-item WhatsApp preview result, keyed by listing and size. */
 interface CartValidateItem {

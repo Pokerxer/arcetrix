@@ -25,6 +25,7 @@ import { purchaseOrderService } from '@/services/purchaseOrder.service';
 import type { PurchaseOrder } from '@/services/purchaseOrder.service';
 import { vendorService } from '@/services/vendor.service';
 import type { Vendor } from '@/services/vendor.service';
+import { getCurrencySymbol } from '@/lib/currency';
 
 // ─── Types ────────────────────────────────────────────────────────
 interface DeliveredPO {
@@ -1163,7 +1164,7 @@ export default function PurchasesVendorOnTime({
 
                       <td className="px-4 py-3.5 text-right font-semibold text-gray-700">
                         {p.totalAmount != null ? (
-                          `₦${p.totalAmount.toLocaleString()}`
+                          `${getCurrencySymbol()}${p.totalAmount.toLocaleString()}`
                         ) : (
                           <span className="text-gray-300">—</span>
                         )}
@@ -1206,7 +1207,7 @@ export default function PurchasesVendorOnTime({
                     })()}
                   </td>
                   <td className="px-4 py-3 text-right text-[11px] font-bold text-gray-700">
-                    ₦
+                    {getCurrencySymbol()}
                     {rows
                       .reduce((s, r) => s + (r.totalAmount ?? 0), 0)
                       .toLocaleString()}

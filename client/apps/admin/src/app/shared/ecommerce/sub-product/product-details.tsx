@@ -20,6 +20,7 @@ import {
 import { PiSpinner, PiMagnifyingGlassBold } from 'react-icons/pi';
 import { resolveSizePrices } from '@/utils/sub-product-pricing';
 import { activeTenantLabel } from './sub-product-list/filtering';
+import { getCurrencyCode } from '@/lib/currency';
 
 type DisplayReference = string | { name?: string; slug?: string };
 type CatalogueProduct = Record<string, unknown> & {
@@ -199,7 +200,7 @@ export default function SubProductDetails() {
     subProduct.currency ||
     defaultSize?.currency ||
     tenant.defaultCurrency ||
-    'NGN';
+    getCurrencyCode();
   const listingCopy =
     subProduct.descriptionOverride?.trim() ||
     subProduct.shortDescriptionOverride?.trim();

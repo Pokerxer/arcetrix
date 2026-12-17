@@ -6,7 +6,8 @@ import {
   type InboxFilters,
   type InboxChip,
 } from './inbox-filters';
-const tabs: [NotificationCategory, string][] = [
+import type { InboxTabSet } from './use-notification-inbox';
+const tenantTabs: [NotificationCategory, string][] = [
   ['all', 'All'],
   ['stock', 'Stock'],
   ['performance', 'Selling well'],
@@ -14,8 +15,31 @@ const tabs: [NotificationCategory, string][] = [
   ['products', 'Products'],
   ['expiry', 'Expiry'],
 ];
+// Platform admins receive a different set of notices.
+const platformTabs: [NotificationCategory, string][] = [
+  ['all', 'All'],
+  ['approvals', 'Approvals'],
+  ['newTenants', 'New businesses'],
+  ['system', 'System'],
+];
+// A platform admin attached to a business gets both sets.
+const bothTabs: [NotificationCategory, string][] = [
+  ...tenantTabs,
+  ...platformTabs.slice(1),
+];
+const TAB_SETS: Record<InboxTabSet, [NotificationCategory, string][]> = {
+  tenant: tenantTabs,
+  platform: platformTabs,
+  both: bothTabs,
+};
+// Read state: "unread" and "read" never apply together.
+const EXCLUSIVE: Partial<Record<InboxChip, InboxChip>> = {
+  unread: 'read',
+  read: 'unread',
+};
 const chips: [InboxChip, string][] = [
   ['unread', 'Unread only'],
+  ['read', 'Read only'],
   ['urgent', 'Urgent'],
   ['today', 'Today'],
   ['week', 'This week'],
@@ -34,6 +58,7 @@ export default function NotificationToolbar({
   refresh,
   order,
   setOrder,
+  tabSet = 'tenant',
 }: {
   filters: InboxFilters;
   onChange: (f: InboxFilters) => void;
@@ -45,7 +70,10 @@ export default function NotificationToolbar({
   refresh: () => void;
   order: string;
   setOrder: (value: string) => void;
+  /** tenant tabs, platform tabs (approvals / new businesses / system), or both. */
+  tabSet?: InboxTabSet;
 }) {
+  const tabs = TAB_SETS[tabSet];
   return (
     <div className="border-b border-gray-200 bg-white">
       <div className="flex flex-wrap items-center gap-4 p-4">
@@ -115,7 +143,12 @@ export default function NotificationToolbar({
             aria-pressed={filters.chips.has(chip)}
             onClick={() => {
               const next = new Set(filters.chips);
-              next.has(chip) ? next.delete(chip) : next.add(chip);
+              if (next.has(chip)) next.delete(chip);
+              else {
+                next.add(chip);
+                const other = EXCLUSIVE[chip];
+                if (other) next.delete(other);
+              }
               onChange({ ...filters, chips: next });
             }}
             className={`min-h-10 rounded-full border px-3 py-1.5 text-xs font-semibold ${filters.chips.has(chip) ? 'border-[#b20202] bg-[#b20202] text-white' : 'border-gray-200 text-gray-600'}`}

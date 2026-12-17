@@ -3,6 +3,7 @@ import {
   idTypeValues,
 } from '@/validators/create-tenant.schema';
 import { INDUSTRY_SELECT_OPTIONS } from '@/utils/industries';
+import { SUPPORTED_CURRENCIES } from '@/lib/currency';
 
 export const PLAN_OPTIONS = [
   { value: 'free_trial', label: 'Free Trial' },
@@ -38,10 +39,7 @@ export const STATUS_OPTIONS = [
 ];
 
 export const CURRENCY_OPTIONS = [
-  { value: 'NGN', label: 'NGN — Nigerian Naira' },
-  { value: 'USD', label: 'USD — US Dollar' },
-  { value: 'EUR', label: 'EUR — Euro' },
-  { value: 'GBP', label: 'GBP — British Pound' },
+  ...SUPPORTED_CURRENCIES.map((c) => ({ value: c.code, label: `${c.code} — ${c.name}` })),
 ];
 
 export const BILL_CONTROL_OPTIONS = [

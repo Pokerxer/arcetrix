@@ -6,6 +6,7 @@ import { fmt, fmtDate, fmtTime, fmtDateTime } from './history-format';
 import { salesLine, salesStatus } from './history-data';
 import InvoicePreview from '@/components/InvoicePreview';
 import { printInvoice, DEFAULT_STORE } from '@/utils/invoice';
+import { getCurrencySymbol } from '@/lib/currency';
 export default function SoldDetail({ order, productId, onClose }: { order: any; productId: string; onClose: ()=>void }) {
   const [tab, setTab] = useState<'details'|'invoice'|'returns'>('details');
 
@@ -31,7 +32,7 @@ export default function SoldDetail({ order, productId, onClose }: { order: any; 
     : refunded > 0 ? 'bg-amber-50 text-amber-600'
     : 'bg-emerald-50 text-emerald-600';
 
-  const ng = (v: number) => `₦${Number(v||0).toLocaleString('en-NG',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
+  const ng = (v: number) => `${getCurrencySymbol()}${Number(v||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
 
   return (
     <div className="flex h-full flex-col bg-white">

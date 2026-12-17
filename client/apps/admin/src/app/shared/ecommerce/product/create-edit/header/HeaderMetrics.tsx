@@ -1,6 +1,7 @@
 'use client';
 import { PiPackage, PiStack, PiTrendUp } from 'react-icons/pi';
 import type { ProductHeaderMetrics } from './types';
+import { getCurrencyCode, getCurrencyLocale } from '@/lib/currency';
 const number = (value: number | null) =>
   typeof value === 'number' && Number.isFinite(value)
     ? value.toLocaleString('en-NG')
@@ -45,9 +46,9 @@ export default function HeaderMetrics({
         <dt className="text-xs text-gray-500">Reference price</dt>
         <dd className="mt-1 text-sm font-semibold tabular-nums text-gray-900">
           {metrics.price > 0 && Number.isFinite(metrics.price)
-            ? new Intl.NumberFormat('en-NG', {
+            ? new Intl.NumberFormat(getCurrencyLocale(), {
                 style: 'currency',
-                currency: 'NGN',
+                currency: getCurrencyCode(),
                 maximumFractionDigits: 0,
               }).format(metrics.price)
             : '—'}

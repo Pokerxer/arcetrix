@@ -5,6 +5,7 @@ import {
   PiNumberSquareTwo, PiStorefront, PiFactory, PiPackage, PiTruck
 } from 'react-icons/pi';
 import type { StockStatusOption, WarehouseOption } from './types';
+import { symbolFor } from '@/lib/currency';
 
 export const STOCK_STATUS_OPTIONS: StockStatusOption[] = [
   { value: 'in_stock', label: 'In Stock', icon: PiCheckCircle, color: 'success', bg: 'bg-green-50', border: 'border-green-200' },
@@ -14,9 +15,11 @@ export const STOCK_STATUS_OPTIONS: StockStatusOption[] = [
   { value: 'discontinued', label: 'Discontinued', icon: PiCube, color: 'secondary', bg: 'bg-gray-50', border: 'border-gray-200' },
 ];
 
-export const CURRENCY_SYMBOLS: Record<string, string> = {
-  NGN: '\u20A6', USD: '$', EUR: '\u20AC', GBP: '\u00A3', ZAR: 'R', KES: 'KSh', GHS: '\u20B5',
-};
+export const CURRENCY_SYMBOLS: Record<string, string> = new Proxy(
+  {},
+  // Any code → its symbol; base-currency codes (incl. legacy NGN) → the tenant's.
+  { get: (_t, key) => (typeof key === 'string' ? symbolFor(key) : undefined) }
+);
 
 export const VALUATION_METHODS = [
   { value: 'fifo', label: 'FIFO (First In, First Out)', description: 'Cost follows oldest inventory first' },

@@ -173,6 +173,91 @@ test('footer links have descriptive text and connect key public pages in server 
 
 });
 
+test('the storefront picks the footer by route and reserves the marketplace banner for home', () => {
+  const modes = load('../components/Footer/footer-mode.ts');
+  const cases = [
+    ['/', 'home', true],
+    ['/shop', 'standard', false],
+    ['/categories/scotch', 'standard', false],
+    ['/product/jameson', 'standard', false],
+    ['/cart', 'checkout', false],
+    ['/checkout', 'checkout', false],
+    ['/payment/verify', 'checkout', false],
+    ['/order-confirmation', 'checkout', false],
+    ['/my-account/pay/quote', 'checkout', false],
+    ['/invoice/order', 'checkout', false],
+    ['/venue-pay/portion', 'checkout', false],
+    ['/my-account/payment-methods', 'standard', false],
+    ['/blog', 'editorial', false],
+    ['/blog/whisky-guide', 'editorial', false],
+    ['/cartography', 'standard', false],
+    ['/blogging', 'standard', false],
+    [null, 'standard', false],
+  ];
+  for (const isMainSite of [true, false]) {
+    for (const [pathname, mode, banner] of cases) {
+      const SiteFooter = load('../components/Footer/SiteFooter.tsx', {
+        'next/navigation': { usePathname: () => pathname },
+        'next/dynamic': { default: () => ({ placement }) => React.createElement('div', { 'data-placement': placement }) },
+        '@/context/TenantContext': { useTenant: () => ({ isMainSite }) },
+        './Footer': { default: ({ mode }) => React.createElement('footer', { 'data-mode': mode }) },
+        './footer-mode': modes,
+      }).default;
+      const markup = renderToStaticMarkup(React.createElement(SiteFooter));
+      assert(markup.includes(`data-mode="${mode}"`), String(pathname));
+      assert.equal(markup.includes('data-placement="footer"'), banner || !isMainSite, String(pathname));
+    }
+  }
+});
+
+test('real footer variants retain discovery and separate the newsletter and editorial prompt', () => {
+  const Footer = load('../components/Footer/Footer.tsx', {
+    ...routing,
+    'next/image': { default: (props) => React.createElement('img', props) },
+    '@/context/TenantContext': { useTenant: () => ({ tenant: null, isMainSite: true }) },
+    '@/lib/api': { API_URL: '' },
+    '@/components/Analytics/PreferredSourceButton': load('../components/Analytics/PreferredSourceButton.tsx'),
+  }).default;
+
+  for (const mode of ['home', 'standard', 'editorial', 'checkout']) {
+    const markup = renderToStaticMarkup(React.createElement(Footer, { mode }));
+    const links = anchorText(markup);
+    const hasHref = href => links.some(link => link.attributes.includes(`href="${href}"`));
+    assert.equal((markup.match(/<footer\b/g) ?? []).length, 1, mode);
+    for (const href of ['/contact', '/returns', '/privacy-policy', '/terms']) assert(hasHref(href), `${mode} ${href}`);
+    assert.match(markup, /18\+/);
+    assert.equal(/newsletter/i.test(markup), mode === 'home', mode);
+    assert.equal(hasHref('https://www.google.com/preferences/favorites?q=www.drinksharbour.com'), mode === 'editorial', mode);
+    if (mode === 'checkout') {
+      assert.equal(links.length, 4);
+      assert(!markup.includes('<details'));
+    } else {
+      for (const href of ['/shipping-info', '/order-tracking', '/cookie-policy', '/authenticity-guarantee', '/categories', '/brands', '/occasions/gifting', '/shop?category=scotch', '/blog', '/about']) assert(hasHref(href), `${mode} ${href}`);
+      assert.equal((markup.match(/<details\b/g) ?? []).length, 4, mode);
+      assert(!/<details\b[^>]*\sopen(?:\s|=|>)/.test(markup), mode);
+    }
+  }
+});
+
+test('tenant storefronts retain their own footer on shopping and payment routes', () => {
+  const Footer = load('../components/Footer/Footer.tsx', {
+    ...routing,
+    'next/image': { default: () => null },
+    '@/context/TenantContext': { useTenant: () => ({ tenant: { name: 'Example Drinks' }, isMainSite: false }) },
+    '@/lib/api': { API_URL: '' },
+    '@/components/Analytics/PreferredSourceButton': load('../components/Analytics/PreferredSourceButton.tsx'),
+  }).default;
+
+  for (const mode of ['home', 'standard', 'editorial', 'checkout']) {
+    const markup = renderToStaticMarkup(React.createElement(Footer, { mode }));
+    assert.match(markup, /Example Drinks/);
+    assert.match(markup, /Powered by/);
+    assert.match(markup, /18\+ only/);
+    assert.equal(anchorText(markup).length, 4);
+    assert(!/newsletter|preferences\/favorites/.test(markup), mode);
+  }
+});
+
 for (const linkType of ['internal', 'external']) {
   test(linkType + ' entity banner link contains its offer name as text', () => {
     const Banner = load('../components/Banner/entity-banner-overlay.tsx', {

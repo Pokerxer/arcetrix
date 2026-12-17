@@ -116,20 +116,20 @@ export const BOTTLE_PROFILE: readonly (readonly [number, number])[] = [
 
 /**
  * Colours shared by the scene and the fallback (match --ink / --paper / --accent).
- * The hero sits on the Core-red band (context/theme.md), so lines, rings and stock dots are
- * light, Core is a deep maroon block so it reads against the red, and the lit seams are pale pink.
+ * The hero sits on the light band (context/theme.md), so lines, rings and stock dots are
+ * warm greys, Core is a charcoal block, and the lit seams are the one red accent.
  */
 export const TONES = {
-  ink: "#5e0101",
-  core: "#3d0000",
-  line: "#fee2e2",
-  track: "#f1a7a7",
-  inkSoft: "#7a0a0a",
+  ink: "#1c1717",
+  core: "#2b2424",
+  line: "#8f8585",
+  track: "#ddd5d5",
+  inkSoft: "#3a3232",
   paper: "#ffffff",
   pad: "#e3e3e3",
-  accent: "#fca5a5",
-  accentLight: "#fecaca",
-  accentDark: "#f87171",
+  accent: "#e02424",
+  accentLight: "#f87171",
+  accentDark: "#b20202",
 } as const;
 
 export const ARIA_DESCRIPTION =

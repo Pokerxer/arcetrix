@@ -1,9 +1,10 @@
 import type { Order } from '@/services/order.service';
+import { displayCurrency, getCurrencyCode, getCurrencyLocale } from '@/lib/currency';
 
-export function formatCurrency(amount?: number, currency = 'NGN') {
-  return new Intl.NumberFormat('en-NG', {
+export function formatCurrency(amount?: number, currency = getCurrencyCode()) {
+  return new Intl.NumberFormat(getCurrencyLocale(), {
     style: 'currency',
-    currency: currency || 'NGN',
+    currency: displayCurrency(currency || getCurrencyCode()),
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   }).format(Number.isFinite(amount as number) ? (amount as number) : 0);

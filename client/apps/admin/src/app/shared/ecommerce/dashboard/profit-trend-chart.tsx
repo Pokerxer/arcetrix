@@ -19,6 +19,7 @@ import {
 import { CustomTooltip } from '@core/components/charts/custom-tooltip';
 import { CustomYAxisTick } from '@core/components/charts/custom-yaxis-tick';
 import { LegendRow, usePrefersReducedMotion } from './widget-parts';
+import { getCurrencySymbol } from '@/lib/currency';
 
 export const PROFIT_SERIES = [
   { label: 'Revenue', color: '#10b981' },
@@ -75,9 +76,9 @@ export default function ProfitTrendChart({
               axisLine={false}
               tickLine={false}
               width={46}
-              tick={<CustomYAxisTick prefix="₦" />}
+              tick={<CustomYAxisTick prefix={getCurrencySymbol()} />}
             />
-            <Tooltip content={<CustomTooltip prefix="₦" />} />
+            <Tooltip content={<CustomTooltip prefix={getCurrencySymbol()} />} />
             <Area
               type="monotone"
               dataKey="totalSales"

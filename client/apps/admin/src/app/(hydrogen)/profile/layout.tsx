@@ -1,11 +1,17 @@
 import ModuleNavHeader from '@/app/shared/module-nav-header';
-import { PiUserCircleDuotone } from 'react-icons/pi';
+import {
+  PiBellRingingDuotone,
+  PiIdentificationCardDuotone,
+  PiShieldCheckDuotone,
+  PiUserCircleDuotone,
+} from 'react-icons/pi';
+import { routes } from '@/config/routes';
 
 /**
- * POS-style module chrome: nav header + content canvas. Responsive rules
- * (label hiding / wrapping) live in ModuleNavHeader.
+ * Account module chrome for the signed-in user's own pages: My Profile and its
+ * settings. The old /forms/profile-settings/* URLs redirect here.
  */
-export default function ProfileLayout({
+export default function AccountLayout({
   children,
 }: {
   children: React.ReactNode;
@@ -16,7 +22,10 @@ export default function ProfileLayout({
         <ModuleNavHeader
           brand="Account"
           tabs={[
-            { label: 'Profile', href: '/profile', icon: <PiUserCircleDuotone /> },
+            { label: 'Profile', href: routes.account.profile, icon: <PiUserCircleDuotone /> },
+            { label: 'My details', href: routes.account.settings, icon: <PiIdentificationCardDuotone /> },
+            { label: 'Password & security', href: routes.account.security, icon: <PiShieldCheckDuotone /> },
+            { label: 'Notifications', href: routes.account.notifications, icon: <PiBellRingingDuotone /> },
           ]}
         />
       </div>

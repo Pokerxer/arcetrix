@@ -5,6 +5,8 @@ provides product content, Nigerian naira prices and variant availability.
 
 Import the [OpenAPI definition](celebut-catalogue.openapi.json) into Postman or your API client. It covers the catalogue, order and status-callback contracts.
 
+The feed includes published DrinksHarbour marketplace beverages with at least one size currently available to buy. New eligible products are included automatically.
+
 ## Connect
 
 After DrinksHarbour activates the feed, use this base URL.
@@ -111,7 +113,7 @@ exceed the current orderable quantity. Evaluate each offer independently.
 
 Retrieve the first page without a cursor. Save each product by ID and replace
 its variants with those in the response. Continue with the returned cursor until
-`nextCursor` is null. Only remove missing products after a complete successful
+`nextCursor` is null. Continue following the cursor even if a page is short or empty. Only remove missing products after a complete successful
 import. If a request fails, retain the last completed catalogue and retry the
 failed page. A detail lookup returning 404 means that product should be withdrawn.
 Treat the cursor as opaque and begin each new full import from the first page.

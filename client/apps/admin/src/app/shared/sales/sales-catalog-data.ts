@@ -1,3 +1,4 @@
+import { activeTenantLabel } from '@/app/shared/ecommerce/sub-product/sub-product-list/filtering';
 import type {
   CatalogProduct,
   CatalogSalesPricing,
@@ -49,6 +50,8 @@ type RawProduct = {
   sellWithoutSizeVariants?: boolean;
   bundleDeals?: POSBundleDeal[];
   imagesOverride?: { url?: string }[];
+  tenantLabel?: string | null;
+  tenantLabelProduct?: string | { _id: string } | null;
   product: {
     _id: string;
     name: string;
@@ -89,7 +92,8 @@ export function mapCatalogueProduct(sp: RawProduct): CatalogProduct {
     _id: sp._id,
     salesPricing: sp.salesPricing,
     productId: sp.product._id,
-    name: sp.product.name,
+    // Tenant's own listing name wins (utils/tenantLabel, 2026-12-14).
+    name: activeTenantLabel(sp) || sp.product.name,
     sku: sp.sku || '',
     image: thumbnail(
       sp.imagesOverride?.[0]?.url || sp.product.images?.[0]?.url

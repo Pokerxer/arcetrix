@@ -8,8 +8,9 @@ import {
   PiTrendUp,
 } from 'react-icons/pi';
 import { useExchangeRates } from '@/hooks/use-exchange-rates';
-import { BASE_CURRENCY, CURRENCIES, CURRENCY_SYMBOLS } from './types';
+import { CURRENCIES, CURRENCY_SYMBOLS } from './types';
 import { fmtRate, fmtMoney, formatRateDate } from './exchange-rates-helpers';
+import { getCurrencyCode } from '@/lib/currency';
 
 export const INPUT_CLS =
   'w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-[#b20202] focus:outline-none';
@@ -82,7 +83,7 @@ function ConverterCard() {
   const { getRate, loading } = useExchangeRates();
   const [amount, setAmount] = useState('100');
   const [from, setFrom] = useState('USD');
-  const [to, setTo] = useState<string>(BASE_CURRENCY);
+  const [to, setTo] = useState<string>(getCurrencyCode());
 
   // Zero is a valid amount to convert; only empty / non-numeric is not.
   const parsed = Number(amount);

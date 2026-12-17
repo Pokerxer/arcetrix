@@ -2,6 +2,7 @@
 
 import toast from 'react-hot-toast';
 import type { POSNotification } from './types';
+import { getCurrencySymbol } from '@/lib/currency';
 
 /**
  * Announce marketplace orders that just arrived.
@@ -33,7 +34,7 @@ export function announceIncomingOrders(
   fresh.forEach((n) => {
     const total =
       typeof n.total === 'number'
-        ? ` · ₦${n.total.toLocaleString('en-NG', { maximumFractionDigits: 0 })}`
+        ? ` · ${getCurrencySymbol()}${n.total.toLocaleString('en-NG', { maximumFractionDigits: 0 })}`
         : '';
     toast(
       `New online order #${n.orderNumber} · ${n.itemCount} item${n.itemCount !== 1 ? 's' : ''}${total} — see the bell for details`,

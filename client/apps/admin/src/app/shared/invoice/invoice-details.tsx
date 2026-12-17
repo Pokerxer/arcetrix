@@ -112,7 +112,7 @@ export default function InvoiceDetails() {
         <Image
           src={siteConfig.logo}
           alt={siteConfig.title}
-          className="dark:invert"
+          className="h-10 w-auto dark:brightness-0 dark:invert"
           priority
         />
         <div className="mb-4 md:mb-0">

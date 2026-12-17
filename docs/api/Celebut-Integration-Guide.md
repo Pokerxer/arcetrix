@@ -2,16 +2,18 @@
 
 For Celebut engineering and fulfilment teams · 3 December 2026
 
-Use this integration to display the approved drinks catalogue, submit paid gifts and track fulfilment. Production activation and credentials must be confirmed with DrinksHarbour before launch.
+Use this integration to display the purchasable DrinksHarbour drinks catalogue, submit paid gifts and track fulfilment. Production activation and credentials must be confirmed with DrinksHarbour before launch.
 
 | Endpoint | Credential | Purpose |
 | --- | --- | --- |
-| `GET /products` | Catalogue key | Import the approved catalogue in pages |
+| `GET /products` | Catalogue key | Import the purchasable marketplace catalogue in pages |
 | `GET /products/{id}` | Catalogue key | Refresh content, size prices and stock |
 | `POST /orders` | Order key | Submit a paid purchase and reserve its items |
 | `GET /orders/{orderNumber}` | Order key | Reconcile order, fulfilment and settlement status |
 
 Both keys use the Bearer header. Use the catalogue key for the examples in the catalogue section and the separate order key for both order endpoints. For callbacks, Celebut supplies an HTTPS receiving URL and agrees a separate signing secret with DrinksHarbour. Import the [OpenAPI definition](celebut-catalogue.openapi.json) into Postman or your API client for every endpoint and the callback schema.
+
+The feed includes published DrinksHarbour marketplace beverages with at least one size currently available to buy. New eligible products are included automatically.
 
 ## Connect
 
@@ -118,7 +120,7 @@ exceed the current orderable quantity. Evaluate each offer independently.
 
 Retrieve the first page without a cursor. Save each product by ID and replace
 its variants with those in the response. Continue with the returned cursor until
-`nextCursor` is null. Only remove missing products after a complete successful
+`nextCursor` is null. Continue following the cursor even if a page is short or empty. Only remove missing products after a complete successful
 import. If a request fails, retain the last completed catalogue and retry the
 failed page. A detail lookup returning 404 means that product should be withdrawn.
 Treat the cursor as opaque and begin each new full import from the first page.
@@ -245,7 +247,7 @@ Errors return `{ "success": false, "message": "..." }`. Use the status code for 
 
 ## Rate limits
 
-Requests share a per-IP limit of about 100 requests per 15 minutes. Responses carry `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`. A full catalogue import of 250 products at `limit=100` needs three requests. Prefer status callbacks to polling; when polling, read only open orders and space reads at least a minute apart.
+Requests share a per-IP limit of about 100 requests per 15 minutes. Responses carry `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`. Prefer status callbacks to polling; when polling, read only open orders and space reads at least a minute apart.
 
 ## Receive status callbacks
 

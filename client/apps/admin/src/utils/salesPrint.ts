@@ -1,4 +1,5 @@
 import type { SalesOrder, SalesLineItem } from '@/services/salesOrder.service';
+import { getCurrencyCode } from '@/lib/currency';
 
 type DocType = 'quotation' | 'proforma';
 
@@ -34,7 +35,7 @@ function fmtDate(s?: string): string {
   });
 }
 
-function fmtAmt(n: number | undefined, cur = 'NGN'): string {
+function fmtAmt(n: number | undefined, cur = getCurrencyCode()): string {
   return `${cur} ${(n ?? 0).toLocaleString(undefined, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -183,7 +184,7 @@ function buildDocHtml(so: SalesOrder, docType: DocType): string {
         { label: 'Issue Date', value: fmtDate(so.createdAt) },
         { label: 'Valid Until', value: fmtDate(so.validUntil) },
         { label: 'Payment Terms', value: PAYMENT_TERMS_LABEL[so.paymentTerms ?? ''] ?? 'Immediate Payment' },
-        { label: 'Currency', value: so.currency ?? 'NGN' },
+        { label: 'Currency', value: so.currency ?? getCurrencyCode() },
       ].map(({ label, value }, i, arr) => `
       <div style="flex:1;padding:10px 14px;border-right:${i < arr.length - 1 ? '1px solid #e5e7eb' : 'none'}">
         <div style="font-size:8px;font-weight:700;color:#9ca3af;text-transform:uppercase;letter-spacing:0.12em;margin-bottom:3px">${label}</div>

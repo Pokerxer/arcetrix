@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { WEBSITE_PLANS, formatNaira } from "@/content/website-pricing";
+import { WEBSITE_PLANS } from "@/content/website-pricing";
+import { getFx } from "@/lib/fx";
+import { fxNote, price, type Fx } from "@/lib/price";
 import { ChooseGuide, type GuideItem } from "./ChooseGuide";
 import { Inclusions } from "./shared";
 import pageStyles from "./pricing.module.css";
@@ -24,27 +26,27 @@ const WEBSITE_GUIDE: readonly GuideItem[] = [
   { body: "A larger catalogue, more languages, migration or an integration.", answer: "→ Custom quote" },
 ];
 
-function WebsitePlanCard({ plan }: { plan: WebsitePlan }) {
+function WebsitePlanCard({ plan, fx }: { plan: WebsitePlan; fx: Fx | null }) {
   return (
     <article className={`${styles.card} ${styles.websiteCard}`}>
       <h3>{plan.name}</h3>
       <p className={styles.forLine}>{plan.summary}</p>
       <p className={styles.price}>
-        <strong>{formatNaira(plan.buildPriceNgn)}</strong>
+        <strong>{price(plan.buildPriceNgn, fx)}</strong>
         <span> one-time build</span>
       </p>
       <dl className={styles.breakdown}>
         <div className={styles.breakdownMain}>
           <dt>Kickoff deposit</dt>
-          <dd>{formatNaira(plan.depositNgn)}</dd>
+          <dd>{price(plan.depositNgn, fx)}</dd>
         </div>
         <div>
           <dt>Balance before launch</dt>
-          <dd>{formatNaira(plan.buildPriceNgn - plan.depositNgn)}</dd>
+          <dd>{price(plan.buildPriceNgn - plan.depositNgn, fx)}</dd>
         </div>
         <div>
           <dt>Care from launch</dt>
-          <dd>{formatNaira(plan.monthlyNgn)}<span> / month</span></dd>
+          <dd>{price(plan.monthlyNgn, fx)}<span> / month</span></dd>
         </div>
       </dl>
       <div className={styles.cardBody}>
@@ -65,7 +67,8 @@ function WebsitePlanCard({ plan }: { plan: WebsitePlan }) {
   );
 }
 
-export function WebsitePricing() {
+export async function WebsitePricing() {
+  const fx = await getFx();
   return (
     <section
       id="websites"
@@ -77,12 +80,13 @@ export function WebsitePricing() {
           <p className={pageStyles.sectionKicker}>Website build and care</p>
           <h2 id="website-pricing-title">Managed Websites</h2>
           <p className={pageStyles.sectionLead}>Launch packages cover design and build under your brand, on top of your Core workspace. The monthly care fee covers managed hosting, maintenance and an allowance for content updates.</p>
+          <p className={pageStyles.fxNote}>{fxNote(fx)}</p>
         </div>
         <Link className={pageStyles.textLink} href="/websites/">Explore website services <span aria-hidden="true">↗</span></Link>
       </div>
       <ChooseGuide title="Which package fits?" items={WEBSITE_GUIDE} />
       <div className={styles.grid}>
-        {WEBSITE_PLANS.map((plan) => <WebsitePlanCard key={plan.id} plan={plan} />)}
+        {WEBSITE_PLANS.map((plan) => <WebsitePlanCard key={plan.id} plan={plan} fx={fx} />)}
       </div>
       <div className={styles.custom}>
         <div>

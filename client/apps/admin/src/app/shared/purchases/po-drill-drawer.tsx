@@ -23,6 +23,7 @@ import {
   lineTax,
   itemName,
 } from './purchases-analytics-helpers';
+import { getCurrencyCode } from '@/lib/currency';
 
 // ── Shared helpers ───────────────────────────────────────────────────────────
 
@@ -126,7 +127,7 @@ export function PODrillDrawer({
 
   // KPIs over the full drilled-down set (independent of search/status filter)
   const totalSpend = orders.reduce(
-    (s, o) => s + toBase(poTotal(o), o.currency || 'NGN'),
+    (s, o) => s + toBase(poTotal(o), o.currency || getCurrencyCode()),
     0
   );
   const poCount = orders.length;
@@ -389,11 +390,11 @@ export function PODrillDrawer({
                           </td>
                           <td className="px-3 py-2.5">
                             <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-medium text-gray-600">
-                              {o.currency || 'NGN'}
+                              {o.currency || getCurrencyCode()}
                             </span>
                           </td>
                           <td className="px-3 py-2.5 text-right font-bold tabular-nums text-gray-900">
-                            {fmtCur(poTotal(o), o.currency || 'NGN')}
+                            {fmtCur(poTotal(o), o.currency || getCurrencyCode())}
                           </td>
                           <td className="px-3 py-2.5">
                             <span
@@ -432,7 +433,7 @@ export function POSummaryPanel({
   const total = untaxed + tax;
   const { num: recvNum, den: recvDen } = receivedFraction(po.items || []);
   const receivedPct = recvDen > 0 ? (recvNum / recvDen) * 100 : 0;
-  const currency = po.currency || 'NGN';
+  const currency = po.currency || getCurrencyCode();
   const symbol = CURRENCY_SYMBOLS[currency] ?? currency;
   const dt = poDate(po);
 

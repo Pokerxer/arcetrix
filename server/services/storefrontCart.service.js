@@ -1,6 +1,7 @@
 'use strict';
 const catalog = require('./storefrontCatalog.service');
-const { normalizeCart, retailPrice, money, id, onlyKeys } = require('./storefrontPricing');
+const { normalizeCart, listingPrice, money, id, onlyKeys } = require('./storefrontPricing');
+const { orderCurrency } = require('./storefrontCurrency');
 const { ValidationError, NotFoundError, ConflictError } = require('../utils/errors');
 const { resolveLineRates } = require('../utils/pricing');
 const { shippingQuote } = require('./storefrontShipping.service');
@@ -8,7 +9,7 @@ async function quoteCart(tenant, body, session = null) {
   const input = normalizeCart(body);
   const products = await catalog.loadProducts(tenant, [...new Set(input.map(i => i.subProductId))], session);
   const sizes = await catalog.loadSizes(tenant, products, session);
-  const orderItems = [], items = [], parentQuantities = new Map();
+  const orderItems = [], items = [], currencies = [], parentQuantities = new Map();
   for (const line of input) {
     const sp = products.find(row => id(row) === line.subProductId);
     if (!sp) throw new NotFoundError('Product not found or unavailable');
@@ -22,7 +23,9 @@ async function quoteCart(tenant, body, session = null) {
     const quantity = (parentQuantities.get(id(sp)) || 0) + line.quantity;
     if (quantity > (sp.availableStock || 0)) throw new ConflictError('Insufficient product stock');
     parentQuantities.set(id(sp), quantity);
-    const unitPrice = retailPrice(sp, size), subtotal = money(unitPrice * line.quantity);
+    // Each line keeps its own price and currency (never converted); one currency per order.
+    const { price: unitPrice, currency: lineCurrency } = listingPrice(sp, size), subtotal = money(unitPrice * line.quantity);
+    currencies.push(lineCurrency);
     const rates = resolveLineRates(tenant, size, line.quantity);
     const cost = size?.costPrice ?? sp.costPrice ?? 0;
     const model = tenant.revenueModel === 'selling_price_markup' ? 'selling_price_markup' : tenant.revenueModel === 'commission' ? 'commission' : 'markup';
@@ -39,11 +42,12 @@ async function quoteCart(tenant, body, session = null) {
     items.push({ subProductId: id(sp), sizeId: size ? id(size) : null, name: sp.product.name,
       quantity: line.quantity, unitPrice, subtotal });
   }
+  const currency = orderCurrency(currencies);
   const subtotal = money(items.reduce((sum, row) => sum + row.subtotal, 0));
-  const shipping = await shippingQuote(body, subtotal, tenant);
+  const shipping = await shippingQuote(body, subtotal, tenant, currency);
   const total = money(subtotal + shipping.fee);
   if (!Number.isSafeInteger(Math.round(total * 100)) || total <= 0) throw new ValidationError('Invalid cart total');
-  return { currency: 'NGN', items, subtotal, shippingFee: shipping.fee, total, shipping, orderItems };
+  return { currency, items, subtotal, shippingFee: shipping.fee, total, shipping, orderItems };
 }
 function publicQuote(quote) {
   return { currency: quote.currency, items: quote.items, subtotal: quote.subtotal, shippingFee: quote.shippingFee,

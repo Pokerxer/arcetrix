@@ -14,6 +14,7 @@ import { BRAND } from '@/app/shared/point-of-sale/pricelist-constants';
 import TableFooter from './table-footer';
 import TableCreateRow from './table-create-row';
 import type { Pricelist } from './types';
+import { getCurrencyCode } from '@/lib/currency';
 
 interface Props {
   rows: Pricelist[];
@@ -217,7 +218,7 @@ export default function PricelistTable({
                       )}
                     </td>
                     <td className={`px-3 py-2.5 ${isSel ? 'text-red-100' : 'text-gray-600'}`}>
-                      {pl.currency || 'NGN'}
+                      {pl.currency || getCurrencyCode()}
                     </td>
                     <td
                       className="px-3 py-2.5 text-center"

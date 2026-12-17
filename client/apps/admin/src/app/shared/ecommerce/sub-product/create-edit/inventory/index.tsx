@@ -63,6 +63,7 @@ import {
   exportStockReportCSV,
   getDefaultReason,
 } from './shared';
+import { getCurrencyCode, getCurrencySymbol } from '@/lib/currency';
 
 const TABS = [
   { id: 'overview', label: 'Overview', icon: PiPackage },
@@ -89,7 +90,7 @@ export default function SubProductInventory() {
   const costPrice = watch?.('subProductData.costPrice') ?? 0;
   const standardPrice = watch?.('subProductData.standardPrice') ?? costPrice;
   const baseSellingPrice = watch?.('subProductData.baseSellingPrice') ?? 0;
-  const currency = watch?.('subProductData.currency') || 'NGN';
+  const currency = watch?.('subProductData.currency') || getCurrencyCode();
   const stockStatus = watch?.('subProductData.stockStatus') || 'in_stock';
   const tracking = watch?.('subProductData.tracking') || 'none';
   const valuation = watch?.('subProductData.valuation') || 'fifo';
@@ -101,7 +102,7 @@ export default function SubProductInventory() {
   const subProductId =
     watch?.('subProductData._id') || watch?.('subProductData.id');
 
-  const currencySymbol = CURRENCY_SYMBOLS[currency] || '\u20A6';
+  const currencySymbol = CURRENCY_SYMBOLS[currency] || getCurrencySymbol();
   const hasSizeVariants =
     sellWithoutSizeVariants === false && sizes?.length > 0;
 

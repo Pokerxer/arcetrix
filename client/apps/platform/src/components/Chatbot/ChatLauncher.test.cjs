@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const ts = require('typescript');
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
+const { createRoot } = require('react-dom/client');
+const { JSDOM } = require('jsdom');
 const Module = require('node:module');
 
 // Compile local TS/TSX without adding a test framework to the storefront.
@@ -17,11 +19,11 @@ for (const ext of ['.ts', '.tsx']) {
   };
 }
 
-// SSR harness has no App Router and no bundler alias resolution: stub the two
-// imports the floating WhatsApp button needs so its layout tests can render.
+// Supply the route and resolve the WhatsApp tracking alias without Next.js.
 const originalModuleLoad = Module._load;
+let pathname = '/';
 Module._load = function (request, parent, isMain) {
-  if (request === 'next/navigation') return { usePathname: () => '/' };
+  if (request === 'next/navigation') return { usePathname: () => pathname };
   if (request === '@/lib/whatsappClickTracking') return { trackWhatsAppClick: () => {} };
   return originalModuleLoad.call(Module, request, parent, isMain);
 };
@@ -53,6 +55,97 @@ test('floating AI control is visible on mobile outside navigation', () => {
   const html = renderToStaticMarkup(React.createElement(Launcher, { isOpen: false, unread: 0, onToggle() {} }));
   assert.match(html, /<button[^>]*class="[^"]*relative flex/);
   assert.doesNotMatch(html, /<button[^>]*class="[^"]*hidden/);
+});
+
+function mountLauncher(t, width, initialPath = '/') {
+  const { INVITATION_KEY, INVITATION_DELAY_MS } = require('./chatInvitation.ts');
+  const Launcher = require('./ChatLauncher.tsx').default;
+  const { window } = new JSDOM('<div id="root"></div>', { url: 'https://example.test' });
+  const container = window.document.getElementById('root');
+  const media = new window.EventTarget();
+  const viewport = { width };
+  window.matchMedia = (query) => {
+    const minWidth = Number(query.match(/min-width: (\d+)px/)?.[1]);
+    Object.defineProperty(media, 'matches', { configurable: true, get: () => viewport.width >= minWidth });
+    return media;
+  };
+  const globals = { window, document: window.document, IS_REACT_ACT_ENVIRONMENT: true };
+  const originalGlobals = Object.fromEntries(Object.keys(globals).map(key => [key, global[key]]));
+  Object.assign(global, globals);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const root = createRoot(container);
+  t.after(() => {
+    React.act(() => root.unmount());
+    window.close();
+    Object.assign(global, originalGlobals);
+    pathname = '/';
+  });
+
+  let toggles = 0;
+  function navigate(path) {
+    pathname = path;
+    React.act(() => root.render(React.createElement(Launcher, {
+      isOpen: false,
+      unread: 0,
+      onToggle: () => { toggles++; },
+    })));
+  }
+  navigate(initialPath);
+  return {
+    navigate,
+    resize: (width) => React.act(() => {
+      viewport.width = width;
+      media.dispatchEvent(new window.Event('change'));
+    }),
+    waitForInvitation: () => React.act(() => t.mock.timers.tick(INVITATION_DELAY_MS)),
+    invitation: () => container.querySelector('aside'),
+    launcher: () => container.querySelector('button[aria-expanded]'),
+    seen: () => window.sessionStorage.getItem(INVITATION_KEY),
+    toggles: () => toggles,
+  };
+}
+
+test('at 360px the invitation stays absent after the delay and Ask AI can open chat', (t) => {
+  const launcher = mountLauncher(t, 360);
+  launcher.waitForInvitation();
+  assert.equal(launcher.invitation(), null);
+  assert.equal(launcher.seen(), null);
+  assert.match(launcher.launcher().getAttribute('aria-label'), /Ask AI/);
+  React.act(() => launcher.launcher().click());
+  assert.equal(launcher.toggles(), 1);
+});
+
+test('navigation to checkout cancels the pending timer and leaves it available on desktop shop', (t) => {
+  const launcher = mountLauncher(t, 1280);
+  launcher.navigate('/checkout');
+  launcher.waitForInvitation();
+  assert.equal(launcher.invitation(), null);
+  assert.equal(launcher.seen(), null);
+
+  launcher.navigate('/shop');
+  launcher.waitForInvitation();
+  assert.ok(launcher.invitation());
+  assert.equal(launcher.seen(), '1');
+
+  launcher.navigate('/login');
+  assert.equal(launcher.invitation(), null);
+  launcher.navigate('/');
+  launcher.waitForInvitation();
+  assert.equal(launcher.invitation(), null);
+});
+
+test('crossing below the desktop breakpoint cancels a pending invitation and removes a visible one', (t) => {
+  const launcher = mountLauncher(t, 1024);
+  launcher.resize(1023);
+  launcher.waitForInvitation();
+  assert.equal(launcher.invitation(), null);
+  assert.equal(launcher.seen(), null);
+
+  launcher.resize(1024);
+  launcher.waitForInvitation();
+  assert.ok(launcher.invitation());
+  launcher.resize(360);
+  assert.equal(launcher.invitation(), null);
 });
 
 test('WhatsApp nav link keeps the configured destination and safe external navigation', () => {

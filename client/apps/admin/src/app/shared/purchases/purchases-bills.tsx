@@ -31,6 +31,7 @@ import { routes } from '@/config/routes';
 import { vendorBillService } from '@/services/vendorBill.service';
 import type { VendorBill } from './types';
 import { STATUS_BADGE, statusLabel, fmtPrice } from './types';
+import { getCurrencyCode } from '@/lib/currency';
 
 // ─── types ────────────────────────────────────────────────────────
 type StatusFilter = 'all' | 'draft' | 'posted' | 'paid' | 'overdue';
@@ -69,7 +70,7 @@ function daysOverdue(dueDate?: string): number {
     (Date.now() - new Date(dueDate).getTime()) / (1000 * 60 * 60 * 24)
   );
 }
-function fmtCurrency(n: number, cur = 'NGN') {
+function fmtCurrency(n: number, cur = getCurrencyCode()) {
   if (n >= 1_000_000) return `${cur} ${(n / 1_000_000).toFixed(1)}M`;
   if (n >= 1_000) return `${cur} ${(n / 1_000).toFixed(0)}k`;
   return `${cur} ${n.toLocaleString(undefined, {
@@ -691,7 +692,7 @@ export default function PurchasesBills() {
   // ── derived ──────────────────────────────────────────────────────
   const now = useMemo(() => new Date(), []);
 
-  const currency = bills[0]?.currency ?? 'NGN';
+  const currency = bills[0]?.currency ?? getCurrencyCode();
   const overdueCount = bills.filter((b) => b.status === 'overdue').length;
   const totalOwed = bills.reduce((s, b) => s + billAmountDue(b), 0);
   const paidThisMonth = bills

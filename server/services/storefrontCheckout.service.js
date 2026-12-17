@@ -6,7 +6,8 @@ const Order = require('../models/Order');
 const cart = require('./storefrontCart.service');
 const stock = require('./storefrontStock');
 const gateway = require('./storefrontGateway');
-const { normalizeCart, onlyKeys, id } = require('./storefrontPricing');
+const { normalizeCart, onlyKeys, id, STOREFRONT_CURRENCY } = require('./storefrontPricing');
+const { toMinor } = require('./storefrontCurrency');
 const { ValidationError, ConflictError, NotFoundError } = require('../utils/errors');
 const digest = value => crypto.createHash('sha256').update(value).digest('hex');
 function canonical(value) {
@@ -41,7 +42,7 @@ const owner = (tenant, key, value) => ({ _id: value, tenant: tenant._id, apiKey:
 const privateFields = '+fingerprint +email +returnUrl +authorizationUrl';
 function publicCheckout(row) {
   return { id: row._id, orderId: id(row.order), orderNumber: row.orderNumber, total: row.total,
-    currency: 'NGN', status: row.state, reference: row.reference,
+    currency: row.currency || STOREFRONT_CURRENCY, status: row.state, reference: row.reference,
     authorizationUrl: row.state === 'ready' ? row.authorizationUrl : null };
 }
 async function createCheckout(tenant, key, input, token, context = {}) {
@@ -61,7 +62,7 @@ async function createCheckout(tenant, key, input, token, context = {}) {
       const quote = await cart.quoteCart(tenant, input, session);
       const orderId = new mongoose.Types.ObjectId();
       const orderNumber = `WEB-${crypto.randomUUID()}`;
-      row = { ...prepared, order: orderId, orderNumber, total: quote.total, amountKobo: Math.round(quote.total * 100),
+      row = { ...prepared, order: orderId, orderNumber, total: quote.total, currency: quote.currency, amountKobo: toMinor(quote.total),
         reference: `dhw-${prepared._id}`, state: 'pending', channelSnapshot,
         ...(channel ? { salesChannel: channel.code, paymentAccount: channel.paymentAccount } : {}) };
       if (channel) await require('./storefrontLocationStock').reserve(quote.orderItems, orderId, session);
@@ -70,7 +71,7 @@ async function createCheckout(tenant, key, input, token, context = {}) {
       await Order.insertMany([{ _id: orderId, integrationCheckout: row._id, tenant: tenant._id, orderNumber,
         items: quote.orderItems, channelSnapshot, user: prepared.customer, subtotal: quote.subtotal, shippingFee: quote.shippingFee, totalAmount: quote.total,
         ...(channel ? { onlineStockVersion: 1, salesChannel: channel.code, settlementOwner: 'tenant', paymentAccount: channel.paymentAccount } : {}),
-        currency: 'NGN', paymentMethod: 'card', paymentStatus: 'pending', paymentReference: row.reference,
+        currency: quote.currency, paymentMethod: 'card', paymentStatus: 'pending', paymentReference: row.reference,
         shippingMethod: input.shippingMethod || 'standard', ageVerifiedAtOrderTime: input.ageVerified === true,
         shippingAddress: { fullName: `${c.firstName.trim()} ${c.lastName.trim()}`, email: row.email, phone: c.phone.trim(),
           addressLine1: s.address, city: s.city, lga: s.lga, state: s.state, country: s.country || 'Nigeria', postalCode: s.postalCode,

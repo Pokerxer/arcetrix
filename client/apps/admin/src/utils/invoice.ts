@@ -1,6 +1,7 @@
 import { computeReturnedMap } from '@/app/shared/point-of-sale/refund-quantities';
 import { requestDocumentExport } from './print/document-export';
 import { buildA4Invoice } from './print/a4-invoice';
+import { getCurrencySymbol } from '@/lib/currency';
 /**
  * Shared invoice builder — single source of truth for all invoice HTML generation
  * and print logic across POS orders, POS sessions, and product history panels.
@@ -55,14 +56,14 @@ export interface InvoiceOrder {
 
 export const DEFAULT_STORE: InvoiceStore = {
   name: 'DRINKS HARBOUR',
-  logoSrc: '/logo.png',
+  logoSrc: '/drinksharbour-logo.png',
   address: ['Nigeria', '39 Gana Street, Maitama, Abuja'],
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
 
 function ng(v: number) {
-  return `₦${Number(v || 0).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `${getCurrencySymbol()}${Number(v || 0).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 function cap(s: string) {
@@ -76,7 +77,7 @@ function itemName(it: InvoiceItem): string {
 /** Returns derived values common to both HTML builder and React preview */
 export function deriveInvoiceData(order: InvoiceOrder, store: InvoiceStore = DEFAULT_STORE) {
   const storeName  = store.name.toUpperCase();
-  const logoSrc    = store.logoSrc || '/logo.png';
+  const logoSrc    = store.logoSrc || '/drinksharbour-logo.png';
   const address    = store.address ?? DEFAULT_STORE.address ?? [];
 
   const amount     = order.totalAmount ?? order.total ?? 0;

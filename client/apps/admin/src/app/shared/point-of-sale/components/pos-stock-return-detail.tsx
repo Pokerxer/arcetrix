@@ -3,6 +3,7 @@
 import React from 'react';
 
 import { stockReturnValue, type StockReturnItem } from '../stock-return-value';
+import { getCurrencyCode, getCurrencyLocale } from '@/lib/currency';
 
 interface StockReturn {
   receiptNumber?: string;
@@ -10,7 +11,7 @@ interface StockReturn {
   items: { orderItemIndex?: number; quantity: number }[];
 }
 const money = (value: number | null) => value === null ? 'Unavailable' :
-  new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(value);
+  new Intl.NumberFormat(getCurrencyLocale(), { style: 'currency', currency: getCurrencyCode() }).format(value);
 
 export function POSStockReturnDetail({ refund, order, onClose, onViewOrder }: {
   refund: StockReturn;

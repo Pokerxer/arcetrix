@@ -140,9 +140,9 @@ function KioskScreen({ kiosk, compare, offline, slug }: KioskScreenProps) {
     >
       <header className="kiosk-header">
         <div className="kiosk-brand">
-          <img src="/logo.png" alt="DrinksHarbour" width={46} height={46} />
+          <img src="/arcetrix-mark.png" alt="Arcetrix Core" width={46} height={46} />
           <span>
-            Drinks<span className="kiosk-brand-accent">Harbour</span>
+            Arcetrix <span className="kiosk-brand-accent">Core</span>
           </span>
         </div>
         {kiosk.offline && (

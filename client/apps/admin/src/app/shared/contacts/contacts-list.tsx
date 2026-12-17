@@ -39,8 +39,9 @@ import ContactForm, {
   StatusBadge,
   fullName,
 } from './contact-form';
+import { getCurrencySymbol } from '@/lib/currency';
 
-const naira = (n: number) => `₦${Math.round(n).toLocaleString('en-NG')}`;
+const naira = (n: number) => `${getCurrencySymbol()}${Math.round(n).toLocaleString('en-NG')}`;
 
 // ── Stat card ────────────────────────────────────────────────────────────────
 
@@ -314,8 +315,8 @@ export default function ContactsList({ tenantView = false }: { tenantView?: bool
           <div className="flex items-center gap-4">
             <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/15 ring-2 ring-white/20">
               <Image
-                src="/logo-short.png"
-                alt="DrinksHarbour"
+                src="/arcetrix-mark-white.png"
+                alt="Arcetrix Core"
                 width={38}
                 height={38}
                 className="rounded-xl"
@@ -323,7 +324,7 @@ export default function ContactsList({ tenantView = false }: { tenantView?: bool
             </div>
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.15em] text-red-200">
-                DrinksHarbour
+                Arcetrix Core
               </p>
               <h1
                 className={`${fraunces.className} mt-0.5 text-3xl font-semibold text-white`}

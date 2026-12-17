@@ -7,6 +7,7 @@ const marketingRoutes = [
   "/about/", "/pricing/", "/contact/", "/support/",
   "/privacy/", "/terms/", "/payments-policy/",
   "/core/features/sell/", "/core/features/stock/", "/core/features/money/", "/core/features/people/",
+  "/core/apps/",
 ];
 const checkoutRoutes = ["/checkout/", "/checkout/return/"];
 const managedPackages = ["brand-site", "showroom", "online-store"];

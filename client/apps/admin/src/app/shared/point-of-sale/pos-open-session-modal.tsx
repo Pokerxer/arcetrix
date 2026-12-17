@@ -9,6 +9,7 @@ import { posApi } from '@/app/shared/point-of-sale/api';
 import { usePOSAuth, usePOSSettings, usePOSShopScope, usePOSActiveShop } from '@/app/shared/point-of-sale/store';
 import { useTenant } from '@/context/TenantContext';
 import { POSSession } from '@/app/shared/point-of-sale/types';
+import { getCurrencySymbol } from '@/lib/currency';
 
 type Props = {
   onSessionOpened: (session: POSSession) => void;
@@ -58,15 +59,15 @@ export default function POSOpenSessionModal({ onSessionOpened }: Props) {
         {/* Header */}
         <div className="flex items-center gap-3 border-b border-gray-100 px-6 py-4">
           <Image
-            src="/logo-short.png"
-            alt="DH"
+            src="/arcetrix-mark-white.png"
+            alt="Arcetrix Core"
             width={32}
             height={32}
             className="rounded-full"
           />
           <div className="flex-1">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">
-              {tenant?.name || 'DrinksHarbour'}
+              {tenant?.name || 'Arcetrix Core'}
             </p>
             <h2 className="text-base font-bold text-gray-900">Open Session</h2>
           </div>
@@ -107,7 +108,7 @@ export default function POSOpenSessionModal({ onSessionOpened }: Props) {
               </div>
               <div className="relative w-40">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400">
-                  ₦
+                  {getCurrencySymbol()}
                 </span>
                 <input
                   type="number"

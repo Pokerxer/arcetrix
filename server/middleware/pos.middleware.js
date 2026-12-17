@@ -105,13 +105,16 @@ const protectPOSOrAdmin = asyncHandler(async (req, res, next) => {
   } else {
     // ── Admin JWT path ───────────────────────────────────────────────────────
     const userId = decoded.userId || decoded.id;
-    const user   = await User.findById(userId).select('_id email role tenant status firstName lastName passwordChangedAt');
+    const user   = await User.findById(userId).select('_id email role tenant status firstName lastName passwordChangedAt tokenVersion');
     if (!user || user.status !== 'active') {
       return res.status(401).json({ success: false, message: 'User not found or inactive' });
     }
     if (user.passwordChangedAt && decoded.iat &&
         decoded.iat < Math.floor(user.passwordChangedAt.getTime() / 1000)) {
       return res.status(401).json({ success: false, message: 'Token invalidated by recent password change' });
+    }
+    if (!require('./auth.middleware').tokenVersionMatches(decoded, user)) {
+      return res.status(401).json({ success: false, code: 'TOKEN_REVOKED', message: 'Session was signed out - please sign in again' });
     }
     req.user = user;
     req.posPermissions = [];

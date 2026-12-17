@@ -78,7 +78,7 @@ export default function MobileScanPage() {
     <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-gradient-to-b from-gray-50 to-gray-100 p-6">
       <div className="w-full max-w-sm rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
         <div className="mb-5 text-center">
-          <h1 className="text-lg font-bold text-gray-900">DrinksHarbour</h1>
+          <h1 className="text-lg font-bold text-gray-900">Arcetrix Core</h1>
           <p className="text-xs text-gray-500">Scan &amp; Match</p>
         </div>
 
@@ -155,7 +155,7 @@ export default function MobileScanPage() {
         )}
       </div>
       <p className="mt-4 flex items-center gap-1 text-[11px] text-gray-400">
-        <PiUploadSimple className="h-3 w-3" /> Powered by DrinksHarbour
+        <PiUploadSimple className="h-3 w-3" /> Powered by Arcetrix Core
       </p>
     </div>
   );

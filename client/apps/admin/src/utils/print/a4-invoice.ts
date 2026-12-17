@@ -1,5 +1,6 @@
 import { deriveInvoiceData, DEFAULT_STORE, type InvoiceOrder, type InvoiceStore } from '../invoice';
 import type { DocumentModel } from './doc-model';
+import { getCurrencyCode } from '@/lib/currency';
 export function buildA4Invoice(
   order: InvoiceOrder,
   store: InvoiceStore = DEFAULT_STORE
@@ -15,7 +16,7 @@ export function buildA4Invoice(
     .filter(Boolean)
     .join(', ');
   const money = (n: number) =>
-    `NGN ${n.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    `${getCurrencyCode()} ${n.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   return {
     kind: 'invoice',
     companyName: d.storeName,

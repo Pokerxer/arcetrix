@@ -12,6 +12,7 @@ import ProductLineSearch, {
 import type { DraftLine, PricedLine } from './sales-line-types';
 import NumberInput from '@/components/ui/number-input';
 import SalesLineInputs from './sales-line-inputs';
+import { getCurrencyCode } from '@/lib/currency';
 const INLINE_CELL_CLS =
   'w-full rounded-md border border-gray-200 bg-white px-2 py-1.5 text-right text-sm focus:border-brand focus:outline-none';
 interface SalesLineProductRowProps {
@@ -228,16 +229,16 @@ export default function SalesLineProductRow({
         data-label="Untaxed total"
         className="px-2 py-2 text-right align-top text-sm font-semibold text-gray-900"
       >
-        {fmtCur(Math.max(0, line.lineTotal - (line.promoDiscount || 0)), 'NGN')}
+        {fmtCur(Math.max(0, line.lineTotal - (line.promoDiscount || 0)), getCurrencyCode())}
         {Boolean(line.promoDiscount) && (
           <p className="mt-1 text-[10px] font-normal text-emerald-700">
             {line.promoName || 'Promotion'}: −
-            {fmtCur(line.promoDiscount || 0, 'NGN')}
+            {fmtCur(line.promoDiscount || 0, getCurrencyCode())}
           </p>
         )}
         {line.taxRate > 0 && (
           <p className="mt-0.5 text-[10px] font-normal text-gray-400">
-            + {fmtCur(line.taxAmount, 'NGN')} tax
+            + {fmtCur(line.taxAmount, getCurrencyCode())} tax
           </p>
         )}
       </td>

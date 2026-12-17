@@ -1,5 +1,6 @@
 'use client';
 
+import { activeTenantLabel } from '@/app/shared/ecommerce/sub-product/sub-product-list/filtering';
 import { sizeVariantLabel } from '@/utils/size-variant-label';
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
@@ -65,6 +66,7 @@ import {
 } from './purchases-create-lines';
 import ProductSearchSkeleton from './product-search-skeleton';
 import type { ProductLineSelection } from '../sales/product-line-search';
+import { getCurrencyCode } from '@/lib/currency';
 
 const PurchasesCatalogModal = dynamic(
   () => import('./purchases-catalog-modal'),
@@ -236,7 +238,8 @@ function ProductSearch({
   function mapProducts(raw: any[]): ProductOption[] {
     return raw.map((sp: any) => ({
       _id: sp._id,
-      name: sp.product?.name ?? sp.name ?? sp.productName ?? '',
+      // Tenant's own listing name wins (utils/tenantLabel, 2026-12-14).
+      name: activeTenantLabel(sp) || (sp.product?.name ?? sp.name ?? sp.productName ?? ''),
       sku: sp.sku ?? '',
       platformCostPrice: sp.costPrice ?? sp.platformCostPrice ?? 0,
       sellWithoutSizeVariants: sp.sellWithoutSizeVariants ?? false,
@@ -519,7 +522,7 @@ export default function PurchasesCreate() {
   const tenantId = (session?.user as { tenantId?: string })?.tenantId ?? '';
 
   const [vendor, setVendor] = useState<Vendor | null>(null);
-  const [currency, setCurrency] = useState('NGN');
+  const [currency, setCurrency] = useState(getCurrencyCode());
   const [expectedArrival, setExpectedArrival] = useState('');
   const [validUntil, setValidUntil] = useState('');
   const [vendorReference, setVendorReference] = useState('');
@@ -543,7 +546,7 @@ export default function PurchasesCreate() {
   }, []);
   const resetRestock = useCallback(() => {
     setVendor(null);
-    setCurrency('NGN');
+    setCurrency(getCurrencyCode());
     setWarehouseId('');
     setExpectedArrival('');
     setItems([blankItem()]);

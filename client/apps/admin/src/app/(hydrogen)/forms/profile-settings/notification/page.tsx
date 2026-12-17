@@ -1,11 +1,6 @@
-// @ts-nocheck
-import { metaObject } from '@/config/site.config';
-import NotificationSettingsView from '@/app/shared/account-settings/notification-settings';
+import { redirect } from 'next/navigation';
 
-export const metadata = {
-  ...metaObject('Notification'),
-};
-
-export default function IntegrationSettingsFormPage() {
-  return <NotificationSettingsView />;
+// Account pages moved under /profile (Account module). Kept so old links and bookmarks still work.
+export default function RetiredProfileSettingsRoute() {
+  redirect('/profile/notifications');
 }

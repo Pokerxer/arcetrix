@@ -7,6 +7,9 @@ import { rememberInvitation, scheduleInvitation } from './chatInvitation';
 // Cart/checkout own the bottom of the viewport (persistent checkout bar and
 // cart drawer at z-[60]); hide the launcher there instead of covering the CTA.
 const HIDDEN_ROUTES = /^\/(?:cart(?:\/|$)|checkout(?:\/|$)|invoice(?:\/|$)|my-account\/pay(?:\/|$))/;
+const INVITATION_ROUTES = /^\/(?:$|(?:shop|categories|brands|deals|new-arrivals|search-result)(?:\/|$))/;
+// Match the storefront's Tailwind lg breakpoint.
+const INVITATION_VIEWPORT = '(min-width: 1024px)';
 
 function getSessionStorage() {
   try { return window.sessionStorage; } catch { return null; }
@@ -20,40 +23,61 @@ interface ChatLauncherProps {
 
 export default function ChatLauncher({ isOpen, unread, onToggle }: ChatLauncherProps) {
   const pathname = usePathname();
-  const [showInvitation, setShowInvitation] = useState(false);
-  const interacted = useRef(false);
+  const [invitationPath, setInvitationPath] = useState<string | null>(null);
+  const invitationHandled = useRef(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const hiddenOnRoute = HIDDEN_ROUTES.test(pathname || '');
 
   useEffect(() => {
+    setInvitationPath(null);
     if (isOpen) {
-      interacted.current = true;
+      invitationHandled.current = true;
       rememberInvitation(getSessionStorage());
-      setShowInvitation(false);
       return;
     }
-    if (interacted.current) return;
-    return scheduleInvitation(getSessionStorage(), () => setShowInvitation(true));
-  }, [isOpen]);
+    if (!pathname || !INVITATION_ROUTES.test(pathname) || invitationHandled.current) return;
+
+    const viewport = window.matchMedia(INVITATION_VIEWPORT);
+    const canShow = () => viewport.matches && !invitationHandled.current;
+    let cancelInvitation: (() => void) | undefined;
+    const updateInvitation = () => {
+      cancelInvitation?.();
+      if (!canShow()) {
+        setInvitationPath(null);
+        return;
+      }
+      cancelInvitation = scheduleInvitation(getSessionStorage(), () => {
+        invitationHandled.current = true;
+        setInvitationPath(pathname);
+      }, canShow);
+    };
+
+    updateInvitation();
+    viewport.addEventListener('change', updateInvitation);
+    return () => {
+      cancelInvitation?.();
+      viewport.removeEventListener('change', updateInvitation);
+    };
+  }, [isOpen, pathname]);
 
   const dismissInvitation = () => {
-    interacted.current = true;
+    invitationHandled.current = true;
     rememberInvitation(getSessionStorage());
-    setShowInvitation(false);
+    setInvitationPath(null);
     buttonRef.current?.focus({ preventScroll: true });
   };
 
   const toggleChat = () => {
-    interacted.current = true;
+    invitationHandled.current = true;
     rememberInvitation(getSessionStorage());
-    setShowInvitation(false);
+    setInvitationPath(null);
     onToggle();
   };
 
   return (
     <div className={`fixed right-3 sm:right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] lg:bottom-5 lg:right-5 flex-col items-end gap-3 ${isOpen ? 'hidden lg:flex z-[9999]' : 'flex z-[45]'} ${hiddenOnRoute && !isOpen ? 'hidden' : ''}`}>
-      {showInvitation && !isOpen && (
-        <aside aria-label="AI shopping assistant invitation" className="relative w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-red-100 bg-white p-4 pr-10 text-slate-900 shadow-xl">
+      {invitationPath !== null && invitationPath === pathname && !isOpen && (
+        <aside aria-label="AI shopping assistant invitation" className="relative hidden w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-red-100 bg-white p-4 pr-10 text-slate-900 shadow-xl lg:block">
           <button type="button" onClick={dismissInvitation} aria-label="Dismiss AI invitation"
             className="absolute right-0 top-0 flex h-10 w-10 items-center justify-center rounded-full text-slate-500 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-700">
             <span aria-hidden="true">×</span>

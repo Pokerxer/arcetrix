@@ -11,6 +11,7 @@ function notificationController(service = createInboxService()) {
   return {
     list: handle(service.list),
     markRead: handle(service.markRead),
+    markUnread: handle(service.markUnread),
     markAllRead: handle(service.markAllRead),
   };
 }

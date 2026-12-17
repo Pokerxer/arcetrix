@@ -1,5 +1,7 @@
 // models/VendorBill.js
 const mongoose = require("mongoose");
+const { CURRENCY_CODES } = require('../constants/currencies');
+const tenantCurrencyDefault = require('../plugins/tenantCurrencyDefault');
 const { Schema } = mongoose;
 const { ObjectId } = Schema;
 
@@ -32,7 +34,7 @@ const VendorBillSchema = new Schema(
     currency: {
       type: String,
       default: "NGN",
-      enum: ["NGN", "USD", "EUR", "GBP"],
+      enum: CURRENCY_CODES,
     },
     items: [
       {
@@ -222,6 +224,8 @@ VendorBillSchema.index({ tenant: 1, purchaseOrder: 1 });
 VendorBillSchema.index({ tenant: 1, status: 1 });
 VendorBillSchema.index({ tenant: 1, billDate: -1 });
 VendorBillSchema.index({ tenant: 1, dueDate: 1 });
+
+VendorBillSchema.plugin(tenantCurrencyDefault);
 
 const VendorBill =
   mongoose.models.VendorBill ||

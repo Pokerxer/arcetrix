@@ -1,5 +1,6 @@
 import type { DocumentModel } from '@/utils/print/doc-model';
 import type { DocumentFamily } from '@/utils/print/templates/registry';
+import { getCurrencyCode } from '@/lib/currency';
 export function templateSample(
   family: DocumentFamily = 'invoice',
   companyName = 'Harbour House'
@@ -50,7 +51,7 @@ export function templateSample(
     meta: [
       ['Date', '07 Sep 2026'],
       ...(invoice ? [['Due date', '21 Sep 2026'] as [string, string]] : []),
-      ['Currency', 'NGN'],
+      ['Currency', getCurrencyCode()],
       ['Reference', 'Preview only'],
     ],
     table: {
@@ -67,9 +68,9 @@ export function templateSample(
           : []),
       ],
       rows: [
-        ['Reserve Red Wine', '750 ml', '6', 'NGN 90,000.00'],
-        ['Premium Sparkling Water', '330 ml', '24', 'NGN 36,000.00'],
-        ['Single Malt Whisky', '700 ml', '2', 'NGN 140,000.00'],
+        ['Reserve Red Wine', '750 ml', '6', `${getCurrencyCode()} 90,000.00`],
+        ['Premium Sparkling Water', '330 ml', '24', `${getCurrencyCode()} 36,000.00`],
+        ['Single Malt Whisky', '700 ml', '2', `${getCurrencyCode()} 140,000.00`],
       ].map(([name, size, qty, amount]) => [
         { text: name, sub: size },
         { text: qty },
@@ -80,9 +81,9 @@ export function templateSample(
       stock || list
         ? []
         : [
-            { label: 'Subtotal', value: 'NGN 266,000.00', variant: 'normal' },
-            { label: 'VAT (7.5%)', value: 'NGN 19,950.00', variant: 'normal' },
-            { label: 'Total', value: 'NGN 285,950.00', variant: 'grand' },
+            { label: 'Subtotal', value: `${getCurrencyCode()} 266,000.00`, variant: 'normal' },
+            { label: 'VAT (7.5%)', value: `${getCurrencyCode()} 19,950.00`, variant: 'normal' },
+            { label: 'Total', value: `${getCurrencyCode()} 285,950.00`, variant: 'grand' },
           ],
     sections: [
       {

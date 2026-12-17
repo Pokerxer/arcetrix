@@ -4,13 +4,16 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { AccountsQueue, RequestsQueue } from './queues';
 
 const session = vi.hoisted(() => ({ role: 'admin', token: 'admin-signed' }));
+const push = vi.hoisted(() => vi.fn());
 vi.mock('next-auth/react', () => ({
   useSession: () => ({ data: { user: { ...session } }, status: 'authenticated' }),
 }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  push.mockClear();
   session.role = 'admin';
   session.token = 'admin-signed';
 });
@@ -71,7 +74,11 @@ test('opens a review shortcut with the submitted status already selected', async
   vi.stubGlobal('fetch', fetch);
   render(<RequestsQueue initialStatus="submitted" />);
   await screen.findByText('No procurement requests match these filters.');
-  expect((screen.getByLabelText('Status') as HTMLSelectElement).value).toBe('submitted');
+  expect(screen.getByText('Status · Submitted')).toBeTruthy();
+  const filters = screen.getByRole('button', { name: /Filters/ });
+  expect(filters.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(filters);
+  expect((screen.getByLabelText('Exact status') as HTMLSelectElement).value).toBe('submitted');
   expect(String(fetch.mock.calls[0][0])).toContain('status=submitted');
 });
 
@@ -133,7 +140,8 @@ test('restores the request stage and recurring filter and opens the selected sta
     expect(selected.get('page')).toBe('1');
     expect(selected.get('recurring')).toBe('true');
     expect(window.location.search).toBe('?stage=payments&recurring=true');
-    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'submitted' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Filters/ }));
+    fireEvent.change(screen.getByLabelText('Exact status'), { target: { value: 'submitted' } });
     await screen.findByRole('link', { name: 'Restaurant stock' });
     const specific = new URL(String(fetch.mock.calls[2][0])).searchParams;
     expect(specific.get('stage')).toBeNull();
@@ -160,11 +168,84 @@ test('shows stage counts, product-only line totals and overdue deliveries in the
   expect(screen.getByRole('button', { name: /Procurement/ }).textContent).toContain('4');
   expect(screen.getByRole('button', { name: /All requests/ }).textContent).toContain('12');
   expect(screen.getByRole('button', { name: /Closed/ })).toBeTruthy();
-  const row = screen.getByRole('link', { name: 'Hotel bar restock' }).closest('tr')!;
-  expect(row.querySelectorAll('td')[3].textContent).toBe('2');
+  const row = screen.getByRole('link', { name: 'Hotel bar restock' }).closest('li')!;
+  expect(row.textContent).toContain('2 product lines');
   expect(row.textContent).toContain('Overdue');
   expect(row.textContent).toContain('Transcorp Hotel');
-  expect(screen.getByRole('columnheader', { name: 'Last updated' })).toBeTruthy();
+  expect(row.textContent).toContain('Updated');
+});
+
+test('stage counts clear on a session change and a denied session', async () => {
+  vi.stubGlobal('fetch', vi.fn()
+    .mockResolvedValueOnce(Response.json({ success: true, data: [], stageCounts: { all: 42, review: 3 } }))
+    .mockImplementationOnce(() => new Promise<Response>(() => {})));
+  const screenView = render(<RequestsQueue />);
+  await screen.findByRole('button', { name: /All requests.*42/ });
+  session.token = 'new-admin-token';
+  screenView.rerender(<RequestsQueue />);
+  expect(screen.queryByRole('button', { name: /All requests.*42/ })).toBeNull();
+  session.role = 'tenant_staff';
+  screenView.rerender(<RequestsQueue />);
+  expect(screen.getByRole('alert').textContent).toContain('administrator');
+  expect(screen.queryByRole('button', { name: /All requests.*42/ })).toBeNull();
+});
+
+test('request links carry the active queue filters in list and grid views', async () => {
+  const fetch = vi.fn().mockImplementation(async () => Response.json({
+    success: true, data: [{ _id: 'request-1', title: 'Hotel bar restock', status: 'submitted', items: [] }],
+    pagination: { page: 2, limit: 25, total: 50 },
+  }));
+  vi.stubGlobal('fetch', fetch);
+  render(<RequestsQueue initial={{ q: 'gin & tonic', status: 'submitted', recurring: 'true', page: '2' }} />);
+  const expected = '/business-operations/requests/request-1?q=gin+%26+tonic&status=submitted&recurring=true&page=2';
+  expect((await screen.findByRole('link', { name: 'Hotel bar restock' })).getAttribute('href')).toBe(expected);
+  fireEvent.click(screen.getByRole('button', { name: 'Grid view' }));
+  expect(screen.getByRole('link', { name: /Hotel bar restock/ }).getAttribute('href')).toBe(expected);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test('a stale page gives a recovery action and keeps the current filter', async () => {
+  const fetch = vi.fn().mockImplementation(async () => Response.json({
+    success: true, data: [], pagination: { page: 3, limit: 25, total: 40 },
+  }));
+  vi.stubGlobal('fetch', fetch);
+  render(<RequestsQueue initial={{ stage: 'review', page: '3' }} />);
+  await screen.findByText('This page is no longer available.');
+  expect(screen.queryByText('No procurement requests match these filters.')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Back to results' }));
+  expect(document.activeElement).toBe(screen.getByRole('status'));
+  const restored = new URL(String(fetch.mock.calls[1][0])).searchParams;
+  expect(restored.get('page')).toBe('2');
+  expect(restored.get('stage')).toBe('review');
+});
+
+test('the compact stage selector and clear action retain usable keyboard focus', async () => {
+  const fetch = vi.fn().mockImplementation(async () => Response.json({ success: true, data: [] }));
+  vi.stubGlobal('fetch', fetch);
+  render(<RequestsQueue initial={{ q: 'tonic', page: '2' }} />);
+  const stage = screen.getByLabelText('Request stage');
+  stage.focus();
+  fireEvent.change(stage, { target: { value: 'review' } });
+  expect(new URL(String(fetch.mock.calls[1][0])).searchParams.toString()).toBe('q=tonic&stage=review&page=1&limit=25');
+  expect(document.activeElement).toBe(stage);
+  await screen.findByText('No procurement requests match these filters.');
+  fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+  const search = screen.getByRole('searchbox', { name: 'Search requests' }) as HTMLInputElement;
+  expect(search.value).toBe('');
+  expect(document.activeElement).toBe(search);
+  await screen.findByText('No procurement requests yet.');
+});
+
+test('walk-in intake focuses the form and restores focus on close', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ success: true, data: [] })));
+  render(<RequestsQueue />);
+  await screen.findByText('No procurement requests yet.');
+  const open = screen.getByRole('button', { name: 'New walk-in order' });
+  fireEvent.click(open);
+  expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Business name *' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Close walk-in order form' }));
+  expect(document.activeElement).toBe(open);
+  expect(open.getAttribute('aria-expanded')).toBe('false');
 });
 
 test('an unfiltered empty request queue says so instead of blaming filters', async () => {

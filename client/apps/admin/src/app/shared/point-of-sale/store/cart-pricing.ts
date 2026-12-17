@@ -14,6 +14,7 @@ import {
   PER_LINE_PRICE_TYPES,
 } from '@/app/shared/point-of-sale/utils';
 import { CartAppliedReward } from './cart-types';
+import { getCurrencySymbol } from '@/lib/currency';
 
 // ── Pricelist-aware helpers ───────────────────────────────────────────────────
 
@@ -81,7 +82,7 @@ export function computeItemPriceChain(
       else if (rule.priceType === 'discount') {
         label =
           rule.discountType === 'fixed'
-            ? `-₦${rule.discountAmount} off`
+            ? `-${getCurrencySymbol()}${rule.discountAmount} off`
             : `-${rule.discountPercentage}%${rule.minQuantity > 0 ? ` (qty ${rule.minQuantity}+)` : ''}`;
       }
       steps.push({ label, saving, toPrice: price });

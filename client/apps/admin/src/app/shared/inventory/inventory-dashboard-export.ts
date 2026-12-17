@@ -1,6 +1,7 @@
 import type { StockRow } from '@/services/warehouseStock.service';
 import { flatRowSizeLabel } from '@/utils/size-variant-label';
 import { finite, stockHealth } from './inventory-dashboard-analysis';
+import { getCurrencyCode } from '@/lib/currency';
 export function stockCSV(rows: StockRow[]) {
   const cell = (value: string | number) => {
     const text = typeof value === 'string' && /^[=+\-@]/.test(value) ? `'${value}` : String(value);
@@ -16,8 +17,8 @@ export function stockCSV(rows: StockRow[]) {
       'Reserved',
       'Unit cost',
       'Unit retail',
-      'Stock value (NGN)',
-      'Retail value (NGN)',
+      `Stock value (${getCurrencyCode()})`,
+      `Retail value (${getCurrencyCode()})`,
       'Stock health',
     ],
     ...rows.map((row) => [

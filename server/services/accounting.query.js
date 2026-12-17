@@ -17,8 +17,13 @@ function dateRange({ from, to } = {}) {
   if (from && to && new Date(from) > new Date(to)) throw bad('Start date must be before end date');
   return result;
 }
-function openFilter(tenant, side, { status, from, to, search } = {}) {
-  const filter = { tenant, ...(side === 'ar' ? AR_FILTER : AP_FILTER) };
+// AR_FILTER/AP_FILTER keep the NGN-only match for callers without a tenant
+// code; arFilter/apFilter widen it to the tenant's own base currency.
+const { baseCurrencyIn } = require('../constants/currencies');
+const arFilter = (baseCode) => ({ ...AR_FILTER, currency: baseCurrencyIn(baseCode) });
+const apFilter = (baseCode) => ({ ...AP_FILTER, currency: baseCurrencyIn(baseCode) });
+function openFilter(tenant, side, { status, from, to, search, baseCode } = {}) {
+  const filter = { tenant, ...(side === 'ar' ? arFilter(baseCode) : apFilter(baseCode)) };
   const allowed = side === 'ar' ? ['unpaid', 'partial'] : ['confirmed', 'partial', 'overdue'];
   if (status) {
     if (!allowed.includes(status)) throw bad('Invalid open document status');
@@ -84,4 +89,4 @@ function previousWindow(from, to) {
   };
 }
 
-module.exports = { bad, dateRange, previousWindow, openFilter, normalizeOpenDoc, summarizeOpenDocs, AR_FILTER, AP_FILTER, escapeSearch };
+module.exports = { bad, dateRange, previousWindow, openFilter, normalizeOpenDoc, summarizeOpenDocs, AR_FILTER, AP_FILTER, arFilter, apFilter, escapeSearch };

@@ -3,6 +3,7 @@ import autoTable from 'jspdf-autotable';
 import type { AppraisalCycle } from '@/services/appraisal.service';
 import type { PeerProgress } from '@/services/peerAppraisal.service';
 import { safeText } from '@/utils/print/pdf-text';
+import { getCurrencyCode } from '@/lib/currency';
 const percent = (n: number) => {
   if (!Number.isFinite(n))
     throw new Error('A saved result contains an invalid score.');
@@ -11,7 +12,7 @@ const percent = (n: number) => {
 function money(minor: number) {
   if (!Number.isSafeInteger(minor) || minor < 0)
     throw new Error('A saved result contains an invalid amount.');
-  return `NGN ${(minor / 100).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `${getCurrencyCode()} ${(minor / 100).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 export const cycleResultsFileName = (name: string) =>
   `${

@@ -39,8 +39,8 @@ export default function NotificationFeatureHeader({
         <div className="flex items-center gap-4">
           <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/15 ring-2 ring-white/20">
             <Image
-              src="/logo-short.png"
-              alt="DrinksHarbour"
+              src="/arcetrix-mark-white.png"
+              alt="Arcetrix Core"
               width={38}
               height={38}
               className="rounded-xl"
@@ -48,7 +48,7 @@ export default function NotificationFeatureHeader({
           </div>
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.15em] text-red-200">
-              DrinksHarbour · Notifications
+              Arcetrix Core · Notifications
             </p>
             <h1 className="mt-1 text-2xl font-bold !text-white">{title}</h1>
             <p className="mt-1 text-sm text-red-100">{description}</p>

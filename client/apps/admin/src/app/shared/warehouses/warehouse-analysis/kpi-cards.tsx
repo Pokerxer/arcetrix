@@ -6,7 +6,6 @@
 import {
   PiClock,
   PiCube,
-  PiCurrencyNgn,
   PiPackage,
   PiWarning,
 } from 'react-icons/pi';
@@ -17,6 +16,7 @@ import {
   type AnalysisKpis,
 } from '../warehouse-analysis-helpers';
 import { fraunces } from '../../purchases/purchases-fonts';
+import CurrencyGlyph from '@/components/currency-glyph';
 
 export default function KpiCards({ kpis }: { kpis: AnalysisKpis }) {
   return (
@@ -33,7 +33,7 @@ export default function KpiCards({ kpis }: { kpis: AnalysisKpis }) {
             Total Stock Value
           </p>
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/15">
-            <PiCurrencyNgn className="h-4 w-4" />
+            <CurrencyGlyph className="h-4 w-4" />
           </span>
         </div>
         <p

@@ -35,6 +35,7 @@ import {
 } from '@/services/scan.service';
 import type { BuilderLine } from '@/services/whatsapp-order.service';
 import BuilderTenantPicker from './builder-tenant-picker';
+import { getCurrencyCode, getCurrencyLocale } from '@/lib/currency-ngn';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
 const SEARCH_DEBOUNCE_MS = 300;
@@ -693,9 +694,9 @@ function ReviewList({
                     <span>× {r.staged.quantity}</span>
                     {typeof r.staged.unitPrice === 'number' && (
                       <span className="font-medium text-gray-900">
-                        {new Intl.NumberFormat('en-NG', {
+                        {new Intl.NumberFormat(getCurrencyLocale(), {
                           style: 'currency',
-                          currency: 'NGN',
+                          currency: getCurrencyCode(),
                           maximumFractionDigits: 0,
                         }).format(r.staged.unitPrice)}
                       </span>

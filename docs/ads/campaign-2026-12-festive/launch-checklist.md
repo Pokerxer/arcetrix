@@ -70,6 +70,41 @@ enabling.
 "Destination not working"** from a crawl during the 404 window — **appealed 2026-12-04** (ad-group scope,
 "Appeal accepted"); then **ad edited + re-submitted 2026-12-04 ~04:00** (paths, +3 headlines, call goal off) → "Under review", ad strength Good, only Alcohol information (limited) left; check status before enabling. Popup ctaLink: **owner is changing it by hand** (agents don't touch it). See `promo-blue-label-reward.md` → Status.
 
+**Campaign check (2026-12-11, read-only):**
+- **Both campaigns are LIVE, not paused.** Change history: Dec 4 04:20 + 04:21 "Applied recommendation:
+  Paused campaign → 1 campaign active" (twice, owner's Google login, web client). Dec 7 15:49 "Customer
+  identity created" + "Terms and conditions accepted". Banner: "Complete advertiser verification — to
+  keep running ads". ARCON and the other §C/§D gates were still open when they went live.
+- Last 30 days: 670 impr, 61 clicks, **$10.12**, avg CPC $0.17, **0 conversions** (all conv. incl.
+  secondary = 0). By ad group: Blue Label reward 40 clicks/$6.68; Delivery Abuja 14/$2.28;
+  Christmas hampers 5/$0.82; Corporate gifts 2/$0.34; the 5 paused groups 0. Brand campaign ~0.
+- Search terms: Blue Label group mostly matches **Don Julio / Casamigos price lookups** ("don julio
+  price", "how much is don julio in nigeria", "casamigos price") → they land on the ₦1.5M reward page,
+  an intent mismatch.
+- **Fix built 2026-12-11 (owner approved the "two groups" option):**
+  - Blue Label reward (205511256711): ad-group **phrase negatives `"don julio"` + `"casamigos"`**,
+    live now. They also block that group's own keywords "don julio 1942 price", "buy don julio",
+    "casamigos tequila price", [don julio 1942]. That's intended; the conflict warning can be ignored.
+  - **Don Julio prices**, ad group **208499419171**, **PAUSED**. 11 keywords (phrase: don julio price,
+    price of don julio, don julio 1942 price, price of don julio 1942, how much is don julio, don julio
+    reposado price, don julio anejo price; exact: don julio price in nigeria, don julio 1942 price in
+    nigeria, price of don julio in nigeria, how much is don julio in nigeria). RSA final URL
+    `/brands/don-julio`, path don-julio/prices, 11 headlines / 4 descriptions, call goal unticked.
+  - **Casamigos prices**, ad group **201502001423**, **PAUSED**. 7 keywords. Google refused "casamigos
+    tequila price" and "price of casamigos in nigeria" (Alcohol information). They were dropped, and no
+    exception was requested. RSA final URL `/brands/casamigos`, path casamigos/prices, 10 H / 4 D,
+    call goal unticked.
+  - Prices in the ads = storefront `websitePrice` on 2026-12-11: Don Julio 1942 70cl ₦345,000 / 1.75L
+    ₦1,040,000, Añejo ₦160,000, Reposado ₦145,300; Casamigos Reposado ₦115,100, Añejo ₦122,500. No Don
+    Julio Blanco or Casamigos Blanco listings exist. **If any of these prices changes, edit the RSA
+    first** (a price mismatch is a policy and trust risk).
+  - The ad-group create flow saves the group as **Enabled**. Both were paused within ~2 min of saving,
+    while their keywords were still "Under review". There's no way to create one paused in the UI.
+  - **Left for the owner:** enable the two groups when ready. Until then, Don Julio/Casamigos searches
+    get no ad at all, since the negatives already removed them from Blue Label reward.
+- `04dfe67c` reached origin/main in the 12-04 backlog push; **GA4 now shows `whatsapp_click` with
+  stream data** → tracking verified live. No ad click has produced one yet.
+
 Gotcha for future builds: the RSA editor's **Calls** section has "Add a phone call lead
 conversion goal" pre-ticked; it silently re-adds the Phone-call goal. Untick it.
 
@@ -87,7 +122,7 @@ conversion goal" pre-ticked; it silently re-adds the Phone-call goal. Untick it.
   - [x] Domain drinksharbour.com already **Verified** in the portfolio (domain ID 1690514595361285) — no meta-tag/DNS change needed.
   - [x] Instagram **@drinksharbour, ID 17841413503075968**, added to the portfolio by the owner 2026-12-03 and connected to ad account DrinksHarbour Ads by Claude.
   - [x] WhatsApp **+234 704 800 4020** linked to the DrinksHarbour Page 2026-12-03 (owner entered the code) — click-to-WhatsApp ads can use it. Page WhatsApp button not added (owner's choice, prompt in Page settings → Linked accounts).
-  - [ ] Business verification — **BLOCKED: the company is not registered yet** (owner, 2026-12-03). Intended name **DrinksHarbour LTD** (a private company, not a sole proprietorship). The "Drinks Harbour Ventures" / Sole proprietorship answers recorded earlier were wrong; nothing was submitted, the dialog was closed. The unfinished Aug-2026 verification draft was exited (progress discarded). Once CAC registration is done: check the legal name matches the certificate exactly, then Security Centre → Continue → **Private company** → Registered → address/phone/site → CAPTCHA + CAC upload (owner). Google Ads advertiser verification is blocked the same way.
+  - [ ] Business verification — **unblocked 2026-12-10: company registered.** Documents in the owner's ~/Downloads: `CERTIFICATE - DRINKSHARBOUR LTD.pdf`, `Status Report CAC - DRINKSHARBOUR LTD.pdf`, `MERMAT - DRINKSHARBOUR LTD.pdf`. CAC facts: name **DRINKSHARBOUR LTD**, private company limited by shares, incorporated 8 Dec 2026, registered address **39, Gana Street, Abuja, FCT, Nigeria, post code 900001** (RC/TIN on the certificate — owner types them if asked). TODO (owner asked 2026-12-10): set Meta Business info legal name = DRINKSHARBOUR LTD and address = 39, Gana Street / Abuja / Federal Capital Territory / 900001 (drop "Maitama"/900271), then Security Centre → verification → **Private company** → Registered → same details → owner: CAPTCHA + upload certificate → Submit. 2026-12-10 (Claude in Chrome): Business info edited to DRINKSHARBOUR LTD / 39, Gana Street / Abuja / FCT / 900001 and saved (not re-read after save); verification form filled — Nigeria → Private company → name DRINKSHARBOUR LTD (alt. Drinksharbour) → 39, Gana Street, Abuja, FCT 900001 (no locality) → +234 7048004020, https://drinksharbour.com/ → owner did the reCAPTCHA → Claude uploaded the certificate (Certificate/articles of incorporation) + CAC Status Report (Business registration or licence document, carries the address) → form reached 'Confirm email address' (@drinksharbour.com only); **owner finishing email code + Submit by hand**. Check Security Centre status next session.
   - Gotcha: any Meta "I agree to terms" tick/Create button must be the owner's own click (auto-mode blocks Claude).
 - [x] Meta ad-account spending limit **₦80,000/month** (monthly reset on the 1st) set on 1104682919271961, 2026-12-03.
 - [ ] Merchant Center **DrinksHarbour, ID 5828018823** (pre-existing account, checked 2026-12-03). Open: return policy save, feed.

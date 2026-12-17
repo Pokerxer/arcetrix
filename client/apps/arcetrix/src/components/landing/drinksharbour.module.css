@@ -19,7 +19,7 @@
 }
 
 .hero h1 {
-  color: #fff;
+  color: var(--fg);
   font-weight: 550;
   font-size: clamp(2.42rem, 6.1vw, 7.25rem);
   line-height: .96;
@@ -53,12 +53,12 @@
   gap: 10px;
   min-height: 48px;
   padding: 9px 18px;
-  border: 1px solid rgba(255, 255, 255, .38);
+  border: 1px solid rgba(31, 26, 26, .25);
   border-radius: 6px;
   color: var(--fg);
 }
 
-.vendorAction:hover { border-color: #fff; color: #fff; }
+.vendorAction:hover { border-color: var(--fg); color: var(--fg); }
 
 .vendorTag {
   display: inline-block;
@@ -80,7 +80,7 @@
   align-items: center;
   gap: 8px;
   min-height: 44px;
-  color: #fff;
+  color: var(--fg);
   font-weight: 650;
 }
 
@@ -189,6 +189,71 @@
   font-size: .9375rem;
   line-height: 1.6;
 }
+
+/* "Choose how you're paid": commission vs markup on cost (rates from src/content/drinksharbour.ts). */
+.terms {
+  margin-top: clamp(24px, 3vw, 40px);
+  padding-top: clamp(20px, 2.5vw, 32px);
+  border-top: 1px solid var(--line);
+  scroll-margin-top: calc(var(--header-h, 64px) + 16px);
+}
+
+.termsIntro { max-width: 62ch; margin-bottom: clamp(16px, 2vw, 24px); }
+.termsIntro h3 { color: #392023; font-size: 1.1rem; font-weight: 700; margin-bottom: 8px; }
+.termsIntro p { color: #605253; font-size: .9375rem; line-height: 1.6; }
+
+.termsOptions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(12px, 2vw, 24px);
+}
+
+.termsOption {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: clamp(16px, 2vw, 24px);
+}
+
+.termsLabel {
+  color: #8e1818;
+  font-size: .75rem;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+.termsOption h4 { color: #392023; font-size: 1.05rem; font-weight: 700; margin-bottom: 8px; }
+.termsOption > p:not(.termsLabel) { color: #605253; font-size: .9375rem; line-height: 1.6; margin-bottom: 12px; }
+
+.termsPoints { list-style: disc; margin: 0 0 14px; padding-left: 1.1em; color: #605253; font-size: .9375rem; line-height: 1.6; }
+.termsPoints li + li { margin-top: 4px; }
+
+.commissionTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .9375rem;
+}
+
+.commissionTable th,
+.commissionTable td {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+.commissionTable thead th {
+  color: #605253;
+  font-size: .8125rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+
+.commissionTable tbody th { color: #392023; font-weight: 600; }
+.commissionTable td { text-align: right; color: #8e1818; font-weight: 700; }
+.commissionTable thead th:last-child { text-align: right; }
 
 /* ---------- Shopper cards ---------- */
 
@@ -361,6 +426,7 @@ details[open] .faqSummary::after { transform: rotate(45deg); }
 
   .hero h1 { font-size: clamp(2.45rem, 10vw, 4.75rem); }
   .split { grid-template-columns: 1fr; }
+  .termsOptions { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 570px) {

@@ -23,14 +23,17 @@ Business Operations shares the Purchases workspace treatment. Its overview
 uses compact queue cards, and the account, request, quotation and order
 queues offer list and grid views over the same records.
 
-The request directory has stage tabs for review, sourcing, quotations,
-payment, procurement, delivery and closed work. Together the tabs cover every
+The request directory has stage shortcuts for review, sourcing, quotations,
+payment, procurement, delivery and closed work. Together they cover every
 non-draft status exactly once (`requestStageTabs` in `request-queue-logic.ts`
-mirrors `adminRequestStages` on the server) and show counts for the current
-search. Its status, recurring-supply filter, search and page are reflected in
-the URL. Admin search includes product line names and business names, and the
-directory uses server-side pagination in both views. Line counts include
-product lines only; past requested delivery days are flagged as overdue.
+mirrors `adminRequestStages` on the server). The desktop shortcuts and compact
+stage selector show search- and session-scoped counts. Search sits in the main
+toolbar, with exact status and recurring supply under Filters. An exact status
+replaces the stage filter. Stage, exact status, recurring supply, search and
+page are carried in the URL and restored by the request detail return link.
+The list keeps the request and business together with status and requested
+delivery in the same row. Both views use the same server pagination and report
+product lines only. Past requested delivery days are flagged as overdue.
 
 Request detail uses a compact action row and metadata strip. Products and
 attachments sit alongside status updates and delivery requirements. The

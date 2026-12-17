@@ -36,6 +36,7 @@ import {
 import ProductLineSearch, {
   type ProductLineSelection,
 } from './product-line-search';
+import { getCurrencyCode } from '@/lib/currency';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
 
@@ -705,7 +706,7 @@ function ReviewList({
                           <option key={s.size} value={s.size}>
                             {s.displayName ?? s.size}
                             {s.sellingPrice || sp.baseSellingPrice
-                              ? ` · ${fmtCur(s.sellingPrice || sp.baseSellingPrice, 'NGN')}`
+                              ? ` · ${fmtCur(s.sellingPrice || sp.baseSellingPrice, getCurrencyCode())}`
                               : ''}
                           </option>
                         ))}
@@ -717,13 +718,13 @@ function ReviewList({
                         {fmtCur(
                           sp.sizes.find((s) => s.size === r.sizeId)
                             ?.sellingPrice || sp.baseSellingPrice,
-                          'NGN'
+                          getCurrencyCode()
                         )}
                       </span>
                     )}
                     {r.override && (
                       <span className="text-[11px] font-medium text-gray-900">
-                        {fmtCur(r.override.sellingPrice, 'NGN')}
+                        {fmtCur(r.override.sellingPrice, getCurrencyCode())}
                       </span>
                     )}
                     {/* Change / clear override */}

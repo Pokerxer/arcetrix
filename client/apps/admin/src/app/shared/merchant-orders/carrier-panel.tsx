@@ -10,6 +10,7 @@ import { formatMerchantMoney } from '@/services/merchant-order.service';
 import { buttonClass, fieldClass } from '../market-foundation/workspace';
 import CarrierReviewForm from './carrier-review-form';
 import CarrierBookings from './carrier-bookings';
+import { getCurrencyCode } from '@/lib/currency-ngn';
 type Props = {
   row: { _id: string; tenant: string; location: string; fulfillmentVersion?: number };
   token: string;
@@ -238,8 +239,8 @@ function Workspace({ row, token, platform }: Props) {
                 >
                   <p>
                     {choice.name}: provider wallet charge{' '}
-                    {formatMerchantMoney(choice.amountMinor, 'NGN')}; quoted displayed rate{' '}
-                    {formatMerchantMoney(choice.displayMinor, 'NGN')}. No new customer charge is
+                    {formatMerchantMoney(choice.amountMinor, getCurrencyCode())}; quoted displayed rate{' '}
+                    {formatMerchantMoney(choice.displayMinor, getCurrencyCode())}. No new customer charge is
                     collected.
                   </p>
                   <button

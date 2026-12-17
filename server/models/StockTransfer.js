@@ -1,5 +1,7 @@
 // models/StockTransfer.js
 const mongoose = require("mongoose");
+const { CURRENCY_CODES } = require('../constants/currencies');
+const tenantCurrencyDefault = require('../plugins/tenantCurrencyDefault');
 const { Schema } = mongoose;
 const { ObjectId } = Schema;
 
@@ -176,7 +178,7 @@ const StockTransferSchema = new Schema(
     currency: {
       type: String,
       default: "NGN",
-      enum: ["NGN", "USD", "EUR", "GBP"],
+      enum: CURRENCY_CODES,
     },
   },
   { timestamps: true, toJSON: { transform(_doc, json) { delete json.profitReceipts; } } }
@@ -189,5 +191,7 @@ StockTransferSchema.index(
 
 StockTransferSchema.index({ tenant: 1, sourceWarehouse: 1, 'receipts.receivedAt': 1 });
 StockTransferSchema.index({ tenant: 1, sourceWarehouse: 1, 'returns.returnedAt': 1 });
+
+StockTransferSchema.plugin(tenantCurrencyDefault);
 
 module.exports = mongoose.model("StockTransfer", StockTransferSchema);

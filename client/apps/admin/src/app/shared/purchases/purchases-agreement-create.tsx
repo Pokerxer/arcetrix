@@ -18,9 +18,11 @@ import { routes } from '@/config/routes';
 import { purchaseAgreementService } from '@/services/purchaseAgreement.service';
 import { vendorService } from '@/services/vendor.service';
 import { posApi } from '@/app/shared/point-of-sale/api';
+import { activeTenantLabel } from '@/app/shared/ecommerce/sub-product/sub-product-list/filtering';
 import type { Vendor } from './types';
 import { CURRENCIES, CURRENCY_SYMBOLS, fmtAmount } from './types';
 import BaseCurrencyEquivalent from './base-currency-equivalent';
+import { getCurrencyCode } from '@/lib/currency';
 
 const INPUT_CLS =
   'w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 placeholder-gray-400 focus:border-[#b20202] focus:outline-none focus:ring-2 focus:ring-[#b20202]/20';
@@ -171,7 +173,7 @@ interface ProductPick {
   sizeName?: string;
 }
 
-function ProductPicker({
+export function ProductPicker({
   value,
   token,
   onSelect,
@@ -201,7 +203,8 @@ function ProductPicker({
         });
         const picks: ProductPick[] = [];
         (res?.products ?? []).forEach((sp: any) => {
-          const name = sp.product?.name ?? sp.name ?? sp.productName ?? '';
+          // Tenant's own listing name first (stale labels ignored), then platform name.
+          const name = activeTenantLabel(sp) || (sp.product?.name ?? sp.name ?? sp.productName ?? '');
           const sizes = sp.sizes ?? [];
           if (sp.sellWithoutSizeVariants || sizes.length === 0) {
             picks.push({
@@ -322,7 +325,7 @@ export default function PurchasesAgreementCreate() {
     'exclusive' | 'non_exclusive'
   >('exclusive');
   const [vendor, setVendor] = useState<Vendor | null>(null);
-  const [currency, setCurrency] = useState('NGN');
+  const [currency, setCurrency] = useState(getCurrencyCode());
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [termsConditions, setTermsConditions] = useState('');

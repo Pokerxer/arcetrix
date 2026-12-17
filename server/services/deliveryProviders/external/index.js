@@ -1,6 +1,7 @@
 'use strict';
 const access = require('../../merchantFulfillment/access'),
-  { bookingDTO, owned } = require('./bookings');
+  { bookingDTO, owned } = require('./bookings'),
+  { hasCredential } = require('./transport');
 async function getOptions(childId, actor) {
   const child = access.assertOwned(
     await require('../../../models/MerchantOrder')
@@ -31,7 +32,8 @@ async function getOptions(childId, actor) {
     ready:
       process.env.MERCHANT_EXTERNAL_CARRIER_ENABLED === 'true' &&
       review?.status === 'reviewed' &&
-      review.validUntil > new Date(),
+      review.validUntil > new Date() &&
+      hasCredential(review.account),
     allocations: allocations.map((a) => ({
       _id: a._id,
       lines: a.lines.map((l) => ({ line: l.line, quantity: l.quantity })),

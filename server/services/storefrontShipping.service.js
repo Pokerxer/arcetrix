@@ -1,5 +1,6 @@
 'use strict';
-const { onlyKeys } = require('./storefrontPricing');
+const { onlyKeys, money } = require('./storefrontPricing');
+const { SHIPPING_CURRENCY, loadShippingRate } = require('./storefrontCurrency');
 const { ValidationError } = require('../utils/errors');
 const { calculateShipping, calculateShippingByDistance, getFreeThreshold } = require('../data/shipping-zones');
 const routing = require('./ors.service');
@@ -25,8 +26,19 @@ function validateShipping(body) {
   if (body.shipping.country && !['NG', 'Nigeria'].includes(body.shipping.country)) throw new ValidationError('Delivery supports Nigeria only');
   return method;
 }
-async function shippingQuote(body, subtotal, tenant = {}) {
-  if (validateShipping(body) === 'pickup') return { fee: 0, zone: 'pickup', method: 'pickup', source: 'pickup', label: 'Collect from store', isFree: true };
+// Delivery zones are priced in NGN. For an order in another currency the zone fee,
+// free-delivery threshold and remaining amount convert into it at the tenant's rate
+// (decided on the NGN equivalent of the subtotal); no rate → the order cannot be quoted.
+async function shippingQuote(body, subtotal, tenant = {}, currency = SHIPPING_CURRENCY) {
+  if (validateShipping(body) === 'pickup') return { fee: 0, zone: 'pickup', method: 'pickup', source: 'pickup', label: 'Collect from store', isFree: true, currency };
+  const rate = await loadShippingRate(tenant, currency);
+  if (!rate) throw new ValidationError(`Delivery cannot be quoted in ${currency}: no ${SHIPPING_CURRENCY} exchange rate is set`);
+  const result = await ngnShipping(body, subtotal / rate, tenant);
+  if (currency === SHIPPING_CURRENCY) return { ...result, currency };
+  return { ...result, currency, fee: money(result.fee * rate), freeThreshold: money(result.freeThreshold * rate),
+    remaining: result.isFree ? 0 : money(result.remaining * rate), rateFromNgn: rate };
+}
+async function ngnShipping(body, subtotal, tenant) {
   const shipping = body.shipping;
   const threshold = getFreeThreshold(shipping.state);
   const metadata = result => ({ ...result, freeThreshold: threshold, remaining: result.isFree ? 0 : Math.max(0, threshold - subtotal) });

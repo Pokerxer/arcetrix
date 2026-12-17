@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { refName, type PricelistRule, type RuleFormValues, type SubProductLite } from '../types';
+import { getCurrencySymbol } from '@/lib/currency';
 
 export const RULE_EMPTY: RuleFormValues = {
   applyTo: 'product',
@@ -132,7 +133,7 @@ function buildPayload(form: RuleFormValues) {
       form.bundleDiscountType === 'no_discount'
         ? 'No discount'
         : form.bundleDiscountType === 'fixed'
-          ? `₦${disc} off`
+          ? `${getCurrencySymbol()}${disc} off`
           : form.bundleDiscountType === 'markup_on_cost'
             ? form.bundleMarkupBase === 'wholesale'
               ? `Wholesale +${disc}% markup`

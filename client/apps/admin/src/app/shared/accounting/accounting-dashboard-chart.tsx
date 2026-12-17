@@ -14,11 +14,12 @@ import {
 import { CustomTooltip } from '@core/components/charts/custom-tooltip';
 import type { MonthlyPoint } from '@/services/accounting.service';
 import { fmtMoney } from './accounting-helpers';
+import { getCurrencySymbol } from '@/lib/currency';
 
 function fmtYAxis(v: number): string {
-  if (Math.abs(v) >= 1_000_000) return `₦${(v / 1_000_000).toFixed(1)}M`;
-  if (Math.abs(v) >= 1_000) return `₦${Math.round(v / 1_000)}K`;
-  return `₦${v}`;
+  if (Math.abs(v) >= 1_000_000) return `${getCurrencySymbol()}${(v / 1_000_000).toFixed(1)}M`;
+  if (Math.abs(v) >= 1_000) return `${getCurrencySymbol()}${Math.round(v / 1_000)}K`;
+  return `${getCurrencySymbol()}${v}`;
 }
 
 /** Revenue vs expenses — ComposedChart in the POS sales-chart style. */

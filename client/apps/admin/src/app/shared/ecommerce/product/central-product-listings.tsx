@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { routes } from '@/config/routes';
 import type { BusinessVariant } from '../business-catalog/business-variant-facts';
+import { displayCurrency, getCurrencyCode } from '@/lib/currency';
 
 export type CentralProductListing = {
   _id: string;
@@ -13,12 +14,12 @@ export type CentralProductListing = {
   isPublished?: boolean;
 };
 
-function formatPrice(value?: number | null, currency = 'NGN') {
+function formatPrice(value?: number | null, currency = getCurrencyCode()) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return 'Not set';
   try {
     return new Intl.NumberFormat('en-NG', {
       style: 'currency',
-      currency,
+      currency: displayCurrency(currency),
     }).format(value);
   } catch {
     return `${currency} ${value.toLocaleString('en-NG')}`;

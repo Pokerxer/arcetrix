@@ -120,7 +120,9 @@ const REF_FIELDS = {
  */
 async function postDocumentEntry({ sourceType, doc, postedBy }) {
   try {
-    if (!doc?._id || !doc.tenant || (doc.currency && doc.currency !== 'NGN')) return null;
+    if (!doc?._id || !doc.tenant) return null;
+    if (!require('../constants/currencies').isBaseCurrency(doc.currency,
+      await require('../plugins/tenantCurrencyDefault').tenantCurrency(doc.tenant))) return null;
     // Purchase commitments are not another payable: the validated bill posts it.
     if (sourceType === 'purchase_order') return null;
     const builder = BUILDERS[sourceType];

@@ -57,6 +57,7 @@ import { taskService } from '@/services/task.service';
 import { pricelistService } from '@/services/pricelist.service';
 import { vendorPricelistService } from '@/services/vendorPricelist.service';
 import type { VendorPricelist } from '@/services/vendorPricelist.service';
+import { SUPPORTED_CURRENCIES, getCurrencyCode, getCurrencySymbol } from '@/lib/currency';
 
 const PAYMENT_TERMS = [
   { value: 'prepaid', label: 'Prepaid' },
@@ -197,7 +198,7 @@ function emptyForm(): FormState {
     purchasePaymentTerms: 'net_30',
     purchasePaymentMethod: '',
     receiptReminder: false,
-    supplierCurrency: 'NGN',
+    supplierCurrency: getCurrencyCode(),
     fiscalPosition: '',
     leadTime: '',
     minOrderQty: '',
@@ -250,7 +251,7 @@ function vendorToForm(v: Vendor): FormState {
     purchasePaymentTerms: v.paymentTerms ?? 'net_30',
     purchasePaymentMethod: '',
     receiptReminder: false,
-    supplierCurrency: 'NGN',
+    supplierCurrency: getCurrencyCode(),
     fiscalPosition: '',
     leadTime: '',
     minOrderQty: '',
@@ -1060,11 +1061,11 @@ export default function PurchasesVendorDetail({ id }: { id: string }) {
               count={
                 invoicedTotal > 0
                   ? invoicedTotal >= 1_000_000
-                    ? `₦${(invoicedTotal / 1_000_000).toFixed(1)}M`
+                    ? `${getCurrencySymbol()}${(invoicedTotal / 1_000_000).toFixed(1)}M`
                     : invoicedTotal >= 1_000
-                      ? `₦${(invoicedTotal / 1_000).toFixed(0)}k`
-                      : `₦${invoicedTotal.toFixed(0)}`
-                  : '₦0'
+                      ? `${getCurrencySymbol()}${(invoicedTotal / 1_000).toFixed(0)}k`
+                      : `${getCurrencySymbol()}${invoicedTotal.toFixed(0)}`
+                  : `${getCurrencySymbol()}0`
               }
               highlight={invoicedTotal > 0}
               href={`/purchases/vendors/${id}/invoiced`}
@@ -1075,11 +1076,11 @@ export default function PurchasesVendorDetail({ id }: { id: string }) {
               count={
                 outstandingTotal > 0
                   ? outstandingTotal >= 1_000_000
-                    ? `₦${(outstandingTotal / 1_000_000).toFixed(1)}M`
+                    ? `${getCurrencySymbol()}${(outstandingTotal / 1_000_000).toFixed(1)}M`
                     : outstandingTotal >= 1_000
-                      ? `₦${(outstandingTotal / 1_000).toFixed(0)}k`
-                      : `₦${outstandingTotal.toFixed(0)}`
-                  : '₦0'
+                      ? `${getCurrencySymbol()}${(outstandingTotal / 1_000).toFixed(0)}k`
+                      : `${getCurrencySymbol()}${outstandingTotal.toFixed(0)}`
+                  : `${getCurrencySymbol()}0`
               }
               highlight={outstandingTotal > 0}
               href={`/purchases/vendors/${id}/outstanding`}
@@ -1478,11 +1479,11 @@ export default function PurchasesVendorDetail({ id }: { id: string }) {
               <div className="bg-white/8 rounded-xl border border-white/10 px-5 py-3.5 text-center backdrop-blur-sm">
                 <p className="text-2xl font-black text-white">
                   {totalSpend >= 1_000_000
-                    ? `₦${(totalSpend / 1_000_000).toFixed(1)}M`
+                    ? `${getCurrencySymbol()}${(totalSpend / 1_000_000).toFixed(1)}M`
                     : totalSpend >= 1_000
-                      ? `₦${(totalSpend / 1_000).toFixed(1)}k`
+                      ? `${getCurrencySymbol()}${(totalSpend / 1_000).toFixed(1)}k`
                       : totalSpend > 0
-                        ? `₦${totalSpend.toFixed(0)}`
+                        ? `${getCurrencySymbol()}${totalSpend.toFixed(0)}`
                         : '—'}
                 </p>
                 <p className="mt-0.5 text-[9px] font-bold uppercase tracking-widest text-white/40">
@@ -2199,12 +2200,11 @@ export default function PurchasesVendorDetail({ id }: { id: string }) {
                             }
                             className={INPUT_CLS}
                           >
-                            <option value="NGN">NGN – Nigerian Naira</option>
-                            <option value="USD">USD – US Dollar</option>
-                            <option value="EUR">EUR – Euro</option>
-                            <option value="GBP">GBP – British Pound</option>
-                            <option value="AED">AED – UAE Dirham</option>
-                            <option value="CNY">CNY – Chinese Yuan</option>
+                            {SUPPORTED_CURRENCIES.map((c) => (
+                              <option key={c.code} value={c.code}>
+                                {c.code} – {c.name}
+                              </option>
+                            ))}
                           </select>
                         ) : (
                           <span className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">
@@ -2684,8 +2684,8 @@ export default function PurchasesVendorDetail({ id }: { id: string }) {
                           </p>
                           <p className="mt-1 text-lg font-bold text-gray-800">
                             {totalSpend > 0
-                              ? `₦ ${totalSpend.toLocaleString()}`
-                              : '₦ 0'}
+                              ? `${getCurrencySymbol()} ${totalSpend.toLocaleString()}`
+                              : `${getCurrencySymbol()} 0`}
                           </p>
                         </div>
                         <div className="rounded-lg bg-gray-50 p-3 text-center">
@@ -2731,7 +2731,7 @@ export default function PurchasesVendorDetail({ id }: { id: string }) {
                               />
                             ) : (
                               <p className="text-sm font-semibold text-gray-800">
-                                ₦{' '}
+                                {getCurrencySymbol()}{' '}
                                 {form.creditLimitAmount
                                   ? Number(
                                       form.creditLimitAmount
@@ -3243,7 +3243,7 @@ export default function PurchasesVendorDetail({ id }: { id: string }) {
                       </span>
                       <div className="shrink-0 text-right">
                         <p className="text-sm font-semibold text-gray-800">
-                          {po.currency ?? 'NGN'}{' '}
+                          {po.currency ?? getCurrencyCode()}{' '}
                           {Number(total).toLocaleString()}
                         </p>
                       </div>
@@ -3348,12 +3348,12 @@ export default function PurchasesVendorDetail({ id }: { id: string }) {
                       </span>
                       <div className="shrink-0 text-right">
                         <p className="text-sm font-semibold text-gray-800">
-                          {bill.currency ?? 'NGN'}{' '}
+                          {bill.currency ?? getCurrencyCode()}{' '}
                           {Number(bill.totalAmount ?? 0).toLocaleString()}
                         </p>
                         {bill.amountDue > 0 && bill.status !== 'paid' && (
                           <p className="text-xs text-red-500">
-                            {bill.currency ?? 'NGN'}{' '}
+                            {bill.currency ?? getCurrencyCode()}{' '}
                             {Number(bill.amountDue).toLocaleString()} due
                           </p>
                         )}

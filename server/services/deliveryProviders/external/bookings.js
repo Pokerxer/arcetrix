@@ -153,6 +153,14 @@ async function bookCarrier(childId, input, actor) {
       if (q.expiresAt <= new Date()) throw new ConflictError('Carrier quote expired');
       const loaded = await load(childId, q.allocationId, actor, session),
         review = await current(loaded.child, session);
+      if (
+        q.scopeHash !== loaded.scopeHash ||
+        q.review !== review._id ||
+        q.account !== review.account
+      )
+        throw new ConflictError('Original carrier quote scope changed');
+      // Check local configuration before reserving funds for the provider call.
+      transport.secret(q.account);
       const origin = await require('../../../models/Warehouse').updateOne(
         { _id: loaded.child.location, tenant: loaded.child.tenant, isActive: true },
         { $inc: { __v: 1 } },
@@ -160,12 +168,6 @@ async function bookCarrier(childId, input, actor) {
       );
       if (origin.matchedCount !== 1)
         throw new ConflictError('Original carrier origin changed during booking');
-      if (
-        q.scopeHash !== loaded.scopeHash ||
-        q.review !== review._id ||
-        q.account !== review.account
-      )
-        throw new ConflictError('Original carrier quote scope changed');
       const childGuard = await require('../../../models/MerchantOrder').updateOne(
         { _id: childId, tenant: loaded.child.tenant, version: loaded.child.version },
         { $inc: { __v: 1 } },

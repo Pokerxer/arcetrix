@@ -149,3 +149,66 @@ test('topProducts degrade to an empty slug when the product doc is unmatched', a
   assert.equal(data.topProducts[0].productSlug, '');
 });
 
+
+// ─── /dashboard keeps money in one currency ──────────────────────────────────
+//
+// Website orders are charged in each listing's own currency (2026-12-09), so a
+// USD order must never be added into NGN revenue. Money sums keep to the report
+// currency (NGN, legacy rows without a currency count as NGN); other currencies
+// come back per currency in `otherCurrencies`.
+
+function runDashboardCapturing(t, otherRows, recentRows = []) {
+  const Order = require('../models/Order');
+  const SubProduct = require('../models/SubProduct');
+  const Tenant = require('../models/Tenant');
+  const pipelines = [];
+  t.mock.method(Order, 'aggregate', (pipeline) => {
+    pipelines.push(pipeline);
+    const match = pipeline[0] && pipeline[0].$match;
+    if (match && match.currency && match.currency.$nin) return Promise.resolve(otherRows);
+    return Promise.resolve([]);
+  });
+  t.mock.method(Order, 'countDocuments', () => Promise.resolve(0));
+  const query = (rows) => {
+    const q = { sort: () => q, limit: () => q, select: () => q, populate: () => q, lean: () => Promise.resolve(rows) };
+    return q;
+  };
+  t.mock.method(Order, 'find', () => query(recentRows));
+  t.mock.method(SubProduct, 'countDocuments', () => Promise.resolve(0));
+  t.mock.method(Tenant, 'find', () => ({ select() { return { lean: () => Promise.resolve([]) }; } }));
+  let payload;
+  const res = { json(obj) { payload = obj; }, status() { return this; } };
+  return Promise.resolve(getDashboardHandler()(
+    { user: { role: 'super_admin' }, query: {} }, res, () => {},
+  )).then(() => ({ data: payload.data, pipelines }));
+}
+
+const sumsMoney = (pipeline) => JSON.stringify(pipeline).match(/"\$sum":"\$(totalAmount|items\.(itemSubtotal|tenantRevenueShare|platformCommission))"/);
+
+test('every dashboard money sum is limited to the report currency', async (t) => {
+  const { data, pipelines } = await runDashboardCapturing(t, []);
+  assert.equal(data.reportCurrency, 'NGN');
+  const moneyPipelines = pipelines.filter((p) => sumsMoney(p) && !p[0].$match.currency.$nin);
+  assert.ok(moneyPipelines.length >= 10, 'the revenue and profit aggregations were checked');
+  for (const p of moneyPipelines) {
+    assert.deepEqual(p[0].$match.currency, { $in: ['NGN', null] }, JSON.stringify(p[0].$match));
+  }
+});
+
+test('other currencies are reported per currency, not added to NGN', async (t) => {
+  const { data, pipelines } = await runDashboardCapturing(t, [{ _id: 'USD', orders: 2, revenue: 3210 }]);
+  const other = pipelines.find((p) => p[0].$match.currency && p[0].$match.currency.$nin);
+  assert.deepEqual(other[0].$match.currency, { $nin: ['NGN', null] });
+  assert.deepEqual(other[1].$group._id, '$currency');
+  assert.deepEqual(data.otherCurrencies, [{ currency: 'USD', orders: 2, revenue: 3210 }]);
+  assert.equal(data.statCards.period.revenue, 0, 'USD revenue is not in the NGN card');
+});
+
+test('recent orders carry their own currency', async (t) => {
+  const recent = [
+    { _id: 'o1', orderNumber: 'A1', totalAmount: 1610, currency: 'USD', items: [] },
+    { _id: 'o2', orderNumber: 'A2', totalAmount: 5000, items: [] },
+  ];
+  const { data } = await runDashboardCapturing(t, [], recent);
+  assert.deepEqual(data.recentOrders.map((o) => o.currency), ['USD', 'NGN']);
+});

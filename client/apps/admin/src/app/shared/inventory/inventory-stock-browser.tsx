@@ -17,7 +17,6 @@ import {
   PiCaretUp,
   PiCheckSquare,
   PiCube,
-  PiCurrencyNgn,
   PiDownloadSimple,
   PiMagnifyingGlass,
   PiPrinter,
@@ -83,6 +82,7 @@ import {
   type SortDir,
   type StatusKey,
 } from './inventory-stock-search';
+import CurrencyGlyph from '@/components/currency-glyph';
 
 // ── Modes / presets ───────────────────────────────────────────────────────────
 
@@ -1250,14 +1250,14 @@ export default function InventoryStockBrowser({
           {
             label: 'Stock Value',
             value: fmtNgn(stats.value),
-            icon: <PiCurrencyNgn className="h-4 w-4" />,
+            icon: <CurrencyGlyph className="h-4 w-4" />,
             color: 'text-[#b20202]',
             sub: 'at cost basis',
           },
           {
             label: 'Retail Value',
             value: fmtNgn(stats.retail),
-            icon: <PiCurrencyNgn className="h-4 w-4" />,
+            icon: <CurrencyGlyph className="h-4 w-4" />,
             color: 'text-purple-600',
             sub: `${fmtNgn(stats.profit)} potential profit`,
           },

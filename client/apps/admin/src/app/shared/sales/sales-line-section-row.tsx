@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { PiTrash } from 'react-icons/pi';
 import { fmtCur } from '../purchases/purchases-analytics-helpers';
 import type { PricedLine } from './sales-line-table';
+import { getCurrencyCode } from '@/lib/currency';
 
 const TITLE_CLS =
   'w-full border-0 border-b border-transparent bg-transparent px-1 py-1 text-sm font-bold text-gray-900 placeholder-gray-400 focus:border-brand focus:outline-none focus:ring-0';
@@ -29,7 +30,7 @@ export interface SalesLineSectionRowProps {
 export default function SalesLineSectionRow({
   line,
   subtotal,
-  currency = 'NGN',
+  currency = getCurrencyCode(),
   onUpdate,
   onRemove,
   dragHandle,

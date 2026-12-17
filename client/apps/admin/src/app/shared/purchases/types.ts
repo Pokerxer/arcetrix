@@ -1,4 +1,5 @@
 import type { POWarehouseRef, PurchaseCreator } from '@/services/purchaseOrder.service';
+import { SUPPORTED_CURRENCY_CODES, getCurrencyCode, symbolFor } from '@/lib/currency';
 
 export type { POWarehouseRef };
 
@@ -379,21 +380,20 @@ export const UOMS = [
 // model (models/ExchangeRate.js).
 export type { ExchangeRate } from '@/services/exchangeRate.service';
 
-// Must stay in sync with the currency enums on the server
-// (models/ExchangeRate.js, models/PurchaseOrder.js, models/VendorBill.js).
-export const CURRENCIES = ['NGN', 'USD', 'EUR', 'GBP'] as const;
-export type Currency = (typeof CURRENCIES)[number];
-export const BASE_CURRENCY: Currency = 'NGN';
-export const CURRENCY_SYMBOLS: Record<string, string> = {
-  NGN: '₦',
-  USD: '$',
-  EUR: '€',
-  GBP: '£',
-};
+// The supported list lives in lib/currency.ts (mirror of the server's
+// constants/currencies.js). The tenant's currency is the base: there is no
+// fixed getCurrencyCode() any more — use getCurrencyCode()/isBaseCurrency().
+export const CURRENCIES: readonly string[] = SUPPORTED_CURRENCY_CODES;
+export type Currency = string;
+/** Lookup kept for existing call sites; resolves through the tenant currency. */
+export const CURRENCY_SYMBOLS: Record<string, string> = new Proxy(
+  {},
+  { get: (_t, key) => (typeof key === 'string' ? symbolFor(key) : undefined) }
+);
 
 export function fmtPrice(
   n: number | undefined | null,
-  currency = 'NGN'
+  currency = getCurrencyCode()
 ): string {
   const safe = typeof n === 'number' && !Number.isNaN(n) ? n : 0;
   const symbol = CURRENCY_SYMBOLS[currency] ?? currency;

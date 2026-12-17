@@ -31,6 +31,7 @@ import {
   PLBreakdownChart,
   TBTypeMixChart,
 } from './report-charts';
+import { getCurrencyCode } from '@/lib/currency';
 
 type Tab = 'trial-balance' | 'profit-loss' | 'balance-sheet' | 'general-ledger';
 
@@ -190,13 +191,13 @@ export default function ReportsView({
   const windowLabel = dateWindowLabel(captionFrom, captionTo);
   const subtitle =
     tab === 'trial-balance'
-      ? `Period ${periodLabel(captionPeriod)} · NGN`
+      ? `Period ${periodLabel(captionPeriod)} · ${getCurrencyCode()}`
       : tab === 'balance-sheet'
         ? `As of ${
             asLocalDate(captionTo)?.toLocaleDateString() ??
             new Date().toLocaleDateString()
-          } · NGN`
-        : `${windowLabel} · NGN`;
+          } · ${getCurrencyCode()}`
+        : `${windowLabel} · ${getCurrencyCode()}`;
 
   // True when the inputs have moved on from what produced the visible figures.
   const captionStale =

@@ -6,11 +6,12 @@ export function rememberInvitation(storage: SessionStorage) {
   try { storage?.setItem(INVITATION_KEY, '1'); } catch { /* Storage can be blocked. */ }
 }
 
-export function scheduleInvitation(storage: SessionStorage, show: () => void) {
+export function scheduleInvitation(storage: SessionStorage, show: () => void, canShow = () => true) {
   try {
     if (storage?.getItem(INVITATION_KEY) === '1') return () => {};
   } catch { /* The launcher still works without persistence. */ }
   const timer = setTimeout(() => {
+    if (!canShow()) return;
     rememberInvitation(storage);
     show();
   }, INVITATION_DELAY_MS);

@@ -7,6 +7,7 @@ import {
   tallyGroups,
   type GroupTallies,
 } from './sales-overview-helpers';
+import { getCurrencyCode } from '@/lib/currency';
 
 interface OverviewData {
   orderTallies: GroupTallies;
@@ -45,7 +46,7 @@ export function useSalesOverview(token: string) {
     setState({ token, data: null, loading: true, error: null });
     try {
       const range = monthToDateRange();
-      const grouped = { currency: 'NGN', page: 1, limit: 1 };
+      const grouped = { currency: getCurrencyCode(), page: 1, limit: 1 };
       const [
         ordersAll,
         ordersMonth,
@@ -94,7 +95,7 @@ export function useSalesOverview(token: string) {
             recentQuotes.data ?? [],
             8
           ),
-          currency: 'NGN',
+          currency: getCurrencyCode(),
           truncated: [ordersAll, ordersMonth, payments, quotes].some(
             (r) => r.truncated === true
           ),

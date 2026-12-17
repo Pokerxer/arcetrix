@@ -38,6 +38,7 @@ import {
   PlanningRoleFields,
   ApproverFields,
 } from './employee-org-fields';
+import { getCurrencySymbol } from '@/lib/currency';
 
 // ── metadata (shared by the list, the drawer and the detail page) ─────────────
 
@@ -1475,7 +1476,7 @@ export default function EmployeeProfileForm({
           span2
         />
         <PText
-          label="Hourly Cost (₦)"
+          label={`Hourly Cost (${getCurrencySymbol()})`}
           path="appSettings.hourlyCost"
           profile={profile}
           setP={setP}

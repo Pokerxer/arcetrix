@@ -259,3 +259,11 @@ search snippet, social preview and Home → DrinksHarbour Business breadcrumbs.
 `/bulk-drinks` links to Business for itemised quotes and keeps the case-buying
 guide. Private registration, dashboard and request URLs remain excluded from
 the sitemap and use the private layout's noindex directives.
+
+Platform staff triage `/business-operations/requests` through counted stage
+shortcuts, request/product/business search, and optional exact status or
+recurring-supply filters. The list adapts to narrow screens with status and
+delivery visible beside the request, and grid view uses the same records.
+The detail return link restores validated queue filters and page. Keep the
+existing `GET /api/business/admin/requests` scope and stage semantics when
+changing the queue.

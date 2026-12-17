@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useBusinessAction, useBusinessResource } from './business-api';
 import type { MembershipTier } from './records';
 import { buttonClass, Feedback, Field, Heading, inputClass, panel, primary } from './ui';
+import { getCurrencySymbol } from '@/lib/currency';
 
 export default function MembershipSettings() {
   const [adding, setAdding] = useState(false);
@@ -60,7 +61,7 @@ function MembershipForm({ tier, call, reload, close, codes = [] }: {
     <Field label="Display name"><input name="name" className={inputClass} defaultValue={tier.name} required maxLength={100} /></Field>
     <Field label="Eligibility"><textarea name="eligibility" className={inputClass} defaultValue={tier.eligibility} maxLength={1000} /></Field>
     <Field label="Benefits, one per line"><textarea name="benefits" className={inputClass} defaultValue={tier.benefits?.join('\n')} rows={4} /></Field>
-    <Field label="Minimum completed spend (₦)"><input name="minimumCompletedSpend" className={inputClass} type="number" min="0" step="0.01" defaultValue={tier.minimumCompletedSpend ?? ''} /></Field>
+    <Field label={`Minimum completed spend (${getCurrencySymbol()})`}><input name="minimumCompletedSpend" className={inputClass} type="number" min="0" step="0.01" defaultValue={tier.minimumCompletedSpend ?? ''} /></Field>
     <div className="grid grid-cols-2 gap-3">
       <Field label="Review period (days)"><input name="reviewPeriodDays" className={inputClass} type="number" min="1" defaultValue={tier.reviewPeriodDays ?? ''} /></Field>
       <Field label="Expiry (days)"><input name="expiryDays" className={inputClass} type="number" min="1" defaultValue={tier.expiryDays ?? ''} /></Field>

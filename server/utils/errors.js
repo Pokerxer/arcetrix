@@ -27,6 +27,13 @@ class ValidationError extends AppError {
   }
 }
 
+class CheckoutDeliveryQuoteError extends ValidationError {
+  constructor(message = 'Delivery fee could not be verified. Please refresh your delivery quote and try again.') {
+    super(message);
+    this.code = 'CHECKOUT_DELIVERY_QUOTE_CHANGED';
+  }
+}
+
 class NotFoundError extends AppError {
   constructor(message) {
     super(message, 404);
@@ -60,6 +67,7 @@ class UnauthorizedError extends AppError {
 module.exports = {
   AppError,
   ValidationError,
+  CheckoutDeliveryQuoteError,
   NotFoundError,
   ForbiddenError,
   ConflictError,

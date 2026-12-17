@@ -1,6 +1,7 @@
 // client/apps/admin/src/app/shared/sales/product-line-search.tsx
 'use client';
 
+import { activeTenantLabel } from '@/app/shared/ecommerce/sub-product/sub-product-list/filtering';
 import { sizeVariantLabel } from '@/utils/size-variant-label';
 import { EDITOR_MENU, SUGGESTION_ROW } from './sales-dropdown-styles';
 
@@ -63,7 +64,8 @@ function mapProducts(raw: any[]): ProductOption[] {
   return raw.map((sp: any) => ({
     _id: sp._id,
     productId: sp.product?._id ?? sp.product,
-    name: sp.product?.name ?? sp.name ?? '',
+    // Tenant's own listing name wins (utils/tenantLabel, 2026-12-14).
+    name: activeTenantLabel(sp) || (sp.product?.name ?? sp.name ?? ''),
     sku: sp.sku ?? '',
     sellingPrice: sp.baseSellingPrice ?? 0,
     baseSellingPrice: sp.baseSellingPrice ?? 0,
@@ -161,7 +163,7 @@ export default function ProductLineSearch({
             smart.map((item: any) => ({
               _id: item._id,
               productId: item.product?._id ?? item.productId,
-              name: item.product?.name ?? item.name ?? '',
+              name: activeTenantLabel(item) || (item.product?.name ?? item.name ?? ''),
               sku: item.sku ?? '',
               sellingPrice: item.baseSellingPrice ?? 0,
               baseSellingPrice: item.baseSellingPrice ?? 0,

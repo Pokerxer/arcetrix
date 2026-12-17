@@ -55,15 +55,17 @@
 .page .primary:hover { background: #780101; }
 .page .secondary { border-color: var(--core-line); color: var(--core-ink); }
 .page .secondary:hover { background: var(--core-paper); }
-.primaryInverse { background: white; color: #7e0101; }
-.primaryInverse:hover { background: #fee2e2; }
-.secondaryGhost { color: var(--fg); border-color: var(--line); }
-.secondaryGhost:hover { background: rgba(255, 255, 255, .13); }
+/* Prefixed with .page so they outrank `.page .primary/.secondary` above (on the band
+   the plain red/ink variants were red-on-red). */
+.page .primaryInverse { background: var(--core-red); color: #fff; }
+.page .primaryInverse:hover { background: #780101; }
+.page .secondaryGhost { color: var(--fg); border-color: var(--line); }
+.page .secondaryGhost:hover { background: rgba(31, 26, 26, .05); }
 
 /* ---- Screenshot frame ---- */
 
 .screen { min-width: 0; margin: 0; border: 1px solid var(--core-line); border-radius: var(--core-radius); background: white; overflow: hidden; box-shadow: 0 14px 35px -25px #281d1d80; }
-.hero .screen { border-color: #ffffff80; box-shadow: 0 24px 50px -20px #270000a8; }
+.hero .screen { border-color: var(--line); box-shadow: 0 24px 50px -24px rgba(28, 23, 23, .4); }
 .screen > div { display: flex; align-items: center; min-height: 2rem; padding: .25rem .85rem; gap: .35rem; color: var(--core-muted); font-size: .75rem; font-weight: 700; background: var(--core-paper); border-bottom: 1px solid var(--core-line); }
 .screen > div span { width: .37rem; height: .37rem; border-radius: 50%; background: #d4a5a5; }
 .screen > div span:last-of-type { margin-right: .4rem; }

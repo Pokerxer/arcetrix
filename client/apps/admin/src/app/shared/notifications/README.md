@@ -16,6 +16,9 @@ Opening marks a notice read via the existing hook. Its details resolve from
 loaded data and remain open when it leaves an Unread filter. Explicit filter
 changes close the panel; actual row removal/identity changes clear it. Distinct
 single reads may overlap; duplicate and bulk guards remain hook responsibilities.
+The header bell (layouts/notification-dropdown.tsx) shows the latest 8 via
+useNotifications. Following a notice's action link there closes the bell and
+marks that notice read (NotificationList `onAction`).
 Server/client safe-action allowlists must agree and reject external redirects,
 tenant pivots and unknown query parameters.
 

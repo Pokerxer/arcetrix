@@ -8,15 +8,17 @@ import toast from 'react-hot-toast';
 import {
   PiHandshake, PiStorefront, PiMagnifyingGlass, PiX,
   PiPlus, PiCheck, PiSpinner, PiCaretDown, PiCaretUp,
-  PiCurrencyNgn, PiPackage, PiTruck, PiTimer,
+  PiPackage, PiTruck, PiTimer,
   PiPhone, PiEnvelope, PiGlobe, PiMapPin,
   PiStar, PiStarFill, PiWarningCircle, PiTrendUp, PiTrendDown,
   PiNote, PiBuildings, PiPencil, PiArrowRight, PiTag,
   PiListBullets, PiArrowSquareOut,
 } from 'react-icons/pi';
+import CurrencyGlyph from '@/components/currency-glyph';
 import { vendorService, type Vendor } from '@/services/vendor.service';
 import { vendorPricelistService } from '@/services/vendorPricelist.service';
 import VendorSearch from './VendorSearch';
+import { getCurrencyCode, getCurrencySymbol } from '@/lib/currency';
 
 // ── Shared primitives ─────────────────────────────────────────────────────────
 
@@ -183,19 +185,19 @@ function CostBreakdown({
         {supplierPrice > 0 && (
           <Row
             label="Supplier price"
-            value={`${symbol}${supplierPrice.toLocaleString('en-NG', { minimumFractionDigits: 2 })}`}
+            value={`${symbol}${supplierPrice.toLocaleString('en-US', { minimumFractionDigits: 2 })}`}
           />
         )}
         {shippingCost > 0 && (
           <Row
             label="+ Est. shipping"
-            value={`${symbol}${shippingCost.toLocaleString('en-NG', { minimumFractionDigits: 2 })}`}
+            value={`${symbol}${shippingCost.toLocaleString('en-US', { minimumFractionDigits: 2 })}`}
           />
         )}
         {shippingCost > 0 && supplierPrice > 0 && (
           <Row
             label="= Landed cost"
-            value={`${symbol}${landed.toLocaleString('en-NG', { minimumFractionDigits: 2 })}`}
+            value={`${symbol}${landed.toLocaleString('en-US', { minimumFractionDigits: 2 })}`}
             highlight
           />
         )}
@@ -204,7 +206,7 @@ function CostBreakdown({
             <span className="text-xs text-gray-500">Your cost price</span>
             <div className="flex items-center">
               <span className="text-sm tabular-nums text-gray-800">
-                {symbol}{costPrice.toLocaleString('en-NG', { minimumFractionDigits: 2 })}
+                {symbol}{costPrice.toLocaleString('en-US', { minimumFractionDigits: 2 })}
               </span>
               <Pct value={costOverLanded} />
             </div>
@@ -215,7 +217,7 @@ function CostBreakdown({
             <span className="text-xs font-bold text-gray-900">Selling price</span>
             <div className="flex items-center">
               <span className="text-sm font-bold tabular-nums text-gray-900">
-                {symbol}{sellingPrice.toLocaleString('en-NG', { minimumFractionDigits: 2 })}
+                {symbol}{sellingPrice.toLocaleString('en-US', { minimumFractionDigits: 2 })}
               </span>
               <Pct value={grossMargin} />
             </div>
@@ -335,7 +337,7 @@ function VendorPricelists({
               </div>
               <div className="flex items-center gap-3 shrink-0">
                 <span className="text-sm font-bold tabular-nums text-gray-900">
-                  {currencySymbol}{Number(e.unitPrice).toLocaleString('en-NG', { minimumFractionDigits: 2 })}
+                  {currencySymbol}{Number(e.unitPrice).toLocaleString('en-US', { minimumFractionDigits: 2 })}
                 </span>
                 <button
                   type="button"
@@ -608,9 +610,9 @@ export default function SubProductVendor() {
   const shippingCost     = Number(watch('subProductData.estimatedShippingCost')) || 0;
   const costPrice        = Number(watch('subProductData.costPrice'))         || 0;
   const baseSellingPrice = Number(watch('subProductData.baseSellingPrice'))  || 0;
-  const currency         = watch('subProductData.currency')            || 'NGN';
+  const currency         = watch('subProductData.currency')            || getCurrencyCode();
 
-  const currencySymbol = { USD: '$', EUR: '€', GBP: '£', ZAR: 'R', KES: 'KSh', GHS: '₵' }[currency] ?? '₦';
+  const currencySymbol = { USD: '$', EUR: '€', GBP: '£', ZAR: 'R', KES: 'KSh', GHS: '₵' }[currency] ?? getCurrencySymbol();
 
   // Vendor resolution
   const [selectedVendor, setSelectedVendor] = useState<Vendor | null>(null);
@@ -780,7 +782,7 @@ export default function SubProductVendor() {
           <Field>
             <Label>Supplier Price ({currencySymbol})</Label>
             <TextInput
-              icon={<PiCurrencyNgn className="h-4 w-4" />}
+              icon={<CurrencyGlyph className="h-4 w-4" />}
               type="number" step="0.01" min="0"
               placeholder="0.00"
               {...register('subProductData.supplierPrice', { valueAsNumber: true })}

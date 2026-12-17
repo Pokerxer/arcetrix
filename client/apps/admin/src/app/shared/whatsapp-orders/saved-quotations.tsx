@@ -6,8 +6,9 @@ import { routes } from '@/config/routes';
 import { whatsappOrderService, type WhatsAppQuotation } from '@/services/whatsapp-order.service';
 import QuotationPaymentLink from './quotation-payment-link';
 import { printWhatsappQuotation } from '@/utils/print/whatsapp-order-print';
+import { getCurrencyCode, getCurrencyLocale } from '@/lib/currency-ngn';
 
-const currency = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' });
+const currency = new Intl.NumberFormat(getCurrencyLocale(), { style: 'currency', currency: getCurrencyCode() });
 
 export default function SavedQuotations({ token }: { token: string }) {
   const [page, setPage] = useState(1);

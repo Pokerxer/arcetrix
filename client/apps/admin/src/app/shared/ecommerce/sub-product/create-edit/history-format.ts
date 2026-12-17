@@ -1,5 +1,6 @@
+import { getCurrencySymbol } from '@/lib/currency';
 export const fmt = (n: number) =>
-  `₦${Number(n || 0).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  `${getCurrencySymbol()}${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const fmtDate = (iso: string) =>
   iso
     ? new Date(iso).toLocaleDateString('en-GB', {

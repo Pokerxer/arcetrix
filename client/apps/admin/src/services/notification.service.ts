@@ -4,7 +4,11 @@ export type NotificationCategory =
   | 'performance'
   | 'suggestions'
   | 'products'
-  | 'expiry';
+  | 'expiry'
+  // platform admins (super_admin/admin without a business)
+  | 'approvals'
+  | 'newTenants'
+  | 'system';
 export interface TenantNotice {
   _id: string;
   type: string;
@@ -87,7 +91,9 @@ export async function notificationRequest<T = NotificationPage>(
       ? !isNotificationPage(data)
       : path.split('?')[0] === '/read-all'
         ? !record(data) || typeof data.modifiedCount !== 'number'
-        : !record(data) || data.isRead !== true
+        : path.endsWith('/unread')
+          ? !record(data) || data.isRead !== false
+          : !record(data) || data.isRead !== true
   )
     throw new Error('Invalid notification response. Please retry.');
   return data as T;

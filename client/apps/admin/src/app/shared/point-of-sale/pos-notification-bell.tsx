@@ -8,6 +8,7 @@ import {
   usePOSNotifications,
 } from '@/app/shared/point-of-sale/store';
 import { POSNotification } from '@/app/shared/point-of-sale/types';
+import { getCurrencySymbol } from '@/lib/currency';
 
 const POLL_INTERVAL_MS = 30_000;
 
@@ -17,7 +18,7 @@ function formatTime(iso: string) {
 }
 
 function formatAmount(n: number) {
-  return `₦${n.toLocaleString('en-NG', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+  return `${getCurrencySymbol()}${n.toLocaleString('en-NG', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 }
 
 export default function POSNotificationBell() {

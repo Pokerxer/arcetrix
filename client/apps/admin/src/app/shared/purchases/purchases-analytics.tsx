@@ -31,7 +31,7 @@ import {
 } from '@/services/purchaseOrder.service';
 import { buildPurchaseSummary } from './purchase-analytics-summary';
 import { useExchangeRates } from '@/hooks/use-exchange-rates';
-import { BASE_CURRENCY } from './types';
+
 import { posApi } from '@/app/shared/point-of-sale/api';
 import {
   SAVED_KEY,
@@ -77,6 +77,7 @@ import PurchaseSummary from '../warehouses/warehouse-location-analysis/purchase-
 import { lineUntaxed, lineTax, itemName, itemSubProductKey } from './purchases-analytics-helpers';
 import { AnalyticsHeader } from './purchases-analytics-header';
 import { AnalyticsFilterPanel } from './purchases-analytics-filter-panel';
+import { getCurrencyCode, getCurrencySymbol, isBaseCurrency } from '@/lib/currency';
 
 const SORT_FIELD_LABELS: {
   field: SortField;
@@ -244,8 +245,8 @@ export default function PurchasesAnalytics() {
   // Convert any PO currency to the NGN base using live/manual exchange rates
   const toBase = useCallback(
     (amount: number, currency: string): number => {
-      if (!currency || currency === BASE_CURRENCY) return amount;
-      const rate = getRate(currency, BASE_CURRENCY);
+      if (!currency || isBaseCurrency(currency)) return amount;
+      const rate = getRate(currency, getCurrencyCode());
       return rate ? amount * rate : amount;
     },
     [getRate]
@@ -315,7 +316,7 @@ export default function PurchasesAnalytics() {
               a + lineUntaxed(i) + lineTax(i),
             0
           ),
-          o.currency || BASE_CURRENCY
+          o.currency || getCurrencyCode()
         ),
       0
     );
@@ -519,7 +520,7 @@ export default function PurchasesAnalytics() {
   const totalOrders = filtered.length;
 
   const hasForeign = filtered.some(
-    (o) => o.currency && o.currency !== BASE_CURRENCY
+    (o) => o.currency && !isBaseCurrency(o.currency)
   );
 
   function openDrill(
@@ -936,7 +937,7 @@ export default function PurchasesAnalytics() {
       {hasForeign && (
         <p className="mb-3 flex items-center gap-1.5 text-[11px] text-gray-400">
           <PiClock className="h-3 w-3" />
-          Foreign-currency orders are converted to ₦ using current exchange
+          Foreign-currency orders are converted to {getCurrencySymbol()} using current exchange
           rates.
         </p>
       )}

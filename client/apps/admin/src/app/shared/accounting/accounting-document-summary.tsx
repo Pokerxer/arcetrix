@@ -1,5 +1,6 @@
 import type { ArApSummary, PaymentSide } from '@/services/arAp.service';
 import { fmtMoney } from './accounting-helpers';
+import { getCurrencyCode } from '@/lib/currency';
 
 const buckets = [
   ['current', 'Not due / up to 15 days'],
@@ -135,7 +136,7 @@ export default function AccountingDocumentSummary({
             {ar
               ? 'Posted invoice balances only · includes customer accounts'
               : 'All open bill balances'}{' '}
-            · NGN
+            · {getCurrencyCode()}
           </span>
         </div>
         <div className="grid grid-cols-2 gap-x-6 gap-y-3 px-5 py-4 sm:grid-cols-5">

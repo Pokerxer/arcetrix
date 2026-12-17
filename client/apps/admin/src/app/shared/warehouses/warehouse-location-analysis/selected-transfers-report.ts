@@ -2,6 +2,7 @@ import { computeTransferTotals } from '@/app/shared/purchases/transfer-money';
 import { flatRowSizeLabel } from '@/utils/size-variant-label';
 import type { StockTransfer } from '@/services/stockTransfer.service';
 import type { DocumentModel } from '@/utils/print/doc-model';
+import { getCurrencyCode } from '@/lib/currency';
 
 const amount = (value: number) =>
   value.toLocaleString('en-GB', {
@@ -53,7 +54,7 @@ export function buildSelectedTransfersReport(
       throw new Error(
         `Transfer ${doc.transferNumber} does not belong to this warehouse.`
       );
-    const currency = doc.currency || 'NGN';
+    const currency = doc.currency || getCurrencyCode();
     const totals = currencies.get(currency) || {
       quantity: 0,
       value: 0,

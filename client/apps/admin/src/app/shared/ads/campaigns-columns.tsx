@@ -13,6 +13,7 @@ import { createColumnHelper } from '@tanstack/react-table';
 import { ActionIcon, Text, Tooltip } from 'rizzui';
 import { PiPauseBold, PiPackage, PiPlayBold, PiTrashBold } from 'react-icons/pi';
 import type { AdCampaignRow, AdSurface } from '@/services/ads.service';
+import { getCurrencySymbol } from '@/lib/currency-ngn';
 
 export type CampaignRow = AdCampaignRow;
 
@@ -99,7 +100,7 @@ function SpendCell({ row }: { row: CampaignRow }) {
   return (
     <div className="min-w-[140px]">
       <Text className="text-sm text-gray-700">
-        ₦{spent.toLocaleString('en-NG')} of ₦{budget.toLocaleString('en-NG')} today
+        {getCurrencySymbol()}{spent.toLocaleString('en-NG')} of {getCurrencySymbol()}{budget.toLocaleString('en-NG')} today
       </Text>
       <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-gray-100">
         <div

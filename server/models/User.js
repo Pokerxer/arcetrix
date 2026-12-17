@@ -212,6 +212,18 @@ const userSchema = new Schema(
       index: true,
     },
 
+    // ── Security: instant access-token revocation ────────────────────────────
+    // Every access token carries `tv` (this value at issue time). `protect`
+    // rejects a token whose `tv` differs. Tokens issued before this field
+    // existed carry no `tv` and stay valid only while this is still 0, so a
+    // deploy logs nobody out. Bumped by accountSecurity.bumpTokenVersion on
+    // logout, password change, MFA on/off and "sign out other sessions".
+    tokenVersion: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
     // ── Security: account lockout (brute-force protection) ───────────────────
     failedLoginAttempts: {
       type: Number,
@@ -251,6 +263,12 @@ const userSchema = new Schema(
       type: String,
       select: false,
     }],
+    // Last TOTP time step accepted (services/mfa.service.js claimTotpStep):
+    // a code from this step or earlier is refused, so codes cannot be replayed.
+    mfaLastUsedStep: {
+      type: Number,
+      select: false,
+    },
     mfaEnabledAt: Date,
 
     // ── Soft-delete tracking ──────────────────────────────────────────────────
@@ -349,6 +367,27 @@ const userSchema = new Schema(
         min: { type: Number, default: 0 },
         max: { type: Number },
       },
+    },
+
+    // Per-category notification switches set by the user (PATCH
+    // /api/users/preferences). Absent = on. Only the in-app inbox exists for
+    // these categories; delivery honours `inApp: false` in
+    // tenantNotificationDelivery + notification.service product decisions.
+    // Keys mirror CATEGORIES in services/tenantNotificationRecipients.js.
+    // `email` exists only for stock + expiry (opt-in, absent = off): one
+    // digest email per scheduled run, verified + active users only
+    // (tenantNotificationDelivery). approvals/newTenants/system are the
+    // platform-admin categories (super_admin/admin without a tenant); urgent
+    // notices ignore their switch.
+    notificationPreferences: {
+      stock: { inApp: { type: Boolean }, email: { type: Boolean } },
+      performance: { inApp: { type: Boolean } },
+      suggestions: { inApp: { type: Boolean } },
+      products: { inApp: { type: Boolean } },
+      expiry: { inApp: { type: Boolean }, email: { type: Boolean } },
+      approvals: { inApp: { type: Boolean } },
+      newTenants: { inApp: { type: Boolean } },
+      system: { inApp: { type: Boolean } },
     },
 
     shopInterestSync: { type: Schema.Types.Mixed, select: false },

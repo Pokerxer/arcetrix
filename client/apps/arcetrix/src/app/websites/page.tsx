@@ -43,7 +43,7 @@ const delivery = [
 const checkpoints = ["You approve the scope", "You review the design", "You approve the working site"] as const;
 
 const faq = [
-  ["Does my website need Arcetrix Core?", "The standard packages are designed for businesses already running Core. Your site displays the products, prices and availability you approve in your workspace, and orders or enquiries flow back to your staff. If your setup is different, custom terms are set in your proposal."],
+  ["Does my website need Arcetrix Core?", "Yes. Every Arcetrix website runs on a Core subscription. Your site displays the products, prices and availability you approve in your workspace, and orders or enquiries flow back to your staff. Custom projects also run on Core; their other terms are set in your proposal."],
   ["Can I use my existing domain?", "Yes. We can plan the launch around your existing domain or help you set up a new one under your business name."],
   ["What if I need more pages or products?", "We can scope a custom project for a larger catalogue, advanced integrations or customer journeys beyond the standard packages."],
   ["Who handles my online orders?", "Your business manages its customer relationships and fulfilment. Orders and quote requests from the site flow into Core for your staff to handle."],

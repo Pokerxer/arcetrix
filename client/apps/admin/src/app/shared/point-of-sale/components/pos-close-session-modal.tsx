@@ -16,13 +16,13 @@ import {
   PiCheckCircle,
   PiX,
   PiBackspace,
-  PiCurrencyNgn,
   PiCreditCard,
   PiBank,
   PiDeviceMobile,
   PiArrowRight,
   PiPrinter,
 } from 'react-icons/pi';
+import CurrencyGlyph from '@/components/currency-glyph';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -40,7 +40,7 @@ const METHOD_LABELS: Record<string, string> = {
 };
 
 const METHOD_ICONS: Record<string, React.ReactNode> = {
-  cash: <PiCurrencyNgn className="h-4 w-4" />,
+  cash: <CurrencyGlyph className="h-4 w-4" />,
   card: <PiCreditCard className="h-4 w-4" />,
   bank_transfer: <PiBank className="h-4 w-4" />,
   mobile_money: <PiDeviceMobile className="h-4 w-4" />,
@@ -422,10 +422,10 @@ export default function POSCloseSessionModal({ session, onSessionClosed, onCance
       <div className="flex w-[420px] shrink-0 flex-col border-r border-gray-200 bg-white">
         {/* Header */}
         <div className="flex shrink-0 items-center gap-3 border-b border-gray-100 px-5 py-4">
-          <Image src="/logo-short.png" alt="DH" width={28} height={28} className="rounded-full" />
+          <Image src="/arcetrix-mark-white.png" alt="Arcetrix Core" width={28} height={28} className="rounded-full" />
           <div className="flex-1">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">
-              {tenant?.name || 'DrinksHarbour'} · {terminalLabel}
+              {tenant?.name || 'Arcetrix Core'} · {terminalLabel}
             </p>
             <h2 className="text-sm font-bold text-gray-900">Closing Control</h2>
           </div>

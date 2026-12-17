@@ -14,7 +14,10 @@ const schema = new mongoose.Schema({
   order: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', required: true },
   orderNumber: { type: String, required: true },
   reference: { type: String, required: true, unique: true },
+  // Charge in minor units (×100) of `currency` (named before multi-currency; not only kobo).
   amountKobo: { type: Number, required: true },
+  // The order's one currency (Paystack list); rows from before 2026-12-09 are NGN.
+  currency: { type: String, enum: require('../services/storefrontCurrency').PAYSTACK_CURRENCIES, default: 'NGN', immutable: true },
   total: { type: Number, required: true },
   email: { type: String, required: true, select: false },
   returnUrl: { type: String, required: true, select: false },

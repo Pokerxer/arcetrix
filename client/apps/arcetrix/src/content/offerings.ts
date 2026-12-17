@@ -137,7 +137,7 @@ export const OFFERINGS: Record<OfferingId, Offering> = {
     facts: [
       ["Your brand", "Your name, your domain, and a customer journey suited to how you sell."],
       ["Fully managed", "Hosting, maintenance, content updates and agreed improvements."],
-      ["Optional", "Connect to Arcetrix Core for live products, prices and orders."],
+      ["Included", "Connected to your Arcetrix Core workspace for live products, prices and orders."],
     ],
     features: {
       heading: ["Built around", "how you sell."],
@@ -152,8 +152,8 @@ export const OFFERINGS: Record<OfferingId, Offering> = {
       ],
     },
     steps: {
-      heading: ["Connected to Core,", "if you want it."],
-      intro: "The connection is optional. With it, your site always shows what your business has.",
+      heading: ["Connected to Core,", "from day one."],
+      intro: "Every site runs on your Core workspace, so it always shows what your business has.",
       items: [
         ["Update in Core", "Change products, prices and availability in Arcetrix Core."],
         ["Your site follows", "The site shows what you approve for it, and nothing else."],
@@ -171,7 +171,7 @@ export const OFFERINGS: Record<OfferingId, Offering> = {
     note: "The website is yours: your brand, your domain, your customers. Arcetrix designs and runs it for you.",
     summary: "For businesses already running Core — branded websites we design, build and manage on top of your Core workspace.",
     tag: "Your brand",
-    highlights: ["Your name and your own domain", "Hosting, updates and improvements included", "Optional live connection to Core"],
+    highlights: ["Your name and your own domain", "Hosting, updates and improvements included", "Live connection to your Core workspace"],
   },
 };
 

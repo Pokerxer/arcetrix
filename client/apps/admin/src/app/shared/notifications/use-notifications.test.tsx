@@ -141,3 +141,20 @@ it('applies inclusive date filters on the server and scopes bulk reads to the ra
     '/read-all?startDate=2026-09-01&endDate=2026-09-30'
   );
 });
+it('refreshes the bell when the window regains focus, but not twice in a row', async () => {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+  const request = vi
+    .spyOn(service, 'notificationRequest')
+    .mockResolvedValue(response('A'));
+  const view = renderHook(() => useNotifications({ limit: 8 }));
+  await waitFor(() => expect(view.result.current.data.total).toBe(1));
+  const count = request.mock.calls.length;
+  await act(async () => window.dispatchEvent(new Event('focus')));
+  expect(request.mock.calls.length).toBe(count);
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(Date.now() + 10_000);
+  await act(async () => window.dispatchEvent(new Event('focus')));
+  vi.useRealTimers();
+  expect(request.mock.calls.length).toBe(count + 1);
+  view.unmount();
+});

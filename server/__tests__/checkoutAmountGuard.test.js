@@ -149,6 +149,34 @@ test('recomputes the paid distance quote using coordinates and the current listi
   assert.equal(maps.mock.callCount(), 2);
 });
 
+test('refreshes a fallback zone quote when road pricing returns with a different fee', async (t) => {
+  mockHappyPath(t);
+  const key = process.env.GOOGLE_PLACES_API_KEY;
+  process.env.GOOGLE_PLACES_API_KEY = 'fixture-key';
+  t.after(() => {
+    if (key === undefined) delete process.env.GOOGLE_PLACES_API_KEY;
+    else process.env.GOOGLE_PLACES_API_KEY = key;
+  });
+  t.mock.method(require('../models/SubProduct'), 'find', () => ({
+    select: () => ({ lean: async () => [{ tenant: 'seller-1' }, { tenant: 'seller-1' }] }),
+  }));
+  let roadAvailable = false;
+  t.mock.method(globalThis, 'fetch', async () => {
+    if (!roadAvailable) return { ok: false, status: 503 };
+    return { ok: true, json: async () => ({ status: 'OK', rows: [{ elements: [
+      { status: 'OK', distance: { value: 7500 } },
+    ] }] }) };
+  });
+  const shipping = { ...CONTEXT.shipping, coordinates: { latitude: 9.08, longitude: 7.5 } };
+  const fallback = { ...CONTEXT, shipping, shippingInfo: { source: 'zone', baseFee: 2500 }, amount: 4500 };
+  assert.equal((await guard.verifyCheckoutAmount(fallback)).expectedTotal, 4500);
+
+  roadAvailable = true;
+  await assert.rejects(guard.verifyCheckoutAmount(fallback), { code: 'CHECKOUT_DELIVERY_QUOTE_CHANGED' });
+  const refreshed = { ...fallback, shippingInfo: { source: 'google', baseFee: 3500 }, shippingFee: 3500, amount: 5500 };
+  assert.equal((await guard.verifyCheckoutAmount(refreshed)).expectedTotal, 5500);
+});
+
 test('accepts a standing free-delivery quote without requesting a distance', async (t) => {
   mockHappyPath(t);
   zones.calculateShipping.mock.mockImplementation(() => ({ fee: 0, isFree: true }));
@@ -320,6 +348,8 @@ test('storefront payment routes verify current quotes and accept legacy requests
   const express = require('express');
   const jwt = require('jsonwebtoken');
   const { randomUUID } = require('node:crypto');
+  const { IncomingMessage, ServerResponse } = require('node:http');
+  const { Socket } = require('node:net');
   const user = { _id: '507f1f77bcf86cd799439011', email: 'buyer@example.test', role: 'customer', status: 'active' };
   const previousSecret = process.env.JWT_SECRET;
   process.env.JWT_SECRET = 'checkout-amount-test-fixture';
@@ -348,12 +378,7 @@ test('storefront payment routes verify current quotes and accept legacy requests
   app.use('/api/payments', require('../routes/payment.routes'));
   app.use('/api/wallet', require('../routes/wallet.routes'));
   app.use('/api/gift-cards', require('../routes/giftcard.routes'));
-  app.use((err, req, res, next) => res.status(err.statusCode || 500).json({ message: err.message }));
-  const server = await new Promise(resolve => {
-    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
-  });
-  t.after(() => new Promise(resolve => server.close(resolve)));
-
+  app.use((err, req, res, next) => res.status(err.statusCode || 500).json({ message: err.message, code: err.code }));
   const routes = [
     ['korapay', '/api/payments/korapay/initialize', true],
     ['opay', '/api/payments/opay/initialize', true],
@@ -367,20 +392,28 @@ test('storefront payment routes verify current quotes and accept legacy requests
     await t.test(path, async () => {
       funded.length = 0;
       const invoke = async (checkout, amount, status) => {
-        const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json', 'Idempotency-Key': randomUUID(),
-            ...(guest ? {} : { Authorization: `Bearer ${token}` }),
-          },
-          body: JSON.stringify({ checkout, amount, email: user.email, code: 'fixture' }),
+        const payload = Buffer.from(JSON.stringify({ checkout, amount, email: user.email, code: 'fixture' }));
+        const request = new IncomingMessage(new Socket());
+        request.method = 'POST';
+        request.url = path;
+        request.headers = {
+          'content-type': 'application/json', 'content-length': String(payload.length), 'idempotency-key': randomUUID(),
+          ...(guest ? {} : { authorization: `Bearer ${token}` }),
+        };
+        const response = new ServerResponse(request);
+        const body = await new Promise(resolve => {
+          response.end = data => resolve(JSON.parse(data));
+          request.push(payload);
+          request.push(null);
+          app.handle(request, response);
         });
-        const body = await response.json();
-        assert.equal(response.status, status, JSON.stringify(body));
+        assert.equal(response.statusCode, status, JSON.stringify(body));
         return body;
       };
 
-      assert.match((await invoke(stale, 5500, 400)).message, /Delivery fee could not be verified/);
+      const staleResponse = await invoke(stale, 5500, 400);
+      assert.match(staleResponse.message, /Delivery fee could not be verified/);
+      assert.equal(staleResponse.code, 'CHECKOUT_DELIVERY_QUOTE_CHANGED');
       assert.match((await invoke(current, guest ? 4499.99 : 4499, 400)).message, /order total has changed/);
       assert.match((await invoke(invalidOption, 4500, 400)).message, /Choose doorstep delivery/);
       assert.deepEqual(funded, []);

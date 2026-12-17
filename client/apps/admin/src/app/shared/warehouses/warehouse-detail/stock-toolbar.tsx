@@ -214,7 +214,10 @@ export default function StockToolbar({
 
       {draft.trim() && (
         <p className="pl-1 text-xs text-gray-400">
-          Press <kbd className="rounded border border-gray-200 bg-gray-50 px-1 font-sans">Enter</kbd>{' '}
+          Press{' '}
+          <kbd className="rounded border border-gray-200 bg-gray-50 px-1 font-sans">
+            Enter
+          </kbd>{' '}
           to keep “{draft.trim()}” and search for another product.
         </p>
       )}

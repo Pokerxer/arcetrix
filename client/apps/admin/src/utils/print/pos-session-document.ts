@@ -2,8 +2,9 @@ import { computeReturnedMap } from '@/app/shared/point-of-sale/refund-quantities
 import type { POSSession } from '@/app/shared/point-of-sale/types';
 import type { InvoiceOrder } from '../invoice';
 import type { DocumentModel, DocCell } from './doc-model';
+import { getCurrencyCode } from '@/lib/currency';
 const money = (value = 0) =>
-  `NGN ${value.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  `${getCurrencyCode()} ${value.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export function buildPOSSessionDocument(
   session: POSSession,
   orders: InvoiceOrder[] = [],

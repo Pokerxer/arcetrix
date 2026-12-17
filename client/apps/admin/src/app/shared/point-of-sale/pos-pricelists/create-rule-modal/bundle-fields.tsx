@@ -6,6 +6,7 @@ import { subproductPackSize, subproductWholesalePrice, type RuleFormValues, type
 import { WholesaleCoverageNote } from './type-fields';
 import { RuleField, RuleInput, PctChips, Seg } from './controls';
 import { fmt } from '../rule-format';
+import { getCurrencySymbol } from '@/lib/currency';
 
 const META = RULE_TYPE_META as unknown as Record<
   string,
@@ -32,7 +33,7 @@ interface Props {
 const BUNDLE_QTYS = [2, 3, 4, 6, 12, 24];
 const BUNDLE_TYPES: [string, string, string][] = [
   ['percentage', '% Off', 'Percentage discount off selling price'],
-  ['fixed', '₦ Off', 'Fixed naira amount off selling price'],
+  ['fixed', `${getCurrencySymbol()} Off`, 'Fixed naira amount off selling price'],
   ['markup_on_cost', 'Cost + Markup', 'Price = cost × (1 + markup%)'],
   ['no_discount', 'No Discount', 'Remove sale/flash discount — charge base price'],
 ];
@@ -47,7 +48,7 @@ export default function BundleFields({ form, errors, f, selProduct, products }: 
     (form.bundleDiscountType === 'no_discount'
       ? 'No discount'
       : form.bundleDiscountType === 'fixed'
-        ? `₦${form.bundleDiscount || '?'} off`
+        ? `${getCurrencySymbol()}${form.bundleDiscount || '?'} off`
         : form.bundleDiscountType === 'markup_on_cost'
           ? form.bundleMarkupBase === 'wholesale' && hasWp
             ? `Wholesale +${form.bundleDiscount || '?'}% markup`
@@ -219,7 +220,7 @@ export default function BundleFields({ form, errors, f, selProduct, products }: 
         >
           <RuleInput
             hasError={!!errors.bundleDiscount}
-            prefix={form.bundleDiscountType === 'fixed' ? '₦' : undefined}
+            prefix={form.bundleDiscountType === 'fixed' ? getCurrencySymbol() : undefined}
             suffix={form.bundleDiscountType !== 'fixed' ? '%' : undefined}
             type="number"
             min="0"

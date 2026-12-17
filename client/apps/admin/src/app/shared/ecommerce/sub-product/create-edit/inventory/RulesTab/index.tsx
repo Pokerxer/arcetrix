@@ -9,6 +9,7 @@ import {
   PiSpinner, PiWarningCircle, PiCheckCircle, PiX, PiPause,
 } from 'react-icons/pi';
 import { reorderService, type ReorderRule, type ReorderSuggestion } from '@/services/reorder.service';
+import { getCurrencySymbol } from '@/lib/currency';
 
 interface RulesTabProps {
   subProductId: string | undefined;
@@ -302,7 +303,7 @@ export function RulesTab({
                   </div>
                   <div className="flex justify-between">
                     <span>Est. Cost</span>
-                    <span className="font-semibold tabular-nums">₦{s.estimatedCost?.toLocaleString()}</span>
+                    <span className="font-semibold tabular-nums">{getCurrencySymbol()}{s.estimatedCost?.toLocaleString()}</span>
                   </div>
                 </div>
               </div>

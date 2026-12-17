@@ -22,7 +22,7 @@ const { publicListingMatch } = require('../../constants/whatsappCatalogue');
 const { retailSizeWhereClause } = require('../../constants/sizeChannels');
 const { calculateShipping, DISTANCE_MIN_FEE, getFreeThreshold } = require('../../data/shipping-zones');
 const { normaliseState, quoteInterstate, etaLabel } = require('../../data/interstate-rates');
-const { ValidationError } = require('../../utils/errors');
+const { CheckoutDeliveryQuoteError, ValidationError } = require('../../utils/errors');
 const { cartWeightKg } = require('./parcelWeight');
 
 const DELIVERY_OPTIONS = ['doorstep', 'pickup'];
@@ -162,7 +162,7 @@ async function verifyParcelCheckoutRate({ quotedBaseFee, option, pickupPoint, ..
   sanitisePickupPoint(pickupPoint);
   const rate = await getParcelCheckoutRate({ ...input, option });
   if (rate.fee !== quotedBaseFee) {
-    throw new ValidationError('Delivery fee could not be verified. Please refresh your delivery address and try again.');
+    throw new CheckoutDeliveryQuoteError();
   }
   return rate;
 }

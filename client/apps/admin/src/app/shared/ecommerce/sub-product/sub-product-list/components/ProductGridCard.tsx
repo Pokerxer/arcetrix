@@ -34,6 +34,7 @@ import {
   getBeverageIcon,
   stockBadge,
 } from './product-card-utils';
+import { getCurrencySymbol } from '@/lib/currency';
 export default function ProductGridCard({
   product,
   isSelected,
@@ -41,7 +42,7 @@ export default function ProductGridCard({
   onView,
   currencySymbol: propSymbol,
 }: ProductGridCardProps) {
-  const symbol = propSymbol || currencySymbols[product.currency] || '₦';
+  const symbol = propSymbol || currencySymbols[product.currency] || getCurrencySymbol();
   const stock = stockBadge(product.totalStock, product.lowStockThreshold ?? 10);
   const BeverageIcon = getBeverageIcon(product.product?.type);
   const productId = product._id || product.id;

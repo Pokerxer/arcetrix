@@ -74,7 +74,7 @@ Errors return `{ "success": false, "message": "..." }`. Use the status code for 
 
 ## Rate limits
 
-Requests share a per-IP limit of about 100 requests per 15 minutes. Responses carry `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`. A full catalogue import of 250 products at `limit=100` needs three requests. Prefer status callbacks to polling; when polling, read only open orders and space reads at least a minute apart.
+Requests share a per-IP limit of about 100 requests per 15 minutes. Responses carry `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`. Prefer status callbacks to polling; when polling, read only open orders and space reads at least a minute apart.
 
 ## Verify a status callback
 

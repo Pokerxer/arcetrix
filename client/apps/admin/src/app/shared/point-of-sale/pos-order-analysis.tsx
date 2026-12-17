@@ -108,6 +108,7 @@ import InvoicePreview from '@/components/InvoicePreview';
 import { useSession } from 'next-auth/react';
 import { posApi } from '@/app/shared/point-of-sale/api';
 import POSNavHeader from '@/app/shared/point-of-sale/pos-nav-header';
+import { getCurrencyCode } from '@/lib/currency';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -4419,7 +4420,7 @@ export interface WarehouseAnalysisWorkspace {
 
 export default function POSOrderAnalysis({ warehouse }: { warehouse?: WarehouseAnalysisWorkspace } = {}) {
   return (
-    <AnalysisCurrency.Provider value={warehouse?.period.currency || 'NGN'}>
+    <AnalysisCurrency.Provider value={warehouse?.period.currency || getCurrencyCode()}>
       <OrderAnalysisWorkspace warehouse={warehouse} />
     </AnalysisCurrency.Provider>
   );
@@ -5119,7 +5120,7 @@ function OrderAnalysisWorkspace({ warehouse }: { warehouse?: WarehouseAnalysisWo
   const applySavedSearch = useCallback((s: SavedSearch) => {
     const restored = restoreSavedSearch(s);
     if (applyPeriod) {
-      const savedPeriod = s.reportScope ?? { start: restored.dateStart, end: restored.dateEnd, currency: 'NGN' as const };
+      const savedPeriod = s.reportScope ?? { start: restored.dateStart, end: restored.dateEnd, currency: getCurrencyCode() };
       applyPeriod(validWarehouseScope(savedPeriod) ? savedPeriod : pastWarehouseYear());
     }
     setActiveFilters(applyPeriod ? restored.filters.filter(filter => filter !== 'date_custom') : restored.filters);

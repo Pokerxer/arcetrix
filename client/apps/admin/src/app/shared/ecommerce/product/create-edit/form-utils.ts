@@ -4,6 +4,7 @@ import { hospitalityProductTypeOptions } from '@/utils/hospitality-product-types
 import { retailProductTypeOptions } from '@/utils/retail-product-types';
 import { productFormSchema, CreateProductInput } from '@/validators/create-product.schema';
 import isEmpty from 'lodash/isEmpty';
+import { getCurrencyCode } from '@/lib/currency';
 
 // Empty objects and arrays
 export const emptyTastingNotes = {
@@ -69,7 +70,7 @@ export const emptySubProductData = {
   costPrice: undefined,
   markupPercentage: 25,
   platformMarkup: 15,
-  currency: 'NGN' as const,
+  currency: getCurrencyCode(),
   taxRate: 0,
   sizes: [],
   lowStockThreshold: 10,

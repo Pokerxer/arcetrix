@@ -34,6 +34,21 @@ test('complete empty banner seed does not show a spinner that later collapses', 
   const Hero = load(__dirname + '/HeroBanner.tsx').default;
   assert.equal(renderToStaticMarkup(React.createElement(Hero, { initialBanners: [], initialBannersComplete: true })), '');
 });
+test('image-only cover artwork is protected from mobile zoom in the server-rendered slide', () => {
+  const Hero = load(__dirname + '/HeroBanner.tsx').default;
+  const html = renderToStaticMarkup(React.createElement(Hero, {
+    initialBanners: [{ ...image, imageFit: 'cover', ctaLink: '/product/drumshanbo-gunpowder-irish-gin' }],
+    initialBannersComplete: true,
+  }));
+
+  assert.match(html, /object-cover max-sm:object-contain/);
+  assert.match(html, /max-sm:min-h-0[^>]*role="region"/);
+  const slide = html.match(/<div[^>]*aria-roledescription="slide"[^>]*>/)?.[0];
+  const parallax = html.match(/<div[^>]*transform:scale\(1\.08\)[^>]*>/)?.[0];
+  assert.ok(parallax, 'desktop cover artwork retains its parallax scale');
+  assert.match(slide, /max-sm:!transform-none/);
+  assert.match(parallax, /max-sm:!transform-none/);
+});
 test('homepage copy can grow on narrow screens and stays clear of carousel controls', () => {
   const Hero = load(__dirname + '/HeroBanner.tsx').default;
   const promotion = {

@@ -3,13 +3,14 @@
 import { useState } from 'react';
 import type { MarketplaceOffer, Offer, Supplier } from './sourcing-types';
 import { buttonClass, Field, inputClass, label, money } from './ui';
+import { getCurrencySymbol } from '@/lib/currency';
 
 const numeric = [
   ['availableQuantity', 'Available quantity', '1'],
   ['allocatedQuantity', 'Allocated quantity', '1'],
   ['minimumQuantity', 'Minimum quantity', '1'],
-  ['unitCost', 'Unit cost (₦)', '0.01'],
-  ['transportCost', 'Transport per offer (₦)', '0.01'],
+  ['unitCost', `Unit cost (${getCurrencySymbol()})`, '0.01'],
+  ['transportCost', `Transport per offer (${getCurrencySymbol()})`, '0.01'],
   ['leadDays', 'Lead time (days)', '1'],
 ] as const;
 
@@ -108,7 +109,7 @@ export default function SourcingOffer({ row, index, saved, suppliers, marketplac
               : { defaultValue: details?.[key] ?? (key === 'unitCost' ? option?.platformCostPrice : undefined) };
           const max = key === 'leadDays' ? 365 : step === '1' ? 100_000_000 : 10_000_000_000;
           const locked = automatic && ['availableQuantity', 'allocatedQuantity', 'unitCost'].includes(key);
-          return <Field key={key} label={key === 'unitCost' && costUnit ? `Cost per ${costUnit} (₦)` : title}><input {...props} readOnly={!!marketplaceStock || locked} name={`${row}:${key}`} type="number" min="0" max={max} step={step} className={inputClass} required={key === 'unitCost' && Number(allocation) > 0} /></Field>;
+          return <Field key={key} label={key === 'unitCost' && costUnit ? `Cost per ${costUnit} (${getCurrencySymbol()})` : title}><input {...props} readOnly={!!marketplaceStock || locked} name={`${row}:${key}`} type="number" min="0" max={max} step={step} className={inputClass} required={key === 'unitCost' && Number(allocation) > 0} /></Field>;
         })}
         <Field label="Availability verified"><input name={`${row}:verifiedAt`} type="datetime-local" className={inputClass} required={Number(allocation) > 0} defaultValue={localTime(details?.verifiedAt)} /></Field>
         <Field label="Offer valid until"><input name={`${row}:validUntil`} type="datetime-local" className={inputClass} defaultValue={localTime(details?.validUntil)} /></Field>

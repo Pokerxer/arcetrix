@@ -321,12 +321,12 @@ export function mountHeroScene(
       }
     });
 
-    // Order parcels: real cardboard boxes, tinted toward the brand orange.
+    // Order parcels: real cardboard boxes in a plain cardboard tone (red is kept for the seams).
     fit(assets.parcel, PARCEL_SIZE, "longest");
     assets.parcel.traverse(child => {
       if (child instanceof Mesh) {
         const material = (child.material as MeshStandardMaterial).clone();
-        material.color.set("#fca5a5");
+        material.color.set("#d6b48e");
         child.material = keep(material);
         child.castShadow = true;
       }

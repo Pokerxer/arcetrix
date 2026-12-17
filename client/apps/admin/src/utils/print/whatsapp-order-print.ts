@@ -11,6 +11,7 @@ import type { DocumentModel, DocCell } from './doc-model';
 import { COMPANY, fmtAmt, fmtDate, moneyWords } from './print-shared';
 import { invoicePaymentDetails } from './whatsapp-invoice-payment';
 import { requestDocumentExport } from './document-export';
+import { getCurrencyCode } from '@/lib/currency-ngn';
 
 export type WhatsappDocVariant = 'quotation' | 'invoice';
 
@@ -94,7 +95,7 @@ export function buildWhatsappOrderDoc(
   const isInvoice = variant === 'invoice';
   const forBusiness = (order as { customerType?: string }).customerType === 'business';
   const customer = order.shippingAddress ?? {};
-  const currency = order.currency ?? 'NGN';
+  const currency = order.currency ?? getCurrencyCode();
   const items = order.items ?? [];
   const payment = isInvoice ? invoicePaymentDetails(order, currency) : undefined;
 
@@ -228,21 +229,21 @@ export function buildSavedWhatsappQuotationDoc(quote: WhatsAppQuotation): Docume
     _id: quote._id, status: 'pending', items, printLines, orderNumber: number, createdAt: quote.createdAt,
     shippingAddress: quote.customer, subtotal: quote.subtotal, discountTotal: 0,
     shippingFee: quote.shippingFee ?? 0, totalAmount: quote.total,
-    paymentStatus: 'pending', paymentMethod: 'bank_transfer', currency: 'NGN',
+    paymentStatus: 'pending', paymentMethod: 'bank_transfer', currency: getCurrencyCode(),
   }, 'quotation');
   return {
     ...doc,
     status: quote._id ? 'Quotation' : 'Draft quotation',
     meta: [['Quotation Date', fmtDate(quote.createdAt)], ['Currency', 'NGN'], ['Source', 'WhatsApp']],
     totals: [
-      { label: `Items Total (${items.length})`, value: fmtAmt(quote.subtotal, 'NGN') },
+      { label: `Items Total (${items.length})`, value: fmtAmt(quote.subtotal, getCurrencyCode()) },
       {
         label: 'Delivery',
-        value: quote.shippingFee === null ? 'To be confirmed' : fmtAmt(quote.shippingFee, 'NGN'),
+        value: quote.shippingFee === null ? 'To be confirmed' : fmtAmt(quote.shippingFee, getCurrencyCode()),
       },
       {
         label: quote.shippingFee === null ? 'Total excluding delivery' : 'Total',
-        value: fmtAmt(quote.total, 'NGN'), variant: 'grand',
+        value: fmtAmt(quote.total, getCurrencyCode()), variant: 'grand',
       },
     ],
     sections: [{ title: 'Quotation', body: 'Prices, availability and delivery are confirmed when the order is placed.' }],

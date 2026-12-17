@@ -24,11 +24,14 @@ export default function NotificationItem({
   busy,
   onRead,
   onOpen,
+  onAction,
 }: {
   notice: TenantNotice;
   busy: boolean;
   onRead: (id: string) => void;
   onOpen?: (id: string) => void;
+  /** Called when the notice's own action link is followed (e.g. the bell closes and marks it read). */
+  onAction?: (id: string) => void;
 }) {
   const Icon = icons[notice.type as keyof typeof icons] || Package;
   const urgent = notice.priority === 'urgent';
@@ -82,6 +85,7 @@ export default function NotificationItem({
           {safeAction(notice.actionUrl) && (
             <Link
               href={notice.actionUrl!}
+              onClick={onAction ? () => onAction(notice._id) : undefined}
               className="font-medium text-primary hover:underline"
             >
               {notice.actionLabel || 'View details'}

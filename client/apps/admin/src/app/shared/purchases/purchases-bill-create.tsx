@@ -16,6 +16,7 @@ import {
   packNounOf,
   packsLabel,
 } from './types';
+import { getCurrencyCode } from '@/lib/currency';
 
 type BillableLine = {
   subProductName: string;
@@ -197,7 +198,7 @@ export default function PurchasesBillCreate() {
             {[
               { label: 'Purchase Order', value: po.poNumber },
               { label: 'Vendor', value: po.vendorName ?? '—' },
-              { label: 'Currency', value: po.currency ?? 'NGN' },
+              { label: 'Currency', value: po.currency ?? getCurrencyCode() },
               { label: 'PO Status', value: po.status ?? '—' },
             ].map(({ label, value }) => (
               <div

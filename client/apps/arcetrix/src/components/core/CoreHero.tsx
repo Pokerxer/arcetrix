@@ -14,7 +14,7 @@ export default function CoreHero() {
           <h1 id="core-title">Run stock, sales and staff from one workspace.</h1>
           <p className={styles.heroIntro}>For retailers, wholesalers and showrooms that need their shops, warehouses and online orders to work together.</p>
           <div className={styles.actions}>
-            <a className={`${styles.primary} ${styles.primaryInverse}`} href={CORE_CONTACT} data-contact="demo">Request a Core demo <PiArrowUpRight aria-hidden="true" /></a>
+            <a className={`${styles.primary} ${styles.primaryInverse}`} href={CORE_CONTACT} data-contact="demo">Book a Core demo <PiArrowUpRight aria-hidden="true" /></a>
             <a className={`${styles.secondary} ${styles.secondaryGhost}`} href="#modules">Explore features <PiArrowDown aria-hidden="true" /></a>
           </div>
         </div>

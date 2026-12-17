@@ -72,6 +72,7 @@ import {
   type SortCriterion,
   type SortField,
 } from './sales-analytics-helpers';
+import { getCurrencyCode, getCurrencySymbol, isBaseCurrency } from '@/lib/currency';
 
 const FETCH_PAGE = 100; // server caps `limit` at 100
 
@@ -159,8 +160,8 @@ export default function SalesAnalytics() {
 
   const toBase = useCallback(
     (amount: number, currency: string): number => {
-      if (!currency || currency === 'NGN') return amount;
-      const rate = getRate(currency, 'NGN');
+      if (!currency || isBaseCurrency(currency)) return amount;
+      const rate = getRate(currency, getCurrencyCode());
       return rate ? amount * rate : amount;
     },
     [getRate]
@@ -905,7 +906,7 @@ export default function SalesAnalytics() {
               </button>
               <span className="rounded-full bg-[#b20202]/8 px-2.5 py-1 text-xs font-semibold text-[#b20202]">
                 {IS_CURRENCY[measure]
-                  ? `₦${totalValue.toLocaleString('en-NG', { maximumFractionDigits: 0 })}`
+                  ? `${getCurrencySymbol()}${totalValue.toLocaleString('en-NG', { maximumFractionDigits: 0 })}`
                   : totalValue.toLocaleString()}
               </span>
             </div>

@@ -5,7 +5,8 @@ import { CreditCard, RefreshCcw } from 'lucide-react';
 import { collectBill, freezeBill, getBill, reconcileBill } from '@/services/venue/api';
 import type { VenueBill, VenueMode } from '@/services/venue/types';
 import { buttonClass, Chip, fieldClass, panelClass, primaryButtonClass } from './workspace/controls';
-const money = (minor = 0) => new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(minor / 100);
+import { getCurrencyCode, getCurrencyLocale, getCurrencySymbol } from '@/lib/currency-ngn';
+const money = (minor = 0) => new Intl.NumberFormat(getCurrencyLocale(), { style: 'currency', currency: getCurrencyCode() }).format(minor / 100);
 type Props = { token: string; sessionId: string; mode?: VenueMode; prepare?: () => Promise<void>; onSettled?: () => void; onBillChange?: (bill: VenueBill) => void };
 
 const stateChips: Record<string, { tone: 'ready' | 'pending' | 'info' | 'danger'; label: string }> = {
@@ -81,7 +82,7 @@ export default function VenueCheckout({ token, sessionId, mode = 'admin', prepar
           </>}
           {bill.supportedTenders?.includes('cash') && <div className="space-y-2">
             <div className="space-y-1">
-              <label htmlFor="venue-cash" className="block text-sm font-medium">Cash received (₦)</label>
+              <label htmlFor="venue-cash" className="block text-sm font-medium">Cash received ({getCurrencySymbol()})</label>
               <input id="venue-cash" type="number" min="0" step="0.01" className={`${fieldClass} w-40`} value={cash} onChange={e => setCash(e.target.value)} />
             </div>
             <button className={buttonClass} disabled={busy || !cash} onClick={() => void act(async () => {

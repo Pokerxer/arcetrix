@@ -66,6 +66,9 @@ test('a saved WhatsApp account can set its first password using the emailed link
     return { matchedCount: 1 };
   });
   const revoke = t.mock.method(RefreshToken, 'revokeAllForUser', async () => {});
+  // reset retires every access token (tokenVersion) and records the change
+  const bump = t.mock.method(User, 'findOneAndUpdate', () => ({ lean: async () => ({ tokenVersion: 1 }) }));
+  t.mock.method(require('../models/AuditLog'), 'create', async () => ({}));
   const delivery = t.mock.method(emails, 'sendPasswordResetEmail', async payload => {
     assert.equal(payload.email, email);
     assert.equal(payload.setup, true);

@@ -4,8 +4,9 @@ import Reveal from "./Reveal";
 import { CORE_ADDONS, CORE_CAPABILITIES, CORE_PLANS, CORE_TRIAL_DAYS } from "@/content/core";
 import { CORE_CONTACT, CORE_PRICING } from "./FeatureSections";
 import styles from "./core-marketing.module.css";
+import { getFx } from "@/lib/fx";
+import { fxNote, price, type Fx } from "@/lib/price";
 
-const currency = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 });
 
 export function CoreCapabilities() {
   return (
@@ -33,13 +34,14 @@ export function CoreCapabilities() {
   );
 }
 
-export function CorePlans() {
+export async function CorePlans() {
+  const fx = await getFx();
   return (
     <section id="pricing" className={styles.section} aria-labelledby="core-plans">
       <header className={styles.sectionHeading}>
         <p className={styles.eyebrow}>Plans &amp; pricing</p>
         <h2 id="core-plans">Core plans and pricing</h2>
-        <p>Eligible new workspaces include a {CORE_TRIAL_DAYS}-day trial with up to 50 products. Monthly rates are in naira.</p>
+        <p>Eligible new workspaces include a {CORE_TRIAL_DAYS}-day trial with up to 50 products. {fxNote(fx)}</p>
       </header>
       <Reveal>
         <div className={styles.plans}>
@@ -47,7 +49,7 @@ export function CorePlans() {
             <article key={name}>
               <h3>{name}</h3>
               <p className={styles.planSummary}>{summary}</p>
-              <p className={styles.price}>{priceMonthly === null ? "On request" : <>{currency.format(priceMonthly)} <small>/ month</small></>}</p>
+              <p className={styles.price}>{priceMonthly === null ? "On request" : <>{price(priceMonthly, fx)} <small>/ month</small></>}</p>
               <p className={styles.planLabel}>Included</p>
               <ul className={styles.planIncludes}>
                 {features.map((feature) => <li key={feature}><PiCheck aria-hidden="true" />{feature}</li>)}
@@ -61,7 +63,7 @@ export function CorePlans() {
         </div>
       </Reveal>
       <p className={styles.addOns}>Location add-ons are available on Pro and above. {CORE_ADDONS.map(({ name, priceMonthly }, index) => (
-        <span key={name}>{index ? " · " : ""}{name} {currency.format(priceMonthly)}/month</span>
+        <span key={name}>{index ? " · " : ""}{name} {price(priceMonthly, fx)}/month</span>
       ))}.</p>
       <Link href={CORE_PRICING} className={styles.primary}>Compare Core plans <PiArrowUpRight aria-hidden="true" /></Link>
     </section>

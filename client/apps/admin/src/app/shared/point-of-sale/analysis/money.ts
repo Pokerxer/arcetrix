@@ -3,24 +3,25 @@
 import { createContext, useContext, useMemo } from 'react';
 import { formatCurrency as formatNaira } from '../utils';
 import { IS_CURRENCY, type Measure } from './measures';
+import { displayCurrency, getCurrencyCode, isBaseCurrency } from '@/lib/currency';
 
-export const AnalysisCurrency = createContext('NGN');
+export const AnalysisCurrency = createContext(getCurrencyCode());
 
 export function useAnalysisMoney() {
   const currency = useContext(AnalysisCurrency);
   return useMemo(() => {
     const exact = new Intl.NumberFormat('en-NG', {
       style: 'currency',
-      currency,
+      currency: displayCurrency(currency),
     });
     const compact = new Intl.NumberFormat('en-NG', {
       style: 'currency',
-      currency,
+      currency: displayCurrency(currency),
       notation: 'compact',
       maximumFractionDigits: 1,
     });
     const formatCurrency = (value?: number) =>
-      currency === 'NGN' ? formatNaira(value || 0) : exact.format(value || 0);
+      isBaseCurrency(currency) ? formatNaira(value || 0) : exact.format(value || 0);
     const fmtCompact = (number: number) => compact.format(number);
     const fmtAxisVal = (value: number, measure: Measure) => {
       if (measure === 'delay_validation') return `${value.toFixed(1)}m`;

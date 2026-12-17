@@ -8,6 +8,8 @@
 // The receipt workflow supplies the same session it uses to save the transfer.
 
 const { ValidationError } = require('../utils/errors');
+const { isBaseCurrency } = require('../constants/currencies');
+const { tenantCurrency } = require('../plugins/tenantCurrencyDefault');
 const { computeTransferMoney } = require('./stockTransfer.money');
 const { costLayersWithFallback, needsSourceCost, receiptFallbackCost } = require('./transferSourceCost');
 
@@ -24,6 +26,7 @@ async function receiveStockTransferLines(
   } = deps;
 
   const money = computeTransferMoney(transfer.items, transfer.deliveryCharge);
+  const baseCode = await tenantCurrency(tenantId);
   const touched = new Set();
   const costLines = [];
   const inSession = query => session ? query.session(session) : query;
@@ -46,7 +49,7 @@ async function receiveStockTransferLines(
     // What the destination paid per unit, recorded on its arrival so a later
     // onward transfer or sale from there has a real cost. NGN only: movements
     // carry no currency and the report reads them as NGN.
-    const arrivalCost = (!transfer.currency || transfer.currency === 'NGN') && eff > 0 ? eff : null;
+    const arrivalCost = isBaseCurrency(transfer.currency, baseCode) && eff > 0 ? eff : null;
     const arrivalPriced = arrivalCost === null ? {} : { unitCost: arrivalCost, totalCost: Math.round(arrivalCost * qty * 100) / 100 };
     const srcQ = { tenant: tenantId, warehouse: transfer.sourceWarehouse, subProduct: item.subProductId };
     if (item.sizeId) srcQ.size = item.sizeId;
@@ -63,7 +66,7 @@ async function receiveStockTransferLines(
     if (transfer.internalSale !== false) {
       const layers = (allocations || []).map(({ quantity, unitCost }) => ({ quantity, unitCost }));
       const scope = { ...srcQ, size: item.sizeId || src.size };
-      const fallback = (!transfer.currency || transfer.currency === 'NGN') && needsSourceCost(layers, qty)
+      const fallback = isBaseCurrency(transfer.currency, baseCode) && needsSourceCost(layers, qty)
         ? await receiptFallbackCost(scope, session, deps) : undefined;
       costLines.push({ itemIndex: i, layers: costLayersWithFallback(layers, qty, fallback) });
     }

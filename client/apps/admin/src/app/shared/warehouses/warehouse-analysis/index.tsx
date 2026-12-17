@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { useExchangeRates } from '@/hooks/use-exchange-rates';
-import { BASE_CURRENCY } from '../../purchases/types';
+
 import {
   SAVED_KEY,
   ALL_GROUP_ITEMS,
@@ -44,6 +44,7 @@ import { analysisFilterLabel, analysisFilterOptions } from './filter-options';
 import FilterChips from './filter-chips';
 import { AnalysisSkeleton } from './skeletons';
 import { AnalysisEmptyState, AnalysisErrorState } from './states';
+import { getCurrencyCode, isBaseCurrency } from '@/lib/currency';
 
 function downloadTextFile(content: string, filename: string) {
   const blob = new Blob(['\ufeff' + content], {
@@ -130,8 +131,8 @@ export default function WarehouseAnalysis({ warehouseId }: { warehouseId?: strin
   // parity and future multi-currency cost support.
   const toBase = useCallback(
     (amount: number, currency: string): number => {
-      if (!currency || currency === BASE_CURRENCY) return amount;
-      const rate = getRate(currency, BASE_CURRENCY);
+      if (!currency || isBaseCurrency(currency)) return amount;
+      const rate = getRate(currency, getCurrencyCode());
       return rate ? amount * rate : amount;
     },
     [getRate],

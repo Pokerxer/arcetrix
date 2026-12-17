@@ -26,7 +26,7 @@ export default function Header({ className }: FooterProps) {
         <Image
           src={isMobile ? siteConfig.icon : siteConfig.logo}
           alt={siteConfig.title}
-          className="invert"
+          className={isMobile ? 'h-8 w-8' : 'h-8 w-auto brightness-0 invert'}
           priority
         />
       </Link>

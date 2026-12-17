@@ -1,4 +1,6 @@
 const Invoice = require("../../models/CustomerInvoice");
+const { baseCurrencyIn } = require("../../constants/currencies");
+const { tenantCurrency } = require("../../plugins/tenantCurrencyDefault");
 const { agingBucket, round2 } = require("../accounting.helpers");
 const calendarDate = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Africa/Lagos', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -50,7 +52,7 @@ async function invoiceSummary(tenant) {
       { state: "posted", outstanding: { $gt: 0 } },
       { state: "draft", reconciliationIssue: { $type: "string", $regex: /\S/ } },
     ],
-    currency: { $in: ["NGN", null] },
+    currency: baseCurrencyIn(await tenantCurrency(tenant)),
   })
     .select("state currency source statements outstanding date dueDate reconciliationIssue")
     .lean();

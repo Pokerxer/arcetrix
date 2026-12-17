@@ -7,6 +7,8 @@ const Tenant         = require('../models/Tenant');
 const webAnalyticsService = require('../services/webAnalytics.service');
 const { successResponse, errorResponse } = require('../utils/response');
 const { resolvePeriod } = require('../services/dashboardPeriod.helpers');
+const { DEFAULT_CURRENCY, baseCurrencyIn } = require('../constants/currencies');
+const { tenantCurrency } = require('../plugins/tenantCurrencyDefault');
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
@@ -81,6 +83,12 @@ exports.getDashboard = asyncHandler(async (req, res) => {
   // Only count orders originating from the ecommerce platform (web storefront / mobile app).
   // POS orders (source:'pos') and manual sales-module orders (source:'manual') are excluded.
   const sourceFilter   = { source: { $in: ['web', 'app'] } };
+  // Money is only added up within one currency. Website orders are charged in each
+  // listing's own currency (e.g. USD), so revenue/profit sums keep to the report
+  // currency (platform NGN, or the tenant's base currency) and the rest is shown
+  // per currency in `otherCurrencies`, never mixed in.
+  const reportCurrency = isSuperAdmin ? DEFAULT_CURRENCY : await tenantCurrency(req.user.tenant);
+  const moneyFilter    = { ...sourceFilter, currency: baseCurrencyIn(reportCurrency) };
 
   // sevenDaysAgo helper (inline)
   const sevenDaysAgo = new Date(now);
@@ -108,35 +116,36 @@ exports.getDashboard = asyncHandler(async (req, res) => {
     profitMonthlyAgg,
     // ── Per-vendor revenue (top tenants) ─────────────────────────────────
     topVendorsAgg,
+    otherCurrenciesAgg,
   ] = await Promise.all([
 
     // 1. This period gross revenue + orders
     aggregateOrders([
-      { $match: { ...tenantFilter, ...sourceFilter, placedAt: { $gte: rangeStart, $lte: rangeEnd }, status: { $in: ACTIVE_STATUSES } } },
+      { $match: { ...tenantFilter, ...moneyFilter, placedAt: { $gte: rangeStart, $lte: rangeEnd }, status: { $in: ACTIVE_STATUSES } } },
       { $group: { _id: null, orders: { $sum: 1 }, revenue: { $sum: '$totalAmount' } } },
     ]),
 
     // 2. Previous period gross revenue + orders
     aggregateOrders([
-      { $match: { ...tenantFilter, ...sourceFilter, placedAt: { $gte: prevStart, $lte: prevEnd }, status: { $in: ACTIVE_STATUSES } } },
+      { $match: { ...tenantFilter, ...moneyFilter, placedAt: { $gte: prevStart, $lte: prevEnd }, status: { $in: ACTIVE_STATUSES } } },
       { $group: { _id: null, orders: { $sum: 1 }, revenue: { $sum: '$totalAmount' } } },
     ]),
 
     // 3. Today
     aggregateOrders([
-      { $match: { ...tenantFilter, ...sourceFilter, placedAt: { $gte: todayStart, $lte: todayEnd }, status: { $in: ACTIVE_STATUSES } } },
+      { $match: { ...tenantFilter, ...moneyFilter, placedAt: { $gte: todayStart, $lte: todayEnd }, status: { $in: ACTIVE_STATUSES } } },
       { $group: { _id: null, orders: { $sum: 1 }, revenue: { $sum: '$totalAmount' } } },
     ]),
 
     // 4. Yesterday
     aggregateOrders([
-      { $match: { ...tenantFilter, ...sourceFilter, placedAt: { $gte: yesterdayStart, $lte: yesterdayEnd }, status: { $in: ACTIVE_STATUSES } } },
+      { $match: { ...tenantFilter, ...moneyFilter, placedAt: { $gte: yesterdayStart, $lte: yesterdayEnd }, status: { $in: ACTIVE_STATUSES } } },
       { $group: { _id: null, orders: { $sum: 1 }, revenue: { $sum: '$totalAmount' } } },
     ]),
 
     // 5. 7-day daily sparkline
     aggregateOrders([
-      { $match: { ...tenantFilter, ...sourceFilter, placedAt: { $gte: sevenDaysAgo }, status: { $in: ACTIVE_STATUSES } } },
+      { $match: { ...tenantFilter, ...moneyFilter, placedAt: { $gte: sevenDaysAgo }, status: { $in: ACTIVE_STATUSES } } },
       { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$placedAt' } }, orders: { $sum: 1 }, revenue: { $sum: '$totalAmount' } } },
       { $sort: { _id: 1 } },
     ]),
@@ -146,7 +155,7 @@ exports.getDashboard = asyncHandler(async (req, res) => {
 
     // 7. 12-month sales
     aggregateOrders([
-      { $match: { ...tenantFilter, ...sourceFilter, placedAt: { $gte: startOf(addMonths(now, -11), 'month') }, status: { $in: ACTIVE_STATUSES } } },
+      { $match: { ...tenantFilter, ...moneyFilter, placedAt: { $gte: startOf(addMonths(now, -11), 'month') }, status: { $in: ACTIVE_STATUSES } } },
       { $group: { _id: { year: { $year: '$placedAt' }, month: { $month: '$placedAt' } }, revenue: { $sum: '$totalAmount' }, orders: { $sum: 1 } } },
       { $sort: { '_id.year': 1, '_id.month': 1 } },
     ]),
@@ -159,7 +168,7 @@ exports.getDashboard = asyncHandler(async (req, res) => {
 
     // 9. Payment method breakdown (selected period)
     aggregateOrders([
-      { $match: { ...tenantFilter, ...sourceFilter, placedAt: { $gte: rangeStart, $lte: rangeEnd } } },
+      { $match: { ...tenantFilter, ...moneyFilter, placedAt: { $gte: rangeStart, $lte: rangeEnd } } },
       { $group: { _id: '$paymentMethod', count: { $sum: 1 }, total: { $sum: '$totalAmount' } } },
       { $sort: { count: -1 } },
     ]),
@@ -168,7 +177,7 @@ exports.getDashboard = asyncHandler(async (req, res) => {
     //     Previously this read SubProduct.totalSold, a lifetime counter, so the
     //     widget never reflected any time period at all.
     aggregateOrders([
-      { $match: { ...tenantFilter, ...sourceFilter, placedAt: { $gte: rangeStart, $lte: rangeEnd }, status: { $in: ACTIVE_STATUSES } } },
+      { $match: { ...tenantFilter, ...moneyFilter, placedAt: { $gte: rangeStart, $lte: rangeEnd }, status: { $in: ACTIVE_STATUSES } } },
       { $unwind: '$items' },
       ...(isSuperAdmin ? [] : [{ $match: { 'items.tenant': scopedTenant } }]),
       { $match: { 'items.subproduct': { $exists: true, $ne: null } } },
@@ -190,7 +199,7 @@ exports.getDashboard = asyncHandler(async (req, res) => {
     // 11. Recent 10 orders
     Order.find({ ...tenantFilter, ...sourceFilter })
       .sort({ placedAt: -1 }).limit(10)
-      .select('orderNumber totalAmount status paymentStatus paymentMethod shippingAddress placedAt user items')
+      .select('orderNumber totalAmount currency status paymentStatus paymentMethod shippingAddress placedAt user items')
       .populate('items.tenant', 'name slug')
       .lean(),
 
@@ -209,7 +218,7 @@ exports.getDashboard = asyncHandler(async (req, res) => {
 
     // 14. Profit this period — all active orders (same basis as revenue stats)
     aggregateOrders([
-      { $match: { ...tenantFilter, ...sourceFilter, placedAt: { $gte: rangeStart, $lte: rangeEnd }, status: { $in: ACTIVE_STATUSES } } },
+      { $match: { ...tenantFilter, ...moneyFilter, placedAt: { $gte: rangeStart, $lte: rangeEnd }, status: { $in: ACTIVE_STATUSES } } },
       { $unwind: '$items' },
       { $addFields: {
         '_vc': { $cond: [{ $or: [{ $eq: ['$items.revenuePolicyVersion', 'merchandise-v2'] }, { $gt: ['$items.tenantRevenueShare', 0] }] }, '$items.tenantRevenueShare', { $divide: ['$items.itemSubtotal', 1.15] }] },
@@ -228,7 +237,7 @@ exports.getDashboard = asyncHandler(async (req, res) => {
 
     // 15. Previous period profit (for % change)
     aggregateOrders([
-      { $match: { ...tenantFilter, ...sourceFilter, placedAt: { $gte: prevStart, $lte: prevEnd }, status: { $in: ACTIVE_STATUSES } } },
+      { $match: { ...tenantFilter, ...moneyFilter, placedAt: { $gte: prevStart, $lte: prevEnd }, status: { $in: ACTIVE_STATUSES } } },
       { $unwind: '$items' },
       { $addFields: {
         '_vc': { $cond: [{ $or: [{ $eq: ['$items.revenuePolicyVersion', 'merchandise-v2'] }, { $gt: ['$items.tenantRevenueShare', 0] }] }, '$items.tenantRevenueShare', { $divide: ['$items.itemSubtotal', 1.15] }] },
@@ -246,7 +255,7 @@ exports.getDashboard = asyncHandler(async (req, res) => {
 
     // 16. Monthly profit trend (12 months, all active orders)
     aggregateOrders([
-      { $match: { ...tenantFilter, ...sourceFilter, placedAt: { $gte: startOf(addMonths(now, -11), 'month') }, status: { $in: ACTIVE_STATUSES } } },
+      { $match: { ...tenantFilter, ...moneyFilter, placedAt: { $gte: startOf(addMonths(now, -11), 'month') }, status: { $in: ACTIVE_STATUSES } } },
       { $unwind: '$items' },
       { $addFields: {
         '_vc': { $cond: [{ $or: [{ $eq: ['$items.revenuePolicyVersion', 'merchandise-v2'] }, { $gt: ['$items.tenantRevenueShare', 0] }] }, '$items.tenantRevenueShare', { $divide: ['$items.itemSubtotal', 1.15] }] },
@@ -265,7 +274,7 @@ exports.getDashboard = asyncHandler(async (req, res) => {
 
     // 17. Top vendors (selected period)
     aggregateOrders([
-      { $match: { ...tenantFilter, ...sourceFilter, placedAt: { $gte: rangeStart, $lte: rangeEnd }, status: { $in: ACTIVE_STATUSES } } },
+      { $match: { ...tenantFilter, ...moneyFilter, placedAt: { $gte: rangeStart, $lte: rangeEnd }, status: { $in: ACTIVE_STATUSES } } },
       { $unwind: '$items' },
       { $match: { 'items.tenant': { $exists: true, $ne: null } } },
       { $addFields: {
@@ -284,6 +293,13 @@ exports.getDashboard = asyncHandler(async (req, res) => {
       }},
       { $sort: { grossRevenue: -1 } },
       { $limit: 8 },
+    ]),
+
+    // 18. Selected period outside the report currency, one row per currency
+    aggregateOrders([
+      { $match: { ...tenantFilter, ...sourceFilter, currency: { $nin: baseCurrencyIn(reportCurrency).$in }, placedAt: { $gte: rangeStart, $lte: rangeEnd }, status: { $in: ACTIVE_STATUSES } } },
+      { $group: { _id: '$currency', orders: { $sum: 1 }, revenue: { $sum: '$totalAmount' } } },
+      { $sort: { _id: 1 } },
     ]),
 
   ]);
@@ -405,6 +421,7 @@ exports.getDashboard = asyncHandler(async (req, res) => {
       orderNumber:   o.orderNumber,
       customer:      o.shippingAddress?.fullName ?? (o.user ? 'Registered User' : 'Guest'),
       total:         o.totalAmount,
+      currency:      raw.currency || DEFAULT_CURRENCY,
       status:        o.status,
       paymentStatus: o.paymentStatus,
       paymentMethod: o.paymentMethod,
@@ -478,6 +495,9 @@ exports.getDashboard = asyncHandler(async (req, res) => {
         })),
       },
       topVendors,
+      // Every money figure above is in reportCurrency; other currencies are listed apart.
+      reportCurrency,
+      otherCurrencies: otherCurrenciesAgg.map(c => ({ currency: c._id, orders: c.orders, revenue: c.revenue })),
       meta: {
         period:          period.key,
         label:           period.label,

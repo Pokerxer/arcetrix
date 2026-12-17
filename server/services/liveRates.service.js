@@ -35,18 +35,21 @@ async function fetchProviderRates() {
 
 // Build every directed pair among the supported currencies (one direction
 // each; ExchangeRate.convertCurrency falls back to the inverse pair).
-function buildPairs({ base, rates }) {
+// The tenant's own (base) currency joins the four majors, so a GHS or KES
+// tenant gets live rates against its base without syncing every pair.
+function buildPairs({ base, rates }, codes = SUPPORTED) {
   const value = (code) => (code === base ? 1 : rates[code]);
-  for (const code of SUPPORTED) {
+  const SUPPORTED_ = codes;
+  for (const code of SUPPORTED_) {
     if (!value(code) || value(code) <= 0) {
       throw new Error(`Live rate provider has no rate for ${code}`);
     }
   }
   const pairs = [];
-  for (let i = 0; i < SUPPORTED.length; i++) {
-    for (let j = i + 1; j < SUPPORTED.length; j++) {
-      const from = SUPPORTED[i];
-      const to = SUPPORTED[j];
+  for (let i = 0; i < SUPPORTED_.length; i++) {
+    for (let j = i + 1; j < SUPPORTED_.length; j++) {
+      const from = SUPPORTED_[i];
+      const to = SUPPORTED_[j];
       // Cross rate via the provider base: from→to = base→to / base→from.
       pairs.push({
         fromCurrency: from,
@@ -64,7 +67,8 @@ function buildPairs({ base, rates }) {
  * overwrites a user's explicit override.
  */
 async function syncLiveRates(tenantId, userId) {
-  const pairs = buildPairs(await fetchProviderRates());
+  const base = await require('../plugins/tenantCurrencyDefault').tenantCurrency(tenantId);
+  const pairs = buildPairs(await fetchProviderRates(), [...new Set([...SUPPORTED, base])]);
 
   // UTC midnight of the local calendar day — must match what a user-entered
   // 'YYYY-MM-DD' effectiveDate casts to, or the manual-override lookup below

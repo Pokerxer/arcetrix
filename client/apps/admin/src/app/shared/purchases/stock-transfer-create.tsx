@@ -1,5 +1,6 @@
 'use client';
 
+import { activeTenantLabel } from '@/app/shared/ecommerce/sub-product/sub-product-list/filtering';
 import { sizeVariantLabel } from '@/utils/size-variant-label';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -52,6 +53,7 @@ import {
   type TransferCatalogRow,
 } from './stock-transfer-catalog-data';
 import type { PurchaseLineDraft } from './purchases-scan-selection';
+import { getCurrencyCode } from '@/lib/currency';
 
 const TransferCatalogModalDynamic = dynamic(
   () => import('./stock-transfer-catalog-modal'),
@@ -402,7 +404,7 @@ export default function StockTransferCreate({
   const [items, setItems] = useState<LineItem[]>([blankItem()]);
   const [notes, setNotes] = useState('');
   const [scheduledDate, setScheduledDate] = useState('');
-  const [currency, setCurrency] = useState('NGN');
+  const [currency, setCurrency] = useState(getCurrencyCode());
   const [internalSale, setInternalSale] = useState<boolean | undefined>(saleSourceId ? true : undefined);
   const [deliveryCharge, setDeliveryCharge] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -496,7 +498,7 @@ export default function StockTransferCreate({
         );
         setNotes(t.notes ?? '');
         setScheduledDate(t.scheduledDate ? t.scheduledDate.slice(0, 10) : '');
-        setCurrency(t.currency ?? 'NGN');
+        setCurrency(t.currency ?? getCurrencyCode());
         setInternalSale(t.internalSale);
         setDeliveryCharge(t.deliveryCharge ?? 0);
       })
@@ -590,7 +592,8 @@ export default function StockTransferCreate({
             subProductId: String(spId),
             sizeId: szId ? String(szId) : undefined,
             sizeName: sz ? sizeVariantLabel(sz) : undefined,
-            name: sp?.product?.name ?? sp?.sku ?? 'Product',
+            // Tenant's own listing name wins (utils/tenantLabel, 2026-12-14).
+            name: (sp && activeTenantLabel(sp)) || (sp?.product?.name ?? sp?.sku ?? 'Product'),
             sku: sz?.sku ?? sp?.sku ?? '',
             productSku: sp?.sku,
             image: sp?.imagesOverride?.[0]?.url || sp?.product?.images?.[0]?.url,

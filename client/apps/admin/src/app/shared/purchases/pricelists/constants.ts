@@ -1,4 +1,6 @@
 // app/shared/purchases/pricelists/constants.ts
-export const CURRENCIES = ['NGN', 'USD', 'EUR', 'GBP'] as const;
-export type Currency = (typeof CURRENCIES)[number];
+import { SUPPORTED_CURRENCY_CODES } from '@/lib/currency';
+
+export const CURRENCIES: readonly string[] = SUPPORTED_CURRENCY_CODES;
+export type Currency = string;
 export type SortKey = 'name' | 'vendor' | 'items' | 'recent';

@@ -6,6 +6,7 @@ import {
   type NotificationPage,
 } from '@/services/notification.service';
 const CHANGED = 'drinksharbour:notifications-changed';
+const FOCUS_GAP_MS = 5_000;
 const empty = (): NotificationPage => ({
   notifications: [],
   total: 0,
@@ -15,6 +16,15 @@ const empty = (): NotificationPage => ({
 });
 const message = (e: unknown) =>
   e instanceof Error ? e.message : 'Unable to update notifications.';
+export type InboxTabSet = 'tenant' | 'platform' | 'both';
+export function inboxTabSet(
+  role: string | undefined,
+  tenantId: string | undefined | null
+): InboxTabSet {
+  if (!['super_admin', 'admin'].includes(role || '')) return 'tenant';
+  return tenantId ? 'both' : 'platform';
+}
+
 export function useNotificationInbox({
   startDate = '',
   endDate = '',
@@ -127,8 +137,19 @@ export function useNotificationInbox({
     bulk.current = false;
     setBusy({ scope, label: '' });
     void refresh();
+    // Bell/inbox auto-refresh: every minute while the tab is visible (the
+    // timer skips hidden tabs), plus once when the tab or window regains
+    // focus. Focus and visibilitychange usually fire together, so a refresh
+    // within FOCUS_GAP_MS of the last one is skipped.
+    let lastRefresh = Date.now();
     const visible = () => {
-      if (document.visibilityState === 'visible') void refresh();
+      if (document.visibilityState !== 'visible') return;
+      lastRefresh = Date.now();
+      void refresh();
+    };
+    const focused = () => {
+      if (Date.now() - lastRefresh < FOCUS_GAP_MS) return;
+      visible();
     };
     const changed = (event: Event) => {
       if (
@@ -139,12 +160,14 @@ export function useNotificationInbox({
     };
     const timer = token ? window.setInterval(visible, 60000) : undefined;
     document.addEventListener('visibilitychange', visible);
+    window.addEventListener('focus', focused);
     window.addEventListener(CHANGED, changed);
     return () => {
       mounted.current = false;
       controller.current?.abort();
       if (timer) window.clearInterval(timer);
       document.removeEventListener('visibilitychange', visible);
+      window.removeEventListener('focus', focused);
       window.removeEventListener(CHANGED, changed);
     };
   }, [refresh, scope, token, sessionKey]);
@@ -194,6 +217,58 @@ export function useNotificationInbox({
         (d) => ({
           ...d,
           unreadCount: d.unreadCount + 1,
+          notifications: d.notifications.map((n) =>
+            n._id === id ? notice : n
+          ),
+        }),
+        message(e)
+      );
+      return false;
+    } finally {
+      if (valid()) {
+        pending.current.delete(id);
+        if (!pending.current.size && !bulk.current)
+          setBusy({ scope, label: '' });
+      }
+    }
+  };
+  // Put one read notice back to unread (PATCH /:id/unread), optimistically.
+  const markUnread = async (id: string): Promise<boolean> => {
+    if (
+      !token ||
+      !valid() ||
+      bulk.current ||
+      pending.current.has(id) ||
+      pending.current.has('*')
+    )
+      return false;
+    const notice =
+      stateRef.current.scope === scope
+        ? stateRef.current.data.notifications.find((n) => n._id === id)
+        : undefined;
+    if (!notice || !notice.isRead) return true;
+    pending.current.add(id);
+    start();
+    setBusy({ scope, label: 'Marking unread…' });
+    update((d) => ({
+      ...d,
+      unreadCount: d.unreadCount + 1,
+      notifications: d.notifications.map((n) =>
+        n._id === id ? { ...n, isRead: false, readAt: undefined } : n
+      ),
+    }));
+    try {
+      await notificationRequest(token, `/${encodeURIComponent(id)}/unread`, {
+        method: 'PATCH',
+      });
+      if (!valid()) return false;
+      publish();
+      return true;
+    } catch (e) {
+      update(
+        (d) => ({
+          ...d,
+          unreadCount: Math.max(0, d.unreadCount - 1),
           notifications: d.notifications.map((n) =>
             n._id === id ? notice : n
           ),
@@ -264,8 +339,13 @@ export function useNotificationInbox({
     busy: busyState.scope === scope && !!busyState.label,
     busyLabel: busyState.scope === scope ? busyState.label : '',
     scope,
+    // Which inbox tabs to show. A super_admin/admin is a platform admin with
+    // or without a business; with one it also gets that business's notices
+    // (server: tenantNotificationRecipients.allowedTypes, owner option a).
+    tabSet: inboxTabSet(session?.user?.role, session?.user?.tenantId),
     refresh,
     markRead: (id: string) => markRead(id),
+    markUnread,
     markManyRead,
     markAllRead,
   };

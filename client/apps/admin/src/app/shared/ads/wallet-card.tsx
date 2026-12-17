@@ -19,8 +19,9 @@ import { Button, Input, Text } from 'rizzui';
 import { PiSpinnerBold, PiWalletDuotone } from 'react-icons/pi';
 import cn from '@core/utils/class-names';
 import { adsService } from '@/services/ads.service';
+import { getCurrencySymbol } from '@/lib/currency-ngn';
 
-const naira = (value: number) => `₦${value.toLocaleString('en-NG')}`;
+const naira = (value: number) => `${getCurrencySymbol()}${value.toLocaleString('en-NG')}`;
 
 export default function WalletCard({ className }: { className?: string }) {
   const { data: session } = useSession() as unknown as {
@@ -130,7 +131,7 @@ export default function WalletCard({ className }: { className?: string }) {
             htmlFor="top-up-amount"
             className="mb-1.5 block text-xs font-medium text-gray-700"
           >
-            Top-up amount (₦)
+            Top-up amount ({getCurrencySymbol()})
           </label>
           <Input
             id="top-up-amount"

@@ -15,6 +15,7 @@ import {
   type ContactSource,
   type ContactStatus,
 } from '@/services/contact.service';
+import { getCurrencySymbol } from '@/lib/currency';
 
 // ── metadata (shared by the list, the drawer and the detail page) ─────────────
 
@@ -324,7 +325,7 @@ export default function ContactForm({
               />
             </label>
             <label className="col-span-2 text-sm font-medium text-gray-700">
-              Total spent (₦)
+              Total spent ({getCurrencySymbol()})
               <input
                 type="number"
                 min={0}

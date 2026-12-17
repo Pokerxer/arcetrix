@@ -1,5 +1,6 @@
 'use client';
 
+import { activeTenantLabel } from '@/app/shared/ecommerce/sub-product/sub-product-list/filtering';
 import { sizeVariantLabel } from '@/utils/size-variant-label';
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
@@ -84,6 +85,7 @@ import {
   type PurchaseLineDraft,
 } from './purchases-scan-selection';
 import { warehouseIdOf } from '@/services/purchaseOrder.service';
+import { getCurrencyCode } from '@/lib/currency';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -439,7 +441,8 @@ function ProductSearch({
   function mapProducts(raw: any[]): ProductOption[] {
     return raw.map((sp: any) => ({
       _id: sp._id,
-      name: sp.product?.name ?? sp.name ?? sp.productName ?? '',
+      // Tenant's own listing name wins (utils/tenantLabel, 2026-12-14).
+      name: activeTenantLabel(sp) || (sp.product?.name ?? sp.name ?? sp.productName ?? ''),
       sku: sp.sku ?? '',
       platformCostPrice: sp.costPrice ?? sp.platformCostPrice ?? 0,
       sellWithoutSizeVariants: sp.sellWithoutSizeVariants ?? false,
@@ -728,7 +731,7 @@ export default function PurchasesEdit({ id }: { id: string }) {
 
   // header fields
   const [vendor, setVendor] = useState<Vendor | null>(null);
-  const [currency, setCurrency] = useState('NGN');
+  const [currency, setCurrency] = useState(getCurrencyCode());
   const [expectedArrival, setExpectedArrival] = useState('');
   const [validUntil, setValidUntil] = useState('');
   const [vendorReference, setVendorReference] = useState('');
@@ -755,7 +758,7 @@ export default function PurchasesEdit({ id }: { id: string }) {
       setPO(data);
 
       // header fields
-      setCurrency(data.currency ?? 'NGN');
+      setCurrency(data.currency ?? getCurrencyCode());
       setVendorReference(data.vendorReference ?? '');
       setExpectedArrival(toDateInput(data.expectedArrival));
       setValidUntil(toDateInput(data.validUntil));

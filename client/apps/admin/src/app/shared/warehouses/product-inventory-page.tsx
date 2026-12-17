@@ -10,6 +10,7 @@
 // stocked rows only carry identity as populated refs). Reuses the sub-product
 // page's LocationsTab + HistoryTab pieces.
 
+import { activeTenantLabel } from '@/app/shared/ecommerce/sub-product/sub-product-list/filtering';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -39,6 +40,7 @@ import { ServerMovementsList } from '../ecommerce/sub-product/create-edit/invent
 import AdjustStockModal from './warehouse-detail/adjust-stock-modal';
 import type { AdjustType } from '@/services/warehouseStock.service';
 import { productStockKpis } from './product-stock-helpers';
+import { getCurrencySymbol } from '@/lib/currency';
 
 type Tab = 'inventory' | 'history';
 
@@ -84,7 +86,8 @@ function identityFromRows(rows: WarehouseStockRow[]): ProductIdentity {
       ? first.subProduct
       : null;
   return {
-    name: sp?.product?.name ?? '',
+    // Tenant's own listing name wins (utils/tenantLabel, 2026-12-14).
+    name: (sp && activeTenantLabel(sp)) || (sp?.product?.name ?? ''),
     sku: sp?.sku ?? '',
     image:
       sp?.imagesOverride?.[0]?.url ??
@@ -268,7 +271,7 @@ export default function ProductInventoryPage({
           <Kpi label="Available" value={kpis.available.toLocaleString()} icon={<PiCubeBold className="h-4 w-4" />} tone="green" />
           <Kpi
             label="Stock value"
-            value={kpis.value === null ? '—' : `₦${Math.round(kpis.value).toLocaleString()}`}
+            value={kpis.value === null ? '—' : `${getCurrencySymbol()}${Math.round(kpis.value).toLocaleString()}`}
             title={
               kpis.value === null
                 ? 'No cost basis on file'

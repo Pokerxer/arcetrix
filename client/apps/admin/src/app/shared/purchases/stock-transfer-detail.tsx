@@ -40,6 +40,7 @@ import {
 } from './transfer-receive-panel-helpers';
 import { CURRENCY_SYMBOLS, packsLabel } from './types';
 import { fmtCur } from './purchases-analytics-helpers';
+import { getCurrencyCode } from '@/lib/currency';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
 
@@ -719,7 +720,7 @@ export default function StockTransferDetail({ id }: { id: string }) {
         <div className="mb-6">
           <TransferReceivePanel
             items={transfer.items}
-            currency={transfer.currency ?? 'NGN'}
+            currency={transfer.currency ?? getCurrencyCode()}
             busy={acting}
             onSubmit={handleReceive}
           />
@@ -767,7 +768,7 @@ export default function StockTransferDetail({ id }: { id: string }) {
           originalTotal={invoiceSummary.originalTotal}
           credit={invoiceSummary.credit}
           total={totalCost}
-          currency={transfer.currency || 'NGN'}
+          currency={transfer.currency || getCurrencyCode()}
         />
       )}
       {/* Items table */}
@@ -859,7 +860,7 @@ export default function StockTransferDetail({ id }: { id: string }) {
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums text-gray-700">
                       {item.costPrice != null && item.costPrice > 0
-                        ? fmtCur(Number(item.costPrice), transfer.currency ?? 'NGN')
+                        ? fmtCur(Number(item.costPrice), transfer.currency ?? getCurrencyCode())
                         : '—'}
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums">
@@ -920,7 +921,7 @@ export default function StockTransferDetail({ id }: { id: string }) {
                   {totalUnits}
                 </td>
                 <td className="px-4 py-3 text-right text-sm font-bold tabular-nums text-gray-900">
-                  {totalCost > 0 ? fmtCur(totalCost, transfer.currency ?? 'NGN') : '—'}
+                  {totalCost > 0 ? fmtCur(totalCost, transfer.currency ?? getCurrencyCode()) : '—'}
                 </td>
                 <td className="px-4 py-3 text-right text-sm font-bold tabular-nums">
                   <span

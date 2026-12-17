@@ -2,15 +2,16 @@ import {
   resolveSubProductGallery,
   resolveSubProductThumb,
 } from '@/app/shared/ecommerce/sub-product/image-utils';
+import { displayCurrency, getCurrencyCode, getCurrencySymbol } from '@/lib/currency';
 
 export { resolveSubProductGallery };
 
-export function formatCurrency(amount: number, currency = 'NGN'): string {
+export function formatCurrency(amount: number, currency = getCurrencyCode()): string {
   // `narrowSymbol` forces the ₦ glyph; the default en-US display for NGN is the
   // ISO code ("NGN 1,234.50"), which is not receipt-friendly.
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
-    currency,
+    currency: displayCurrency(currency),
     currencyDisplay: 'narrowSymbol',
     minimumFractionDigits: 2,
   }).format(amount);
@@ -304,7 +305,7 @@ export function applyPricelistToProduct(product: any, pricelist: any): any {
             : dt === 'no_discount'
               ? `Buy ${qty}+ · No discount`
               : dt === 'fixed'
-                ? `Buy ${qty}+ · ₦${disc} off`
+                ? `Buy ${qty}+ · ${getCurrencySymbol()}${disc} off`
                 : `Buy ${qty}+ · ${disc}% off`);
         return {
           name,

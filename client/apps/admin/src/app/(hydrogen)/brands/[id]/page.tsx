@@ -18,6 +18,7 @@ import {
   PiSealCheckFill,
 } from 'react-icons/pi';
 import cn from '@core/utils/class-names';
+import { getCurrencySymbol } from '@/lib/currency';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001';
 
@@ -257,7 +258,7 @@ export default function BrandProductsPage({
   }, [products, search, statusFilter]);
 
   const formatPrice = (price?: number) =>
-    price != null ? `₦${price.toLocaleString('en-NG')}` : '—';
+    price != null ? `${getCurrencySymbol()}${price.toLocaleString('en-NG')}` : '—';
 
   const formatDate = (d: string) =>
     new Date(d).toLocaleDateString('en-NG', {

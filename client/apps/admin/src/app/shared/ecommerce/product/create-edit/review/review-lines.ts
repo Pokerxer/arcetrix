@@ -1,4 +1,5 @@
 import type { PriceDraft, PriceLine, ReviewListing } from './types';
+import { getCurrencyCode } from '@/lib/currency';
 export function reviewLines(sp: ReviewListing): PriceLine[] {
   const sizes = sp.sizes || [];
   return sizes.length
@@ -6,7 +7,7 @@ export function reviewLines(sp: ReviewListing): PriceLine[] {
         id: s._id,
         label: s.displayName || s.size || 'Unnamed size',
         sku: s.sku,
-        currency: s.currency || sp.currency || 'NGN',
+        currency: s.currency || sp.currency || getCurrencyCode(),
         pricing: {
           ...s.pricing,
           ...((sp.tenant?.revenueModel ?? s.pricing?.revenueModel) ===
@@ -33,7 +34,7 @@ export function reviewLines(sp: ReviewListing): PriceLine[] {
           id: 'base',
           label: 'Base listing',
           sku: sp.sku,
-          currency: sp.currency || 'NGN',
+          currency: sp.currency || getCurrencyCode(),
           pricing: sp.pricing || {},
           packThreshold: null,
         },

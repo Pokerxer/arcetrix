@@ -25,7 +25,7 @@ function orderPostings(order) {
           items.some(i => Number(i.platformCommission) !== 0)) throw new Error('Direct website financial snapshots need review');
       lines = [line(tenderAccount(order.paymentMethod), order.totalAmount), line('4000', 0, merchandise)];
       if (shipping) lines.push(line('4100', 0, shipping));
-    } else if (order.source === 'pos') {
+    } else if (order.source === 'pos' && order.channel !== 'pickup') {
       if (groups.size !== 1) throw new Error('POS accounting requires one tenant per receipt');
       const total = round2(order.totalAmount);
       const tax = round2(order.taxAmount);
@@ -49,7 +49,8 @@ function orderPostings(order) {
       if (tip) lines.push(line('2300', 0, tip));
       if (rounding) lines.push(line('4100', rounding < 0 ? -rounding : 0, rounding > 0 ? rounding : 0));
     } else {
-      // Marketplace settlements are amounts due from the platform, not cash
+      // Marketplace settlements (and Inspect & Pay at Pickup sales, paid to the
+      // DrinksHarbour gateway) are amounts due from the platform, not cash
       // in the tenant's bank. Use snapshotted shares, never today's commission.
       const due = round2(items.reduce((sum, i) => sum + (Number(i.tenantRevenueShare) || 0), 0));
       const fee = round2(items.reduce((sum, i) => sum + (Number(i.platformCommission) || 0), 0));
@@ -71,11 +72,22 @@ async function captureOrderAccounting(order) {
   const journal = require('./journalEntry.service');
   const { ensureDefaultCOA } = require('./chartOfAccounts.service');
   try {
-    if (order.currency && order.currency !== 'NGN') throw new Error('Foreign currency requires conversion before posting to the NGN ledger');
-    const entries = orderPostings(order);
+    // A website order in another currency posts at the tenant's rate on the paid date
+    // (accounting.orderFx.js); any other foreign-currency order still waits for review.
+    const fxRules = require('./accounting.orderFx');
+    const baseCurrency = await require('../plugins/tenantCurrencyDefault').tenantCurrency(order.tenant) || 'NGN';
+    let fx = null;
+    if (!require('../constants/currencies').isBaseCurrency(order.currency, baseCurrency)) {
+      if (!(order.settlementOwner === 'tenant' && order.source === 'web')) throw new Error(`Foreign currency requires conversion before posting to the ${baseCurrency} ledger`);
+      fx = await fxRules.orderFx(order, baseCurrency);
+    }
+    const entries = fx
+      ? fxRules.toCurrencyBank(fxRules.convertEntries(orderPostings(order), fx.rate), await fxRules.ensureCurrencyBank(order.tenant, fx.currency))
+      : orderPostings(order);
     for (const tenantId of new Set(entries.map(e => e.tenantId))) await ensureDefaultCOA(tenantId);
     let taxDocument = order;
-    let taxSource = order.source === 'pos' ? 'pos' : null;
+    const pickup = order.channel === 'pickup';
+    let taxSource = order.source === 'pos' && !pickup ? 'pos' : null;
     if (order.linkedSalesOrder) {
       let so = await require('../models/SalesOrder').findOne({ _id: order.linkedSalesOrder, tenant: order.tenant });
       if (!so) throw new Error('Linked sales order is not in this tenant');
@@ -90,9 +102,9 @@ async function captureOrderAccounting(order) {
       }
     }
     for (const entry of entries) {
-      await journal.postJournalEntry({ ...entry, refDoc: order._id, refDocType: 'Order', source: order.settlementOwner === 'tenant' ? 'storefront' : order.source === 'pos' ? 'pos' : 'marketplace',
+      await journal.postJournalEntry({ ...entry, refDoc: order._id, refDocType: 'Order', source: order.settlementOwner === 'tenant' ? 'storefront' : order.source === 'pos' && !pickup ? 'pos' : 'marketplace',
         date: order.paidAt || order.placedAt || order.createdAt, postedBy: order.posStaff,
-        memo: `${order.source === 'pos' ? 'POS receipt' : 'Marketplace order'} ${order.receiptNumber || order.orderNumber}` });
+        memo: `${pickup ? 'Pickup sale' : order.source === 'pos' ? 'POS receipt' : 'Marketplace order'} ${order.receiptNumber || order.orderNumber}${fxRules.fxMemo(order, fx)}` });
     }
     // A linked receipt settles an invoice: the invoice owns its VAT.
     if (!order.isVoided && taxSource && (taxDocument.taxTotal > 0 || taxDocument.taxAmount > 0)) {
@@ -109,7 +121,7 @@ async function captureOrderAccounting(order) {
         const original = await journal.findEntry({ tenantId: entry.tenantId, refDoc: order._id, entryType: entry.entryType });
         if (original) await journal.reverseEntry({ tenantId: entry.tenantId, entryId: original._id, userId: order.voidedBy });
       }
-    } else if (order.source === 'pos') {
+    } else if (order.source === 'pos' && !pickup) {
       if ((order.refunds || []).length && (order.taxAmount > 0 || order.paymentMethod === 'split' && order.refunds.some(r => !r.paymentMethod))) throw new Error('Refund needs a verified VAT breakdown and refund tender before posting');
       for (const refund of order.refunds || []) {
         if (!refund._id || !(refund.totalRefunded > 0)) continue;
@@ -125,7 +137,7 @@ async function captureOrderAccounting(order) {
       await require('./tax.service').reverseDocumentTax({ sourceType: 'pos', doc: order, strict: true });
     }
     if (!entries.length) throw new Error('No accounting amounts found in order snapshots');
-    await order.constructor.updateOne({ _id: order._id }, { $set: { accountingStatus: 'posted', accountingIssue: '', accountingCheckedAt: new Date() } });
+    await order.constructor.updateOne({ _id: order._id }, { $set: { accountingStatus: 'posted', accountingIssue: '', accountingCheckedAt: new Date(), ...(fx ? { accountingFx: fx } : {}) } });
   } catch (err) {
     await order.constructor.updateOne({ _id: order._id }, { $set: { accountingStatus: 'needs_review', accountingIssue: err.message, accountingCheckedAt: new Date() } }).catch(() => {});
     console.error('journalPostFailed', { sourceType: order.source, sourceId: String(order._id), message: err.message });

@@ -38,7 +38,7 @@ export function CoreCompare() {
           <p>Bring a stock, sales or reporting question to the demo.</p>
         </div>
         <div className={styles.actions}>
-          <a className={`${styles.primary} ${styles.primaryInverse}`} href={CORE_CONTACT} data-contact="demo">Request a Core demo</a>
+          <a className={`${styles.primary} ${styles.primaryInverse}`} href={CORE_CONTACT} data-contact="demo">Book a Core demo</a>
           <a className={`${styles.secondary} ${styles.secondaryGhost}`} href={whatsapp("Hello Arcetrix, I would like to discuss Arcetrix Core.")}>Chat on WhatsApp</a>
         </div>
       </section>

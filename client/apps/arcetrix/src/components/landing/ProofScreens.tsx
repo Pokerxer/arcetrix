@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Arrow } from "@/components/site-chrome";
+import { CORE_MODULES } from "@/content/core";
 import styles from "@/components/landing/landing.module.css";
 import home from "@/components/landing/home.module.css";
 
@@ -84,17 +85,17 @@ export default function ProofScreens() {
   return (
     <section id="proof" className={styles.section} aria-labelledby="proof-title">
       <div className={styles.sectionHeading}>
-        <h2 id="proof-title">See it working</h2>
-        <p>Real screens from the Core workspace, captured with names, prices and customer details masked. Each one links to the feature page that explains the workflow.</p>
+        <h2 id="proof-title">See the screens your staff will use</h2>
+        <p>Real Core screens, with names, prices and customer details masked.</p>
       </div>
       <div className={home.proofGrid}>
         <ScreenCard screen={FEATURED} featured />
         <aside className={home.proofAside}>
-          <h3>Nineteen screens, one workspace</h3>
-          <p>The Core feature pages walk through selling, stock, money and staff, screen by screen. The DrinksHarbour pages explain the shopper and vendor sides of the marketplace.</p>
+          <h3>{CORE_MODULES.length} modules, one login</h3>
+          <p>Walk through selling, stock, money and staff screen by screen, or book a demo and we’ll show you Core with your own products and locations.</p>
           <div className={home.proofLinks}>
+            <a className="primary" href="/contact/?interest=core" data-contact="demo" data-source="home-proof">Book a Core demo <Arrow /></a>
             <Link className={styles.textLink} href="/core/">Browse all Core screens <Arrow /></Link>
-            <Link className={styles.textLink} href="/drinksharbour/">How the marketplace fits in <Arrow /></Link>
           </div>
         </aside>
         {SCREENS.map((screen) => <ScreenCard key={screen.file} screen={screen} />)}

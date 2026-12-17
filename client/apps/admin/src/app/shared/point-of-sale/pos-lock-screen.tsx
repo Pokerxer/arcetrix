@@ -370,14 +370,14 @@ export default function POSLockScreen() {
         <div className="flex flex-col items-end gap-3">
           <div className="flex items-center gap-2.5 rounded-2xl bg-white/10 px-4 py-2 ring-1 ring-white/20">
             <Image
-              src="/logo-short.png"
-              alt="DH"
+              src="/arcetrix-mark-white.png"
+              alt="Arcetrix Core"
               width={22}
               height={22}
               className="rounded-full"
             />
             <span className="text-sm font-semibold text-white">
-              {tenant?.name || 'DrinksHarbour'}
+              {tenant?.name || 'Arcetrix Core'}
             </span>
           </div>
           <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold uppercase tracking-widest text-red-100">

@@ -27,6 +27,7 @@ import {
 export default function MenuHomePage() {
   const { tenant, isMainSite } = useTenant();
   const { data: session } = useSession();
+  const workspaceName = tenant?.name || 'Arcetrix Core';
 
   const role = session?.user?.role ?? '';
   const isTenantUser = TENANT_ROLES.includes(role as any);
@@ -76,36 +77,31 @@ export default function MenuHomePage() {
       />
 
       {/* ── Top bar ── */}
-      <div className="applauncher-bar relative z-10 flex items-center justify-between gap-4 px-6 pt-6 sm:px-9">
-        <div className="flex items-center gap-2.5 rounded-2xl bg-white/10 px-4 py-2 ring-1 ring-white/20 backdrop-blur-md">
+      <header className="applauncher-bar relative z-10 flex items-center justify-between gap-3 px-5 pt-5 sm:gap-4 sm:px-9 sm:pt-6">
+        <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
           <Image
-            src="/logo-short.png"
-            alt="DH"
-            width={22}
-            height={22}
-            className="rounded-full"
+            src="/arcetrix-mark-white.png"
+            alt=""
+            width={36}
+            height={36}
+            className="size-8 shrink-0 rounded-lg shadow-sm shadow-black/20 sm:size-9"
           />
-          <span className="hidden text-sm font-semibold text-white sm:inline">
-            {tenant?.name || 'DrinksHarbour'}
+          <span
+            className="truncate text-sm font-semibold leading-tight tracking-tight text-white sm:text-base"
+            title={workspaceName}
+          >
+            {workspaceName}
           </span>
         </div>
         <HeaderMenuRight />
-      </div>
+      </header>
 
       {/* ── Apps grid ── */}
       <div className="relative z-10 flex flex-1 items-start justify-center px-6 py-10 sm:items-center sm:px-9">
         <div className="w-full max-w-5xl">
-          <div className="applauncher-bar mb-9 text-center">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.25em] text-red-200/80">
-              {tenant?.name || 'DrinksHarbour'}
-            </p>
-            <h1 className="mt-1.5 text-3xl font-bold tracking-tight text-white">
-              All Apps
-            </h1>
-            <p className="mt-1 text-sm text-red-100/70">
-              Jump to any part of your workspace
-            </p>
-          </div>
+          <h1 className="applauncher-bar mb-9 text-center text-3xl font-bold tracking-tight text-white">
+            All Apps
+          </h1>
 
           {!hasTiles ? (
             <p className="text-center text-sm text-red-200">

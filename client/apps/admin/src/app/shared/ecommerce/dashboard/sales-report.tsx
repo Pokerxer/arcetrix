@@ -18,6 +18,7 @@ import {
 } from 'recharts';
 import { Badge } from 'rizzui/badge';
 import { useDashboard } from './use-dashboard';
+import { getCurrencySymbol } from '@/lib/currency';
 
 const FALLBACK = Array.from({ length: 12 }, (_, i) => ({
   month: [
@@ -56,9 +57,9 @@ function SkeletonChart() {
 }
 
 function fmt(n: number) {
-  if (n >= 1_000_000) return `₦${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `₦${(n / 1_000).toFixed(0)}K`;
-  return `₦${n}`;
+  if (n >= 1_000_000) return `${getCurrencySymbol()}${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${getCurrencySymbol()}${(n / 1_000).toFixed(0)}K`;
+  return `${getCurrencySymbol()}${n}`;
 }
 
 export default function SalesReport({
@@ -152,7 +153,7 @@ export default function SalesReport({
                 <YAxis
                   axisLine={false}
                   tickLine={false}
-                  tick={<CustomYAxisTick prefix="₦" />}
+                  tick={<CustomYAxisTick prefix={getCurrencySymbol()} />}
                 />
                 <Tooltip content={<CustomTooltip />} />
                 <Bar

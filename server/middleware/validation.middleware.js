@@ -155,7 +155,7 @@ const validateProductCreation = [
 
   body('subProductData.currency')
     .optional()
-    .isIn(['NGN', 'USD', 'EUR', 'GBP', 'ZAR'])
+    .isIn(require('../constants/currencies').CURRENCY_CODES)
     .withMessage('Invalid currency'),
 ];
 
@@ -324,7 +324,7 @@ const validateSubProductCreation = [
 
   body('currency')
     .optional()
-    .isIn(['NGN', 'USD', 'EUR', 'GBP', 'ZAR'])
+    .isIn(require('../constants/currencies').CURRENCY_CODES)
     .withMessage('Invalid currency'),
 
   body('sizes')
@@ -430,7 +430,7 @@ const validateSubProductUpdate = [
 
   body('currency')
     .optional()
-    .isIn(['NGN', 'USD', 'EUR', 'GBP'])
+    .isIn(require('../constants/currencies').CURRENCY_CODES)
     .withMessage('Invalid currency'),
 
   body('taxRate')

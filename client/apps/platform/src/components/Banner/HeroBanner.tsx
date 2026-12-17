@@ -95,6 +95,12 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
   // The frame is a purpose-built 2:1, so 'contain' is the safe default: a 2:1
   // image fills it exactly, and anything else letterboxes rather than losing
   // content. Admins can opt into cropping with imageFit: 'cover'.
+  //
+  // Image-only artworks carry their headline/price IN the image, and are wider
+  // than 2:1 (2.2–3:1). On a phone the old 280px minimum turned the frame into
+  // ~1.34:1, so 'cover' cut off up to half the artwork — headline included.
+  // Phones therefore always fit the whole artwork (and the frame drops the
+  // minimum below), whatever imageFit says. Desktop keeps the admin's choice.
   const fitContain = cur.imageFit !== 'cover';
 
   // A fully designed banner carries its own headline, CTA and feature row in
@@ -103,6 +109,14 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
   // CTA would sit on top of the ones baked into the image.
   const hasCta = !!(cur.ctaText && cur.ctaLink && cur.ctaLink !== '#');
   const hasCopy = !!(cur.title || cur.subtitle || cur.description || hasCta);
+  // Override Motion's inline transforms on both layers so mobile containment
+  // holds from first paint through slide transitions and viewport changes.
+  const mobileArtworkTransform = hasCopy ? '' : 'max-sm:!transform-none';
+  // Image-only slides keep the 2:1 frame on phones (no 280px minimum, which
+  // only exists to give overlay copy room) so the artwork fills it.
+  const phoneFrame = hasCopy
+    ? (placement === 'home_hero' ? 'max-sm:grid max-sm:aspect-auto max-sm:max-h-none' : '')
+    : 'max-sm:min-h-0';
   const isHomeHero = placement === 'home_hero';
   const hasMultipleSlides = slides.length > 1;
   const showArrows = showControls && hasMultipleSlides;
@@ -248,7 +262,7 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
   // frame) takes over.
   if (!hasSlides) {
     return loading ? (
-      <div className="relative w-full aspect-[2/1] min-h-[280px] max-h-[80vh] bg-[#1A1A2E] overflow-hidden">
+      <div className="relative w-full aspect-[2/1] min-h-[280px] max-sm:min-h-0 max-h-[80vh] bg-[#1A1A2E] overflow-hidden">
         <div className="absolute inset-0 flex items-center justify-center">
           <div className="w-10 h-10 border-3 border-red-700/30 border-t-red-600 rounded-full animate-spin" />
         </div>
@@ -258,7 +272,7 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
 
   return (
     <div
-      className={`relative w-full aspect-[2/1] min-h-[280px] max-h-[80vh] overflow-hidden ${isHomeHero ? 'max-sm:grid max-sm:aspect-auto max-sm:max-h-none' : ''}`}
+      className={`relative w-full aspect-[2/1] min-h-[280px] max-h-[80vh] overflow-hidden ${phoneFrame}`}
       role="region"
       aria-roledescription="carousel"
       aria-label="Promotional banners"
@@ -285,7 +299,7 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
           }}
           // Stack incoming and outgoing slides in one cell so mobile copy
           // can set the frame height while both slides cross-fade.
-          className={`absolute inset-0 ${isHomeHero ? 'max-sm:relative max-sm:col-start-1 max-sm:row-start-1' : ''}`}
+          className={`absolute inset-0 ${mobileArtworkTransform} ${isHomeHero && hasCopy ? 'max-sm:relative max-sm:col-start-1 max-sm:row-start-1' : ''}`}
         >
           {/* Background — deepest parallax layer (background image) */}
           <div
@@ -293,7 +307,7 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
             // Only in `contain` mode: the letterbox bars need a colour. In
             // `cover` mode the image fills the frame, so painting this would
             // be invisible anyway — left off to keep the shipped output exact.
-            style={fitContain ? { backgroundColor: slide.backgroundColor || '#1A1A2E' } : undefined}
+            style={fitContain || !hasCopy ? { backgroundColor: slide.backgroundColor || '#1A1A2E' } : undefined}
           >
             <motion.div
               custom={direction}
@@ -305,14 +319,14 @@ const HeroBanner: React.FC<HeroBannerProps> = ({
                 x: { type: 'spring', stiffness: 90, damping: 28, mass: 1.4 },
                 scale: { duration: 1.3, ease: [0.16, 1, 0.3, 1] },
               }}
-              className="absolute inset-0"
+              className={`absolute inset-0 ${mobileArtworkTransform}`}
             >
               {imgSrc && (
                 <Image
                   src={imgSrc}
                   alt={slide.image.alt || slide.title || ''}
                   fill
-                  className={fitContain ? 'object-contain' : 'object-cover'}
+                  className={fitContain ? 'object-contain' : hasCopy ? 'object-cover' : 'object-cover max-sm:object-contain'}
                   priority
                   sizes="100vw"
                   unoptimized={gifSrc}

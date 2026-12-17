@@ -10,6 +10,7 @@ import {
 } from './accounting-helpers';
 import ReportActions from './report-actions';
 import { trialBalanceStatus } from './report-status';
+import { getCurrencyCode } from '@/lib/currency';
 
 /** Trial Balance — per-account debits/credits/closing with out-of-balance banner. */
 export default function TrialBalanceTable({
@@ -19,7 +20,7 @@ export default function TrialBalanceTable({
   data: TrialBalance;
   period?: string;
 }) {
-  const subtitle = `${period ? `Period ${periodLabel(period)}` : 'All time'} · NGN`;
+  const subtitle = `${period ? `Period ${periodLabel(period)}` : 'All time'} · ${getCurrencyCode()}`;
   const print = () =>
     printReport({
       title: 'Trial Balance',

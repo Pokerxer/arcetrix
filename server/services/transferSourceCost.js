@@ -1,4 +1,6 @@
 const mongoose = require('mongoose');
+const { isBaseCurrency } = require('../constants/currencies');
+const { tenantCurrency } = require('../plugins/tenantCurrencyDefault');
 const { id } = require('./linkedReturns.helpers');
 
 const positiveCost = value => Number.isFinite(value) && value > 0;
@@ -37,11 +39,11 @@ function costReceiptQuery(query, tenant, session) {
     });
 }
 
-function hasLocalReceiptCost(receipt) {
+function hasLocalReceiptCost(receipt, baseCode) {
   // Inventory-only receipts are carried in the warehouse ledger currency.
   // A populated purchase order lets us reject foreign costs and orphaned links.
   const order = receipt.relatedPurchaseOrder;
-  return positiveCost(receipt.unitCost) && (order === undefined || Boolean(order && (!order.currency || order.currency === 'NGN')));
+  return positiveCost(receipt.unitCost) && (order === undefined || Boolean(order && isBaseCurrency(order.currency, baseCode)));
 }
 
 // A transfer the receiver sent back in full never really arrived, so its price
@@ -78,7 +80,8 @@ async function receiptFallbackCost({ tenant, warehouse, subProduct, size }, sess
     tenant, warehouse, subProduct, size, ...purchaseCostFilter,
   }).sort({ createdAt: -1, _id: -1 }), tenant, session)).lean();
   const kept = await dropReturnedArrivals(receipts, tenant, warehouse, deps, session);
-  const receipt = kept.find(hasLocalReceiptCost);
+  const baseCode = deps.baseCode || await tenantCurrency(tenant);
+  const receipt = kept.find(r => hasLocalReceiptCost(r, baseCode));
   if (receipt) return receipt.unitCost;
 
   const Size = deps.Size || require('../models/Size');
@@ -90,7 +93,8 @@ async function receiptFallbackCost({ tenant, warehouse, subProduct, size }, sess
 }
 
 async function historicalTransferCost(rows, tenant, warehouse, deps) {
-  const candidates = rows.filter(row => row.currency === 'NGN' && row.cost === null &&
+  const baseCode = deps.baseCode || await tenantCurrency(tenant);
+  const candidates = rows.filter(row => isBaseCurrency(row.currency, baseCode) && row.cost === null &&
     mongoose.isObjectIdOrHexString(row.subproductId) && mongoose.isObjectIdOrHexString(row.sizeId));
   if (!candidates.length) return undefined;
 
@@ -106,7 +110,7 @@ async function historicalTransferCost(rows, tenant, warehouse, deps) {
   }), tenant).lean();
   for (const receipt of await dropReturnedArrivals(receipts, tenant, warehouse, deps)) {
     const date = Date.parse(receipt.createdAt);
-    if (Number.isFinite(date) && hasLocalReceiptCost(receipt)) {
+    if (Number.isFinite(date) && hasLocalReceiptCost(receipt, baseCode)) {
       history.get(key(receipt.subProduct, receipt.size))?.push({ date, cost: receipt.unitCost, id: id(receipt._id) });
     }
   }

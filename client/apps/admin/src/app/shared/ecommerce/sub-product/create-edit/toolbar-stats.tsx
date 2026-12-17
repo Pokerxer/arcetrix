@@ -4,6 +4,7 @@ import {
   PiShoppingCart,
   PiTrendUp,
 } from 'react-icons/pi';
+import { displayCurrency, formatMoney } from '@/lib/currency';
 
 export type ProductHistory = 'purchased' | 'sold' | 'returns';
 export interface ToolbarStatsProps {
@@ -21,15 +22,11 @@ export interface ToolbarStatsProps {
 
 function formatPrice(price: number, currency: string) {
   if (!Number.isFinite(price) || price <= 0) return 'Not set';
-  try {
-    return new Intl.NumberFormat('en-NG', {
-      style: 'currency',
-      currency,
-      maximumFractionDigits: 2,
-    }).format(price);
-  } catch {
-    return `${currency} ${price.toLocaleString('en-NG')}`;
-  }
+  return formatMoney(price, {
+    currency: displayCurrency(currency),
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 }
 
 function priceLabel(price: number, priceMax: number | null, currency: string) {
@@ -68,7 +65,7 @@ export default function ToolbarStats(props: ToolbarStatsProps) {
         <PiPackage aria-hidden="true" className="h-4 w-4" />
         On hand{' '}
         <strong className="tabular-nums text-gray-900">
-          {props.stock.toLocaleString('en-NG')}
+          {props.stock.toLocaleString('en-US')}
         </strong>
       </div>
       <div className="flex min-h-10 shrink-0 items-center gap-2 rounded-lg bg-gray-50 px-3 text-xs text-gray-600">
@@ -91,7 +88,7 @@ export default function ToolbarStats(props: ToolbarStatsProps) {
             {label}
             {value !== null && (
               <strong className="tabular-nums text-gray-900">
-                {value.toLocaleString('en-NG')}
+                {value.toLocaleString('en-US')}
               </strong>
             )}
           </button>

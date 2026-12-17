@@ -159,6 +159,10 @@ const orderSchema = new Schema(
     integrationCheckout: { type: String, index: true },
     onlineStockVersion: { type: Number, immutable: true },
     salesChannel: { type: String, immutable: true, index: true },
+    // Inspect & Pay at Pickup: the POS sale created by pickup settlement. The
+    // customer paid DrinksHarbour (settlementOwner 'platform'), not the till.
+    channel: { type: String, enum: ['pickup'], immutable: true, default: undefined },
+    pickupReservation: { type: ObjectId, ref: 'PickupReservation', immutable: true, default: undefined },
     settlementOwner: { type: String, enum: ['tenant', 'platform'], immutable: true },
     paymentAccount: { type: String, immutable: true },
     tableServiceBooking: { type: ObjectId, ref: 'Booking' },
@@ -267,7 +271,7 @@ const orderSchema = new Schema(
     // Currency used for this order
     currency: {
       type: String,
-      enum: ['NGN', 'USD', 'EUR', 'GBP'],
+      enum: ['NGN', 'USD', 'EUR', 'GBP', 'GHS', 'KES', 'ZAR'], // GHS/KES/ZAR: storefront orders charged by Paystack
       default: 'NGN',
     },
 
@@ -344,6 +348,11 @@ const orderSchema = new Schema(
     accountingStatus: { type: String, enum: ['pending', 'posted', 'needs_review'], default: 'pending' },
     accountingIssue: { type: String, default: '' },
     accountingCheckedAt: Date,
+    // Rate used to post a non-base-currency website order to the ledger (services/accounting.orderFx.js).
+    accountingFx: {
+      type: new Schema({ currency: String, baseCurrency: String, rate: Number, asOf: Date, source: String }, { _id: false }),
+      default: undefined,
+    },
 
     refundDetails: {
       refundId: String,
@@ -727,6 +736,7 @@ orderSchema.index({ 'celebut.settlementReference': 1 }, {
   unique: true, partialFilterExpression: { 'celebut.settlementReference': { $type: 'string' } },
 });
 orderSchema.index({ status: 1, paymentStatus: 1 });
+orderSchema.index({ pickupReservation: 1 }, { unique: true, partialFilterExpression: { pickupReservation: { $type: 'objectId' } } });
 orderSchema.index({ 'items.tenant': 1, status: 1 });
 orderSchema.index({ tenant: 1, venueBillForSession: 1 }, { unique: true, partialFilterExpression: { venueBillForSession: { $type: 'objectId' } } });
 orderSchema.index({ tenant: 1, venueServiceSession: 1 });

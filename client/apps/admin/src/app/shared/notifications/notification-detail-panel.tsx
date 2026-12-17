@@ -9,9 +9,14 @@ import { noticeIcons, PriorityBadge } from './notification-row';
 export default function NotificationDetailPanel({
   notice,
   close,
+  onMarkUnread,
+  busy = false,
 }: {
   notice: TenantNotice | null;
   close: () => void;
+  /** Put the notice back to unread (PATCH /:id/unread). */
+  onMarkUnread?: (id: string) => void;
+  busy?: boolean;
 }) {
   const panel = useRef<HTMLElement>(null);
   const [isMobile, setIsMobile] = useState(false);
@@ -123,9 +128,21 @@ export default function NotificationDetailPanel({
         <p className="mt-5 whitespace-pre-line break-words text-sm leading-relaxed text-gray-600">
           {notice.message}
         </p>
-        <p className="mt-3 text-xs font-semibold text-gray-500">
-          {notice.isRead ? 'Read' : 'Unread'}
-        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <p className="text-xs font-semibold text-gray-500">
+            {notice.isRead ? 'Read' : 'Unread'}
+          </p>
+          {notice.isRead && onMarkUnread && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onMarkUnread(notice._id)}
+              className="min-h-10 rounded-lg border border-gray-200 px-3 text-xs font-semibold text-gray-700 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40"
+            >
+              Mark as unread
+            </button>
+          )}
+        </div>
         {evidence.length > 0 && (
           <>
             <h3 className="mt-6 text-xs font-bold uppercase tracking-wide text-gray-500">

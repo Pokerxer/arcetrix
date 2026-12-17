@@ -212,6 +212,7 @@ import {
   NO_TENANT_TAX,
   type TenantTaxSetting,
 } from './cart-tax';
+import { getCurrencySymbol } from '@/lib/currency';
 
 /** The tenant's VAT position, as configured server-side. Default: not registered. */
 export function tenantTaxFrom(settings?: {
@@ -1223,7 +1224,7 @@ export const usePOSSettings = () => {
     sessionTimeoutMins: s.sessionTimeoutMins ?? 0,
     requirePINOnUnlock: s.requirePINOnUnlock ?? true,
     requireManagerPINForDiscount: s.requireManagerPINForDiscount ?? false,
-    currencySymbol: s.currencySymbol ?? '₦',
+    currencySymbol: s.currencySymbol ?? getCurrencySymbol(),
     currencyPosition: (s.currencyPosition as 'before' | 'after') ?? 'before',
     decimalPlaces: s.decimalPlaces ?? 2,
     showCashierName: s.showCashierName ?? true,

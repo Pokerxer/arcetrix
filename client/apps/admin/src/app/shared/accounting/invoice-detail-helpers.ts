@@ -1,13 +1,14 @@
 import type { SavedInvoice } from '@/services/arAp.service';
+import { displayCurrency, getCurrencyCode, getCurrencyLocale, isBaseCurrency } from '@/lib/currency';
 export function invoiceMoney(invoice: SavedInvoice, amount = 0) {
   const value = Number.isFinite(amount) ? amount : 0;
   try {
-    return new Intl.NumberFormat('en-NG', {
+    return new Intl.NumberFormat(getCurrencyLocale(), {
       style: 'currency',
-      currency: invoice.currency || 'NGN',
+      currency: displayCurrency(invoice.currency || getCurrencyCode()),
     }).format(value);
   } catch {
-    return `${invoice.currency || 'NGN'} ${value.toLocaleString('en-NG', { minimumFractionDigits: 2 })}`;
+    return `${invoice.currency || getCurrencyCode()} ${value.toLocaleString('en-NG', { minimumFractionDigits: 2 })}`;
   }
 }
 export function invoiceActions(invoice: SavedInvoice) {
@@ -17,7 +18,7 @@ export function invoiceActions(invoice: SavedInvoice) {
       posted &&
       !invoice.reconciliationIssue &&
       invoice.outstanding > 0 &&
-      invoice.currency === 'NGN',
+      isBaseCurrency(invoice.currency),
     canEdit:
       invoice.state === 'draft' &&
       invoice.source === 'sales' &&

@@ -6,7 +6,7 @@ import GlobalProvider from "./GlobalProvider";
 
 // Eager — above-the-fold or critical
 import { Header } from "@/components/Header";
-import Footer from "@/components/Footer/Footer";
+import SiteFooter from "@/components/Footer/SiteFooter";
 import AnalyticsTracker from "@/components/Analytics/AnalyticsTracker";
 import FeatureFlagInit from "@/components/Analytics/FeatureFlagInit";
 import TrackingScripts from "@/components/Analytics/TrackingScripts";
@@ -26,7 +26,6 @@ const MobileBottomNav = dynamic(() => import("@/components/Navigation").then(mod
 const ChatbotWidget   = dynamic(() => import("@/components/Chatbot/CustomerChatbot"));
 const WhatsAppButton  = dynamic(() => import("@/components/WhatsApp/WhatsAppButton"));
 const PopupBanner     = dynamic(() => import("@/components/Banner/PopupBanner"));
-const FooterPlacementBanner = dynamic(() => import("@/components/Banner/PlacementBanner"));
 // AgeGate + CookieConsent read localStorage at mount, so they must render
 // client-only (ssr: false). That option is only valid inside a Client Component,
 // so they live in ClientOverlays rather than being imported here directly.
@@ -264,11 +263,8 @@ export default async function RootLayout({
             <ClientOverlays />
             <Header variant="default" />
             <main id="main-content">{children}</main>
-            <div className="container mx-auto px-4 py-4">
-              <FooterPlacementBanner placement="footer" variant="footer" limit={1} />
-            </div>
             <CommerceModals />
-            <Footer />
+            <SiteFooter />
             <ModalNewsletter />
             <MobileBottomNav />
             <WhatsAppButton />

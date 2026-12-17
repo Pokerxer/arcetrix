@@ -18,7 +18,7 @@ export function shareMessage(
       ? ` from ${formatMoney(summary.from, currency)} to ${formatMoney(summary.to, currency)}`
       : '';
   return [
-    'DrinksHarbour',
+    'Arcetrix Core',
     `Compared ${summary.count} bottles · lowest price ${summary.bestName}${band}`,
     storeName ? `@ ${storeName}` : '',
   ]

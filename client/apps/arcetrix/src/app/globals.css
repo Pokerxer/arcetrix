@@ -1,12 +1,12 @@
 @import "tailwindcss";
 /* Element defaults live in @layer base: unlayered CSS beats every Tailwind layer, so plain `a{}` rules would override utilities like text-[#9a0101] (CorePage). */
 @layer base{a{color:inherit;text-decoration:none}a,button{transition:color var(--dur) var(--ease),background-color var(--dur) var(--ease),border-color var(--dur) var(--ease)}}
-/* Arcetrix palette (context/theme.md): Core red — band gradient #c20202 → #9a0101 → #5e0101 (same as the Core "All Apps" screen), accent #b20202 (lighter #ffe4e6, hover #9a0101), light #ffffff/#484848, band text #ffffff/#fee2e2. */
-:root{--paper:#ffffff;--ink:#5e0101;--band-bg:radial-gradient(120% 120% at 15% 0%,#c20202 0%,#9a0101 42%,#5e0101 100%);--line:#e3e3e3;--accent:#b20202;--accent-lighter:#ffe4e6;--secondary:#5e0101;--fg:#484848;--muted:#484848;--button:var(--ink);--button-text:#fff;--button-hover:#9a0101;color:var(--fg);background:var(--paper);color-scheme:light}
-/* Theme: the header and hero sit on a full-bleed Core-red band; the rest of the page is paper. See context/theme.md. */
-.band{--fg:#ffffff;--muted:#fee2e2;--line:rgba(255,255,255,.16);--accent:#ffffff;--button:#ffffff;--button-text:#9a0101;--button-hover:#ffe4e6;position:relative;isolation:isolate;color:var(--fg);color-scheme:dark}
+/* Arcetrix palette (context/theme.md): all white with red accents (2026-12-08) — paper #ffffff, band #ffffff→#f7f4f4, charcoal ink #1c1717, red #b20202 only for the logo, primary buttons, accent text and one emphasised phrase. */
+:root{--paper:#ffffff;--ink:#1c1717;--band-bg:linear-gradient(180deg,#ffffff 0%,#f7f4f4 100%);--line:#e3e3e3;--accent:#b20202;--accent-lighter:#ffe4e6;--secondary:#1c1717;--fg:#484848;--muted:#484848;--button:var(--ink);--button-text:#fff;--button-hover:#9a0101;color:var(--fg);background:var(--paper);color-scheme:light}
+/* Theme: the header and hero sit on a full-bleed light band (white to a faint warm grey); the rest of the page is paper. See context/theme.md. */
+.band{--fg:#1f1a1a;--muted:#5a5050;--line:#e7e1e1;--accent:#b20202;--button:#b20202;--button-text:#ffffff;--button-hover:#9a0101;position:relative;isolation:isolate;color:var(--fg);color-scheme:light}
 .band::before{content:"";position:absolute;inset:0 calc(50% - 50vw);z-index:-1;background:var(--band-bg);pointer-events:none}
-.band .header-action{border-color:rgba(255,255,255,.35)}.band .header-action:hover{border-color:#fff}
+.band .header-action{border-color:rgba(31,26,26,.25)}.band .header-action:hover{border-color:var(--fg)}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;font-family:"Helvetica Neue",Arial,sans-serif}.shell{max-width:1740px;margin:auto;padding:0 clamp(22px,5vw,88px)}a:focus-visible{outline:2px solid var(--accent);outline-offset:5px}.skip{position:absolute;left:1rem;top:-8rem;background:white;padding:12px;z-index:5}.skip:focus{top:1rem}.site-header,footer{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);height:86px}.brand{display:inline-flex;align-items:center;gap:7px;font-size:32px;font-weight:650;letter-spacing:-2.4px;line-height:1}.brand svg{color:var(--accent)}nav,.actions{display:flex;align-items:center;gap:32px}nav a,.header-action,.actions a,.footer-links a{font-size:14px;font-weight:550}.header-action,.primary,.simple{display:inline-flex;gap:16px;align-items:center;justify-content:center}.header-action{border:1px solid #929292;padding:9px 14px}.arrow{font-size:19px;line-height:1}.hero{display:grid;grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr);align-items:center;gap:3%;padding:clamp(36px,4.7vw,72px) 0}.label{font:500 10px/1.4 ui-monospace,"Courier New",monospace;text-transform:uppercase;letter-spacing:.13em}.label{display:flex;align-items:center;gap:10px}.label i{width:8px;height:8px;background:var(--accent);display:inline-block}.hero h1{font-size:clamp(60px,7.2vw,128px);font-weight:500;letter-spacing:-.087em;line-height:.89;margin:30px 0}.hero em,.section em{font-family:Georgia,"Times New Roman",serif;font-weight:400;letter-spacing:-.075em}.hero h1 em{color:var(--accent)}.intro,.section p:not(.label){font-size:clamp(16px,1.28vw,21px);line-height:1.55;color:var(--muted);max-width:39ch}.actions{margin-top:33px;gap:24px}.primary{background:var(--button);color:var(--button-text);padding:15px 20px}.simple{gap:10px}.primary:hover{background:var(--button-hover)}nav a:hover,.simple:hover,footer a:hover{color:var(--accent)}.section{border-top:1px solid var(--line);display:grid;grid-template-columns:32% 1fr;align-items:start;padding:clamp(44px,5.5vw,88px) 0;scroll-margin-top:72px}.section .label{margin-top:10px}.section h2{font-size:clamp(42px,5.5vw,88px);line-height:1.02;letter-spacing:-.065em;font-weight:500}.section p:not(.label){max-width:54ch;margin:20px 0 0}.section>div>.primary{margin-top:28px}footer{border-top:1px solid var(--line);border-bottom:0}
 @media(max-width:760px){.site-header{height:75px}.brand{font-size:27px}nav{gap:14px}nav a{font-size:13px}.header-action{display:none}.hero{grid-template-columns:1fr;padding:44px 0 30px;gap:34px}.hero h1{font-size:clamp(62px,14.8vw,115px);margin:24px 0}.actions{margin-top:23px}.section{grid-template-columns:1fr;gap:24px}.section .label{margin:0}.intro{max-width:40ch}}
 @media(max-width:370px){.shell{padding:0 15px}nav{gap:9px}.brand{font-size:24px}}
@@ -34,30 +34,30 @@
 .ownership{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:36px 0 0}
 .ownership div{background:var(--ink);color:var(--paper);padding:22px}
 .ownership dt{font-weight:600;font-size:18px;letter-spacing:-.02em}
-.ownership dd{margin:8px 0 0;color:#fecaca;font-size:15px;line-height:1.5}
+.ownership dd{margin:8px 0 0;color:#d9d2d2;font-size:15px;line-height:1.5}
 @media(max-width:900px){.offerings,.ownership{grid-template-columns:1fr}.offerings a,.offerings a+a{padding:22px 0;border-right:0;border-bottom:1px solid var(--line)}.offerings a:last-child{border-bottom:0}}
 @media(max-width:760px){.nav-extra{display:none}.grid-list{grid-template-columns:1fr}.row-list article{grid-template-columns:1fr;gap:4px}}
 .footer-links{display:flex;align-items:center;gap:28px}
 .section.contact>div>.primary{margin-top:28px;overflow-wrap:anywhere}
 @media(max-width:520px){.footer-links{gap:14px}.footer-links a:first-child{display:none}}
 /* Glass — frosted surfaces over the hero and paper. Rules: context/theme.md#glass */
-:root{--glass-light:rgba(255,255,255,.42);--glass-light-edge:rgba(255,255,255,.75);--glass-dark:rgba(94,1,1,.62);--glass-dark-edge:rgba(255,255,255,.2);--glass-blur:saturate(1.6) blur(16px)}
+:root{--glass-light:rgba(255,255,255,.42);--glass-light-edge:rgba(255,255,255,.75);--glass-dark:rgba(255,255,255,.78);--glass-dark-edge:rgba(31,26,26,.1);--glass-blur:saturate(1.6) blur(16px)}
 body{overflow-x:clip}
 .glass-bar{position:sticky;top:0;z-index:20;box-shadow:none;clip-path:none;background:transparent}
-.glass-bar::before{content:"";position:absolute;inset:0 calc(50% - 50vw);z-index:-1;background:rgba(178,2,2,.9);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border-bottom:1px solid var(--glass-dark-edge)}
+.glass-bar::before{content:"";position:absolute;inset:0 calc(50% - 50vw);z-index:-1;background:rgba(255,255,255,.9);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border-bottom:1px solid #ece7e7}
 .glass-bar .site-header{border-bottom:0}
 .offerings-wrap{position:relative;isolation:isolate}
-.offerings-wrap::before{content:"";position:absolute;z-index:-1;inset:10% 15% -10% 5%;background:radial-gradient(40% 50% at 25% 55%,rgba(194,2,2,.2),transparent 70%),radial-gradient(35% 45% at 80% 40%,rgba(94,1,1,.14),transparent 70%);filter:blur(24px);pointer-events:none}
+.offerings-wrap::before{content:"";position:absolute;z-index:-1;inset:10% 15% -10% 5%;background:radial-gradient(40% 50% at 25% 55%,rgba(178,2,2,.07),transparent 70%),radial-gradient(35% 45% at 80% 40%,rgba(28,23,23,.08),transparent 70%);filter:blur(24px);pointer-events:none}
 .section .offerings{gap:14px;border-top:0}
-.section .offerings a,.section .offerings a+a{padding:24px;border:1px solid var(--glass-light-edge);border-radius:6px;background:var(--glass-light);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 12px 32px -18px rgba(94,1,1,.35);transition:transform .25s,box-shadow .25s}
-.section .offerings a:hover{transform:translateY(-2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 18px 40px -18px rgba(94,1,1,.45)}
-.ownership div{border-radius:6px;background:var(--glass-dark);background-color:rgba(94,1,1,.92);border:1px solid var(--glass-dark-edge);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 14px 34px -20px rgba(94,1,1,.6)}
+.section .offerings a,.section .offerings a+a{padding:24px;border:1px solid var(--glass-light-edge);border-radius:6px;background:var(--glass-light);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 12px 32px -18px rgba(28,23,23,.35);transition:transform .25s,box-shadow .25s}
+.section .offerings a:hover{transform:translateY(-2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 18px 40px -18px rgba(28,23,23,.45)}
+.ownership div{border-radius:6px;background:var(--glass-dark);background-color:rgba(28,23,23,.92);border:1px solid var(--glass-dark-edge);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 14px 34px -20px rgba(28,23,23,.6)}
 @media(max-width:900px){.section .offerings a,.section .offerings a+a{border:1px solid var(--glass-light-edge)}}
-@media(prefers-reduced-transparency:reduce){.glass-bar::before{background:#b20202;backdrop-filter:none}.section .offerings a,.section .offerings a+a{background:#fff;backdrop-filter:none}}
+@media(prefers-reduced-transparency:reduce){.glass-bar::before{background:#fff;backdrop-filter:none}.section .offerings a,.section .offerings a+a{background:#fff;backdrop-filter:none}}
 @media(prefers-reduced-motion:reduce){.section .offerings a{transition:none}.section .offerings a:hover{transform:none}}
 /* UI/UX pass (ui-ux-pro-max audit, 2026-12-04) — rules in context/theme.md#design-rules */
 :root{--accent-text:#b20202;--button:#b20202;--button-hover:#9a0101;--dur:180ms;--ease:cubic-bezier(.16,1,.3,1);--header-h:86px}
-.band{--accent-text:#fee2e2;--button:#ffffff;--button-text:#9a0101;--button-hover:#ffe4e6}
+.band{--accent-text:#b20202;--button:#b20202;--button-text:#ffffff;--button-hover:#9a0101}
 .tag,.steps li::before{color:var(--accent-text)}
 .label,.tag{font-size:12px}
 .section{scroll-margin-top:calc(var(--header-h) + 12px)}
@@ -84,7 +84,7 @@ nav a[aria-current]::after{content:"";position:absolute;left:0;right:0;bottom:8p
 .page-hero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:clamp(32px,5vw,96px);align-items:end;padding:clamp(48px,6vw,104px) 0 clamp(28px,3vw,48px)}
 .page-hero h1{font-size:clamp(52px,6.2vw,112px);font-weight:500;letter-spacing:-.075em;line-height:.92;margin:28px 0}
 .page-hero h1 em{font-family:Georgia,"Times New Roman",serif;font-weight:400;letter-spacing:-.06em;color:var(--accent)}
-.facts{margin:0;padding:8px 28px;border:1px solid var(--glass-dark-edge);border-radius:8px;background:rgba(255,255,255,.08);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);box-shadow:inset 0 1px 0 rgba(255,255,255,.16)}
+.facts{margin:0;padding:8px 28px;border:1px solid var(--line);border-radius:8px;background:#fff;-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);box-shadow:inset 0 1px 0 rgba(255,255,255,.16)}
 .facts div{padding:20px 0}.facts div+div{border-top:1px solid var(--line)}
 .facts dt{font:500 12px/1.4 ui-monospace,"Courier New",monospace;letter-spacing:.13em;text-transform:uppercase;color:var(--accent-text)}
 .facts dd{margin:8px 0 0;font-size:17px;line-height:1.5;color:var(--fg)}
@@ -92,10 +92,10 @@ nav a[aria-current]::after{content:"";position:absolute;left:0;right:0;bottom:8p
 .switcher a{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:999px;font-size:14px;font-weight:550}
 .switcher a span{font:500 12px ui-monospace,"Courier New",monospace;color:var(--muted)}
 .switcher a:hover{border-color:var(--fg)}
-.switcher a[aria-current]{background:var(--fg);border-color:var(--fg);color:var(--ink)}
-.switcher a[aria-current] span{color:#b20202}
+.switcher a[aria-current]{background:var(--ink);border-color:var(--ink);color:#fff}
+.switcher a[aria-current] span{color:#f87171}
 .feature-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:36px}
-.feature-grid article{display:flex;flex-direction:column;gap:10px;padding:24px;border:1px solid var(--glass-light-edge);border-radius:6px;background:var(--glass-light);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 12px 32px -18px rgba(94,1,1,.35)}
+.feature-grid article{display:flex;flex-direction:column;gap:10px;padding:24px;border:1px solid var(--glass-light-edge);border-radius:6px;background:var(--glass-light);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 12px 32px -18px rgba(28,23,23,.35)}
 .feature-grid h3{font-size:clamp(20px,1.6vw,24px);font-weight:500;letter-spacing:-.04em;margin:0}
 .section .feature-grid p:not(.label){margin:0;font-size:16px;max-width:none}
 @media(max-width:1100px){.feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -118,27 +118,27 @@ nav a[aria-current]::after{content:"";position:absolute;left:0;right:0;bottom:8p
 .offer-cta .arrow{margin:0;padding:0;color:inherit;transition:transform var(--dur) var(--ease)}
 .offer>a:hover .offer-cta .arrow,.offer>a:focus-visible .offer-cta .arrow{transform:translateX(4px)}
 .offer>a:hover h3{color:var(--accent)}
-/* Featured: Arcetrix Core sits at the centre, so its card carries the brand red. White on #b20202 = 7.2:1; #fee2e2 = 5.8:1. */
-.section .offerings .offer-featured>a{background:#b20202;border-color:#b20202;color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 18px 40px -20px rgba(94,1,1,.6)}
-.section .offerings .offer-featured>a:hover{background:#9a0101}
-.offer-featured .tag,.offer-featured .offer-num,.section .offerings .offer-featured .offer-summary{color:#fee2e2}
+/* Featured: Arcetrix Core sits at the centre and works behind the scenes, so its card is charcoal ink. White on #1c1717 = 17:1; #d9d2d2 = 12:1; #f87171 tag = 6.6:1. */
+.section .offerings .offer-featured>a{background:var(--ink);border-color:var(--ink);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 18px 40px -20px rgba(28,23,23,.6)}
+.section .offerings .offer-featured>a:hover{background:#2b2424}
+.offer-featured .tag,.offer-featured .offer-num{color:#f87171}.section .offerings .offer-featured .offer-summary{color:#d9d2d2}
 .offer-featured .offer-points{border-top-color:rgba(255,255,255,.22)}
 .offer-featured .offer-points li{color:#fff}
-.offer-featured .offer-points li::before{background:#fff}
+.offer-featured .offer-points li::before{background:#f87171}
 .offer-featured .offer-cta{color:#fff}
 .offer-featured>a:hover h3{color:#fff}
-.offer-featured>a:focus-visible{outline-color:#9a0101}
+.offer-featured>a:focus-visible{outline-color:var(--accent)}
 .section p.offer-link-note{margin-top:28px;max-width:62ch}
 @media(max-width:900px){.section .offerings .offer>a{padding:24px 22px}.offer h3{margin-top:20px}}
-@media(prefers-reduced-transparency:reduce){.section .offerings .offer-featured>a{background:#b20202}}
+@media(prefers-reduced-transparency:reduce){.section .offerings .offer-featured>a{background:var(--ink)}}
 @media(prefers-reduced-motion:reduce){.offer-cta .arrow{transition:none}.offer>a:hover .offer-cta .arrow{transform:none}}
 /* Core page (/core, src/components/CorePage.tsx) — ported from the storefront /erm design. */
 .core-page #modules,.core-page [id^="module-"]{scroll-margin-top:calc(var(--header-h) + 12px)}
-.core-h1{font-size:clamp(44px,6vw,96px);font-weight:500;letter-spacing:-.065em;line-height:.95;margin:0;color:#fff}
-.core-h1 em{font-family:Georgia,"Times New Roman",serif;font-weight:400;letter-spacing:-.05em;color:#fee2e2}
+.core-h1{font-size:clamp(44px,6vw,96px);font-weight:500;letter-spacing:-.065em;line-height:.95;margin:0;color:var(--fg)}
+.core-h1 em{font-family:Georgia,"Times New Roman",serif;font-weight:400;letter-spacing:-.05em;color:var(--accent)}
 .core-h3{font-size:clamp(28px,2.6vw,40px);font-weight:500;letter-spacing:-.05em;line-height:1.05;color:#111}
 .core-h2-sm{font-size:clamp(26px,2.4vw,36px);font-weight:500;letter-spacing:-.045em;line-height:1.1;color:#111}
-.core-cta .core-h2-sm{color:#fff}
+.core-cta .core-h2-sm{color:var(--fg)}
 .core-cta{background:var(--band-bg)}
 .bleed{position:relative;isolation:isolate}
 .bleed::before{content:"";position:absolute;inset:0 calc(50% - 50vw);z-index:-1;background:#f9fafb;border-block:1px solid #f1f1f1}
@@ -152,3 +152,16 @@ nav a[aria-current]::after{content:"";position:absolute;left:0;right:0;bottom:8p
 
 /* /core contact dialog (src/components/core/ContactDialog.tsx). Layered so it never beats utilities. */
 @layer components{.core-dialog::backdrop{background:rgb(20 6 6/.55);backdrop-filter:blur(4px)}.core-dialog[open]{animation:core-dialog-in .2s var(--ease,ease-out)}@keyframes core-dialog-in{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}@media (prefers-reduced-motion:reduce){.core-dialog[open]{animation:none}}}
+
+/* Display headings — Caveat, a handwritten face, on page h1/h2 (decided 2026-12-08,
+   tasks/odoo-insights.md). Module CSS sets tight negative tracking for Helvetica, which
+   breaks a script face, so tracking and weight are reset here. Policy, checkout and 404
+   pages opt out with main.plain-headings. Glyphs Caveat lacks (e.g. ₦) fall back. */
+main:not(.plain-headings) :is(h1, h2) {
+  font-family: var(--font-display), "Helvetica Neue", Arial, sans-serif !important;
+  font-weight: 700 !important;
+  letter-spacing: -.005em !important;
+  /* Caveat's x-height is short; match Helvetica's visual size. */
+  font-size-adjust: .43;
+  line-height: 1.02;
+}

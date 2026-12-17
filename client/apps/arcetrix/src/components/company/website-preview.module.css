@@ -9,7 +9,7 @@
   background: var(--ink);
   border: 1px solid var(--glass-dark-edge);
   border-radius: 14px;
-  box-shadow: 0 34px 84px -38px rgba(49, 0, 0, .85);
+  box-shadow: 0 34px 84px -38px rgba(28, 23, 23, .45);
 }
 
 .browser {
@@ -133,7 +133,7 @@
 .preview figcaption {
   margin-top: 12px;
   font-size: 13px;
-  color: var(--muted);
+  color: #d9d2d2; /* on the charcoal --ink frame */
 }
 
 @media (max-width: 790px) {

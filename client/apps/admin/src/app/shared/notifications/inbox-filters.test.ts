@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import {
+  emptyFilters,
   filterNotices,
   groupByDate,
   noticeTimestamp,
@@ -157,4 +158,26 @@ it('permits promotion details without permitting unknown query parameters or ext
   expect(safeAction('/notifications/promotions?next=https://evil.test')).toBe(
     false
   );
+});
+it('filters by read state, maps platform categories and allows the new deep links', () => {
+  const mk = (id: string, type: string, isRead: boolean) => ({
+    _id: id, type, title: id, message: '', priority: 'normal', isRead,
+    createdAt: '2026-10-08T10:00:00Z', metadata: {},
+  });
+  const list = [
+    mk('a', 'new_product_pending', false),
+    mk('b', 'system_alert', true),
+    mk('c', 'general', false),
+  ];
+  const f = (chips: string[], category = 'all') =>
+    filterNotices(list, { ...emptyFilters(), category: category as never, chips: new Set(chips as never) }).map((n) => n._id);
+  expect(f(['read'])).toEqual(['b']);
+  expect(f(['unread'])).toEqual(['a', 'c']);
+  expect(f([], 'approvals')).toEqual(['a']);
+  expect(f([], 'system')).toEqual(['b', 'c']);
+  expect(unreadByCategory(list)).toMatchObject({ all: 2, approvals: 1, system: 1 });
+  expect(safeAction('/products/pending')).toBe(true);
+  expect(safeAction('/occasion-requests/' + 'a'.repeat(24))).toBe(true);
+  expect(safeAction('/occasion-requests/not-an-id')).toBe(false);
+  expect(safeAction('/admin/products/pending')).toBe(false);
 });

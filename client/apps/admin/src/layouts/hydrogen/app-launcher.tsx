@@ -141,14 +141,14 @@ export default function AppLauncher() {
         <div className="flex items-center gap-3 sm:gap-4">
           <div className="flex items-center gap-2.5 rounded-2xl bg-white/10 px-4 py-2 ring-1 ring-white/20 backdrop-blur-md">
             <Image
-              src="/logo-short.png"
-              alt="DH"
+              src="/arcetrix-mark-white.png"
+              alt="Arcetrix Core"
               width={22}
               height={22}
               className="rounded-full"
             />
             <span className="hidden text-sm font-semibold text-white sm:inline">
-              {tenant?.name || 'DrinksHarbour'}
+              {tenant?.name || 'Arcetrix Core'}
             </span>
           </div>
           <HeaderMenuRight />
@@ -160,7 +160,7 @@ export default function AppLauncher() {
         <div className="w-full max-w-5xl">
           <div className="applauncher-bar mb-9 text-center">
             <p className="text-[11px] font-semibold uppercase tracking-[0.25em] text-red-200/80">
-              {tenant?.name || 'DrinksHarbour'}
+              {tenant?.name || 'Arcetrix Core'}
             </p>
             <h1 className="mt-1.5 text-3xl font-bold tracking-tight text-white">
               All Apps

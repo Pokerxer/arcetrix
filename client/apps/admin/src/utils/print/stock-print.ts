@@ -10,6 +10,7 @@ import { finite } from '@/app/shared/inventory/inventory-dashboard-analysis';
 import { stockViewTotals } from '@/app/shared/inventory/inventory-stock-view';
 import type { DocumentModel } from './doc-model';
 import { fmtAmt, fmtDate } from './print-shared';
+import { getCurrencyCode } from '@/lib/currency';
 export function buildStockDoc(
   rows: StockRow[],
   title: string,
@@ -70,8 +71,8 @@ export function buildStockDoc(
                   .filter(Boolean)
                   .join(' · '),
               },
-              { text: fmtAmt(carryingCostOf(r), 'NGN') },
-              { text: fmtAmt(lineValue(r), 'NGN') },
+              { text: fmtAmt(carryingCostOf(r), getCurrencyCode()) },
+              { text: fmtAmt(lineValue(r), getCurrencyCode()) },
             ]
           : [{ text: STATUS_BADGE[statusOf(r)].label }]),
       ]),
@@ -82,7 +83,7 @@ export function buildStockDoc(
         ? [
             { label: 'Reserved units', value: String(totals.reserved) },
             { label: 'Available units', value: String(totals.available) },
-            { label: 'Stock value', value: fmtAmt(totals.value, 'NGN'), variant: 'grand' as const },
+            { label: 'Stock value', value: fmtAmt(totals.value, getCurrencyCode()), variant: 'grand' as const },
           ]
         : []),
     ],

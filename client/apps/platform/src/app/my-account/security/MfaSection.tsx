@@ -7,7 +7,7 @@ import { API_URL } from '@/lib/api';
 import { fetchWithAuth } from '@/lib/fetchWithAuth';
 
 type MfaStatus = 'unknown' | 'enabled' | 'disabled';
-type SetupStep = 'idle' | 'qr' | 'verify' | 'backup-codes' | 'disabling';
+type SetupStep = 'idle' | 'confirm-password' | 'qr' | 'verify' | 'backup-codes' | 'disabling';
 
 interface MfaSectionProps {
   token: string | null;
@@ -21,6 +21,8 @@ export function MfaSection({ token, mfaEnabled, onMfaChanged }: MfaSectionProps)
   const [secret, setSecret] = useState('');
   const [otpauthUrl, setOtpauthUrl] = useState('');
   const [code, setCode] = useState('');
+  // The server requires the current password to enable or disable 2FA.
+  const [currentPassword, setCurrentPassword] = useState('');
   const [backupCodes, setBackupCodes] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -28,17 +30,23 @@ export function MfaSection({ token, mfaEnabled, onMfaChanged }: MfaSectionProps)
 
   const handleEnable = useCallback(async () => {
     if (!token) return;
+    if (!currentPassword) {
+      setError('Please enter your current password.');
+      return;
+    }
     setLoading(true);
     setError('');
     try {
       const res = await fetchWithAuth(`${API_URL}/api/users/mfa/enable`, {
         method: 'POST',
+        body: JSON.stringify({ currentPassword }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
         const d = data.data || data;
         setSecret(d.secret);
         setOtpauthUrl(d.otpauthUrl);
+        setCurrentPassword('');
         setStep('qr');
       } else {
         setError(data.message || 'Failed to start MFA setup');
@@ -48,7 +56,7 @@ export function MfaSection({ token, mfaEnabled, onMfaChanged }: MfaSectionProps)
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, currentPassword]);
 
   const handleVerifySetup = useCallback(async () => {
     if (!token || !/^\d{6}$/.test(code.trim())) {
@@ -80,8 +88,8 @@ export function MfaSection({ token, mfaEnabled, onMfaChanged }: MfaSectionProps)
   }, [token, code, onMfaChanged]);
 
   const handleDisable = useCallback(async () => {
-    if (!token || !code.trim()) {
-      setError('Please provide your verification code to disable MFA.');
+    if (!token || !code.trim() || !currentPassword) {
+      setError('Please provide your current password and verification code to disable MFA.');
       return;
     }
     setLoading(true);
@@ -89,10 +97,11 @@ export function MfaSection({ token, mfaEnabled, onMfaChanged }: MfaSectionProps)
     try {
       const res = await fetchWithAuth(`${API_URL}/api/users/mfa/disable`, {
         method: 'POST',
-        body: JSON.stringify({ code: code.trim() }),
+        body: JSON.stringify({ code: code.trim(), currentPassword }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
+        setCurrentPassword('');
         setStatus('disabled');
         setStep('idle');
         setCode('');
@@ -108,13 +117,14 @@ export function MfaSection({ token, mfaEnabled, onMfaChanged }: MfaSectionProps)
     } finally {
       setLoading(false);
     }
-  }, [token, code, onMfaChanged]);
+  }, [token, code, currentPassword, onMfaChanged]);
 
   const reset = () => {
     setStep('idle');
     setSecret('');
     setOtpauthUrl('');
     setCode('');
+    setCurrentPassword('');
     setError('');
     setBackupCodes([]);
   };
@@ -150,7 +160,7 @@ export function MfaSection({ token, mfaEnabled, onMfaChanged }: MfaSectionProps)
                 Your account is protected with TOTP two-factor authentication. You will need a code from your authenticator app each time you log in.
               </p>
               <button
-                onClick={() => { setStep('disabling'); setCode(''); setError(''); }}
+                onClick={() => { setStep('disabling'); setCode(''); setCurrentPassword(''); setError(''); }}
                 className="flex items-center gap-2 border border-red-200 text-red-700 px-4 py-2 rounded-xl text-xs font-bold hover:bg-red-50 transition-all"
               >
                 <Icon.PiXBold size={12} /> Disable 2FA
@@ -202,6 +212,41 @@ export function MfaSection({ token, mfaEnabled, onMfaChanged }: MfaSectionProps)
               </button>
             </div>
           </div>
+        )}
+
+        {step === 'confirm-password' && (
+          <form
+            onSubmit={(e) => { e.preventDefault(); handleEnable(); }}
+            className="max-w-xs mx-auto"
+          >
+            <p className="text-sm text-stone-600 mb-4 text-center">
+              Confirm your current password to set up two-factor authentication.
+            </p>
+            <input
+              type="password"
+              autoComplete="current-password"
+              aria-label="Current password"
+              value={currentPassword}
+              onChange={(e) => { setCurrentPassword(e.target.value); setError(''); }}
+              placeholder="Current password"
+              className="w-full px-4 py-3 border-2 border-stone-200 rounded-xl text-sm focus:outline-none focus:border-red-500 transition-all"
+              autoFocus
+            />
+            <div className="flex items-center gap-3 justify-center mt-4">
+              <button type="button" onClick={reset} className="text-xs text-stone-500 underline hover:no-underline">
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={loading || !currentPassword}
+                className="flex items-center gap-2 bg-red-700 text-white px-5 py-2.5 rounded-xl text-sm font-bold hover:bg-red-800 disabled:opacity-50 transition-all"
+              >
+                {loading
+                  ? <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Checking&hellip;</>
+                  : <><Icon.PiArrowRightBold size={14} /> Continue</>}
+              </button>
+            </div>
+          </form>
         )}
 
         {step === 'qr' && (
@@ -283,31 +328,41 @@ export function MfaSection({ token, mfaEnabled, onMfaChanged }: MfaSectionProps)
               <div className="flex-1">
                 <p className="font-bold text-stone-900 text-sm mb-1">Disable Two-Factor Authentication</p>
                 <p className="text-xs text-stone-500 leading-relaxed">
-                  Enter your current TOTP code or a backup code to confirm. Your account will be less secure after disabling.
+                  Enter your current password and a TOTP code or backup code to confirm. Your account will be less secure after disabling.
                 </p>
               </div>
             </div>
-            <div className="max-w-xs mx-auto mb-4">
+            <div className="max-w-xs mx-auto mb-4 space-y-3">
+              <input
+                type="password"
+                autoComplete="current-password"
+                aria-label="Current password"
+                value={currentPassword}
+                onChange={(e) => { setCurrentPassword(e.target.value); setError(''); }}
+                placeholder="Current password"
+                className="w-full px-4 py-3 border-2 border-stone-200 rounded-xl text-sm focus:outline-none focus:border-red-500 transition-all"
+                autoFocus
+              />
               <input
                 type="text"
                 inputMode="numeric"
+                aria-label="Verification code"
                 value={code}
                 onChange={(e) => { setCode(e.target.value); setError(''); }}
                 placeholder="6-digit code or backup code"
                 className="w-full px-4 py-3 border-2 border-stone-200 rounded-xl text-center text-lg font-bold focus:outline-none focus:border-red-500 transition-all"
-                autoFocus
               />
             </div>
             <div className="flex items-center gap-3 justify-center">
               <button
-                onClick={() => { setStep('idle'); setCode(''); setError(''); }}
+                onClick={() => { setStep('idle'); setCode(''); setCurrentPassword(''); setError(''); }}
                 className="text-xs text-stone-500 underline hover:no-underline"
               >
                 Cancel
               </button>
               <button
                 onClick={handleDisable}
-                disabled={loading || !code.trim()}
+                disabled={loading || !code.trim() || !currentPassword}
                 className="flex items-center gap-2 bg-red-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold hover:bg-red-700 disabled:opacity-50 transition-all"
               >
                 {loading
@@ -329,13 +384,10 @@ export function MfaSection({ token, mfaEnabled, onMfaChanged }: MfaSectionProps)
                 Add an extra layer of security. Each time you log in, you will need your password plus a verification code from your phone.
               </p>
               <button
-                onClick={handleEnable}
-                disabled={loading}
-                className="flex items-center gap-2 border border-stone-200 text-stone-700 px-4 py-2 rounded-xl text-xs font-bold hover:border-red-200 hover:text-red-700 disabled:opacity-50 transition-all"
+                onClick={() => { setStep('confirm-password'); setCurrentPassword(''); setError(''); }}
+                className="flex items-center gap-2 border border-stone-200 text-stone-700 px-4 py-2 rounded-xl text-xs font-bold hover:border-red-200 hover:text-red-700 transition-all"
               >
-                {loading
-                  ? <><div className="w-3.5 h-3.5 border-2 border-stone-300 border-t-stone-700 rounded-full animate-spin" /> Loading&hellip;</>
-                  : <><Icon.PiPlusBold size={12} /> Enable 2FA</>}
+                <Icon.PiPlusBold size={12} /> Enable 2FA
               </button>
             </div>
           </div>

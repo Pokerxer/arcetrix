@@ -16,6 +16,7 @@ import {
 import { COMPANY, fmtAmt } from './print-shared';
 import { requestDocumentExport } from './document-export';
 import type { DocumentModel, DocCell } from './doc-model';
+import { getCurrencyCode } from '@/lib/currency';
 
 const MUTED = '#6b7280';
 
@@ -41,7 +42,7 @@ export function buildPricelistDoc(
   options: PricelistPrintOptions
 ): DocumentModel {
   const o = options;
-  const currency = pricelist?.currency || 'NGN';
+  const currency = pricelist?.currency || getCurrencyCode();
   const grid = o.priceColumns
     ? buildPriceColumnGrid(rows, o.priceColumns, o.discountPercent)
     : null;

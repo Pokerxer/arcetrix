@@ -1,6 +1,8 @@
 // models/SubProduct.js - Enhanced Version
 
 const mongoose = require('mongoose');
+const { CURRENCY_CODES } = require('../constants/currencies');
+const tenantCurrencyDefault = require('../plugins/tenantCurrencyDefault');
 const { Schema } = mongoose;
 const { ObjectId } = Schema;
 
@@ -78,7 +80,7 @@ const subProductSchema = new Schema(
     currency: {
       type: String,
       default: 'NGN',
-      enum: ['NGN', 'USD', 'EUR', 'GBP', 'ZAR', 'KES', 'GHS'],
+      enum: CURRENCY_CODES,
     },
     
     taxRate: {
@@ -768,6 +770,8 @@ subProductSchema.pre('save', function () {
 // is applied explicitly by scripts/ensure-catalogue-uniqueness.js (check first,
 // then --apply-uniqueness); the service-level conflict check in
 // subproduct.service.js covers behaviour until then.
+
+subProductSchema.plugin(tenantCurrencyDefault);
 
 const SubProduct = mongoose.models.SubProduct || mongoose.model('SubProduct', subProductSchema);
 module.exports = SubProduct;

@@ -6,21 +6,18 @@ import { useFormContext, Controller } from 'react-hook-form';
 import { Input, Text, Switch, Badge, Button } from 'rizzui';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
-  PiPercent, PiTag, PiCalendar, PiMegaphone, PiLightning, PiCurrencyNgn, 
-  PiArrowsDownUp, PiWarningCircle, PiCheckCircle, PiClock, PiX, PiGift,
+  PiPercent, PiTag, PiCalendar, PiMegaphone, PiLightning, PiArrowsDownUp, PiWarningCircle, PiCheckCircle, PiClock, PiX, PiGift,
   PiNumberSquareOne, PiNumberSquareTwo, PiStorefront
 } from 'react-icons/pi';
+import CurrencyGlyph from '@/components/currency-glyph';
 import { fieldStaggerVariants, containerVariants, toggleVariants } from './animations';
+import { getCurrencyCode, getCurrencySymbol, symbolFor } from '@/lib/currency';
 
-const currencySymbols: Record<string, string> = {
-  NGN: '₦',
-  USD: '$',
-  EUR: '€',
-  GBP: '£',
-  ZAR: 'R',
-  KES: 'KSh',
-  GHS: '₵',
-};
+const currencySymbols: Record<string, string> = new Proxy(
+  {},
+  // Any code → its symbol; base-currency codes (incl. legacy NGN) → the tenant's.
+  { get: (_t, key) => (typeof key === 'string' ? symbolFor(key) : undefined) }
+);
 
 interface SaleTypeOption {
   value: string;
@@ -42,7 +39,7 @@ const saleTypeOptions: SaleTypeOption[] = [
     value: 'fixed', 
     label: 'Fixed Amount', 
     description: 'Reduce price by a fixed value',
-    icon: PiCurrencyNgn,
+    icon: CurrencyGlyph,
     color: 'green'
   },
   { 
@@ -84,9 +81,9 @@ export default function SubProductSalesDiscounts() {
   const saleType = watch?.('subProductData.saleType') ?? '';
   const saleStartDate = watch?.('subProductData.saleStartDate');
   const saleEndDate = watch?.('subProductData.saleEndDate');
-  const currency = watch?.('subProductData.currency') || 'NGN';
+  const currency = watch?.('subProductData.currency') || getCurrencyCode();
   
-  const currencySymbol = currencySymbols[currency] || '₦';
+  const currencySymbol = currencySymbols[currency] || getCurrencySymbol();
 
   const [inputPercentage, setInputPercentage] = useState(saleDiscountPercentage || 0);
   const [inputFixed, setInputFixed] = useState(saleDiscountValue || 0);
@@ -437,7 +434,7 @@ export default function SubProductSalesDiscounts() {
                         onChange={(e) => handleFixedChange(parseFloat(e.target.value) || 0)}
                         className="w-full pl-9"
                       />
-                      <PiCurrencyNgn className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                      <CurrencyGlyph className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
                     </div>
                     {baseSellingPrice > 0 && (
                       <div className="mt-2 flex flex-wrap gap-2">
@@ -659,7 +656,7 @@ export default function SubProductSalesDiscounts() {
                     onChange={(e) => handleSalePriceChange(parseFloat(e.target.value) || 0)}
                     className="w-full pl-9"
                   />
-                  <PiCurrencyNgn className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                  <CurrencyGlyph className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
                 </div>
                 <Text className="mt-1 text-xs text-gray-500">
                   Leave empty to use auto-calculated price

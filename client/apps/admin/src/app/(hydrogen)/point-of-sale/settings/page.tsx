@@ -22,12 +22,13 @@ import {
   PiStar,
   PiReceipt,
   PiPercent,
-  PiCurrencyNgn,
   PiCreditCard,
   PiClock,
   PiCheck,
 } from 'react-icons/pi';
 import toast from 'react-hot-toast';
+import { getCurrencySymbol } from '@/lib/currency';
+import CurrencyGlyph from '@/components/currency-glyph';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 type SalesState = { allowOverselling: boolean; maxDiscountPct: number };
@@ -765,7 +766,7 @@ export default function POSSettingsPage() {
               >
                 <div className="grid grid-cols-3 gap-4">
                   <Field
-                    label="Points per ₦1 spent"
+                    label={`Points per ${getCurrencySymbol()}1 spent`}
                     error={loyaltyErr.pointsPerNaira}
                   >
                     <NumInput
@@ -775,12 +776,12 @@ export default function POSSettingsPage() {
                       }
                       min={0.001}
                       step={0.001}
-                      prefix={<PiCurrencyNgn className="h-3.5 w-3.5" />}
+                      prefix={<CurrencyGlyph className="h-3.5 w-3.5" />}
                       suffix="pts"
                       hasError={!!loyaltyErr.pointsPerNaira}
                     />
                   </Field>
-                  <Field label="1 point = ₦" error={loyaltyErr.pointsValue}>
+                  <Field label={`1 point = ${getCurrencySymbol()}`} error={loyaltyErr.pointsValue}>
                     <NumInput
                       value={loyalty.pointsValue}
                       onChange={(v) =>
@@ -788,7 +789,7 @@ export default function POSSettingsPage() {
                       }
                       min={0.01}
                       step={0.01}
-                      prefix={<PiCurrencyNgn className="h-3.5 w-3.5" />}
+                      prefix={<CurrencyGlyph className="h-3.5 w-3.5" />}
                       hasError={!!loyaltyErr.pointsValue}
                     />
                   </Field>
@@ -813,13 +814,13 @@ export default function POSSettingsPage() {
 
                 {loyalty.enabled && (
                   <div className="mt-3 rounded-xl bg-gray-50 px-4 py-3 text-xs text-gray-500">
-                    Example: ₦1,000 order earns{' '}
+                    Example: {getCurrencySymbol()}1,000 order earns{' '}
                     <span className="font-semibold text-gray-700">
                       {(loyalty.pointsPerNaira * 1000).toFixed(0)} pts
                     </span>{' '}
                     worth{' '}
                     <span className="font-semibold text-gray-700">
-                      ₦
+                      {getCurrencySymbol()}
                       {(
                         loyalty.pointsPerNaira *
                         1000 *
@@ -828,7 +829,7 @@ export default function POSSettingsPage() {
                     </span>
                     . Max redeemable:{' '}
                     <span className="font-semibold text-gray-700">
-                      ₦{((loyalty.maxRedemption / 100) * 1000).toFixed(0)}
+                      {getCurrencySymbol()}{((loyalty.maxRedemption / 100) * 1000).toFixed(0)}
                     </span>{' '}
                     ({loyalty.maxRedemption}% of bill).
                   </div>

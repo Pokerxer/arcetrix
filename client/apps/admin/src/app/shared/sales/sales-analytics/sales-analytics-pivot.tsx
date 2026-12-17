@@ -24,9 +24,10 @@ import {
   type SalesHierPivotResult,
   type SalesMeasure,
 } from './sales-analytics-helpers';
+import { getCurrencySymbol } from '@/lib/currency';
 
 const naira = (v: number) =>
-  `₦${Math.round(v).toLocaleString('en-NG', { maximumFractionDigits: 0 })}`;
+  `${getCurrencySymbol()}${Math.round(v).toLocaleString('en-NG', { maximumFractionDigits: 0 })}`;
 
 function fmtMeasure(v: number, measure: SalesMeasure): string {
   return v === 0 ? '—' : naira(v);

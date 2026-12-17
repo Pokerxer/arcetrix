@@ -14,6 +14,7 @@ import React from 'react';
 import { PiPrinter } from 'react-icons/pi';
 import { deriveInvoiceData, printInvoice, DEFAULT_STORE } from '@/utils/invoice';
 import type { InvoiceOrder, InvoiceStore } from '@/utils/invoice';
+import { getCurrencySymbol } from '@/lib/currency';
 
 interface InvoicePreviewProps {
   order: InvoiceOrder;
@@ -26,7 +27,7 @@ interface InvoicePreviewProps {
 
 export default function InvoicePreview({ order, store = DEFAULT_STORE, onPrint, className = '' }: InvoicePreviewProps) {
   const d    = deriveInvoiceData(order, store);
-  const fmt  = (v: number) => `₦${Number(v || 0).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const fmt  = (v: number) => `${getCurrencySymbol()}${Number(v || 0).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const handlePrint = onPrint ?? (() => printInvoice(order, store));
 
   return (

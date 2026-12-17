@@ -15,6 +15,8 @@ const batchService = require('./batch.service');
 const { openLotCost } = require('./warehouseLotCost');
 const { lastCostsByLine } = require('./warehouseLastPrices');
 const { NotFoundError, ValidationError } = require('../utils/errors');
+// Warehouse/shop pages show the tenant's own listing name (2026-12-15).
+const { activeTenantLabel, withTenantProductName } = require('../utils/tenantLabel');
 const { issuePredicate, protectDocument } = require('./stockProtection');
 
 // ── Place CRUD ──────────────────────────────────────────────
@@ -122,7 +124,9 @@ async function getWarehouseStock(warehouseId, tenantId, settings = null) {
         match: { tenant: tenantId, status: { $ne: 'archived' } },
         // Prices included so the warehouse-detail drawer can show cost/price
         // without a second round-trip (tenant-scoped endpoint, not public).
-        select: 'sku product imagesOverride costPrice baseSellingPrice currency',
+        // tenantLabel(+Product): pickers name new lines with the tenant's own
+        // listing name (utils/tenantLabel activeTenantLabel), 2026-12-14.
+        select: 'sku product imagesOverride costPrice baseSellingPrice currency tenantLabel tenantLabelProduct',
         populate: { path: 'product', select: 'name slug images' },
       })
       // wholesalePrice + unitsPerPack feed the transfer create form's seeded
@@ -169,6 +173,7 @@ async function getWarehouseStock(warehouseId, tenantId, settings = null) {
     const earliestExpiry = exp != null ? new Date(exp).toISOString() : null;
     return {
       ...publicStock,
+      subProduct: withTenantProductName(publicStock.subProduct),
       ...stockMinimumFields(r, now),
       earliestExpiry,
       warehouseUnitCost: openLotCost(lotsByLine.get(`${spId}|${szId}`) || []).averageCost,
@@ -539,7 +544,7 @@ async function getAllStock(tenantId, settings = null, { includeUnstocked = false
       .populate({
         path: 'subProduct',
         match: { tenant: tenantId, status: { $ne: 'archived' } },
-        select: 'sku costPrice baseSellingPrice product imagesOverride',
+        select: 'sku costPrice baseSellingPrice product imagesOverride tenantLabel tenantLabelProduct',
         populate: {
           path: 'product',
           select: 'name category images',
@@ -594,7 +599,7 @@ async function getAllStock(tenantId, settings = null, { includeUnstocked = false
       warehouseId: whId,
       warehouseName: wh.name || 'Unknown Warehouse',
       subProductId: spId,
-      productName: sp.product?.name || sp.sku || 'Unknown Product',
+      productName: activeTenantLabel(sp) || sp.product?.name || sp.sku || 'Unknown Product',
       productImage: stockProductImage(sp),
       categoryId: sp.product?.category?._id ? String(sp.product.category._id) : null,
       categoryName: sp.product?.category?.name || 'Uncategorized',
@@ -646,7 +651,7 @@ async function getStockByWarehouse(subProductId, tenantId, settings = null) {
     .populate({
       path: 'subProduct',
       match: { tenant: tenantId, status: { $ne: 'archived' } },
-      select: 'sku costPrice baseSellingPrice currency',
+      select: 'sku costPrice baseSellingPrice currency tenantLabel tenantLabelProduct',
       populate: { path: 'product', select: 'name slug images' },
     })
     .populate('warehouse', 'name code type')
@@ -677,6 +682,7 @@ async function getStockByWarehouse(subProductId, tenantId, settings = null) {
     const lots = lotsMap.get(`${String(row.warehouse?._id || row.warehouse)}|${String(sz._id || row.size)}`) || [];
     return {
       ...row,
+      subProduct: withTenantProductName(row.subProduct),
       ...stockValuation(lots, valuationMethod, row.currentQuantity, standardCost),
       ...stockMinimumFields({ ...row, automaticMinimum }, now),
     };
