@@ -486,10 +486,10 @@ const getCart = async (userId) => {
       // at its pre-sale price — the exact drawer-vs-checkout mismatch this path
       // exists to prevent.
       path: 'items.subproduct',
-      select: 'sku costPrice baseSellingPrice sellingPriceMarkupOverridePct commissionPriceOverride status isOnSale saleType saleDiscountValue saleStartDate saleEndDate',
+      select: 'sku currency costPrice baseSellingPrice sellingPriceMarkupOverridePct commissionPriceOverride status isOnSale saleType saleDiscountValue saleStartDate saleEndDate',
       populate: {
         path: 'tenant',
-        select: 'name slug logo status subscriptionStatus revenueModel sellingPriceMarkupPercentage markupPercentage commissionPercentage packMarkupPercentage packCommissionPercentage packRateMinUnits',
+        select: 'name slug logo status subscriptionStatus defaultCurrency revenueModel sellingPriceMarkupPercentage markupPercentage commissionPercentage packMarkupPercentage packCommissionPercentage packRateMinUnits',
       },
     })
     .populate({

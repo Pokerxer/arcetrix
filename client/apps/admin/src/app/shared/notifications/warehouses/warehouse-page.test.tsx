@@ -263,10 +263,10 @@ it('warehouse action flags enable owner follow-ups without requiring supplier-da
 it('summary filters and reset preserve location while clearing search', () => {
   warehouse = 'a'.repeat(24);
   render(<WarehousePage />);
-  fireEvent.click(screen.getByRole('button', { name: 'Filter: Out of stock' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Filter: Out of Stock' }));
   expect(
     screen
-      .getByRole('button', { name: 'Filter: Out of stock' })
+      .getByRole('button', { name: 'Filter: Out of Stock' })
       .getAttribute('aria-pressed')
   ).toBe('true');
   fireEvent.change(

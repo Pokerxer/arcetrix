@@ -4,6 +4,7 @@ import React from 'react';
 import * as Icon from 'react-icons/pi';
 import type { FormData } from './ApplyForm';
 import { PLAN_TIERS } from '../../data';
+import type { SignupMarket } from '../market';
 
 function formatNaira(n: number): string {
   if (n === 0) return 'Free';
@@ -13,9 +14,11 @@ function formatNaira(n: number): string {
 export function ReviewStep({
   form,
   goToStep,
+  market = null,
 }: {
   form: FormData;
   goToStep: (step: number) => void;
+  market?: SignupMarket | null;
 }) {
   const selectedPlan = PLAN_TIERS.find((t) => t.key === form.plan);
 
@@ -35,9 +38,18 @@ export function ReviewStep({
       step: 1,
       icon: Icon.PiMapPinBold,
       rows: [
-        { label: 'Address', value: form.addressFormatted },
-        { label: 'City', value: form.city },
-        { label: 'State', value: form.state },
+        ...(market
+          ? [
+              { label: 'Country', value: market.name },
+              { label: 'Street', value: form.street },
+              { label: 'City', value: form.city },
+              ...(form.state ? [{ label: market.subdivisionLabel || 'Region', value: form.state }] : []),
+            ]
+          : [
+              { label: 'Address', value: form.addressFormatted },
+              { label: 'City', value: form.city },
+              { label: 'State', value: form.state },
+            ]),
         ...(form.postcode ? [{ label: 'Postcode', value: form.postcode }] : []),
         ...(form.addressLat ? [{ label: 'Coordinates', value: `${form.addressLat.toFixed(4)}, ${form.addressLon?.toFixed(4)}` }] : []),
       ],
@@ -57,7 +69,12 @@ export function ReviewStep({
       title: 'Legal',
       step: 3,
       icon: Icon.PiIdentificationCardBold,
-      rows: [
+      rows: market ? [
+        { label: 'Company number', value: form.companyNumber },
+        ...(form.vatNumber ? [{ label: 'VAT number', value: form.vatNumber }] : []),
+        { label: 'ID', value: form.idType ? `${form.idType}: ${form.idNumber}` : '—' },
+        { label: 'Bank', value: form.bankName ? `${form.bankName} — ${form.bankAccountNumber}` : '—' },
+      ] : [
         { label: 'CAC number', value: form.cacNumber },
         { label: 'TIN', value: form.tin },
         { label: 'BVN', value: form.bvn ? `${form.bvn.slice(0, 4)}••••${form.bvn.slice(-3)}` : '—' },
@@ -72,8 +89,11 @@ export function ReviewStep({
       icon: Icon.PiTagBold,
       rows: [
         { label: 'Plan', value: selectedPlan?.label ?? '—' },
-        { label: 'Price', value: `${formatNaira(selectedPlan?.priceMonthly ?? 0)}${(selectedPlan?.priceMonthly ?? 0) > 0 ? '/mo' : ''}` },
-        { label: 'Commission', value: selectedPlan?.commissionRate ?? '—' },
+        { label: 'Price', value: market
+          ? ((selectedPlan?.priceMonthly ?? 0) === 0 ? 'Free' : `Priced in ${market.currency} on approval`)
+          : `${formatNaira(selectedPlan?.priceMonthly ?? 0)}${(selectedPlan?.priceMonthly ?? 0) > 0 ? '/mo' : ''}` },
+        // Pilot markets pay a flat software fee: no marketplace commission.
+        { label: 'Commission', value: market ? 'None' : (selectedPlan?.commissionRate ?? '—') },
       ],
     },
   ];

@@ -1,18 +1,21 @@
+import { PriceRange } from "@/components/pricing/Prices";
+import { Showcase } from "@/components/showcase/Showcase";
+import { sectors, solutionViews } from "@/components/showcase/views";
+import hero from "@/components/showcase/product-hero.module.css";
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
-import { Armchair, Boxes, Store, Wine } from "lucide-react";
 import { Arrow, SiteFooter, SiteHeader } from "@/components/site-chrome";
 import landing from "@/components/landing/landing.module.css";
 import styles from "@/components/landing/solutions.module.css";
 import { BUSINESS_SOLUTIONS } from "@/content/business-solutions";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Solutions for retailers, wholesalers and showrooms | Arcetrix",
-  description: "See how retailers, wholesalers, showrooms and beverage businesses use Arcetrix Core, managed websites and DrinksHarbour.",
-  alternates: { canonical: "/solutions/" },
-};
-
-const icons = { retail: Store, wholesale: Boxes, showrooms: Armchair, beverage: Wine } as const;
+export const metadata: Metadata = pageMetadata({
+  title: "Retail, Wholesale & Showroom Management Software | Arcetrix",
+  description: "How retailers, wholesalers, showrooms and drinks businesses run POS, inventory, quotes and invoicing in Arcetrix Core, and sell online with a managed website.",
+  path: "/solutions/",
+});
 
 type SolutionId = (typeof BUSINESS_SOLUTIONS)[number]["id"];
 
@@ -30,35 +33,31 @@ export default function SolutionsPage() {
       <SiteHeader />
       <main id="main">
         <div className="band">
-          <section className={landing.solutionsHero} aria-labelledby="solutions-title">
+          <section className={hero.layout} aria-labelledby="solutions-title">
             <div>
               <p className={landing.kicker}>Arcetrix solutions</p>
-              <h1 id="solutions-title">Software and websites for how you sell</h1>
-              <p>Find a workflow for your shop, wholesale operation, showroom or beverage business.</p>
+              <h1 id="solutions-title">Business software for <span>how you sell.</span></h1>
+              <p>Choose your business type to see how Arcetrix Core handles a counter sale, a trade order, a showroom enquiry or a drinks delivery.</p>
+              <div className={hero.actions}>
+                <Link className="primary" href="/contact/?interest=core">Discuss your business <Arrow /></Link>
+                <Link className="simple" href="/pricing/#core">Compare plans <Arrow /></Link>
+              </div>
             </div>
-            <ul className={styles.jumpCards} aria-label="Business types">
-              {BUSINESS_SOLUTIONS.map(({ id, name, outcome }) => {
-                const Icon = icons[id];
-                return (
-                  <li key={id}>
-                    <a href={`#${id}`}>
-                      <span className={styles.jumpIcon}><Icon size={20} strokeWidth={1.6} aria-hidden="true" /></span>
-                      <span className={styles.jumpText}><strong>{name}</strong><small>{outcome}</small></span>
-                      <span className={styles.jumpArrow} aria-hidden="true"><Arrow /></span>
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
+            <Showcase name="solutions" legend="Choose your business type" views={solutionViews} initialScene="lounge" />
           </section>
         </div>
+        <nav aria-label="Jump to a business type" className={styles.directory}>
+          {BUSINESS_SOLUTIONS.map(({ id, name }) => {
+            const Icon = sectors[id].icon;
+            return <a key={id} href={`#${id}`}><Icon size={19} aria-hidden />{name}</a>;
+          })}
+        </nav>
 
         {BUSINESS_SOLUTIONS.map(({ id, name, heading, intro, steps, example, href, action }) => {
-          const Icon = icons[id];
           return (
             <section id={id} key={id} className={rowClasses[id]} aria-labelledby={`${id}-title`}>
               <div className={styles.intro}>
-                <span className={styles.typeIcon}><Icon size={24} strokeWidth={1.45} aria-hidden="true" /></span>
+                <Image className={styles.illustration} src={`/art/studio/${sectors[id].scene}.webp`} alt="" width={1280} height={896} />
                 <p className={landing.kicker}>{name}</p>
                 <h2 id={`${id}-title`}>{heading}</h2>
                 <p>{intro}</p>
@@ -78,7 +77,7 @@ export default function SolutionsPage() {
 
         <div className={`band ${styles.closingWrap}`}>
           <section className={styles.closing} aria-labelledby="solutions-contact">
-            <div><h2 id="solutions-contact">Discuss your workflow</h2><p>Tell us what you sell, how orders reach you and where your team needs a better process.</p></div>
+            <div><h2 id="solutions-contact">Choose a plan for your business</h2><p>Standard Core plans cost <PriceRange item="core" /> per month. Tell us how many products, staff and locations you manage so we can help you choose.</p></div>
             <div className={landing.actions}>
               <Link className="primary" href="/contact/">Talk to Arcetrix <Arrow /></Link>
               <Link className={landing.textLink} href="/pricing/">Compare pricing <Arrow /></Link>

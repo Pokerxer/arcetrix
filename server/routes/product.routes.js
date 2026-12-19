@@ -4,6 +4,7 @@ const { legacyBeverageTypes } = require('../constants/legacyBeverageTypes');
 const express = require('express');
 const router = express.Router();
 router.use(require('../middleware/shoppingLocation.middleware'));
+router.use(require('../middleware/storefrontMarket.middleware'));
 const productController = require('../controllers/product.controller');
 const productService = require('../services/product.service');
 const asyncHandler = require('../utils/asyncHandler');

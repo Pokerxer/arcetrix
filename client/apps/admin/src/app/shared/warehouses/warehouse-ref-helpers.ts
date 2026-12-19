@@ -19,6 +19,7 @@
 // every accessor degrades to a blank/unknown label and the row keeps rendering.
 // Filtering them out would silently understate on-hand quantities.
 import type { WarehouseStockRow } from '@/services/warehouseStock.service';
+import { activeTenantLabel } from '@/app/shared/ecommerce/sub-product/sub-product-list/filtering';
 
 /**
  * Narrows a Mongoose ref to its populated-document form. Unlike a bare
@@ -43,8 +44,18 @@ export const skuOf = (r: WarehouseStockRow): string =>
     ? (r.subProduct.sku ?? r.subProduct._id)
     : (r.subProduct ?? '');
 
+// The tenant's own listing name wins (2026-12-19). Tenant stock reads already
+// put the label in product.name; reading it here too keeps a raw row right.
 export const productNameOf = (r: WarehouseStockRow): string =>
-  isPopulated(r.subProduct) ? (r.subProduct.product?.name ?? '') : '';
+  isPopulated(r.subProduct)
+    ? activeTenantLabel(r.subProduct) || (r.subProduct.product?.name ?? '')
+    : '';
+
+/** Catalogue name of the line (searched as a fallback to the tenant name). */
+export const platformNameOf = (r: WarehouseStockRow): string =>
+  isPopulated(r.subProduct)
+    ? (r.subProduct.product?.platformName ?? r.subProduct.product?.name ?? '')
+    : '';
 
 export const imageOf = (r: WarehouseStockRow): string | null => {
   if (!isPopulated(r.subProduct)) return null;

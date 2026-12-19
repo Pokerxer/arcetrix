@@ -13,6 +13,7 @@
 import type { WarehouseStockRow } from '@/services/warehouseStock.service';
 import {
   productNameOf,
+  platformNameOf,
   sizeLabelOf,
   skuOf,
 } from '../warehouse-ref-helpers';
@@ -82,7 +83,7 @@ export const addTerms = (existing: string[], text: string): string[] => {
 };
 
 const haystackOf = (r: WarehouseStockRow): string =>
-  [productNameOf(r), skuOf(r), sizeLabelOf(r)].join(' ').toLowerCase();
+  [productNameOf(r), platformNameOf(r), skuOf(r), sizeLabelOf(r)].join(' ').toLowerCase();
 
 /**
  * A term matches when EVERY word of it appears somewhere in the line's

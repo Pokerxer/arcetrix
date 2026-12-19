@@ -32,6 +32,7 @@ export const SUPPORTED_CURRENCIES: readonly CurrencyInfo[] = [
   { code: 'USD', name: 'US Dollar', symbol: '$', locale: 'en-US' },
   { code: 'EUR', name: 'Euro', symbol: '€', locale: 'en-IE' },
   { code: 'GBP', name: 'British Pound', symbol: '£', locale: 'en-GB' },
+  { code: 'CHF', name: 'Swiss Franc', symbol: 'CHF', locale: 'de-CH' },
   { code: 'GHS', name: 'Ghanaian Cedi', symbol: 'GH₵', locale: 'en-GH' },
   { code: 'KES', name: 'Kenyan Shilling', symbol: 'KSh', locale: 'en-KE' },
   { code: 'ZAR', name: 'South African Rand', symbol: 'R', locale: 'en-ZA' },

@@ -35,7 +35,7 @@ export function CoreCompare() {
       <section className={styles.compare} aria-labelledby="core-next">
         <div>
           <h2 id="core-next">See Core with your own workflow in mind.</h2>
-          <p>Bring a stock, sales or reporting question to the demo.</p>
+          <p>Bring a stock, sales or reporting question to the demo, wherever your business is based.</p>
         </div>
         <div className={styles.actions}>
           <a className={`${styles.primary} ${styles.primaryInverse}`} href={CORE_CONTACT} data-contact="demo">Book a Core demo</a>

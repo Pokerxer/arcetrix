@@ -1,75 +1,21 @@
-/* Solutions page (/solutions) — owned by the solutions agent.
-   Tokens per context/theme.md; landing.module.css is NOT edited (homepage agent owns it).
-   Shared classes reused from landing.module.css: solutionsHero, kicker, textLink, actions. */
-
-/* ——— Hero jump cards (on the red band; ink-glass like the hero labels) ——— */
-
-.jumpCards {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.directory {
   display: grid;
-  gap: 10px;
-  align-self: end;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  border-bottom: 1px solid var(--line);
+  gap: 12px;
+  padding-block: 15px;
 }
-
-.jumpCards a {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 14px;
-  min-height: 68px;
-  padding: 12px 16px;
-  border-radius: 12px;
-  border: 1px solid var(--glass-dark-edge);
-  background: var(--glass-dark);
-  color: var(--fg);
-  transition:
-    background var(--dur) var(--ease),
-    border-color var(--dur) var(--ease),
-    transform var(--dur) var(--ease);
+.directory a {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  font-size: .95rem; font-weight: 600; min-height: 48px; color: var(--ink);
 }
-
-.jumpCards a:hover {
-  background: #fff;
-  border-color: var(--accent);
-  transform: translateY(-2px);
+.directory a:hover, .directory svg { color: var(--accent); }
+.directory svg { flex-shrink: 0; }
+.illustration { width: clamp(180px,17vw,275px); height: auto; margin-bottom: 14px; }
+@media (max-width: 810px) {
+  .directory { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 10px; }
+  .directory a { justify-content: flex-start; font-size: .85rem; gap: 6px; }
 }
-
-.jumpCards a:focus-visible { outline-color: var(--fg); }
-
-.jumpIcon {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
-  background: var(--accent-lighter);
-  color: var(--accent);
-}
-
-.jumpText { display: grid; gap: 2px; }
-.jumpText strong { font-size: .9375rem; font-weight: 650; }
-.jumpText small { font-size: .8125rem; line-height: 1.45; color: var(--muted); }
-
-.jumpArrow {
-  display: inline-flex;
-  transition: transform var(--dur) var(--ease);
-}
-
-.jumpCards a:hover .jumpArrow { transform: translateX(3px); }
-
-@media (prefers-reduced-transparency: reduce) {
-  .jumpCards a { background: #fff; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .jumpCards a,
-  .jumpArrow { transition: none; }
-  .jumpCards a:hover { transform: none; }
-  .jumpCards a:hover .jumpArrow { transform: none; }
-}
-
 /* ——— Business-type rows ———
    Rhythm: alternating order (intro/detail swap) and column ratio;
    even rows sit on a soft accent sheet. No shared class is overridden. */
@@ -78,14 +24,14 @@
   display: grid;
   grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
   gap: clamp(16px, 4.6vw, 76px);
-  align-items: start;
+  align-items: center;
   padding-block: clamp(38px, 5.2vw, 86px);
   scroll-margin-top: calc(var(--header-h, 86px) + 12px);
 }
 
 .sheet {
   background: var(--accent-lighter); /* fallback for color-mix */
-  background: color-mix(in srgb, var(--accent-lighter) 38%, var(--paper));
+  background: #f9f7f6;
   border-radius: 18px;
   padding-inline: clamp(16px, 2.6vw, 44px);
 }
@@ -94,19 +40,6 @@
 
 .flip .intro { order: 2; }
 .flip .detail { order: 1; }
-
-.typeIcon {
-  width: 46px;
-  height: 46px;
-  border-radius: 12px;
-  display: grid;
-  place-items: center;
-  background: var(--accent-lighter);
-  color: var(--ink);
-  margin-bottom: 14px;
-}
-
-.sheet .typeIcon { background: var(--paper); color: var(--accent-text); }
 
 .intro h2 {
   margin-block: 7px 13px;
@@ -156,8 +89,8 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: var(--accent-lighter);
-  color: var(--ink);
+  background: var(--ink);
+  color: white;
   font-size: .8rem;
   font-weight: 700;
 }
@@ -186,7 +119,7 @@
   border-left: 3px solid var(--accent);
   border-radius: 0 10px 10px 0;
   background: var(--accent-lighter); /* fallback for color-mix */
-  background: color-mix(in srgb, var(--accent-lighter) 55%, var(--paper));
+  background: #f9f7f6;
   line-height: 1.6;
   color: var(--muted);
 }
@@ -244,5 +177,5 @@
 
 @media (max-width: 560px) {
   .sheet { padding-inline: 14px; }
-  .jumpCards a { padding: 10px 12px; }
+
 }

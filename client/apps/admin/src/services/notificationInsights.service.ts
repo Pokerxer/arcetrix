@@ -162,6 +162,8 @@ export interface InsightLine {
   sizeName: string;
   warehouseName: string;
   available?: number | null;
+  /** On-hand units (before reservations); out of stock = onHand ≤ 0. */
+  onHand?: number | null;
   threshold?: number;
   buffer?: number;
   bufferSource?: string;

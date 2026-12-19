@@ -624,11 +624,41 @@ const kycService = require('../services/kyc.service');
  * @desc    Self-service vendor application — creates a pending Tenant + tenant_owner User.
  *          Does NOT auto-login. Admin must approve before the tenant goes live.
  */
+/**
+ * Fields that differ for an international market applicant. Nigeria-only fields (CAC, TIN,
+ * BVN, NAFDAC) stay unset; the software fee is flat, so no marketplace commission.
+ */
+function internationalTenantFields(b, market) {
+  const countryName = new Intl.DisplayNames(['en'], { type: 'region' }).of(market.country);
+  return {
+    defaultCurrency: market.currency,
+    country: countryName,
+    timezone: market.timezone,
+    commissionPercentage: 0,
+    cacNumber: undefined, tin: undefined, bvn: undefined, nafdacNumber: undefined, nafdacRequired: false,
+    companyNumber: b.companyNumber,
+    vatNumber: b.vatNumber || undefined,
+    address: {
+      formatted: b.addressFormatted,
+      street: b.street,
+      city: b.city,
+      state: b.state || undefined,
+      zipCode: b.postcode,
+      country: countryName,
+    },
+    marketAssignment: { marketId: market.id, version: market.version, source: 'signup', assignedAt: new Date() },
+  };
+}
+exports.internationalTenantFields = internationalTenantFields;
+
 exports.applyTenant = asyncHandler(async (req, res) => {
   const b = req.body;
 
+  // International market application (set by validators/internationalTenantApply.js, flag-gated).
+  const market = req.applyMarket || null;
+
   // ── 0. Conditional NAFDAC validation ──────────────────────────────────────
-  if (b.nafdacRequired === true && !b.nafdacNumber?.trim()) {
+  if (!market && b.nafdacRequired === true && !b.nafdacNumber?.trim()) {
     return res.status(400).json({
       success: false,
       message: 'NAFDAC registration number is required when you sell regulated beverages',
@@ -707,6 +737,8 @@ exports.applyTenant = asyncHandler(async (req, res) => {
     } : undefined,
   });
 
+  if (market) Object.assign(tenant, internationalTenantFields(b, market));
+
   await tenant.save();
 
   // ── 5. Create User (role: tenant_owner) ────────────────────────────────────
@@ -739,7 +771,13 @@ exports.applyTenant = asyncHandler(async (req, res) => {
   // Verifies BVN and bank account belong to this person/business.
   // Failures are stored as warnings — admin makes the final approval decision.
   let kycResult = { verified: false, checks: [], warnings: [], errors: [] };
-  try {
+  // Paystack KYC checks Nigerian BVN/bank only: international applicants go to manual review.
+  if (market) {
+    kycResult.warnings = ['International applicant: no automated KYC; verify company, ID and bank manually'];
+    tenant.kycVerified = false;
+    tenant.kycWarnings = kycResult.warnings;
+    await tenant.save();
+  } else try {
     kycResult = await kycService.verifyVendorKYC({
       bvn: b.bvn,
       bankAccountNumber: b.bankAccountNumber,

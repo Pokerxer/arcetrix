@@ -1,0 +1,68 @@
+// DRAFT — machine-assisted German for the shopping path. Must be reviewed by a native
+// speaker (Swiss German conventions: "ss", not "ß") before any German-speaking market goes
+// live. Never put legal text here.
+import type { Messages } from './messages.ts';
+
+export const de: Messages = {
+  'header.cart': 'Warenkorb',
+  'header.signIn': 'Anmelden',
+  'header.account': 'Konto',
+  'header.wishlist': 'Merkliste',
+  'header.search': 'DrinksHarbour durchsuchen',
+
+  'market.open': 'Land, Sprache oder Währung ändern',
+  'market.title': 'Land, Sprache und Währung',
+  'market.language': 'Sprache',
+  'market.currency': 'Währung',
+  'market.currencyNote': 'Preise sind in {currency}, festgelegt durch das Land, in dem Sie einkaufen. Preise werden nie umgerechnet.',
+  'market.country': 'Land/Region',
+  'market.shoppingIn': 'Sie kaufen ein in: {country}.',
+  'market.countryNote': 'Sie sehen nur Produkte, Geschäfte und Lieferorte in: {country}.',
+  'market.preview': 'Vorschau',
+  'market.save': 'Änderungen speichern',
+  'market.cancel': 'Abbrechen',
+
+  'cart.title': 'Warenkorb',
+  'cart.checkingAvailability': 'Verfügbarkeit wird geprüft…',
+  'cart.close': 'Warenkorb schliessen',
+  'cart.subtotal': 'Zwischensumme',
+  'cart.item': 'Artikel',
+  'cart.items': 'Artikel',
+  'cart.discountSavings': 'Rabattersparnis',
+  'cart.calculatedAtCheckout': 'Wird an der Kasse berechnet',
+  'cart.subtotalBeforeDelivery': 'Zwischensumme vor Lieferung',
+  'cart.total': 'Gesamt',
+  'cart.checkingCart': 'Warenkorb wird geprüft…',
+  'cart.proceed': 'Zur Kasse',
+  'cart.addNote': 'Bestellnotiz hinzufügen',
+  'cart.notePlaceholder': 'Besondere Hinweise hinzufügen...',
+  'cart.empty': 'Ihr Warenkorb ist leer',
+  'cart.emptyHint': 'Fügen Sie ein paar gute Getränke hinzu!',
+  'cart.continue': 'Weiter einkaufen',
+  'cart.loading': 'Warenkorb wird geladen…',
+  'cart.shipping': 'Versand',
+  'cart.tax': 'Steuern',
+  'cart.free': 'Kostenlos',
+  'cart.viewFull': 'Ganzen Warenkorb ansehen',
+  'cart.resolveOne': 'Zuerst {count} Problem lösen',
+  'cart.resolveMany': 'Zuerst {count} Probleme lösen',
+
+  'card.addToCart': 'In den Warenkorb',
+  'card.addToCartUpper': 'In den Warenkorb',
+  'card.outOfStock': 'Ausverkauft',
+  'card.quickView': 'Schnellansicht',
+  'card.from': 'Ab ',
+
+  'checkout.title': 'Kasse',
+  'checkout.orderSummary': 'Bestellübersicht',
+  'checkout.notOpenTitle': 'Die Kasse ist in {country} noch nicht geöffnet',
+  'checkout.notOpenBody': 'Zahlungen für diesen Markt werden noch eingerichtet. Ihr Warenkorb ist gespeichert, es wurde nichts belastet.',
+  'checkout.backToCart': 'Zurück zum Warenkorb',
+
+  'ageGate.title': 'Altersprüfung',
+  'ageGate.sells': 'Diese Website verkauft alkoholische Getränke.',
+  'ageGate.mustBeBefore': 'Sie müssen mindestens ',
+  'ageGate.mustBeAfter': ' Jahre alt sein.',
+  'ageGate.yes': 'Ja, ich bin {age} oder älter',
+  'ageGate.no': 'Nein, zurück',
+};

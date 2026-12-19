@@ -2,6 +2,7 @@
 
 import React from 'react';
 import * as Icon from 'react-icons/pi';
+import { useMarket } from '@/context/MarketContext';
 
 interface CartDrawerHeaderProps {
   cartCount: number | null;
@@ -18,20 +19,22 @@ const CartDrawerHeader = ({
   validating,
   onClear,
   onClose,
-}: CartDrawerHeaderProps) => (
+}: CartDrawerHeaderProps) => {
+  const { t } = useMarket();
+  return (
   <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100 bg-gradient-to-r from-red-700 to-red-900 shrink-0">
     <div className="flex items-center gap-3">
       <div className="w-11 h-11 rounded-full bg-white/15 flex items-center justify-center">
         <Icon.PiShoppingCartFill className="text-white" size={22} />
       </div>
       <div>
-        <h2 className="text-lg font-bold text-white">Shopping Cart</h2>
+        <h2 className="text-lg font-bold text-white">{t('cart.title')}</h2>
         <p className="text-xs text-red-200">
-          {cartCount === null ? 'Loading your cart…' : `${cartCount} ${cartCount === 1 ? 'item' : 'items'}`}
+          {cartCount === null ? t('cart.loading') : `${cartCount} ${cartCount === 1 ? t('cart.item') : t('cart.items')}`}
           {validating && (
             <span className="ml-2 inline-flex items-center gap-1 opacity-80">
               <span className="w-2 h-2 bg-red-300 rounded-full animate-ping inline-block" />
-              Checking availability…
+              {t('cart.checkingAvailability')}
             </span>
           )}
         </p>
@@ -50,12 +53,13 @@ const CartDrawerHeader = ({
       <button
         onClick={onClose}
         className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center text-white hover:bg-white/25 transition-all hover:rotate-90"
-        aria-label="Close cart"
+        aria-label={t('cart.close')}
       >
         <Icon.PiX size={18} />
       </button>
     </div>
   </div>
 );
+};
 
 export default CartDrawerHeader;

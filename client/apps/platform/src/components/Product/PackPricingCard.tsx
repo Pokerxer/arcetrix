@@ -2,9 +2,12 @@
 
 import React from 'react';
 import * as Icon from 'react-icons/pi';
+import { useMarket } from '@/context/MarketContext';
 
 interface PackPricingCardProps {
   currencySymbol: string;
+  /** ISO currency of the prices (default: the market's own). Converted for display outside Nigeria. */
+  priceCurrency?: string;
   sizeLabel?: string;
   packUnitPrice: number;
   packThreshold: number;
@@ -25,6 +28,7 @@ const formatPrice = (v: number) =>
 
 const PackPricingCard: React.FC<PackPricingCardProps> = ({
   currencySymbol,
+  priceCurrency,
   sizeLabel,
   packUnitPrice,
   packThreshold,
@@ -35,6 +39,9 @@ const PackPricingCard: React.FC<PackPricingCardProps> = ({
   onQuickAddPack,
   compact = false,
 }) => {
+  const { formatPrice: marketFormat } = useMarket();
+  // Nigeria: `${currencySymbol}${formatPrice(v)}` exactly as before; elsewhere converted.
+  const money = (v: number) => marketFormat(v, (n) => `${currencySymbol}${formatPrice(n)}`, priceCurrency);
   const units = packRateActive ? quantity : packThreshold;
   const normalTotal = normalPrice * units;
   const packTotal = packUnitPrice * units;
@@ -85,7 +92,7 @@ const PackPricingCard: React.FC<PackPricingCardProps> = ({
               </div>
               <span className="text-[11px] text-amber-600">
                 {packRateActive
-                  ? `You're paying ${currencySymbol}${formatPrice(packUnitPrice)} per unit`
+                  ? `You're paying ${money(packUnitPrice)} per unit`
                   : `Buy ${packThreshold}+ units to unlock pack pricing`}
               </span>
             </div>
@@ -126,7 +133,7 @@ const PackPricingCard: React.FC<PackPricingCardProps> = ({
                 Single-unit price
               </div>
               <div className={`font-bold ${packRateActive ? 'text-gray-400 line-through text-base' : 'text-gray-700 text-lg'}`}>
-                {currencySymbol}{formatPrice(normalPrice)}
+                {money(normalPrice)}
               </div>
               <div className="text-[9px] text-gray-400">per unit</div>
             </div>
@@ -142,7 +149,7 @@ const PackPricingCard: React.FC<PackPricingCardProps> = ({
                 Bulk unit price
               </div>
               <div className="font-bold text-lg text-amber-700">
-                {currencySymbol}{formatPrice(packUnitPrice)}
+                {money(packUnitPrice)}
               </div>
               <div className="text-[9px] text-amber-500">per unit at {packThreshold}+</div>
             </div>
@@ -156,15 +163,15 @@ const PackPricingCard: React.FC<PackPricingCardProps> = ({
           </span>
           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
             <span className="text-gray-400 line-through">
-              {currencySymbol}{formatPrice(normalTotal)}
+              {money(normalTotal)}
             </span>
             <Icon.PiArrowRight size={10} className="text-amber-500" />
             <span className="font-bold text-amber-800">
-              {currencySymbol}{formatPrice(packTotal)}
+              {money(packTotal)}
             </span>
             <span className="flex items-center gap-0.5 text-green-600 font-semibold">
               <Icon.PiArrowDown size={10} />
-              Save {currencySymbol}{formatPrice(totalSavings)}
+              Save {money(totalSavings)}
             </span>
           </div>
         </div>
@@ -203,7 +210,7 @@ const PackPricingCard: React.FC<PackPricingCardProps> = ({
               </span>
               {quantity > packThreshold && (
                 <span className="text-[10px] text-amber-500">
-                  ({quantity} × {currencySymbol}{formatPrice(packUnitPrice)})
+                  ({quantity} × {money(packUnitPrice)})
                 </span>
               )}
             </div>

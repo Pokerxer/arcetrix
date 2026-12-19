@@ -2,7 +2,7 @@
 import { PiArrowUpRight, PiMapPin } from 'react-icons/pi';
 import type { InsightLine } from '@/services/notificationInsights.service';
 import { units } from '../insights/presentation';
-import { statusOf, statusLabels } from './warehouse-rules';
+import { statusOf, statusLabels, statusColors } from './warehouse-rules';
 import WarehouseProductImage from './warehouse-product-image';
 export default function WarehouseProductRow({
   line,
@@ -41,8 +41,14 @@ export default function WarehouseProductRow({
             <span className="truncate">{line.warehouseName}</span>
           </span>
           <span
-            className={`mt-3 inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${critical ? 'bg-red-50 text-red-700' : warning ? 'bg-amber-50 text-amber-800' : 'bg-gray-100 text-gray-600'}`}
+            className={`mt-3 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${critical ? 'bg-red-50 text-red-700' : warning ? 'bg-amber-50 text-amber-800' : 'bg-gray-100 text-gray-700'}`}
           >
+            {/* Dot = the warehouse analysis colour for this status. */}
+            <span
+              aria-hidden
+              className="h-2 w-2 shrink-0 rounded-full"
+              style={{ backgroundColor: statusColors[status] }}
+            />
             {statusLabels[status]}
           </span>
         </span>

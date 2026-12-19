@@ -4,6 +4,7 @@
   "workspaces": [
     "apps/admin",
     "apps/platform",
+    "apps/fashion",
     "apps/mobile",
     "packages/*"
   ],

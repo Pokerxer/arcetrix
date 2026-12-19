@@ -98,7 +98,13 @@ const applyValidation = [
 
 // ── Public routes (BEFORE admin/wildcard routes) ──────────────────────────────
 router.get('/slug/:slug', tenantController.getTenantBySlug);
-router.post('/apply', applyLimiter, applyValidation, validate, tenantController.applyTenant);
+// One route, two rule sets: an international (non-NG market) application runs the
+// flag-gated, ENFORCED chain; every other application runs the original Nigerian
+// chain unchanged (including its bare `validate`, which is a no-op server-wide).
+const { selectApplyChain, listSignupMarkets } = require('../validators/internationalTenantApply');
+// Public: which countries the signup form may offer (NG only unless the flag + allowlist say otherwise).
+router.get('/apply/markets', listSignupMarkets);
+router.post('/apply', applyLimiter, selectApplyChain([...applyValidation, validate]), tenantController.applyTenant);
 
 // ── Admin routes (BEFORE any /:id wildcards) ──────────────────────────────────
 router.get('/admin', protect, authorize(...adminRoles), tenantController.getAdminTenants);

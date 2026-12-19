@@ -1,0 +1,207 @@
+.studioHead {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  padding: clamp(14px, 2.5vh, 32px) var(--pad) 0;
+  align-items: center;
+  z-index: 1;
+}
+.studioHead a {
+  justify-self: end;
+  margin-top: 0;
+}
+.studioHead p {
+  max-width: 24vw;
+  margin-top: 5px;
+}
+.modelSettings {
+  color: var(--ink);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.profileRow,
+.heightRow,
+.profileTabs,
+.buildSizes {
+  display: flex;
+  align-items: center;
+}
+.profileRow {
+  gap: 22px;
+  justify-content: center;
+}
+.profileTabs {
+  background: var(--paper);
+  padding: 3px;
+  border-radius: 60px;
+  button {
+    padding: 0 16px;
+    height: 34px;
+    border-radius: 40px;
+  }
+  [aria-pressed='true'] {
+    background: var(--ink);
+    color: white;
+  }
+}
+.buildSizes {
+  gap: 4px;
+  span {
+    margin-right: 6px;
+    color: var(--muted);
+  }
+  button {
+    height: 34px;
+    min-width: 34px;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+  }
+  [aria-pressed='true'] {
+    border-color: var(--wine);
+    background: #fbf3f5;
+    color: var(--wine);
+    font-weight: 600;
+  }
+}
+.heightRow {
+  margin-top: 4px;
+  gap: 5px;
+  label {
+    color: var(--muted);
+  }
+  button {
+    width: 32px;
+    height: 34px;
+  }
+  svg {
+    font-size: 16px;
+  }
+  input[type='range'] {
+    flex: 1;
+    height: 32px;
+    width: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    accent-color: var(--wine);
+    cursor: pointer;
+    margin: 0;
+  }
+  output {
+    min-width: 102px;
+    white-space: nowrap;
+  }
+  small {
+    margin-left: 4px;
+  }
+}
+#fitNote {
+  grid-column: 1/-1;
+  text-align: center;
+  font-size: 11px;
+}
+.scaledFigure {
+  position: relative;
+  max-width: 100%;
+  max-height: 100%;
+  aspect-ratio: 336/636;
+  height: 100%;
+  transform-origin: 50% 100%;
+  transition: transform 0.16s ease-out;
+}
+.person {
+  display: block;
+  object-position: bottom center;
+}
+.near.single {
+  top: 54%;
+  height: 36%;
+  width: 18%;
+}
+@media (max-width: 980px) {
+  .studioHead {
+    grid-template-columns: auto 1fr auto;
+    gap: 0 12px;
+  }
+  .studioHead h1 {
+    font-size: 30px;
+  }
+  .modelSettings {
+    justify-self: center;
+  }
+  .profileRow {
+    gap: 12px;
+  }
+  .profileTabs button {
+    padding: 0 12px;
+  }
+}
+@media (max-width: 740px) {
+  .studio {
+    min-height: 705px;
+  }
+  .studioHead {
+    grid-template-columns: 1fr auto;
+    padding-top: 12px;
+  }
+  .studioHead a {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .modelSettings {
+    grid-column: 1/-1;
+    width: min(100%, 420px);
+    margin-top: 12px;
+    font-size: 12px;
+  }
+  .profileRow {
+    justify-content: space-between;
+    gap: 5px;
+  }
+  .profileTabs {
+    flex: 1;
+    justify-content: space-evenly;
+  }
+  .profileTabs button {
+    padding: 0 8px;
+    flex: 1;
+  }
+  .buildSizes {
+    gap: 3px;
+  }
+  .buildSizes span {
+    margin-right: 2px;
+  }
+  .heightRow {
+    gap: 1px;
+    margin-top: 2px;
+  }
+  .heightRow output {
+    min-width: 96px;
+  }
+  #fitNote {
+    font-size: 10.5px;
+  }
+  .tray > div:first-child {
+    gap: clamp(9px, 4vw, 16px);
+  }
+}
+@media (max-width: 414px) {
+  .buildSizes span {
+    display: none;
+  }
+  .profileTabs button {
+    padding: 0 6px;
+  }
+}
+@media (max-width: 360px) {
+  .modelSettings {
+    font-size: 11px;
+  }
+  .profileTabs button {
+    padding: 0 4px;
+  }
+  .buildSizes button {
+    height: 30px;
+    min-width: 30px;
+  }
+}

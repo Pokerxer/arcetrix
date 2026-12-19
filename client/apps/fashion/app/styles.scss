@@ -1,0 +1,17 @@
+@use 'core';
+@use 'studio';
+@use 'catalogue';
+@use 'drawer';
+@use 'checkout';
+@use 'responsive';
+@use 'navigation';
+@use 'model-picker';
+@use 'home';
+@use 'campaign';
+@use 'arrivals';
+@use './_departments.scss';
+@use './_card-photos.scss';
+@use './_shop.scss';
+@use './_shop-grid.scss';
+@use './_shop-filters.scss';
+@tailwind utilities;

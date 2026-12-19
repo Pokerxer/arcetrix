@@ -4,12 +4,17 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import * as Icon from 'react-icons/pi';
 import { AnimatePresence, motion } from 'framer-motion';
+import { useMarket } from '@/context/MarketContext';
 
 const FREE_DELIVERY_THRESHOLD = 2_000_000;
 
 interface CartDrawerFooterProps {
   cartCount: number;
-  cartTotal: number;
+  /** Subtotal as shown: naira in Nigeria; outside Nigeria each line converted to the market's
+   *  currency before summing (useCartDisplayTotals). Null = a line has no live rate. */
+  cartTotal: number | null;
+  /** The lines' own-currency subtotal (naira) for the free-delivery threshold; defaults to cartTotal. */
+  thresholdTotal?: number;
   /** Server-confirmed discount savings across all lines. */
   totalSavings: number;
   /** Lines with unresolved stock/price issues — checkout is blocked until 0. */
@@ -30,6 +35,7 @@ interface CartDrawerFooterProps {
 const CartDrawerFooter = ({
   cartCount,
   cartTotal,
+  thresholdTotal,
   totalSavings,
   issueCount,
   validating,
@@ -40,8 +46,12 @@ const CartDrawerFooter = ({
   const [note, setNote] = useState('');
   const [noteOpen, setNoteOpen] = useState(false);
 
-  const shipping = cartTotal >= FREE_DELIVERY_THRESHOLD ? 0 : 2500;
-  const formatPrice = (price: number) => '₦' + price.toLocaleString();
+  const shipping = (thresholdTotal ?? cartTotal ?? 0) >= FREE_DELIVERY_THRESHOLD ? 0 : 2500;
+  const { t, formatPrice: marketPrice, convert } = useMarket();
+  const formatPrice = (price: number) => marketPrice(price, (p) => '₦' + p.toLocaleString());
+  // The flat delivery fee is naira; shown (and added) in the market's currency elsewhere.
+  const shippingShown = convert(shipping, 'NGN');
+  const totalText = (extra: number) => cartTotal === null ? t('cart.calculatedAtCheckout') : formatPrice(cartTotal + extra);
 
   return (
     <motion.div
@@ -58,7 +68,7 @@ const CartDrawerFooter = ({
             aria-expanded={noteOpen}
           >
             <Icon.PiNotePencil size={16} />
-            <span>Add Order Note</span>
+            <span>{t('cart.addNote')}</span>
             <Icon.PiCaretDown className={`transition-transform ${noteOpen ? 'rotate-180' : ''}`} size={14} />
           </button>
           <AnimatePresence initial={false}>
@@ -72,7 +82,7 @@ const CartDrawerFooter = ({
                 <textarea
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  placeholder="Add special instructions..."
+                  placeholder={t('cart.notePlaceholder')}
                   className="w-full mt-2 px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-200 focus:border-red-300 resize-none"
                   rows={2}
                 />
@@ -84,36 +94,36 @@ const CartDrawerFooter = ({
         {/* Summary */}
         <div className="p-5 pb-0 space-y-2.5">
           <div className="flex justify-between text-sm text-gray-600">
-            <span>Subtotal ({cartCount} {cartCount === 1 ? 'item' : 'items'})</span>
-            <span className="font-semibold text-gray-900">{formatPrice(cartTotal)}</span>
+            <span>{t('cart.subtotal')} ({cartCount} {cartCount === 1 ? t('cart.item') : t('cart.items')})</span>
+            <span className="font-semibold text-gray-900">{totalText(0)}</span>
           </div>
           {totalSavings > 0 && (
             <div className="flex justify-between text-sm">
               <span className="inline-flex items-center gap-1.5 text-green-700 font-semibold">
                 <Icon.PiTagFill size={14} />
-                Discount savings
+                {t('cart.discountSavings')}
               </span>
               <span className="font-semibold text-green-700">−{formatPrice(totalSavings)}</span>
             </div>
           )}
           <div className="flex justify-between text-sm text-gray-600">
-            <span>Shipping</span>
+            <span>{t('cart.shipping')}</span>
             <span className="font-semibold">
-              {isMainSite ? 'Calculated at checkout' : shipping === 0
-                ? <span className="text-red-700">Free</span>
-                : formatPrice(shipping)}
+              {isMainSite ? t('cart.calculatedAtCheckout') : shipping === 0
+                ? <span className="text-red-700">{t('cart.free')}</span>
+                : formatPrice(shippingShown)}
             </span>
           </div>
           {/* Same honest deferral the full cart page shows — the two views must
               not disagree about what is and isn't included yet. */}
           <div className="flex justify-between text-xs text-gray-400">
-            <span>Tax</span>
-            <span>Calculated at checkout</span>
+            <span>{t('cart.tax')}</span>
+            <span>{t('cart.calculatedAtCheckout')}</span>
           </div>
           <div className="flex justify-between items-center pt-2.5 border-t border-gray-200">
-            <span className="font-bold text-gray-900">{isMainSite ? 'Subtotal before delivery' : 'Total'}</span>
+            <span className="font-bold text-gray-900">{isMainSite ? t('cart.subtotalBeforeDelivery') : t('cart.total')}</span>
             <span className="text-2xl font-black text-gray-900">
-              {formatPrice(cartTotal + (isMainSite ? 0 : shipping))}
+              {totalText(isMainSite ? 0 : shippingShown)}
             </span>
           </div>
         </div>
@@ -129,17 +139,17 @@ const CartDrawerFooter = ({
           {validating ? (
             <>
               <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-              Checking cart…
+              {t('cart.checkingCart')}
             </>
           ) : issueCount > 0 ? (
             <>
               <Icon.PiWarning size={18} />
-              Resolve {issueCount} issue{issueCount > 1 ? 's' : ''} first
+              {t(issueCount > 1 ? 'cart.resolveMany' : 'cart.resolveOne', { count: issueCount })}
             </>
           ) : (
             <>
               <Icon.PiLockKey size={18} />
-              Proceed to Checkout
+              {t('cart.proceed')}
             </>
           )}
         </button>
@@ -148,7 +158,7 @@ const CartDrawerFooter = ({
           onClick={onViewFullCart}
           className="w-full py-3 border-2 border-gray-200 text-gray-700 font-semibold rounded-xl hover:border-red-700 hover:text-red-700 transition-all text-center block text-sm"
         >
-          View Full Cart
+          {t('cart.viewFull')}
         </Link>
       </div>
     </motion.div>

@@ -32,6 +32,7 @@ import CheckoutPickupOption from '@/components/Checkout/pickup/CheckoutPickupOpt
 import { loadGuestAddressDraft, saveGuestAddressDraft } from '@/lib/guestAddress';
 import { clearGiftMessage, giftCheckoutPath, readGiftMessage } from '@/lib/giftCartDraft';
 import { visibleSizeLabel } from '@/lib/visibleSizeLabel';
+import { useMarket } from '@/context/MarketContext';
 import { lagosTodayISO, validateGiftDetails, buildGiftPayload, type GiftDetails, type GiftFieldErrors, type GiftPayload } from '@/lib/giftCheckout';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -41,7 +42,7 @@ const FREE_DELIVERY_THRESHOLD = 2_000_000;
 const wholeNaira = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 });
 const fractionalNaira = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const roundToKobo = (amount: number) => Math.round(amount * 100) / 100;
-const fmt = (amount: number) => {
+const legacyFmt = (amount: number) => {
   const rounded = roundToKobo(amount);
   return (Number.isInteger(rounded) ? wholeNaira : fractionalNaira).format(rounded);
 };
@@ -163,6 +164,8 @@ function Field({ label, name, type = 'text', placeholder, required = true, icon:
 
 export default function CheckoutPage() {
   const router = useRouter();
+  const { t, international, market, formatPrice: marketPrice } = useMarket();
+  const fmt = (amount: number) => marketPrice(amount, legacyFmt);
   const { isMainSite } = useTenant();
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
   const { cartState, cartStatus, clearCartEverywhere, syncCartToServer, validateCartItems, applyValidationUpdates } = useCart();
@@ -1215,6 +1218,20 @@ export default function CheckoutPage() {
     </div>
   );
 
+  // Another storefront market has no payment provider yet (every gateway here is NGN), so
+  // an order can never be placed there. The pilot's checkout is retailer-owned and not built.
+  if (international) return (
+    <div className="bg-gray-50 min-h-screen">
+      <div className="container mx-auto max-w-xl px-4 py-16 text-center">
+        <h1 className="text-xl font-bold text-gray-900">{t('checkout.notOpenTitle', { country: market.name })}</h1>
+        <p className="mt-3 text-sm text-gray-600">{t('checkout.notOpenBody')}</p>
+        <Link href="/cart" className="mt-6 inline-block rounded-xl bg-red-700 px-5 py-2.5 text-sm font-semibold text-white">
+          {t('checkout.backToCart')}
+        </Link>
+      </div>
+    </div>
+  );
+
   if (cartState.cartArray.length === 0) return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50">
       <div className="text-center px-6">
@@ -1244,7 +1261,7 @@ export default function CheckoutPage() {
             <div className="w-6 h-0.5 bg-green-500" />
             <div className="flex items-center gap-1.5 text-red-700">
               <div className="w-5 h-5 rounded-full bg-red-700 text-white flex items-center justify-center text-[10px] font-black">2</div>
-              <span className="hidden sm:inline">Checkout</span>
+              <span className="hidden sm:inline">{t('checkout.title')}</span>
             </div>
             <div className="w-6 h-0.5 bg-gray-200" />
             <div className="flex items-center gap-1.5 text-gray-400">
@@ -1336,7 +1353,7 @@ export default function CheckoutPage() {
 
       <div className="bg-gray-50 min-h-screen">
         <div className="container mx-auto max-w-6xl px-4 py-8">
-          <h1 className="sr-only">Checkout</h1>
+          <h1 className="sr-only">{t('checkout.title')}</h1>
           {!isAuthenticated && (
             <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-100 bg-white px-5 py-3 text-sm">
               <p className="font-semibold text-gray-800">Checking out as a guest</p>
@@ -1767,7 +1784,7 @@ export default function CheckoutPage() {
                 <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden sticky top-20">
                   <div className="px-5 py-4 border-b border-gray-100 bg-gradient-to-r from-gray-900 to-red-950">
                     <h2 className="text-sm font-black text-white flex items-center gap-2">
-                      <Icon.PiShoppingCartBold size={16} /> Order Summary
+                      <Icon.PiShoppingCartBold size={16} /> {t('checkout.orderSummary')}
                     </h2>
                     <p className="text-xs text-red-300 mt-0.5">{cartState.cartArray.length} item{cartState.cartArray.length !== 1 ? 's' : ''}</p>
                   </div>

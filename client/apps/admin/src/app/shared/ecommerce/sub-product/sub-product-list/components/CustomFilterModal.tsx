@@ -2,6 +2,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { displayLabel } from '../filtering';
 import {
   PiFunnel,
   PiX,
@@ -150,7 +151,8 @@ export function getOperatorsForType(
 export function getRuleValue(product: any, fieldKey: string): any {
   switch (fieldKey) {
     case 'name':
-      return product.product?.name || '';
+      // The name the tenant sees: their own label, else the catalogue name.
+      return displayLabel(product);
     case 'sku':
       return product.sku || '';
     case 'status':

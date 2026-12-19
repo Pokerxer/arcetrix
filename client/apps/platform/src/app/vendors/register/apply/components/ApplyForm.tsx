@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import * as Icon from 'react-icons/pi';
 import { StepsProgress } from './StepsProgress';
 import { BusinessStep } from './BusinessStep';
@@ -10,6 +10,10 @@ import { LegalStep } from './LegalStep';
 import { PlanStep } from './PlanStep';
 import { ReviewStep } from './ReviewStep';
 import { SuccessScreen } from './SuccessScreen';
+import { MarketPicker } from './MarketPicker';
+import { InternationalAddressStep } from './InternationalAddressStep';
+import { InternationalLegalStep } from './InternationalLegalStep';
+import { activeMarket, buildPayload, mapServerErrors, parseMarkets, validateStep, type SignupMarket } from '../market';
 
 export interface FormData {
   businessName: string;
@@ -42,6 +46,11 @@ export interface FormData {
   termsAccepted: boolean;
   dataConsent: boolean;
   plan: string;
+  // International market applications (flag-gated server route). 'NG' = original form.
+  market: string;
+  street: string;
+  companyNumber: string;
+  vatNumber: string;
 }
 
 const INITIAL: FormData = {
@@ -74,6 +83,10 @@ const INITIAL: FormData = {
   termsAccepted: false,
   dataConsent: false,
   plan: 'free_trial',
+  market: 'NG',
+  street: '',
+  companyNumber: '',
+  vatNumber: '',
 };
 
 const TOTAL_STEPS = 6;
@@ -85,6 +98,30 @@ export function ApplyForm() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [success, setSuccess] = useState(false);
+  // Markets open for signup. Nigeria-only (no picker) unless the server says otherwise.
+  const [markets, setMarkets] = useState<SignupMarket[]>([]);
+  const market = activeMarket(markets, form.market);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/tenants/apply/markets')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((body) => { if (!cancelled) setMarkets(parseMarkets(body)); })
+      .catch(() => { /* keep the Nigeria-only form */ });
+    return () => { cancelled = true; };
+  }, []);
+
+  function chooseMarket(id: string) {
+    if (id === form.market) return;
+    // Address and legal fields differ per country: start them fresh, keep business + contact.
+    setForm((prev) => ({
+      ...INITIAL,
+      businessName: prev.businessName, slug: prev.slug, businessType: prev.businessType, description: prev.description,
+      contactName: prev.contactName, contactRole: prev.contactRole, email: prev.email, plan: prev.plan,
+      market: id,
+    }));
+    setErrors({});
+  }
 
   function update<K extends keyof FormData>(key: K, value: FormData[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -99,7 +136,7 @@ export function ApplyForm() {
   }
 
   function next() {
-    const stepErrors = validateStep(step, form);
+    const stepErrors = validateStep(step, form, market);
     if (Object.keys(stepErrors).length > 0) {
       setErrors(stepErrors);
       return;
@@ -122,10 +159,17 @@ export function ApplyForm() {
       const res = await fetch('/api/tenants/apply', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
+        body: JSON.stringify(buildPayload(form, market)),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data?.message || 'Something went wrong. Please try again.');
+      if (!res.ok) {
+        const mapped = mapServerErrors(data);
+        if (mapped.step !== null) {
+          goToStep(mapped.step);
+          setErrors(mapped.errors);
+        }
+        throw new Error(data?.message || 'Something went wrong. Please try again.');
+      }
       setSuccess(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err: unknown) {
@@ -151,12 +195,20 @@ export function ApplyForm() {
 
       {/* Step content */}
       <div key={step} style={{ animation: 'stepSlide 0.35s ease-out' }}>
+        {step === 0 && markets.length > 1 && (
+          <MarketPicker markets={markets} value={form.market} onChange={chooseMarket} />
+        )}
         {step === 0 && <BusinessStep form={form} update={update} errors={errors} />}
-        {step === 1 && <AddressStep form={form} update={update} errors={errors} />}
-        {step === 2 && <ContactStep form={form} update={update} errors={errors} />}
-        {step === 3 && <LegalStep form={form} update={update} errors={errors} />}
-        {step === 4 && <PlanStep form={form} update={update} errors={errors} />}
-        {step === 5 && <ReviewStep form={form} goToStep={goToStep} />}
+        {step === 1 && (market
+          ? <InternationalAddressStep form={form} update={update} errors={errors} market={market} />
+          : <AddressStep form={form} update={update} errors={errors} />)}
+        {step === 2 && <ContactStep form={form} update={update} errors={errors}
+          phonePlaceholder={market ? `${market.callingCode} …` : undefined} />}
+        {step === 3 && (market
+          ? <InternationalLegalStep form={form} update={update} errors={errors} market={market} />
+          : <LegalStep form={form} update={update} errors={errors} />)}
+        {step === 4 && <PlanStep form={form} update={update} errors={errors} market={market} />}
+        {step === 5 && <ReviewStep form={form} goToStep={goToStep} market={market} />}
       </div>
 
       {/* Submit error */}
@@ -206,70 +258,4 @@ export function ApplyForm() {
       </div>
     </div>
   );
-}
-
-// ─── Validation ──────────────────────────────────────────────────────────────────
-
-function validateStep(step: number, form: FormData): Partial<Record<keyof FormData, string>> {
-  const e: Partial<Record<keyof FormData, string>> = {};
-
-  if (step === 0) {
-    if (!form.businessName.trim()) e.businessName = 'Business name is required';
-    if (!form.slug.trim()) e.slug = 'Store URL is required';
-    if (!form.businessType) e.businessType = 'Please select a business type';
-  }
-
-  if (step === 1) {
-    if (!form.addressFormatted.trim()) e.addressFormatted = 'Please search and select your business address';
-    else if (!form.addressLat || !form.addressLon) e.addressFormatted = 'Please pin your location on the map';
-  }
-
-  if (step === 2) {
-    if (!form.contactName.trim()) e.contactName = 'Full name is required';
-    else if (form.contactName.trim().length < 2) e.contactName = 'Name must be at least 2 characters';
-    if (!form.contactRole) e.contactRole = 'Please select your role';
-    if (!form.email.trim()) e.email = 'Email is required';
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) e.email = 'Enter a valid email address';
-    if (!form.phone.trim()) e.phone = 'Phone number is required';
-    else if (!/^(\+?234|0)[7-9][01]\d{8}$/.test(form.phone.replace(/\s/g, ''))) e.phone = 'Enter a valid Nigerian phone number (e.g. +234 801 234 5678)';
-  }
-
-  if (step === 3) {
-    // Business registration
-    if (!form.cacNumber.trim()) e.cacNumber = 'CAC registration number is required';
-    else if (!/^(RC|BN|IT)\d{5,8}$/i.test(form.cacNumber)) e.cacNumber = 'Format: RC1234567 or BN1234567';
-    if (!form.tin.trim()) e.tin = 'Tax ID (TIN) is required';
-    else if (!/^\d{10}[-\d]*$/.test(form.tin)) e.tin = 'TIN must be 10-14 digits (hyphens allowed)';
-    if (!form.cacDoc) e.cacDoc = 'Please upload your CAC certificate';
-
-    // KYC
-    if (!form.bvn.trim()) e.bvn = 'BVN is required';
-    else if (!/^\d{11}$/.test(form.bvn)) e.bvn = 'BVN must be exactly 11 digits';
-    if (!form.idType) e.idType = 'Please select an ID type';
-    if (!form.idNumber.trim()) e.idNumber = 'ID number is required';
-    else if (form.idNumber.length < 5) e.idNumber = 'ID number must be at least 5 characters';
-    else if (!/^[A-Za-z0-9-]+$/.test(form.idNumber)) e.idNumber = 'ID number can only contain letters, numbers, and hyphens';
-
-    // Bank
-    if (!form.bankName) e.bankName = 'Please select your bank';
-    if (!form.bankAccountNumber.trim()) e.bankAccountNumber = 'Account number is required';
-    else if (!/^\d{10}$/.test(form.bankAccountNumber)) e.bankAccountNumber = 'Account number must be exactly 10 digits';
-    if (!form.bankAccountName.trim()) e.bankAccountName = 'Account name is required';
-    else if (form.bankAccountName.trim().length < 3) e.bankAccountName = 'Account name must be at least 3 characters';
-
-    // NAFDAC
-    if (form.nafdacRequired && !form.nafdacNumber.trim()) e.nafdacNumber = 'NAFDAC number is required for regulated beverages';
-    else if (form.nafdacNumber && !/^[A-Za-z0-9\-\/]+$/.test(form.nafdacNumber)) e.nafdacNumber = 'NAFDAC number can only contain letters, numbers, hyphens, and slashes';
-
-    // Agreements
-    if (!form.ageConfirmed) e.ageConfirmed = 'You must confirm the owner is 21 or older';
-    if (!form.termsAccepted) e.termsAccepted = 'You must accept the Terms and Vendor Agreement';
-    if (!form.dataConsent) e.dataConsent = 'You must consent to data processing';
-  }
-
-  if (step === 4) {
-    if (!form.plan) e.plan = 'Please select a plan';
-  }
-
-  return e;
 }

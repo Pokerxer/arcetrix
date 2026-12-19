@@ -1,17 +1,22 @@
+import { Showcase } from "@/components/showcase/Showcase";
+import { marketplaceViews } from "@/components/showcase/views";
+import hero from "@/components/showcase/product-hero.module.css";
 import type { Metadata } from "next";
+import { PackageSearch, Truck, MessagesSquare, type LucideIcon } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { Arrow, SiteFooter, SiteHeader } from "@/components/site-chrome";
 import styles from "@/components/landing/drinksharbour.module.css";
 import { COMMISSION_MAX, COMMISSION_MIN, MARKETPLACE_COMMISSION } from "@/content/drinksharbour";
+import { faqJsonLd, jsonLdHtml, pageMetadata } from "@/lib/seo";
 
 const marketplace = "https://www.drinksharbour.com";
 
-export const metadata: Metadata = {
-  title: "DrinksHarbour | Nigerian beverage marketplace by Arcetrix",
-  description: "Shop drinks on DrinksHarbour or apply to sell on Arcetrix’s beverage marketplace. See how vendors use Arcetrix Core to manage their marketplace orders.",
-  alternates: { canonical: "/drinksharbour/" },
-};
+export const metadata: Metadata = pageMetadata({
+  title: "DrinksHarbour | Beverage marketplace · Nigeria",
+  description: "Shop drinks in Nigeria on DrinksHarbour, or apply to sell on Arcetrix’s beverage marketplace. See how vendors manage marketplace orders in Arcetrix Core.",
+  path: "/drinksharbour/",
+});
 
 type MarketplaceLink = {
   href: string;
@@ -20,6 +25,7 @@ type MarketplaceLink = {
 };
 
 type ShopperCard = {
+  icon: LucideIcon;
   title: string;
   copy: string;
   link?: MarketplaceLink;
@@ -27,14 +33,17 @@ type ShopperCard = {
 
 const shopperCards: ShopperCard[] = [
   {
+    icon: PackageSearch,
     title: "Discover and order",
-    copy: "Explore available products and check the listed options and price on the marketplace before placing an order.",
+    copy: "Choose a drink, compare bottle and pack prices, then add your selection to the basket.",
   },
   {
+    icon: Truck,
     title: "Get delivery details",
-    copy: "Delivery options depend on your location and the order. Check the options shown by DrinksHarbour. DrinksHarbour requires customers buying alcohol to be 18 or older.",
+    copy: "Check delivery options for your address at checkout. You must be 18 or older to buy alcohol on DrinksHarbour.",
   },
   {
+    icon: MessagesSquare,
     title: "Get order support",
     copy: "Use DrinksHarbour for questions about your marketplace order, payment or delivery.",
     link: { href: `${marketplace}/contact`, label: "Contact DrinksHarbour", external: true },
@@ -85,6 +94,11 @@ const faqItems: FaqItem[] = [
     link: { href: "#commission", label: "Compare the two options", external: false },
   },
   {
+    question: "Is DrinksHarbour available outside Nigeria?",
+    answer: "Not today. DrinksHarbour operates in Nigeria. Businesses in other countries can still run their shops and stock on Arcetrix Core and sell through their own website.",
+    link: { href: "/core/", label: "Explore Arcetrix Core", external: false },
+  },
+  {
     question: "Where can I ask about my vendor application?",
     answer: "Use the Arcetrix contact page and choose DrinksHarbour so your enquiry can be routed to the right team.",
     link: { href: "/contact/?interest=drinksharbour", label: "Ask about selling", external: false },
@@ -94,54 +108,60 @@ const faqItems: FaqItem[] = [
 export default function DrinksHarbourPage() {
   return (
     <div className="shell" id="top">
+      {/* FAQPage restates the visible "Common questions" list below. */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(faqJsonLd(faqItems)) }} />
       <SiteHeader />
       <main id="main">
         <div className="band">
-          <section className={styles.hero} aria-labelledby="market-title">
+          <section className={`${hero.layout} ${styles.marketHero}`} aria-labelledby="market-title">
             <div>
-              <p className={styles.kicker}>Arcetrix’s beverage marketplace</p>
-              <h1 id="market-title">DrinksHarbour</h1>
-              <p className={styles.heroCopy}>Discover drinks from Nigerian beverage businesses. If you sell drinks, put an approved range in front of customers beyond your own shop.</p>
-              <div className={styles.actions}>
+              <p className={styles.kicker}>Beverage marketplace · Nigeria</p>
+              <h1 id="market-title">DrinksHarbour <span>One harbour, endless possibilities.</span></h1>
+              <p>Shop drinks from businesses across Nigeria. If you sell drinks, list your range and manage orders in Arcetrix Core.</p>
+              <div className={hero.actions}>
                 <a className="primary" href={`${marketplace}/shop`}>Shop drinks <Arrow diagonal /></a>
-                <a className={styles.vendorAction} href="#sell"><span className={styles.vendorTag}>For vendors</span> Sell on DrinksHarbour <Arrow /></a>
+                <a className={styles.vendorAction} href="#sell">Sell on DrinksHarbour <Arrow /></a>
               </div>
               <p className={styles.heroSupport}>
                 Already ordered? <a href={`${marketplace}/contact`}>Get help with your order <Arrow diagonal /></a>
               </p>
             </div>
-            <div className={styles.marketImage}>
-              <Image src="/drinksharbour/marketplace-hero.webp" alt="A wine bottle and ribbon arranged as a gift" width={1320} height={880} sizes="(max-width: 780px) 90vw, 44vw" preload />
-            </div>
+            <Showcase name="drinksharbour" legend="Explore the marketplace" views={marketplaceViews} />
           </section>
         </div>
 
-        <section className={styles.audience} aria-labelledby="shopping-title">
+        <section id="shopping" className={styles.audience} aria-labelledby="shopping-title">
           <header className={styles.audienceHead}>
-            <h2 id="shopping-title">Buying through DrinksHarbour</h2>
+            <div>
+              <h2 id="shopping-title">Ordering drinks online</h2>
+              <div className={styles.marketImage}>
+                <Image src="/drinksharbour/marketplace-hero.webp" alt="A wine bottle and ribbon arranged as a gift" width={1320} height={880} sizes="(max-width: 780px) 90vw, 44vw" />
+              </div>
+            </div>
             <div>
               <p className={styles.audienceLabel}>For shoppers</p>
-              <p className={styles.audienceSummary}>Browse wines, spirits, beers, mixers and non-alcoholic drinks at{" "}
+              <p className={styles.audienceSummary}>Shoppers in Nigeria can browse wines, spirits, beers, mixers and non-alcoholic drinks at{" "}
                 <a className={styles.inlineLink} href={`${marketplace}/shop`}>drinksharbour.com</a>. Where a product offers multiple sizes or packs, select the one that suits you. DrinksHarbour handles checkout, payment and support.</p>
+              <div className={styles.roles}>
+                {shopperCards.map(({ title, copy, link, icon: Icon }) => (
+                  <article key={title} className={styles.role}>
+                    <Icon size={24} aria-hidden />
+                    <h3>{title}</h3>
+                    <p>{copy}</p>
+                    {link && <a className={styles.textLink} href={link.href}>{link.label} {link.external ? <Arrow diagonal /> : <Arrow />}</a>}
+                  </article>
+                ))}
+              </div>
             </div>
           </header>
-          <div className={styles.roles}>
-            {shopperCards.map(({ title, copy, link }) => (
-              <article key={title} className={styles.role}>
-                <h3>{title}</h3>
-                <p>{copy}</p>
-                {link && <a className={styles.textLink} href={link.href}>{link.label} {link.external ? <Arrow diagonal /> : <Arrow />}</a>}
-              </article>
-            ))}
-          </div>
         </section>
 
         <section id="sell" className={styles.vendor} aria-labelledby="vendor-title">
           <header className={styles.audienceHead}>
-            <h2 id="vendor-title">Selling through the marketplace</h2>
+            <h2 id="vendor-title">Sell on DrinksHarbour</h2>
             <div>
               <p className={styles.audienceLabel}>For vendors</p>
-              <p className={styles.audienceSummary}>You manage your range and orders in Arcetrix Core. Shoppers browse, pay and get updates under the DrinksHarbour brand.</p>
+              <p className={styles.audienceSummary}>Choose the products and sizes you want to list. Your staff prepare orders in Arcetrix Core while shoppers get updates from DrinksHarbour.</p>
               <div className={styles.split}>
                 <div><h3>You manage in Arcetrix Core</h3><p>Catalogue, approved selection, prices, stock and fulfilment.</p></div>
                 <div><h3>DrinksHarbour handles</h3><p>The storefront, checkout, payments and shopper support.</p></div>

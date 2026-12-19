@@ -5,6 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import * as Icon from 'react-icons/pi';
+import { useMarket } from '@/context/MarketContext';
 
 interface AgeGateProps {
   productId?: string;
@@ -17,6 +18,8 @@ const AgeGate: React.FC<AgeGateProps> = ({
   productId,
   minimumAge = 18,
 }) => {
+  // Shopping-path strings only; the legal sentence below stays English (never machine-translated).
+  const { t } = useMarket();
   // Lazy initializer reads localStorage synchronously on first render (client-only
   // because this component is loaded with ssr: false in layout.tsx).
   const [isVerified, setIsVerified] = useState<boolean>(() => {
@@ -118,11 +121,11 @@ const AgeGate: React.FC<AgeGateProps> = ({
             </div>
 
             <h2 id="drinksharbour-age-gate-title" className="modal-title text-xl font-black text-white mb-2 leading-tight">
-              Age Verification
+              {t('ageGate.title')}
             </h2>
             <p className="text-sm leading-relaxed" style={{ color: 'rgba(255,255,255,0.55)' }}>
-              This site sells alcoholic beverages.<br />
-              You must be <span className="font-bold text-white">{minimumAge}+</span> to enter.
+              {t('ageGate.sells')}<br />
+              {t('ageGate.mustBeBefore')}<span className="font-bold text-white">{minimumAge}+</span>{t('ageGate.mustBeAfter')}
             </p>
           </div>
 
@@ -137,7 +140,7 @@ const AgeGate: React.FC<AgeGateProps> = ({
               style={{ background: 'linear-gradient(135deg, #b20202 0%, #8b0000 100%)' }}
             >
               <Icon.PiCheckCircleFill size={20} />
-              Yes, I am {minimumAge} or older
+              {t('ageGate.yes', { age: minimumAge })}
             </motion.button>
 
             {/* Leave */}
@@ -147,7 +150,7 @@ const AgeGate: React.FC<AgeGateProps> = ({
               style={{ backgroundColor: '#f9fafb', color: '#6b7280', border: '1.5px solid #e5e7eb' }}
             >
               <Icon.PiArrowLeft size={16} />
-              No, take me back
+              {t('ageGate.no')}
             </button>
 
             {/* Legal */}

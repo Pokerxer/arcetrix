@@ -4,12 +4,13 @@ import { CompanyPage } from "@/components/company/CompanyPage";
 import { Arrow, mailto, whatsapp } from "@/components/site-chrome";
 import company from "@/components/company/company.module.css";
 import styles from "@/components/company/support.module.css";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Arcetrix support | Help with Core, websites and payments",
-  description: "Find the right support team for Arcetrix Core, a managed website, a project deposit or a DrinksHarbour order.",
-  alternates: { canonical: "/support/" },
-};
+  description: "Get help with Arcetrix Core, a managed website, a project deposit or billing, or a DrinksHarbour order. Find the right support path for the service you use.",
+  path: "/support/",
+});
 
 export default function SupportPage() {
   return (

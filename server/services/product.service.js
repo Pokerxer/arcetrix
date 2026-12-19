@@ -28,6 +28,7 @@ const { buildShopInterestScore } = require('./shopInterestRanking');
 
 const Brand = require('../models/Brand');
 const { buildActiveSaleMatch } = require('./productSaleFilter');
+const { marketTenantMatch } = require('./markets/storefront');
 const mongoose = require('mongoose');
 const { searchProducts: searchProductsNew } = require('./search.service');
 const { calcPlatformCostPrice, calcPlatformSellingPrice, calcPlatformMargin, resolveRevenueRates, isDiscountActive, applyDiscount, roundUpTo100, DEFAULT_PLATFORM_MARKUP, DEFAULT_PACK_RATE_MIN_UNITS } = require('../utils/pricing');
@@ -4554,6 +4555,8 @@ const searchProducts = async (searchParams = {}, { shopInterests = [] } = {}) =>
           {
             $match: {
               'tenant.status': 'approved',
+              // Storefront market (x-dh-market). Absent for admin/internal callers.
+              ...(searchParams.market ? marketTenantMatch(searchParams.market) : {}),
               'tenant.subscriptionStatus': { $in: ['active', 'trialing'] },
             },
           },
@@ -6062,13 +6065,15 @@ const getProductsByFlavors = async (flavorIds, filters = {}, pagination = {}) =>
  * Get trending products
  */
 const getTrendingProducts = async (limit = 10, dateRange = 7, categoryIds = null, options = {}) => {
-  if (options.shoppingLocation) {
+  // A non-Nigerian storefront market goes through searchProducts too, which is
+  // where retailers are scoped to the market (the sales-ranked path below is not).
+  if (options.shoppingLocation || (options.market && options.market !== 'NG')) {
     const candidates = await getTrendingProducts(2147483647, dateRange, categoryIds, { idsOnly: true });
     if (!candidates.length) return [];
     const result = await searchProducts({
       productIds: candidates,
-      shoppingLocation: options.shoppingLocation, tenantId: options.tenantId,
-      sortBy: options.sortBy || 'nearest', useEmbeddings: false,
+      shoppingLocation: options.shoppingLocation, tenantId: options.tenantId, market: options.market,
+      sortBy: options.sortBy || (options.shoppingLocation ? 'nearest' : 'relevance'), useEmbeddings: false,
       page: 1, limit,
       catalogChannel: 'retail', // S1: trending strip feeds the public shop
     });
@@ -9085,10 +9090,10 @@ function assignProductBadge(product, stockInfo, highestDiscount) {
  */
 const getFeaturedProducts = async (page = 1, limit = 12, options = {}) => {
   if (options.shoppingLocation) {
-    const candidates = await getFeaturedProducts(1, 2147483647, { _fullCandidates: true });
+    const candidates = await getFeaturedProducts(1, 2147483647, { _fullCandidates: true, market: options.market });
     const result = await searchProducts({
       productIds: (candidates.products || []).map(product => product._id),
-      shoppingLocation: options.shoppingLocation, tenantId: options.tenantId,
+      shoppingLocation: options.shoppingLocation, tenantId: options.tenantId, market: options.market,
       sortBy: options.sortBy || 'nearest', useEmbeddings: false,
       page: page, limit,
       catalogChannel: 'retail', // S1: retail strip — beverages only
@@ -9134,6 +9139,8 @@ const getFeaturedProducts = async (page = 1, limit = 12, options = {}) => {
           {
             $match: {
               'tenant.status': 'approved',
+              // Storefront market (x-dh-market). Absent for admin/internal callers.
+              ...(options.market ? marketTenantMatch(options.market) : {}),
               'tenant.subscriptionStatus': { $in: ['active', 'trialing'] },
             },
           },
@@ -9255,10 +9262,10 @@ const getFeaturedProducts = async (page = 1, limit = 12, options = {}) => {
  */
 const getNewArrivals = async (page = 1, limit = 12, days = 30, options = {}) => {
   if (options.shoppingLocation) {
-    const candidates = await getNewArrivals(1, 2147483647, days, { _fullCandidates: true });
+    const candidates = await getNewArrivals(1, 2147483647, days, { _fullCandidates: true, market: options.market });
     const result = await searchProducts({
       productIds: (candidates.products || []).map(product => product._id),
-      shoppingLocation: options.shoppingLocation, tenantId: options.tenantId,
+      shoppingLocation: options.shoppingLocation, tenantId: options.tenantId, market: options.market,
       sortBy: options.sortBy || 'nearest', useEmbeddings: false,
       page: page, limit,
       catalogChannel: 'retail', // S1: retail strip — beverages only
@@ -9341,6 +9348,8 @@ const getNewArrivals = async (page = 1, limit = 12, days = 30, options = {}) => 
           {
             $match: {
               'tenant.status': 'approved',
+              // Storefront market (x-dh-market). Absent for admin/internal callers.
+              ...(options.market ? marketTenantMatch(options.market) : {}),
               'tenant.subscriptionStatus': { $in: ['active', 'trialing'] },
             },
           },
@@ -9714,10 +9723,10 @@ const getNewArrivals = async (page = 1, limit = 12, days = 30, options = {}) => 
  */
 const getBestsellers = async (page = 1, limit = 12, options = {}) => {
   if (options.shoppingLocation) {
-    const candidates = await getBestsellers(1, 2147483647, { _fullCandidates: true });
+    const candidates = await getBestsellers(1, 2147483647, { _fullCandidates: true, market: options.market });
     const result = await searchProducts({
       productIds: (candidates.products || []).map(product => product._id),
-      shoppingLocation: options.shoppingLocation, tenantId: options.tenantId,
+      shoppingLocation: options.shoppingLocation, tenantId: options.tenantId, market: options.market,
       sortBy: options.sortBy || 'nearest', useEmbeddings: false,
       page: page, limit,
       catalogChannel: 'retail', // S1: retail strip — beverages only
@@ -9829,6 +9838,8 @@ const getBestsellers = async (page = 1, limit = 12, options = {}) => {
           {
             $match: {
               'tenant.status': 'approved',
+              // Storefront market (x-dh-market). Absent for admin/internal callers.
+              ...(options.market ? marketTenantMatch(options.market) : {}),
               'tenant.subscriptionStatus': { $in: ['active', 'trialing'] },
             },
           },
@@ -10332,7 +10343,7 @@ const SELLABLE_SIZE_MATCH = {
  * @returns {Promise<Object>} Fully processed product with vendors, pricing, reviews, and badge
  * @throws {NotFoundError} If product doesn't exist or is unavailable
  */
-const getProductBySlug = async (slug, { shoppingLocation = null, tenantId = null, surface = null } = {}) => {
+const getProductBySlug = async (slug, { shoppingLocation = null, tenantId = null, surface = null, market = undefined } = {}) => {
   // ══════════════════════════════════════════════════════════════════════════
   // 1. FETCH BASE PRODUCT
   // ══════════════════════════════════════════════════════════════════════════
@@ -10376,7 +10387,8 @@ const getProductBySlug = async (slug, { shoppingLocation = null, tenantId = null
   })
     .populate({
       path: 'tenant',
-      match: SELLING_TENANT_MATCH,
+      // Storefront market: sellers outside it drop out like an inactive tenant.
+      match: market ? { ...SELLING_TENANT_MATCH, ...marketTenantMatch(market, '') } : SELLING_TENANT_MATCH,
       select:
         'warehouseSettings.marketplaceWarehouses warehouseSettings.marketplaceWarehouse name slug logo location primaryColor revenueModel sellingPriceMarkupPercentage markupPercentage commissionPercentage packMarkupPercentage packCommissionPercentage packRateMinUnits defaultCurrency country city state',
     })
@@ -11560,24 +11572,24 @@ const getRelatedProducts = async (productId, options = {}) => {
 
   switch (strategy) {
     case 'semantic':
-      relatedProducts = await getSemanticRelatedProducts(product, baseQuery, limit, includeOutOfStock);
+      relatedProducts = await getSemanticRelatedProducts(product, baseQuery, limit, includeOutOfStock, options.market);
       break;
 
     case 'category':
-      relatedProducts = await getCategoryRelatedProducts(product, baseQuery, limit, includeOutOfStock);
+      relatedProducts = await getCategoryRelatedProducts(product, baseQuery, limit, includeOutOfStock, options.market);
       break;
 
     case 'brand':
-      relatedProducts = await getBrandRelatedProducts(product, baseQuery, limit, includeOutOfStock);
+      relatedProducts = await getBrandRelatedProducts(product, baseQuery, limit, includeOutOfStock, options.market);
       break;
 
     case 'collaborative':
-      relatedProducts = await getCollaborativeRelatedProducts(product, baseQuery, limit, includeOutOfStock);
+      relatedProducts = await getCollaborativeRelatedProducts(product, baseQuery, limit, includeOutOfStock, options.market);
       break;
 
     case 'mixed':
     default:
-      relatedProducts = await getMixedRelatedProducts(product, baseQuery, limit, includeOutOfStock);
+      relatedProducts = await getMixedRelatedProducts(product, baseQuery, limit, includeOutOfStock, options.market);
       strategyUsed = 'mixed';
       break;
   }
@@ -11651,10 +11663,10 @@ const getRelatedProducts = async (productId, options = {}) => {
 // STRATEGY 1: SEMANTIC SIMILARITY (Using Embeddings)
 // ============================================================
 
-async function getSemanticRelatedProducts(product, baseQuery, limit, includeOutOfStock) {
+async function getSemanticRelatedProducts(product, baseQuery, limit, includeOutOfStock, market) {
   if (!product.embedding || product.embedding.length === 0) {
     console.warn('Product has no embedding, falling back to category-based');
-    return getCategoryRelatedProducts(product, baseQuery, limit, includeOutOfStock);
+    return getCategoryRelatedProducts(product, baseQuery, limit, includeOutOfStock, market);
   }
 
   const pipeline = [
@@ -11694,14 +11706,14 @@ async function getSemanticRelatedProducts(product, baseQuery, limit, includeOutO
   ];
 
   const products = await marketCatalog.productAggregate(pipeline);
-  return await enrichRelatedProducts(products, includeOutOfStock);
+  return await enrichRelatedProducts(products, includeOutOfStock, market);
 }
 
 // ============================================================
 // STRATEGY 2: CATEGORY-BASED SIMILARITY
 // ============================================================
 
-async function getCategoryRelatedProducts(product, baseQuery, limit, includeOutOfStock) {
+async function getCategoryRelatedProducts(product, baseQuery, limit, includeOutOfStock, market) {
   const query = {
     ...baseQuery,
     $or: [
@@ -11719,16 +11731,16 @@ async function getCategoryRelatedProducts(product, baseQuery, limit, includeOutO
     .sort({ averageRating: -1, totalSold: -1 })
     .lean();
 
-  return await enrichRelatedProducts(products, includeOutOfStock);
+  return await enrichRelatedProducts(products, includeOutOfStock, market);
 }
 
 // ============================================================
 // STRATEGY 3: BRAND-BASED SIMILARITY
 // ============================================================
 
-async function getBrandRelatedProducts(product, baseQuery, limit, includeOutOfStock) {
+async function getBrandRelatedProducts(product, baseQuery, limit, includeOutOfStock, market) {
   if (!product.brand) {
-    return getCategoryRelatedProducts(product, baseQuery, limit, includeOutOfStock);
+    return getCategoryRelatedProducts(product, baseQuery, limit, includeOutOfStock, market);
   }
 
   const query = {
@@ -11741,23 +11753,23 @@ async function getBrandRelatedProducts(product, baseQuery, limit, includeOutOfSt
     .sort({ averageRating: -1, totalSold: -1 })
     .lean();
 
-  return await enrichRelatedProducts(products, includeOutOfStock);
+  return await enrichRelatedProducts(products, includeOutOfStock, market);
 }
 
 // ============================================================
 // STRATEGY 4: COLLABORATIVE FILTERING
 // ============================================================
 
-async function getCollaborativeRelatedProducts(product, baseQuery, limit, includeOutOfStock) {
+async function getCollaborativeRelatedProducts(product, baseQuery, limit, includeOutOfStock, market) {
   console.warn('Collaborative filtering not fully implemented, using mixed strategy');
-  return getMixedRelatedProducts(product, baseQuery, limit, includeOutOfStock);
+  return getMixedRelatedProducts(product, baseQuery, limit, includeOutOfStock, market);
 }
 
 // ============================================================
 // STRATEGY 5: MIXED APPROACH (Best Results)
 // ============================================================
 
-async function getMixedRelatedProducts(product, baseQuery, limit, includeOutOfStock) {
+async function getMixedRelatedProducts(product, baseQuery, limit, includeOutOfStock, market) {
   const weights = {
     sameSubCategory: 10,
     sameBrand: 8,
@@ -11853,14 +11865,14 @@ async function getMixedRelatedProducts(product, baseQuery, limit, includeOutOfSt
   ];
 
   const products = await marketCatalog.productAggregate(pipeline);
-  return await enrichRelatedProducts(products, includeOutOfStock);
+  return await enrichRelatedProducts(products, includeOutOfStock, market);
 }
 
 // ============================================================
 // HELPER: ENRICH RELATED PRODUCTS WITH COMPLETE DATA
 // ============================================================
 
-async function enrichRelatedProducts(products, includeOutOfStock) {
+async function enrichRelatedProducts(products, includeOutOfStock, market) {
   if (!products || products.length === 0) {
     return [];
   }
@@ -11903,6 +11915,7 @@ async function enrichRelatedProducts(products, includeOutOfStock) {
           {
             $match: {
               'tenant.status': 'approved',
+              ...(market ? marketTenantMatch(market) : {}),
               'tenant.subscriptionStatus': { $in: ['active', 'trialing'] },
             },
           },
@@ -12998,7 +13011,7 @@ const getPersonalizedRecommendations = async (userId, limit = 10, options = {}) 
     const candidates = await getPersonalizedRecommendations(userId, 2147483647, { _fullCandidates: true });
     const result = await searchProducts({
       productIds: (candidates).map(product => product._id),
-      shoppingLocation: options.shoppingLocation, tenantId: options.tenantId,
+      shoppingLocation: options.shoppingLocation, tenantId: options.tenantId, market: options.market,
       sortBy: options.sortBy || 'nearest', useEmbeddings: false,
       page: 1, limit,
     });

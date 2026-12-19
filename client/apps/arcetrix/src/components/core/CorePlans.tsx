@@ -1,11 +1,14 @@
 import Link from "next/link";
 import { PiArrowUpRight, PiCheck } from "react-icons/pi";
+import { RegionSwitch } from "@/components/region/RegionSwitch";
+import { PriceRange } from "@/components/pricing/Prices";
 import Reveal from "./Reveal";
 import { CORE_ADDONS, CORE_CAPABILITIES, CORE_PLANS, CORE_TRIAL_DAYS } from "@/content/core";
 import { CORE_CONTACT, CORE_PRICING } from "./FeatureSections";
 import styles from "./core-marketing.module.css";
-import { getFx } from "@/lib/fx";
-import { fxNote, price, type Fx } from "@/lib/price";
+import { CORE_ADDON_PRICES_USD, CORE_PRICES_USD, formatUsdList } from "@/content/international-pricing";
+import { formatNaira } from "@/content/website-pricing";
+import { RegionPrice } from "@/components/region/RegionPrice";
 
 
 export function CoreCapabilities() {
@@ -34,14 +37,14 @@ export function CoreCapabilities() {
   );
 }
 
-export async function CorePlans() {
-  const fx = await getFx();
+export function CorePlans() {
   return (
     <section id="pricing" className={styles.section} aria-labelledby="core-plans">
       <header className={styles.sectionHeading}>
         <p className={styles.eyebrow}>Plans &amp; pricing</p>
         <h2 id="core-plans">Core plans and pricing</h2>
-        <p>Eligible new workspaces include a {CORE_TRIAL_DAYS}-day trial with up to 50 products. {fxNote(fx)}</p>
+        <p>Standard plans cost <PriceRange item="core" /> per workspace each month. Eligible new workspaces get a {CORE_TRIAL_DAYS}-day trial with up to 50 products.</p>
+        <RegionSwitch />
       </header>
       <Reveal>
         <div className={styles.plans}>
@@ -49,7 +52,7 @@ export async function CorePlans() {
             <article key={name}>
               <h3>{name}</h3>
               <p className={styles.planSummary}>{summary}</p>
-              <p className={styles.price}>{priceMonthly === null ? "On request" : <>{price(priceMonthly, fx)} <small>/ month</small></>}</p>
+              <p className={styles.price}>{priceMonthly === null ? "On request" : <><RegionPrice intl={CORE_PRICES_USD[name] == null ? "By quote" : formatUsdList(CORE_PRICES_USD[name])} ng={formatNaira(priceMonthly)} /> <small>/ month</small></>}</p>
               <p className={styles.planLabel}>Included</p>
               <ul className={styles.planIncludes}>
                 {features.map((feature) => <li key={feature}><PiCheck aria-hidden="true" />{feature}</li>)}
@@ -63,7 +66,7 @@ export async function CorePlans() {
         </div>
       </Reveal>
       <p className={styles.addOns}>Location add-ons are available on Pro and above. {CORE_ADDONS.map(({ name, priceMonthly }, index) => (
-        <span key={name}>{index ? " · " : ""}{name} {price(priceMonthly, fx)}/month</span>
+        <span key={name}>{index ? " · " : ""}{name} <RegionPrice intl={formatUsdList(CORE_ADDON_PRICES_USD[name])} ng={formatNaira(priceMonthly)} />/month</span>
       ))}.</p>
       <Link href={CORE_PRICING} className={styles.primary}>Compare Core plans <PiArrowUpRight aria-hidden="true" /></Link>
     </section>
@@ -81,7 +84,7 @@ export function CoreOnboarding() {
       <ol>
         <li><h3>Show us how you work</h3><p>Request a demo and share what you sell, where you sell it and which tasks you want to bring into Core.</p></li>
         <li><h3>Set up your workspace</h3><p>Start with a sample of your products, prices and stock. Add team members and give each person the right access.</p></li>
-        <li><h3>Choose a plan and pay in Core</h3><p>Workspace billing managers can review a quote in Settings → Billing and prepay for 1, 3, 6 or 12 months.</p></li>
+        <li><h3>Choose a plan</h3><p>Prepay for 1, 3, 6 or 12 months. <span className="region-intl">Arcetrix invoices your business in US dollars.</span><span className="region-ng">Your billing manager can pay in naira from Settings → Billing in Core.</span></p></li>
       </ol>
     </section>
   );

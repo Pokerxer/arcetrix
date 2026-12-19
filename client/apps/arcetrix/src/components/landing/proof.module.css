@@ -1,0 +1,46 @@
+.tour { padding-block: clamp(40px,4.6vw,78px); }
+.tour header, .gallery figcaption {
+  display: flex; justify-content: space-between; align-items: center;
+  flex-wrap: wrap; gap: 8px 24px;
+}
+.tour h2 { color: var(--ink); font-size: clamp(2rem,3.3vw,3.7rem); }
+.tour a {
+  display: inline-flex; align-items: center; min-height: 44px; gap: 8px;
+  font-size: .95rem; font-weight: 600; color: var(--accent-text);
+}
+.tour a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.gallery {
+  margin-top: clamp(20px,2.6vw,40px); min-width: 0;
+  display: grid; grid-template-columns: repeat(4,minmax(0,1fr));
+}
+.item { display: contents; }
+.item label {
+  grid-row: 1; position: relative; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  gap: 10px; min-height: 58px; color: var(--muted); font-weight: 600;
+  border-bottom: 2px solid var(--line);
+}
+.item input { position: absolute; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.item label:hover, .item label:has(:checked) { color: var(--accent-text); border-color: currentColor; }
+.item label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: -3px; }
+.item figure { grid-column: 1/-1; display: none; margin-top: 24px; }
+.item:has(:checked) figure { display: block; }
+.screen {
+  background: #f5f3f3; border: 1px solid var(--line); border-radius: 18px; overflow: hidden;
+  box-shadow: 0 24px 54px -35px #211a1a55;
+}
+.screen > div {
+  display: flex; align-items: center; gap: 5px; padding: 13px 18px;
+  border-bottom: 1px solid var(--line); font-size: .8125rem; font-weight: 500;
+}
+.screen i { width: 8px; height: 8px; border-radius: 50%; background: #c6bfbf; }
+.screen i:first-child { background: var(--accent); }
+.screen i:last-child { margin-right: 12px; }
+.screen img { width: 100%; height: auto; }
+.gallery figcaption { margin-top: 15px; line-height: 1.5; }
+@media (max-width: 650px) {
+  .item label { flex-direction: column; gap: 6px; font-size: .75rem; text-align: center; padding: 8px 1px; }
+  .screen { border-radius: 10px; }
+  .screen > div { font-size: .75rem; padding: 10px; }
+  .gallery figcaption { font-size: .9375rem; }
+}

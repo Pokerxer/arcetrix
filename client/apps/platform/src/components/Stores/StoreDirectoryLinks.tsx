@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { withServerMarket } from '@/lib/market/server';
 
 type StoreLink = { slug: string; name: string };
 
@@ -11,7 +12,7 @@ export default async function StoreDirectoryLinks() {
     let page = 1;
     let pages = 1;
     do {
-      const response = await fetch(`${api}/api/stores?page=${page}&limit=48`, { next: { revalidate: 300 } });
+      const response = await fetch(`${api}/api/stores?page=${page}&limit=48`, await withServerMarket({ next: { revalidate: 300 } }));
       if (!response.ok) return null;
       const payload = await response.json();
       if (!Array.isArray(payload?.data?.stores)) return null;

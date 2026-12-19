@@ -1,4 +1,5 @@
 'use client';
+import { clientMarketHeaders } from '@/lib/market/client';
 
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
@@ -217,7 +218,7 @@ const TrendingProduct: React.FC<TrendingProductProps> = ({ limit = 8 }) => {
       try {
         setLoading(true);
         const API_URL = process.env.NEXT_PUBLIC_API_URL || '';
-        const response = await fetch(`${API_URL}/api/products/trending?limit=${limit}`);
+        const response = await fetch(`${API_URL}/api/products/trending?limit=${limit}`, { headers: clientMarketHeaders() });
         
         if (!response.ok) {
           throw new Error('Failed to fetch products');

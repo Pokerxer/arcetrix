@@ -34,7 +34,16 @@ router.post('/admin/sync-commission', authorize('super_admin', 'admin'), ctrl.sy
 router.use(authorize('super_admin', 'admin', 'tenant_owner', 'tenant_admin', 'tenant_staff'));
 router.use(attachTenant, requireTenant);
 router.get('/status', ctrl.getStatus);
-const manageBilling = authorize('super_admin', 'admin', 'tenant_owner', 'tenant_admin');
+// Plan prices and both providers (Paystack/Korapay) are NGN. An international market tenant
+// must never be charged naira: refuse its billing writes until a GBP/EUR/CHF provider is approved.
+// Legacy tenants: marketForTenant returns null with the flag off, so this is a pass-through.
+const refuseInternationalBilling = (req, res, next) => {
+  const market = require('../services/markets/tenantMarket').marketForTenant(req.tenant);
+  if (!market) return next();
+  return res.status(409).json({ success: false, code: 'INTERNATIONAL_BILLING_NOT_CONFIGURED',
+    message: `Subscription billing in ${market.currency} is not available yet. Contact support.` });
+};
+const manageBilling = [authorize('super_admin', 'admin', 'tenant_owner', 'tenant_admin'), refuseInternationalBilling];
 router.post('/subscribe', manageBilling, ctrl.subscribe);
 router.post('/cancel', manageBilling, ctrl.cancel);
 router.post('/manage', manageBilling, ctrl.manageSubscription);

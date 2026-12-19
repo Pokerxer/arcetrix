@@ -10,6 +10,7 @@
 
 const express = require('express');
 const router = express.Router();
+router.use(require('../middleware/storefrontMarket.middleware'));
 const storeController = require('../controllers/store.controller');
 const tenantReviewController = require('../controllers/tenantReview.controller');
 const { protect, superAdminOnly } = require('../middleware/auth.middleware');

@@ -126,14 +126,19 @@ export function normalizeProduct(p: any): any {
 // endpoint, matching what RecommendedForYou loads first for a logged-out user.
 // When the shop is filtered to a category, the seed is scoped to it so category
 // pages don't all recommend the same global list.
-export async function fetchInitialRecommendations(maxItems = 12, category?: string): Promise<any[]> {
+// `init` lets server callers add the storefront market (lib/market/server.ts →
+// withServerMarket); this file is also imported by a client component, so it
+// cannot read cookies itself.
+export async function fetchInitialRecommendations(
+  maxItems = 12,
+  category?: string,
+  init: RequestInit & { next?: { revalidate?: number } } = { next: { revalidate: 300 } },
+): Promise<any[]> {
   const API_URL = process.env.NEXT_PUBLIC_API_URL || '';
   if (!API_URL) return [];
   try {
     const catParam = category ? `&category=${encodeURIComponent(category)}` : '';
-    const res = await fetch(`${API_URL}/api/products/trending?limit=${maxItems}${catParam}`, {
-      next: { revalidate: 300 },
-    });
+    const res = await fetch(`${API_URL}/api/products/trending?limit=${maxItems}${catParam}`, init);
     if (!res.ok) return [];
     const data = await res.json();
     if (data?.success === false) return [];

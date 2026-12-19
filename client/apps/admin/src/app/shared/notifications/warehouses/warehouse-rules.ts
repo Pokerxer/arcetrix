@@ -1,15 +1,29 @@
 import { matchesSearch, movementUnits } from '../insights/list-rules';
 import type { InsightLine } from '@/services/notificationInsights.service';
 import { formatCover } from '../insights/presentation';
+import {
+  isBelowMinimum,
+  isOutOfStock,
+  STOCK_LEVEL_COLOR,
+  STOCK_LEVEL_LABEL,
+} from '../stock-level';
 export type StockStatus = 'out' | 'low' | 'risk' | 'unknown' | 'healthy';
 export type StockFilter = StockStatus | 'attention' | 'transfers' | 'all';
 export type StockSort = 'priority' | 'sales' | 'stock';
+// Out / Low / In use the warehouse analysis words and colours (one rule).
 export const statusLabels: Record<StockStatus, string> = {
-  out: 'Out of stock',
-  low: 'Below minimum',
+  out: STOCK_LEVEL_LABEL.out,
+  low: STOCK_LEVEL_LABEL.low,
   risk: 'Stockout risk',
   unknown: 'Stock unknown',
-  healthy: 'Above minimum',
+  healthy: STOCK_LEVEL_LABEL.in,
+};
+export const statusColors: Record<StockStatus, string> = {
+  out: STOCK_LEVEL_COLOR.out,
+  low: STOCK_LEVEL_COLOR.low,
+  risk: STOCK_LEVEL_COLOR.risk,
+  unknown: STOCK_LEVEL_COLOR.unknown,
+  healthy: STOCK_LEVEL_COLOR.in,
 };
 export function hasForecast(line: InsightLine) {
   return !!line.forecast && line.forecast.method !== 'insufficient_history';
@@ -17,7 +31,7 @@ export function hasForecast(line: InsightLine) {
 export function statusOf(line: InsightLine): StockStatus {
   if (typeof line.available !== 'number' || !Number.isFinite(line.available))
     return 'unknown';
-  if (line.available <= 0) return 'out';
+  if (isOutOfStock(line)) return 'out';
   if (
     (line.transferPlan?.outboundUnits || 0) > 0 &&
     (line.transferPlan?.availableAfterCommitments ?? Infinity) <=
@@ -26,7 +40,7 @@ export function statusOf(line: InsightLine): StockStatus {
     return 'risk';
   if (hasForecast(line) && ['urgent', 'high'].includes(line.urgency || ''))
     return 'risk';
-  if (line.available <= (line.threshold ?? 0)) return 'low';
+  if (isBelowMinimum(line)) return 'low';
   return 'healthy';
 }
 export function hasTransferFollowUp(line: InsightLine) {
@@ -126,9 +140,7 @@ export function selectRows(
             : filters.status === 'transfers'
               ? hasTransferFollowUp(line)
               : filters.status === 'low'
-                ? typeof line.available === 'number' &&
-                  line.available > 0 &&
-                  line.available <= (line.threshold ?? 0)
+                ? isBelowMinimum(line)
                 : statusOf(line) === filters.status)) &&
         matchesSearch(line, filters.search)
     )

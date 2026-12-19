@@ -1,135 +1,50 @@
-/* Hero diagram. Aspect ratio must match VIEW in hero-layout.ts (16.4 × 13.2). */
-
-.stage {
-  position: relative;
-  margin: 0;
+.stage { position: relative; margin: 0; min-width: 0; container-type: inline-size; }
+.art { position: relative; aspect-ratio: 164/132; isolation: isolate; }
+.art::before {
+  content: ""; position: absolute; inset: -4% -3%; z-index: -1;
+  background: radial-gradient(#6f5e6030 .85px, transparent 1px) 50% 50% / 17px 17px;
+  mask-image: radial-gradient(ellipse closest-side, #000 48%, transparent 100%);
 }
-
-.art {
-  position: relative;
-  aspect-ratio: 164 / 132;
-  isolation: isolate;
-}
-
-.poster,
-.canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.canvas { visibility: hidden; }
+.poster, .canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.canvas, .stage[data-renderer="webgl"] .poster { visibility: hidden; }
 .stage[data-renderer="webgl"] .canvas { visibility: visible; }
-.stage[data-renderer="webgl"] .poster { visibility: hidden; }
-
-/* Labels: positioned by percentage at a 3D anchor, with a short leader line. */
 .label {
-  position: absolute;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 6px 10px 7px;
-  border: 1px solid var(--line);
-  background: var(--glass-dark);
-  color: var(--fg);
-  border-radius: 4px;
-  -webkit-backdrop-filter: saturate(1.6) blur(10px);
-  backdrop-filter: saturate(1.6) blur(10px);
-  box-shadow: 0 6px 18px -10px rgba(28, 23, 23, 0.3);
-  white-space: nowrap;
-  pointer-events: none;
-  transform: translate(-50%, calc(-100% - 12px));
+  position: absolute; display: inline-flex; align-items: center; gap: 5px;
+  padding: 7px 11px; border: 1px solid #dedadd; background: #ffffffed;
+  color: var(--ink); border-radius: 20px; font-size: clamp(.8rem,2.2cqw,.95rem);
+  font-weight: 600; line-height: 1.25; white-space: nowrap; letter-spacing: -.02em;
+  box-shadow: 0 3px 4px #21171706, 0 8px 18px -8px #21171729;
+  transform: translate(-50%, calc(-100% - 1.6cqw));
 }
-
-.label[data-placement="below"] { transform: translate(-50%, 12px); }
-
-.label::after {
-  position: absolute;
-  left: 50%;
-  top: 100%;
-  width: 1px;
-  height: 12px;
-  background: currentColor;
-  opacity: 0.45;
-  content: "";
+.label::before {
+  content: ""; position: absolute; left: 50%; top: 100%;
+  height: 1.7cqw; border-left: 1px solid #aea5a5; pointer-events: none;
 }
-
-.label[data-placement="below"]::after { top: auto; bottom: 100%; }
-
-.label b {
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+.label[data-placement="below"] { transform: translate(-50%, 1.6cqw); }
+.label[data-placement="below"]::before { top: auto; bottom: 100%; }
+.label[data-kind="core"] { color: white; border-color: var(--ink); background: var(--ink); }
+.label:hover, .label:focus-visible { color: white; border-color: var(--accent); background: var(--accent); }
+.caption, .caption span, .caption button { display: flex; align-items: center; justify-content: center; }
+.caption { gap: clamp(12px,4cqw,28px); min-height: 44px; font-size: .84rem; color: var(--muted); }
+.caption span { gap: 7px; }
+.caption span svg { color: #915526; }
+.caption i { background: var(--accent); width: 8px; height: 8px; border-radius: 50%; }
+.caption button { width: 44px; height: 44px; position: relative; color: var(--ink); }
+.caption button::before { content: ""; position: absolute; inset: 5px; border: 1px solid #cdc4c4; border-radius: 50%; }
+.caption button:hover { color: var(--accent-text); }
+.caption button:hover::before { border-color: currentColor; }
+@container (max-width: 490px) {
+  .label { padding: 6px 8px; font-size: .75rem; gap: 2px; }
+  .label svg { display: none; }
+  .label::after { content: ""; position: absolute; inset: -8px 0; }
+  .caption { font-size: .75rem; }
 }
-
-.label small {
-  font: 500 11px/1.2 ui-monospace, "Courier New", monospace;
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
-  color: var(--muted);
+@container (max-width: 400px) {
+  .label { padding-inline: 5px; letter-spacing: -.04em; }
+  .label[data-kind="core"] { margin-top: -4px; }
 }
-
-.label[data-kind="core"] {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: #fff;
-}
-
-.label[data-kind="core"] small { color: #f87171; }
-
-/* Caption row: legend for the moving parts, plus the motion control. */
-.caption {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 22px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-  font: 500 12px/1.4 ui-monospace, "Courier New", monospace;
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.key {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.order,
-.stock { display: inline-block; }
-.order { width: 9px; height: 9px; background: var(--accent); }
-.stock { width: 7px; height: 7px; border-radius: 50%; background: var(--fg); }
-
-.pause {
-  margin-left: auto;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--paper) 6%, transparent);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  color: var(--fg);
-  font: inherit;
-  letter-spacing: inherit;
-  text-transform: inherit;
-  cursor: pointer;
-}
-
-.pause:hover { border-color: var(--fg); }
-.pause:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; }
-
-@media (max-width: 760px) {
-  .label { padding: 4px 7px 5px; }
-  .label b { font-size: 11px; }
-  .label small { display: none; }
-  .caption { gap: 8px 16px; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pause { display: none; }
+@media (prefers-reduced-motion: reduce) { .caption button { display: none; } }
+@container (max-width: 320px) {
+  .label[data-kind="marketplace"] { margin-left: 4px; }
+  .label[data-kind="pos"] { margin-left: -4px; }
 }

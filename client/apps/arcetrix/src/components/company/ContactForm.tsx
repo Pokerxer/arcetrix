@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Arrow, mailto, whatsapp } from "@/components/site-chrome";
 import { CORE_PLANS } from "@/content/core";
+import { WEBSITE_PLANS } from "@/content/website-pricing";
 import styles from "./company.module.css";
 import contactStyles from "./contact.module.css";
 
@@ -34,7 +35,10 @@ export function ContactForm() {
   const searchParams = useSearchParams();
   const interest = initialInterest(searchParams.get("interest"));
   const requestedPlan = searchParams.get("plan")?.toLowerCase();
-  const plan = CORE_PLANS.find(({ name }) => name.toLowerCase() === requestedPlan)?.name;
+  // Core plans match by name; website packages by id (links from /pricing/).
+  const plan = interest === "websites"
+    ? WEBSITE_PLANS.find(({ id }) => id === requestedPlan)?.name
+    : CORE_PLANS.find(({ name }) => name.toLowerCase() === requestedPlan)?.name;
 
   return <EnquiryForm key={`${interest}-${plan ?? ""}`} initialTopic={interest} plan={plan} />;
 }
@@ -42,7 +46,7 @@ export function ContactForm() {
 function EnquiryForm({ initialTopic, plan }: { initialTopic: string; plan?: string }) {
   const [topic, setTopic] = useState(initialTopic);
   const [result, setResult] = useState<{ url: string; channel: "email" | "WhatsApp" } | null>(null);
-  const selectedPlan = topic === "core" ? plan : undefined;
+  const selectedPlan = topic === initialTopic && (topic === "core" || topic === "websites") ? plan : undefined;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -59,11 +63,15 @@ function EnquiryForm({ initialTopic, plan }: { initialTopic: string; plan?: stri
     }
     const title = interests.find(([id]) => id === field("interest"))?.[1] ?? "General enquiry";
     const business = field("business");
+    const country = field("country");
+    // Which price book the visitor was looking at (src/components/region/region.ts).
+    const region = document.documentElement.dataset.region === "ng" ? "Nigeria (NGN)" : "International (USD)";
     const body = [
       `Topic: ${title}`,
-      ...(selectedPlan ? [`Plan: ${selectedPlan}`] : []),
+      ...(selectedPlan ? [`Plan: ${selectedPlan}`, `Prices viewed: ${region}`] : []),
       `Name: ${field("name")}`,
       ...(business ? [`Business: ${business}`] : []),
+      ...(country ? [`Country: ${country}`] : []),
       "",
       field("message"),
     ].join("\n");
@@ -101,6 +109,9 @@ function EnquiryForm({ initialTopic, plan }: { initialTopic: string; plan?: stri
           <input id="contact-business" name="business" autoComplete="organization" maxLength={120} />
         </label>
       </div>
+      <label htmlFor="contact-country">Country <span>(optional)</span>
+        <input id="contact-country" name="country" autoComplete="country-name" maxLength={80} />
+      </label>
       <label htmlFor="contact-interest">What are you contacting us about?
         <select id="contact-interest" name="interest" value={topic} onChange={(event) => setTopic(event.target.value)}>
           {interests.map(([id, label]) => <option key={id} value={id}>{label}</option>)}

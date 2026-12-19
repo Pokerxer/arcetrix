@@ -19,16 +19,16 @@
 
 .hero {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(300px, 0.9fr);
-  align-items: end;
-  gap: clamp(32px, 8vw, 120px);
-  padding-block: clamp(56px, 8vw, 126px);
+  grid-template-columns: minmax(0, 1.35fr) minmax(330px, 1fr);
+  align-items: center;
+  gap: clamp(24px, 5vw, 76px);
+  padding-block: clamp(40px, 5.3vw, 92px);
 }
 
 .hero h1 {
-  max-width: 13ch;
+  max-width: 17ch;
   margin: 0 0 22px;
-  font-size: clamp(49px, 6.8vw, 104px);
+  font-size: clamp(36px, 4.85vw, 80px);
   font-weight: 520;
   letter-spacing: -0.08em;
   line-height: 0.95;
@@ -46,24 +46,30 @@
 
 .heroLinks {
   display: grid;
-  border-top: 1px solid rgb(255 255 255 / 42%);
+  gap: 12px;
 }
 
 .heroLinks a {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 15px 8px 15px 0;
-  border-bottom: 1px solid rgb(255 255 255 / 42%);
+  gap: 12px;
+  padding: 16px;
+  width: 100%;
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 14px;
+  box-shadow: 0 14px 30px -22px #21171730;
   transition: background-color var(--dur) var(--ease);
 }
 
 .heroLinks a:hover {
-  background: rgb(255 255 255 / 8%);
+  border-color: var(--accent);
 }
 
+.heroLinks img { flex: none; width: clamp(54px, 6vw, 82px); height: auto; }
 .heroTarget {
+  flex: 1;
   display: grid;
   gap: 3px;
 }
@@ -89,6 +95,7 @@
 
 .heroArrow {
   flex: none;
+  display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: #fff3f2;
   color: var(--accent-text);
   font-size: 19px;
   line-height: 1;
@@ -258,7 +265,7 @@
 
 /* ---------- Responsive (frame) ---------- */
 
-@media (max-width: 690px) {
+@media (max-width: 810px) {
   .hero {
     grid-template-columns: minmax(0, 1fr);
     align-items: start;
@@ -288,5 +295,46 @@
   }
 }
 
-/* Currency note under each pricing section lead (src/lib/price.ts fxNote). */
+/* Currency note under each pricing section lead. */
 .fxNote { margin-top: 8px; color: var(--muted); font-size: .875rem; line-height: 1.5; }
+
+@media (max-width: 390px) { .heroLinks a { gap: 8px; padding-inline: 10px; } .heroArrow { width: 28px; height: 28px; } }
+
+.estimate {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: clamp(20px, 4vw, 60px);
+  margin: 24px 0 32px;
+  border: 1px solid var(--price-rule);
+  border-radius: 16px;
+  padding: clamp(18px, 3vw, 38px);
+  background: #fff;
+  align-items: center;
+}
+.estimate h3 { font-size: clamp(22px, 2.1vw, 30px); margin-bottom: 8px; letter-spacing: -.04em; }
+.estimate p { font-size: .925rem; color: var(--price-muted); line-height: 1.5; max-width: 55ch; }
+.options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 20px; }
+.options label { display: grid; gap: 6px; font-size: .85rem; font-weight: 600; }
+.options select {
+  width: 100%;
+  min-height: 46px;
+  padding: 9px;
+  border: 1px solid #baafac;
+  border-radius: 8px;
+  color: var(--ink);
+  background: white;
+  font: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+}
+.total { padding-left: clamp(18px, 3vw, 40px); border-left: 1px solid var(--price-rule); }
+.total strong { display: block; font-size: clamp(29px, 3vw, 44px); letter-spacing: -.045em; color: var(--accent-text); margin-block: 5px 12px; }
+.total small { font-size: .95rem; letter-spacing: 0; color: var(--ink); }
+@media (max-width: 780px) {
+  .estimate { grid-template-columns: minmax(0, 1fr); }
+  .total { padding: 18px 0 0; border: 0; border-top: 1px solid var(--price-rule); }
+}
+@media (max-width: 510px) {
+  .options { grid-template-columns: minmax(0, 1fr); }
+  .heroLinks img { display: none; }
+}

@@ -2,6 +2,7 @@
 
 import React, { useMemo } from 'react';
 import * as Icon from 'react-icons/pi';
+import { useMarket } from '@/context/MarketContext';
 
 interface VendorSize {
   _id: string;
@@ -13,6 +14,8 @@ interface VendorSize {
   originalPrice?: number;
   displayPrice: string;
   currencySymbol: string;
+  /** ISO currency of `price` (server pricing), default 'NGN'. */
+  currency?: string;
   discount?: { label?: string; percentage?: number } | null;
   volumeMl?: number;
   minOrderQuantity?: number;
@@ -32,6 +35,12 @@ interface SizeSelectorProps {
 
 const SizeSelector: React.FC<SizeSelectorProps> = React.memo(
   ({ sizes, selectedSize, onSelect, showPrice = true, layout = 'horizontal' }) => {
+    const { formatPrice } = useMarket();
+    // Nigeria: `legacy` text unchanged; elsewhere converted from the size's own currency.
+    const money = (size: VendorSize, n: number, legacy: (v: number) => string) =>
+      formatPrice(n, (v) => `${size.currencySymbol}${legacy(v)}`, size.currency || 'NGN');
+    const fixed2 = (v: number) => v.toFixed(2);
+    const plain = (v: number) => v.toLocaleString();
     const selectedSizeData = useMemo(() => 
       sizes.find((s) => s.size === selectedSize),
       [sizes, selectedSize]
@@ -61,8 +70,7 @@ const SizeSelector: React.FC<SizeSelectorProps> = React.memo(
               </span>
               {selectedSizeData.packUnitPrice && selectedSizeData.packThreshold ? (
                 <div className="mt-2 text-sm font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                  Buy {selectedSizeData.packThreshold}+ and pay {selectedSizeData.currencySymbol}
-                  {selectedSizeData.packUnitPrice.toLocaleString()} each
+                  Buy {selectedSizeData.packThreshold}+ and pay {money(selectedSizeData, selectedSizeData.packUnitPrice, plain)} each
                   {selectedSizeData.packSavingsPct ? ` — save ${selectedSizeData.packSavingsPct}%` : ''}
                 </div>
               ) : null}
@@ -126,13 +134,13 @@ const SizeSelector: React.FC<SizeSelectorProps> = React.memo(
                   <div className="flex flex-col items-end ml-3">
                     {/* Current Price */}
                     <span className={`font-bold ${isSelected ? 'text-white' : 'text-gray-900'}`}>
-                      {size.currencySymbol}{size.price.toFixed(2)}
+                      {money(size, size.price, fixed2)}
                     </span>
                     
                     {/* Original Price (if discounted) */}
                     {(hasDiscount || discountPercentage > 0) && size.originalPrice && (
                       <span className={`text-xs line-through ${isSelected ? 'text-orange-200' : 'text-gray-400'}`}>
-                        {size.currencySymbol}{size.originalPrice.toFixed(2)}
+                        {money(size, size.originalPrice, fixed2)}
                       </span>
                     )}
                   </div>
@@ -184,11 +192,11 @@ const SizeSelector: React.FC<SizeSelectorProps> = React.memo(
               </div>
               <div className="text-right">
                 <span className="text-lg font-bold text-gray-900">
-                  {selectedSizeData.currencySymbol}{selectedSizeData.price.toFixed(2)}
+                  {money(selectedSizeData, selectedSizeData.price, fixed2)}
                 </span>
                 {!!selectedSizeData.originalPrice && selectedSizeData.originalPrice > selectedSizeData.price && (
                   <span className="text-sm text-gray-400 line-through ml-2">
-                    {selectedSizeData.currencySymbol}{selectedSizeData.originalPrice.toFixed(2)}
+                    {money(selectedSizeData, selectedSizeData.originalPrice, fixed2)}
                   </span>
                 )}
               </div>
@@ -207,8 +215,7 @@ const SizeSelector: React.FC<SizeSelectorProps> = React.memo(
             </div>
             {selectedSizeData.packUnitPrice && selectedSizeData.packThreshold ? (
               <div className="mt-2 text-sm font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                Buy {selectedSizeData.packThreshold}+ and pay {selectedSizeData.currencySymbol}
-                {selectedSizeData.packUnitPrice.toLocaleString()} each
+                Buy {selectedSizeData.packThreshold}+ and pay {money(selectedSizeData, selectedSizeData.packUnitPrice, plain)} each
                 {selectedSizeData.packSavingsPct ? ` — save ${selectedSizeData.packSavingsPct}%` : ''}
               </div>
             ) : null}

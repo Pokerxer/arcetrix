@@ -11,10 +11,13 @@ export function ContactStep({
   form,
   update,
   errors,
+  phonePlaceholder,
 }: {
   form: FormData;
   update: <K extends keyof FormData>(key: K, value: FormData[K]) => void;
   errors: Partial<Record<keyof FormData, string>>;
+  /** International markets pass their calling code; Nigeria keeps the original example. */
+  phonePlaceholder?: string;
 }) {
   return (
     <div className="space-y-5">
@@ -72,7 +75,7 @@ export function ContactStep({
             required
             value={form.phone || ''}
             onChange={(e) => update('phone', e.target.value)}
-            placeholder="+234 801 234 5678"
+            placeholder={phonePlaceholder ?? '+234 801 234 5678'}
             className={`${inputCls} pl-10`}
           />
         </div>

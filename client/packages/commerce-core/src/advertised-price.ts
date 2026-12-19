@@ -36,6 +36,7 @@ export interface AdvertisedSizeShape {
     websitePrice?: number | null;
     originalWebsitePrice?: number | null;
     currencySymbol?: string | null;
+    currency?: string | null;
   } | null;
 }
 
@@ -56,6 +57,8 @@ export interface AdvertisedOffer {
   /** True → render "From ₦X · <size>" because variants differ in price. */
   isFrom: boolean;
   currencySymbol: string;
+  /** ISO code of `price` (the retailer's currency), when the payload carries one. */
+  currency?: string;
 }
 
 const purchasable = (size: AdvertisedSizeShape): boolean =>
@@ -101,5 +104,6 @@ export function advertisedPriceOf(product: AdvertisedProductShape | null | undef
     sizeId: chosen._id ? String(chosen._id) : null,
     isFrom,
     currencySymbol: chosen.pricing?.currencySymbol || '₦',
+    ...(chosen.pricing?.currency ? { currency: chosen.pricing.currency } : {}),
   };
 }

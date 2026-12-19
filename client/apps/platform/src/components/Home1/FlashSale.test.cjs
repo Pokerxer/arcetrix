@@ -33,6 +33,8 @@ function load(file, mocks = {}) {
 }
 const mocks = {
   '@/context/ShoppingLocationContext': { useShoppingLocation: () => ({ location: null, revision: '' }) },
+  // Nigeria, flags off: legacy formatting.
+  '@/context/MarketContext': { useMarket: () => ({ formatPrice: (n, legacy) => legacy(n), t: (k) => ({ 'card.from': 'From ' })[k] || k }) },
   'swiper/react': { Swiper: ({ children }) => React.createElement('div', null, children), SwiperSlide: ({ children }) => React.createElement('div', null, children) },
   'swiper/modules': { Autoplay: {}, Navigation: {} },
   '@/context/ModalQuickviewContext': { useModalQuickviewContext: () => ({}) },

@@ -13,13 +13,17 @@ import CartCrossSellStrip from '@/components/Merchandising/CartCrossSellStrip';
 import CartSkeleton from '@/components/Cart/CartSkeleton';
 import CartDrawerEmptyState from '@/components/Cart/CartDrawerEmptyState';
 import CartDrawerFooter from '@/components/Cart/CartDrawerFooter';
+import { useCartDisplayTotals } from '@/components/Cart/useCartDisplayTotals';
 import CartDrawerHeader from '@/components/Cart/CartDrawerHeader';
 import CartDrawerLineItem from '@/components/Cart/CartDrawerLineItem';
 import CartFreeShippingProgress from '@/components/Cart/CartFreeShippingProgress';
+import { useMarket } from '@/context/MarketContext';
 import CartValidationBanner from '@/components/Cart/CartValidationBanner';
 import CartClearConfirmDialog from '@/components/Cart/CartClearConfirmDialog';
 
 const ModalCart = () => {
+  // Free-delivery meter thresholds are naira; another market hides it.
+  const { international } = useMarket();
   const { isModalOpen, closeModalCart } = useModalCartContext();
   const {
     cartState, cartStatus = 'loaded', updateQuantity, removeFromCart, cartTotal, cartCount, clearCart,
@@ -106,13 +110,15 @@ const ModalCart = () => {
   // What the cart is saving the customer against the pre-discount prices. Only
   // counts lines the server confirms are discounted, so it can never advertise
   // a saving the checkout won't honour.
+  const lineSaving = (item: CartItem) => {
+    const origin = getLineOriginPrice(item, getValidation(item));
+    return origin ? (origin - getEffectiveUnitPrice(item)) * (item.quantity || 1) : 0;
+  };
   const totalSavings = useMemo(() => {
-    return cartState.cartArray.reduce((sum, item) => {
-      const origin = getLineOriginPrice(item, getValidation(item));
-      if (!origin) return sum;
-      return sum + (origin - getEffectiveUnitPrice(item)) * (item.quantity || 1);
-    }, 0);
+    return cartState.cartArray.reduce((sum, item) => sum + lineSaving(item), 0);
   }, [cartState.cartArray, validationMap]); // eslint-disable-line react-hooks/exhaustive-deps
+  // What the shopper sees: unchanged in Nigeria; per-line converted elsewhere.
+  const shown = useCartDisplayTotals(cartState.cartArray, cartTotal, totalSavings, lineSaving);
 
   const handleQuantityChange = (cartItemId: string, newQuantity: number) => {
     if (newQuantity <= 0) {
@@ -243,7 +249,7 @@ const ModalCart = () => {
                     onRemoveOutOfStock={handleRemoveAllOutOfStock}
                     onAcceptPrices={handleAcceptUpdates}
                   />
-                  {!isMainSite && (
+                  {!isMainSite && !international && (
                     <CartFreeShippingProgress cartTotal={cartTotal} formatPrice={(price) => '₦' + price.toLocaleString()} />
                   )}
                   <AnimatePresence mode="popLayout">
@@ -279,8 +285,9 @@ const ModalCart = () => {
             {hasItems && (
               <CartDrawerFooter
                 cartCount={cartCount}
-                cartTotal={cartTotal}
-                totalSavings={totalSavings}
+                cartTotal={shown.total}
+                thresholdTotal={cartTotal}
+                totalSavings={shown.savings}
                 issueCount={issueCount}
                 validating={validating}
                 isMainSite={isMainSite}

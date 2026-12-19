@@ -1,5 +1,6 @@
 import React, { cache } from "react";
 import nextDynamic from "next/dynamic";
+import { withServerMarket } from '@/lib/market/server';
 import { HOME_TITLE, HOME_DESCRIPTION } from "@/app/home-seo";
 import LazySection from "@/components/UI/LazySection";
 import { fetchInitialRecommendations } from "@/components/Shop/recommendations";
@@ -34,9 +35,9 @@ async function fetchFeaturedDeals(limit = 12): Promise<any[]> {
   const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
   if (!API_URL) return [];
   try {
-    const res = await fetch(`${API_URL}/api/products?sortBy=discount&limit=${limit}`, {
+    const res = await fetch(`${API_URL}/api/products?sortBy=discount&limit=${limit}`, await withServerMarket({
       next: { revalidate: 300 },
-    });
+    }));
     if (!res.ok) return [];
     const data = await res.json();
     if (data?.success && data?.data?.products) return data.data.products;
@@ -64,7 +65,7 @@ async function fetchFeaturedProducts(limit = 8): Promise<any[]> {
     const res = await fetch(
       `${API_URL}/api/products?isFeatured=true&limit=${limit}`,
       // Short revalidate so newly-flagged featured products appear quickly.
-      { next: { revalidate: 30 } }
+      await withServerMarket({ next: { revalidate: 30 } })
     );
     return res.ok ? parse(await res.json()) : [];
   } catch {
@@ -79,7 +80,7 @@ async function fetchFlaggedShelf(flag: "isStaffPick" | "isGiftReady", limit = 8)
   const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
   if (!API_URL) return [];
   try {
-    const res = await fetch(`${API_URL}/api/products?${flag}=true&limit=${limit}`, { next: { revalidate: 30 } });
+    const res = await fetch(`${API_URL}/api/products?${flag}=true&limit=${limit}`, await withServerMarket({ next: { revalidate: 30 } }));
     if (!res.ok) return [];
     const data = await res.json();
     const products = data?.data?.products ?? data?.products ?? (Array.isArray(data) ? data : []);
@@ -111,7 +112,7 @@ async function fetchHomepageBlogPosts(limit = 6): Promise<any[]> {
 // Per-request memos: the marketplace homepage renders these sections from
 // separate Suspense boundaries, and each request must hit the API only once.
 const getFeaturedDeals = cache(() => fetchFeaturedDeals(12));
-const getRecommended = cache(() => fetchInitialRecommendations(12));
+const getRecommended = cache(async () => fetchInitialRecommendations(12, undefined, await withServerMarket({ next: { revalidate: 300 } })));
 
 const productId = (product: any) => String(product?._id || product?.id || "");
 

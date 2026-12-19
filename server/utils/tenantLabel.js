@@ -43,7 +43,60 @@ function tenantItemName(item) {
   return activeTenantLabel({ ...sp, product: sp.product ?? item.product }) || platformName;
 }
 
+/**
+ * Tenant-facing search (2026-12-19): a SubProduct filter clause matching the
+ * tenant's ACTIVE label — a label recorded for another Product (stale, relink
+ * guard) does not match. OR it next to the platform-name match; only use it
+ * in a query already scoped to one tenant.
+ */
+function tenantLabelSearchClause(regex) {
+  return {
+    tenantLabel: regex,
+    $or: [{ tenantLabelProduct: null }, { $expr: { $eq: ['$tenantLabelProduct', '$product'] } }],
+  };
+}
+
+/**
+ * Aggregation expression for the tenant-facing name of a SubProduct whose
+ * `product` field has been looked up + unwound (mirrors activeTenantLabel):
+ * the trimmed label when it is non-empty and not stale, else product.name.
+ */
+const TENANT_PRODUCT_NAME_EXPR = {
+  $let: {
+    vars: {
+      label: {
+        $cond: [{ $eq: [{ $type: '$tenantLabel' }, 'string'] }, { $trim: { input: '$tenantLabel' } }, ''],
+      },
+    },
+    in: {
+      $cond: [
+        {
+          $and: [
+            { $ne: ['$$label', ''] },
+            {
+              $or: [
+                { $eq: [{ $ifNull: ['$tenantLabelProduct', null] }, null] },
+                { $eq: ['$tenantLabelProduct', '$product._id'] },
+              ],
+            },
+          ],
+        },
+        '$$label',
+        '$product.name',
+      ],
+    },
+  },
+};
+
 /** The order-line populate the tenant read paths need for tenantItemName. */
 const TENANT_LABEL_SUBPRODUCT_FIELDS = 'tenantLabel tenantLabelProduct product';
 
-module.exports = { isTenantLabelStale, activeTenantLabel, withTenantProductName, tenantItemName, TENANT_LABEL_SUBPRODUCT_FIELDS };
+module.exports = {
+  isTenantLabelStale,
+  activeTenantLabel,
+  withTenantProductName,
+  tenantItemName,
+  tenantLabelSearchClause,
+  TENANT_PRODUCT_NAME_EXPR,
+  TENANT_LABEL_SUBPRODUCT_FIELDS,
+};

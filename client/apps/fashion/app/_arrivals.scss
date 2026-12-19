@@ -1,0 +1,190 @@
+.arrivals {
+  --rail-gap: clamp(12px, 1.5vw, 24px);
+  position: relative;
+  .arrivalHeader {
+    display: flex;
+    gap: clamp(14px, 2.4vw, 44px);
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 24px;
+    h2 {
+      white-space: nowrap;
+    }
+    select {
+      width: auto;
+      max-width: 110px;
+      padding: 0 4px;
+      height: 40px;
+      border: 0;
+      border-bottom: 1px solid var(--line);
+      border-radius: 0;
+      cursor: pointer;
+    }
+  }
+  .arrivalTabs {
+    display: flex;
+    margin-right: auto;
+    gap: clamp(15px, 2vw, 32px);
+    align-items: center;
+    overflow-x: auto;
+    scrollbar-width: none;
+    button {
+      min-height: 44px;
+      color: var(--muted);
+      padding: 0;
+      border-bottom: 2px solid transparent;
+      &:hover {
+        color: var(--ink);
+      }
+      &[aria-pressed='true'] {
+        color: var(--wine);
+        border-color: currentColor;
+      }
+      &:focus-visible {
+        outline-offset: -3px;
+      }
+    }
+  }
+  .arrivalStatus {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .arrivalRail {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: calc((100% - 3 * var(--rail-gap)) / 4);
+    gap: var(--rail-gap);
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ink) var(--line);
+    padding: 3px 0 22px;
+    article {
+      min-width: 0;
+      scroll-snap-align: start;
+    }
+    :focus-visible {
+      outline-offset: -2px;
+    }
+    .arrivalStore {
+      margin: 14px 0 4px;
+      font-size: 12px;
+      color: var(--muted);
+      letter-spacing: 0.03em;
+    }
+    .arrivalName {
+      font-size: clamp(15px, 1.15vw, 19px);
+      line-height: 1.35;
+    }
+    p {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+  }
+  .arrivalControls {
+    margin-top: 8px;
+    display: flex;
+    gap: 6px;
+    justify-content: flex-end;
+    button {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 1px solid var(--line);
+    }
+    button:not(:disabled):hover {
+      background: var(--paper);
+    }
+  }
+}
+.arrivalPhoto {
+  position: relative;
+  overflow: hidden;
+  background: var(--paper);
+  aspect-ratio: 4/5;
+  button {
+    position: absolute;
+    min-height: 44px;
+  }
+  .arrivalSave {
+    width: 44px;
+    right: 5px;
+    top: 5px;
+    &[aria-pressed='true'] {
+      color: var(--wine);
+    }
+  }
+  .arrivalQuick {
+    bottom: 12px;
+    right: 12px;
+    background: white;
+    padding: 0 15px;
+    border-radius: 40px;
+    font-size: 12px;
+    svg {
+      font-size: 16px;
+    }
+    &:hover {
+      background: var(--ink);
+      color: white;
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .arrivalRail {
+    scroll-behavior: smooth;
+  }
+}
+@media (max-width: 940px) {
+  .arrivals {
+    .arrivalHeader {
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      margin-bottom: 12px;
+    }
+    .arrivalHeader h2 {
+      margin-right: auto;
+    }
+    .arrivalTabs {
+      order: 4;
+      flex-basis: 100%;
+      gap: 22px;
+    }
+    .arrivalRail {
+      grid-auto-columns: 30%;
+    }
+  }
+}
+@media (max-width: 650px) {
+  .arrivals {
+    .arrivalRail {
+      grid-auto-columns: 59%;
+      padding-bottom: 14px;
+    }
+    .arrivalHeader select {
+      max-width: 86px;
+      font-size: 13px;
+    }
+    .arrivalHeader {
+      column-gap: 12px;
+    }
+    .arrivalQuick {
+      bottom: 9px;
+      right: 9px;
+      padding: 0 13px;
+    }
+    .arrivalTabs {
+      gap: 18px;
+    }
+    .arrivalControls {
+      margin-top: 2px;
+    }
+  }
+}

@@ -67,9 +67,11 @@ test('adapter scopes both sources and suppresses broken location/size references
     return { select: () => ({ lean: async () => [] }) };
   };
   try {
-    const data = await getStockSnapshots('a', [
-      { _id: 'p', availableStock: 100 },
-    ]);
+    const data = await getStockSnapshots(
+      'a',
+      [{ _id: 'p', availableStock: 100 }],
+      { settings: {} },
+    );
     assert.equal(data.get('p').totalAvailable, null);
   } finally {
     W.find = wf;

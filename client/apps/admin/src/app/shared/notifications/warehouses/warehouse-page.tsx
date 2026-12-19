@@ -10,13 +10,14 @@ import WarehouseSummary from './warehouse-summary';
 import WarehouseProductGrid from './warehouse-product-grid';
 import {
   selectRows,
+  statusLabels,
   type StockFilter,
   type StockSort,
 } from './warehouse-rules';
 const tabs: Array<{ value: StockFilter; label: string }> = [
   { value: 'attention', label: 'Needs attention' },
-  { value: 'out', label: 'Out of stock' },
-  { value: 'low', label: 'Below minimum' },
+  { value: 'out', label: statusLabels.out },
+  { value: 'low', label: statusLabels.low },
   { value: 'risk', label: 'Stockout risk' },
   { value: 'transfers', label: 'Transfer follow-ups' },
   { value: 'unknown', label: 'Stock unknown' },

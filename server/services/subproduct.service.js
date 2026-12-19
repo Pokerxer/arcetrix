@@ -18,6 +18,7 @@ const {
 } = require('../utils/errors');
 const { generateSKU } = require('../utils/skuGenerator');
 const { escapeRegex } = require('../utils/escapeRegex');
+const { tenantLabelSearchClause } = require('../utils/tenantLabel');
 const { subProductPageCache } = require('./subProductPageCache');
 const { getSubProductStats } = require('./subproductStats');
 const { SUBPRODUCT_LIST_FIELDS, SIZE_LIST_FIELDS } = require('./subproduct-list-fields');
@@ -232,6 +233,9 @@ const getMySubProducts = async (tenantId, options) => {
     query.$or = [
       { sku: term },
       ...(matchingProductIds.length ? [{ product: { $in: matchingProductIds } }] : []),
+      // The tenant's own listing name (2026-12-19) — tenant-scoped reads only;
+      // a platform-wide read keeps matching the canonical name.
+      ...(tenantId ? [tenantLabelSearchClause(term)] : []),
     ];
   }
 

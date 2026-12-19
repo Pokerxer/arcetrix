@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import PolicyPage from "@/components/policy/PolicyPage";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Terms of use | Arcetrix",
-  description: "Terms for using the Arcetrix website, selecting an offering and agreeing the scope of website work.",
-  alternates: { canonical: "/terms/" },
-};
+  description: "Terms for using the Arcetrix website, choosing an offering, agreeing the scope of website work, and how Core and DrinksHarbour terms apply separately.",
+  path: "/terms/",
+});
 
 export default function TermsPage() {
   return <PolicyPage title="Terms of use" intro="These terms explain how to use the Arcetrix company website and how its offers relate to your service agreement." sections={[

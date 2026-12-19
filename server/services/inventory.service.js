@@ -25,6 +25,7 @@ const Warehouse         = require('../models/Warehouse');
 const WarehouseStock    = require('../models/WarehouseStock');
 const { computeRollup } = require('./warehouseStock.helpers');
 const { scopedMovement } = require('./warehouseStockReport');
+const { activeTenantLabel, withTenantProductName } = require('../utils/tenantLabel');
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
@@ -728,6 +729,22 @@ async function createMovement(data, performedBy, tenantId) {
 /**
  * Get paginated movements for a tenant/subProduct.
  */
+/**
+ * Tenant-facing movement row: when the listing has an ACTIVE tenant label, both
+ * `product.name` and `subProduct.product.name` become it (catalogue name kept as
+ * `platformName`). Tenant-scoped reads only — never platform-wide.
+ */
+function tenantMovementName(row) {
+  const sp = row?.subProduct;
+  if (!sp || typeof sp !== 'object') return row;
+  const label = activeTenantLabel(sp);
+  if (!label) return row;
+  const product = row.product && typeof row.product === 'object'
+    ? { ...row.product, name: label, platformName: row.product.name }
+    : row.product;
+  return { ...row, product, subProduct: withTenantProductName(sp) };
+}
+
 async function getMovements(tenantId, options = {}) {
   const {
     subProductId, type, category, scope, startDate, endDate,
@@ -776,7 +793,7 @@ async function getMovements(tenantId, options = {}) {
       .populate('product', 'name')
       .populate({
         path: 'subProduct',
-        select: 'sku product',
+        select: 'sku product tenantLabel tenantLabelProduct',
         // Most movement writers only store subProduct — resolve the central
         // Product name through it so the UI can always show a real name.
         populate: { path: 'product', select: 'name' },
@@ -800,7 +817,9 @@ async function getMovements(tenantId, options = {}) {
   ]);
 
   const allowed = warehouseIds && new Set(warehouseIds);
-  const visibleMovements = allowed ? movements.map(row => scopedMovement(row, allowed)) : movements;
+  // Tenant reads name each line by the tenant's own listing name (2026-12-19).
+  const named = tenantId ? movements.map(tenantMovementName) : movements;
+  const visibleMovements = allowed ? named.map(row => scopedMovement(row, allowed)) : named;
   return { data: { movements: visibleMovements, total, page, limit, totalPages: Math.ceil(total / limit) } };
 }
 

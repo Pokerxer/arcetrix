@@ -5,7 +5,9 @@ forecast and notification-page specs remain authoritative. Read the handoff at
 `docs/superpowers/specs/RESUME-notifications-warehouses.md`.
 
 `warehouse-rules.ts` classifies and selects exact product/size/location entries.
-Missing balances stay unknown; negative/zero balances are out of stock. Forecast
+Missing balances stay unknown. Out of Stock / Low Stock follow the shared rule in
+`../stock-level.ts` (docs/memory/stock-status-rule.md): out = nothing on hand, fully
+reserved = Low Stock; labels/colours match /warehouses/analysis. Forecast
 risk requires supported local evidence. Below-minimum filtering includes rows
 that also have forecast risk. Default priority: depleted stock, urgent forecast,
 other forecast risk, below minimum, then supported stock-cover days and combined sales/transfer demand.

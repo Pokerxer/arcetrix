@@ -271,9 +271,13 @@ const orderSchema = new Schema(
     // Currency used for this order
     currency: {
       type: String,
-      enum: ['NGN', 'USD', 'EUR', 'GBP', 'GHS', 'KES', 'ZAR'], // GHS/KES/ZAR: storefront orders charged by Paystack
+      enum: ['NGN', 'USD', 'EUR', 'GBP', 'CHF', 'GHS', 'KES', 'ZAR'], // GHS/KES/ZAR: storefront orders charged by Paystack; CHF: international market tenants
       default: 'NGN',
     },
+
+    // Market terms this order was sold under (services/markets snapshotTerms). Set only for
+    // international market tenants while INTERNATIONAL_MARKETS_ENABLED; absent = legacy Nigeria.
+    marketTerms: { type: Object, default: undefined },
 
     // ────────────────────────────────────────────────
     // Payment

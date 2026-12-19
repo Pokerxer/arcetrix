@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { API_URL } from '@/lib/api';
+import { clientMarketHeaders } from '@/lib/market/client';
 import type { Pagination, SortKey, Store } from './directory.types';
 
 type Query = { search: string; location: string };
@@ -50,7 +51,7 @@ export function useStoreDirectory(search: string, location: string, sort: SortKe
       const params = new URLSearchParams({ page: String(page), limit: '16', sort });
       if (query.search) params.set('search', query.search);
       if (query.location) params.set('location', query.location);
-      const response = await fetch(`${API_URL}/api/stores?${params}`, { signal: abort.signal });
+      const response = await fetch(`${API_URL}/api/stores?${params}`, { signal: abort.signal, headers: clientMarketHeaders() });
       const body: ResponseBody = await response.json();
       if (!response.ok || !body.success || !Array.isArray(body.data?.stores) || !body.data.pagination) {
         throw new Error(body.message || 'Could not load vendors. Please try again.');

@@ -4,6 +4,8 @@ import React from 'react';
 import Image from 'next/image';
 import * as Icon from 'react-icons/pi';
 import { motion } from 'framer-motion';
+import { useMarket } from '@/context/MarketContext';
+import { cartLineCurrency } from '@/lib/market/lineCurrency';
 import {
   getEffectiveUnitPrice,
   getLineOriginPrice,
@@ -28,7 +30,7 @@ interface CartDrawerLineItemProps {
   onMoveToWishlist: (item: CartItem) => void;
 }
 
-const formatPrice = (price: number) => '₦' + price.toLocaleString();
+const legacyFormatPrice = (price: number) => '₦' + price.toLocaleString();
 
 const getItemImage = (item: CartItem): string | null => {
   if (item.primaryImage?.url) return item.primaryImage.url;
@@ -52,6 +54,9 @@ const CartDrawerLineItem = ({
   onRemove,
   onMoveToWishlist,
 }: CartDrawerLineItemProps) => {
+  const { formatPrice: marketPrice } = useMarket();
+  // Each line is priced in its own currency (old carts: naira) and converted for display.
+  const formatPrice = (price: number) => marketPrice(price, legacyFormatPrice, cartLineCurrency(item));
   const imgSrc = getItemImage(item);
   const isOutOfStock = validation?.status === 'out_of_stock' || validation?.status === 'unavailable';
   const isPriceChanged = validation?.status === 'price_changed';

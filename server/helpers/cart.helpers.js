@@ -72,6 +72,9 @@ const buildCartLine = (item, pricing) => {
     // The caller passes the applySubProductSale() output, so finalPrice already
     // carries the sale and packUnitPrice is null while a sale runs.
     price: pricing?.finalPrice ?? 0,
+    // ISO currency of `price` — the storefront converts it for display in a
+    // non-Nigerian market (never for payment). Same chain the product page uses.
+    currency: size.currency || subproduct.currency || tenant.defaultCurrency || 'NGN',
     packUnitPrice: pricing?.packUnitPrice ?? null,
     packThreshold: pricing?.packThreshold ?? null,
 

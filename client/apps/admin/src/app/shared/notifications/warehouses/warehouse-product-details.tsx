@@ -9,6 +9,7 @@ import {
   localCover,
   statusOf,
   statusLabels,
+  statusColors,
 } from './warehouse-rules';
 import WarehouseTransferPanel from './warehouse-transfer-panel';
 import WarehouseProductMetrics from './warehouse-product-metrics';
@@ -31,11 +32,13 @@ export default function WarehouseProductDetails({
     critical = status === 'out',
     warning = status === 'low' || status === 'risk';
   const reason = critical
-    ? line.available! < 0
+    ? (line.onHand ?? line.available ?? 0) < 0
       ? 'The stock balance is negative. Verify it and review replenishment.'
-      : 'This warehouse has no available stock. Review internal supply before ordering.'
+      : 'This warehouse has nothing on hand. Review internal supply before ordering.'
     : status === 'low'
-      ? `Stock has reached the minimum of ${units(line.threshold)} units.`
+      ? (line.onHand ?? 0) > 0 && (line.available ?? 0) <= 0
+        ? `All ${units(line.onHand)} units on hand are reserved. Available stock is at the minimum of ${units(line.threshold)} units.`
+        : `Stock has reached the minimum of ${units(line.threshold)} units.`
       : status === 'risk'
         ? (line.transferPlan?.outboundUnits || 0) > 0
           ? `Outgoing commitments leave ${units(line.transferPlan?.availableAfterCommitments)} units. Review the allocation.`
@@ -72,8 +75,11 @@ export default function WarehouseProductDetails({
             className="mt-3 h-1.5 overflow-hidden rounded-full bg-gray-100"
           >
             <div
-              style={{ width: `${progress}%` }}
-              className={`h-full rounded-full ${critical ? 'bg-red-500' : warning ? 'bg-amber-500' : 'bg-emerald-500'}`}
+              style={{
+                width: `${progress}%`,
+                backgroundColor: statusColors[status],
+              }}
+              className="h-full rounded-full"
             />
           </div>
           <p className="mt-2 text-xs text-gray-500">

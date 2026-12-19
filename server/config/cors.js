@@ -8,6 +8,7 @@
 // a bare "Failed to fetch" with no status to look up.
 
 const allowedOrigins = [
+  ...(process.env.FASHION_ORIGIN ? [process.env.FASHION_ORIGIN] : []),
   'http://localhost:3002',
   'http://localhost:3000',
   'http://localhost:3001',
@@ -46,6 +47,8 @@ const corsOptions = {
     'Origin',
     'x-tenant-slug',
     'x-shopping-location',
+    // Storefront market choice (middleware/storefrontMarket.middleware.js).
+    'x-dh-market',
     'x-shop-interests',
     'x-market-code',
     'x-is-tenant-site',

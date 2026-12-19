@@ -5,7 +5,9 @@ const { round2 } = require('./tax.helpers');
 async function capturePOSTax({ doc, groups, postedBy }) {
   if (!doc.tenant) throw new Error('POS tax capture requires a tenant');
   if (doc.linkedSalesOrder) throw new Error('Linked invoice owns VAT; capture its SalesOrder instead');
-  if (doc.currency && doc.currency !== 'NGN') throw new Error('POS tax capture requires NGN');
+  const { isLedgerCurrency } = require('./markets/tenantMarket');
+  if (!(await isLedgerCurrency(doc.tenant, doc.currency))) throw new Error('POS tax capture requires NGN');
+  const currency = doc.currency || 'NGN';
   const amount = round2(groups.reduce((sum, group) => sum + group.taxAmount, 0));
   if (amount !== round2(doc.taxAmount)) throw new Error('POS line VAT does not reconcile with the receipt tax total');
   if (groups.some(group => group.taxAmount > 0 && !(group.taxRate > 0))) throw new Error('Positive POS VAT has no recorded tax rate');
@@ -15,7 +17,7 @@ async function capturePOSTax({ doc, groups, postedBy }) {
   const payloads = groups.map(group => ({
     ...filter, tax: group.tax?._id || null, taxName: group.taxName, taxRate: group.taxRate,
     direction: 'collected', taxableBase: group.taxableBase, taxAmount: group.taxAmount,
-    currency: 'NGN', sourceNumber: doc.receiptNumber || doc.orderNumber || '',
+    currency, sourceNumber: doc.receiptNumber || doc.orderNumber || '',
     postedAt: doc.paidAt || doc.placedAt || doc.createdAt,
     postedBy: postedBy || undefined,
   }));

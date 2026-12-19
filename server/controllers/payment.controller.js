@@ -181,7 +181,7 @@ const initializeKorapayPayment = asyncHandler(async (req, res) => {
     : metadata;
   // The guest's pending checkout is stored on the storefront origin.
   const origin = req.get('Origin');
-  const callbackUrl = actor?.guestCheckout && require('../config/cors').allowedOrigins.includes(origin)
+  const callbackUrl = (actor?.guestCheckout || (origin && origin === process.env.FASHION_ORIGIN)) && require('../config/cors').allowedOrigins.includes(origin)
     ? `${origin}/payment/verify`
     : undefined;
   const paymentData = await require('../services/marketplacePaymentTrust').initialize(

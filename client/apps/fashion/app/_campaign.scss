@@ -1,0 +1,261 @@
+.heroFrame {
+  --drift: 0;
+  position: relative;
+  isolation: isolate;
+  padding: 0;
+  color: white;
+  overflow: hidden;
+  background: #1a0d09;
+  :focus-visible {
+    outline-color: currentColor;
+  }
+  .primary {
+    gap: 22px;
+    background: white;
+    color: var(--ink);
+    &:hover {
+      color: white;
+      background: var(--wine);
+    }
+  }
+  .under:hover {
+    color: white;
+  }
+  p {
+    color: inherit;
+    margin: 0;
+  }
+}
+.campaign {
+  height: clamp(42vw, 74svh, 50vw);
+  min-height: 360px;
+}
+.campaignPhoto {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+  touch-action: pan-y pinch-zoom;
+  animation: campaignOpen 0.65s ease-out;
+}
+.campaignScene {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 100%;
+  width: min(100%, 200cqh);
+  aspect-ratio: 16/9;
+  transform-origin: 73% 0;
+  transform: translateY(calc(var(--drift) * 3.8%)) scale(calc(1 + var(--drift) * 0.025));
+  > img {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: cover;
+    mask-image: linear-gradient(90deg, transparent, black 21%);
+  }
+}
+.piecePin {
+  position: absolute;
+  translate: -50% -50%;
+  width: 46px;
+  height: 46px;
+  color: white;
+  border-radius: 50%;
+  svg {
+    width: 29px;
+    height: 29px;
+    padding: 5px;
+    border: 1px solid white;
+    border-radius: 50%;
+    background: #160f0950;
+    box-shadow: 0 0 0 6px #ffffff29;
+    transition:
+      background 0.25s,
+      transform 0.3s;
+  }
+  span {
+    opacity: 0;
+    pointer-events: none;
+    position: absolute;
+    right: 100%;
+    background: white;
+    color: var(--ink);
+    padding: 10px 14px;
+    font-size: 12px;
+    white-space: nowrap;
+    transition: opacity 0.2s;
+  }
+  &:hover,
+  &:focus-visible,
+  &:active {
+    color: var(--ink);
+    svg {
+      background: white;
+      transform: rotate(90deg);
+    }
+    span {
+      opacity: 1;
+    }
+  }
+}
+.campaign > .campaignText {
+  position: absolute;
+  top: 43%;
+  left: 6vw;
+  transform: translateY(calc(-50% - var(--drift) * 12%));
+  animation: copyEnter 0.6s ease-out;
+  > p {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: clamp(13px, 1.04vw, 18px);
+    letter-spacing: 0.045em;
+    &::before {
+      content: '';
+      width: 34px;
+      height: 1px;
+      background: #ffffffab;
+    }
+  }
+  h1 {
+    font-size: clamp(58px, min(8.1vw, 13svh), 180px);
+    line-height: 0.94;
+    margin: 1.4vw 0 2.5vw;
+    letter-spacing: -0.055em;
+  }
+}
+.campaignLinks {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+}
+.campaignFoot,
+.editControls,
+.editControls > span {
+  display: flex;
+  align-items: center;
+}
+.campaignFoot {
+  position: absolute;
+  left: 6vw;
+  bottom: clamp(12px, 2vw, 40px);
+  gap: 32px;
+}
+.editControls {
+  gap: 16px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  button {
+    width: 44px;
+    height: 44px;
+    border: 1px solid #ffffff75;
+    border-radius: 50%;
+    &:hover {
+      background: white;
+      color: var(--ink);
+    }
+  }
+  i {
+    display: block;
+    width: 72px;
+    height: 2px;
+    background: #ffffff50;
+    margin: 0 9px;
+  }
+  b {
+    display: block;
+    height: 2px;
+    background: white;
+    transition: transform 0.4s ease;
+  }
+  .indexTotal {
+    color: #ffffffc9;
+  }
+}
+.skipEdit {
+  height: 44px;
+  font-size: 13px;
+  &:hover {
+    color: inherit;
+  }
+  svg {
+    width: 16px;
+    transition: translate 0.25s;
+  }
+  &:hover svg {
+    translate: 0 4px;
+  }
+}
+@keyframes campaignOpen {
+  from {
+    opacity: 0.55;
+  }
+}
+@keyframes copyEnter {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+@media (max-width: 740px) {
+  .campaign {
+    height: auto;
+    background: #24100f;
+    .campaignPhoto {
+      position: relative;
+      height: min(103vw, 56svh);
+      min-height: max(310px, 56.25vw);
+      overflow: hidden;
+    }
+    .campaignScene {
+      right: 0;
+      width: auto;
+      width: 177.778cqh;
+      height: 100%;
+      min-width: 100%;
+      > img {
+        mask-image: none;
+      }
+    }
+    .campaignText {
+      position: relative;
+      left: auto;
+      top: auto;
+      transform: none;
+      padding: 21px var(--pad) 0;
+      h1 {
+        font-size: clamp(37px, 9.2vw, 62px);
+        margin: 9px 0 20px;
+        line-height: 1.05;
+      }
+      br {
+        display: none;
+      }
+    }
+  }
+  .campaignFoot {
+    position: static;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 18px var(--pad);
+  }
+  .editControls {
+    gap: 10px;
+    i {
+      width: 46px;
+    }
+  }
+  .heroFrame .primary {
+    min-height: 44px;
+    gap: 12px;
+    padding: 0 18px;
+  }
+  .piecePin span {
+    display: none;
+  }
+}
+@media (max-height: 540px) and (min-width: 741px) {
+  .campaign > .campaignText h1 {
+    font-size: 56px;
+  }
+}

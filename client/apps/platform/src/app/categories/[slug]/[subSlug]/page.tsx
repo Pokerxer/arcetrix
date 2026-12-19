@@ -15,6 +15,7 @@ import { normalizeDescription } from '@/lib/seoDescription';
 import { publicSiteOrigin } from '@/lib/publicSiteOrigin';
 import { resolveCatalogueHref } from '@/lib/catalogueLinks';
 import DescriptionAudio from '@/components/UI/DescriptionAudio';
+import { withServerMarket } from '@/lib/market/server';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || '';
 const BASE_URL = publicSiteOrigin();
@@ -50,7 +51,7 @@ async function fetchSubCategoryProducts(categoryId: string, subId: string) {
   try {
     const res = await fetch(
       `${API_URL}/api/products/search?category=${encodeURIComponent(categoryId)}&subCategory=${encodeURIComponent(subId)}&limit=8`,
-      { cache: 'no-store' }
+      await withServerMarket({ cache: 'no-store' })
     );
     if (!res.ok) return [];
     const data = await res.json();

@@ -4,6 +4,7 @@ const SubProduct = require('../models/SubProduct');
 const Warehouse = require('../models/Warehouse');
 const { ValidationError, NotFoundError } = require('../utils/errors');
 const { escapeRegex } = require('../utils/escapeRegex');
+const { TENANT_PRODUCT_NAME_EXPR } = require('../utils/tenantLabel');
 
 const id = (value) => {
   if (!/^[a-f\d]{24}$/i.test(String(value)))
@@ -47,7 +48,10 @@ function buildCataloguePipeline(tenantId, options = {}) {
   if (searchTerms.length) {
     match.$or = searchTerms.flatMap(term => {
       const regex = new RegExp(escapeRegex(term), 'i');
-      return ['sku', 'product.name', 'sizes.sku', 'sizes.barcode'].map(path => ({ [path]: regex }));
+      // product.name is the tenant's label on a tenant catalogue (renamed below);
+      // product.platformName keeps the catalogue name searchable too.
+      const paths = ['sku', 'product.name', ...(tenantId ? ['product.platformName'] : []), 'sizes.sku', 'sizes.barcode'];
+      return paths.map(path => ({ [path]: regex }));
     });
   }
   for (const [key, path] of [
@@ -91,6 +95,8 @@ function buildCataloguePipeline(tenantId, options = {}) {
         bundleDeals: 1,
         availableStock: 1,
         totalStock: 1,
+        tenantLabel: 1,
+        tenantLabelProduct: 1,
         imagesOverride: { $slice: [{ $ifNull: ['$imagesOverride', []] }, 1] },
       },
     },
@@ -117,6 +123,12 @@ function buildCataloguePipeline(tenantId, options = {}) {
       },
     },
     { $unwind: '$product' },
+    // Tenant catalogue: the listing's name is the tenant's active label
+    // (2026-12-19), so display, search, sort and counts all use it; the
+    // catalogue name stays on product.platformName. Platform-wide: canonical.
+    ...(tenantId
+      ? [{ $set: { 'product.platformName': '$product.name', 'product.name': TENANT_PRODUCT_NAME_EXPR } }]
+      : []),
   ];
   const { sizeLookup, stockLookup, stockSizes, warehouseSizes } = operationalStages(
     scope,

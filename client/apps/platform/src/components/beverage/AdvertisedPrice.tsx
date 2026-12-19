@@ -1,5 +1,6 @@
 import React from 'react';
 import type { AdvertisedOffer } from 'commerce-core';
+import { useMarket } from '@/context/MarketContext';
 
 /**
  * Shared advertised-price text, audit 2026-12-04 ("Jameson Original —
@@ -32,20 +33,21 @@ const AdvertisedPrice: React.FC<AdvertisedPriceProps> = ({
   qualifierClassName = 'text-[10px] md:text-xs font-medium text-gray-500',
   originalClassName,
 }) => {
+  // Another storefront market: shown in the market's currency and locale, converted from
+  // `offer.currency` with live rates when it differs. Nigeria keeps the exact legacy rendering.
+  const { formatPrice, t } = useMarket();
   if (offer.price === null) return null;
-  const amount = offer.price.toLocaleString('en-NG', { maximumFractionDigits: 2 });
+  const money = (n: number) => formatPrice(n, (v) => `${offer.currencySymbol}${v.toLocaleString('en-NG', { maximumFractionDigits: 2 })}`, offer.currency);
   const showOriginal = !!originalClassName && offer.originalPrice !== null && offer.originalPrice > offer.price;
   return (
     <span className="inline-flex items-baseline gap-1 flex-wrap min-w-0">
       <span className={className}>
-        {offer.isFrom ? 'From ' : ''}
-        {offer.currencySymbol}
-        {amount}
+        {offer.isFrom ? t('card.from') : ''}
+        {money(offer.price)}
       </span>
       {showOriginal && (
         <span className={originalClassName}>
-          {offer.currencySymbol}
-          {(offer.originalPrice as number).toLocaleString('en-NG', { maximumFractionDigits: 2 })}
+          {money(offer.originalPrice as number)}
         </span>
       )}
       {offer.sizeLabel && (

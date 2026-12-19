@@ -193,10 +193,10 @@ export const CORE_MODULES: CoreModule[] = [
     name: "Online Channels",
     tagline: "Sell online without a second system",
     description:
-      "Connect your own branded website and the DrinksHarbour marketplace to Core. Choose what each channel shows; orders from both arrive in Core alongside the rest of the business.",
+      "Connect your own branded website to Core, and the DrinksHarbour marketplace if you sell drinks in Nigeria. Choose what each channel shows; online orders arrive in Core alongside the rest of the business.",
     bullets: [
       { text: "Your own website", benefit: "A branded site built and managed by Arcetrix" },
-      { text: "DrinksHarbour listings", benefit: "Offer a selection on the marketplace" },
+      { text: "DrinksHarbour listings", benefit: "Drinks sellers in Nigeria can offer a selection on the marketplace" },
       { text: "Per-channel pricing", benefit: "Set the products, prices and stock each channel shows" },
       { text: "One order queue", benefit: "Fulfil online orders from the same screen as the rest" },
     ],
@@ -431,9 +431,9 @@ export const CORE_TRIAL_DAYS = 14;
 /** Static facts for the hero (replaces the source page's live counts — no backend calls). */
 export const CORE_FACTS: { value: string; label: string; icon: IconComp }[] = [
   { value: "19", label: "Integrated modules", icon: Icon.PiGridFourBold },
-  { value: "Multi", label: "Shops and warehouses", icon: Icon.PiMapPinBold },
+  { value: "Multi-location", label: "Shops and warehouses", icon: Icon.PiMapPinBold },
   { value: "POS", label: "Built-in point of sale", icon: Icon.PiCreditCardBold },
-  { value: "Any", label: "Phone, tablet or desktop", icon: Icon.PiDeviceMobileBold },
+  { value: "Browser access", label: "Phone, tablet or desktop", icon: Icon.PiDeviceMobileBold },
 ];
 
 export const CORE_CAPABILITIES: { icon: IconComp; title: string; description: string }[] = [
@@ -450,7 +450,7 @@ export const CORE_CAPABILITIES: { icon: IconComp; title: string; description: st
   {
     icon: Icon.PiPlugsConnected,
     title: "Connected channels",
-    description: "Choose which products and stock are available to your POS, your own website and DrinksHarbour.",
+    description: "Choose which products and stock are available to your POS, your own website and, for drinks sellers in Nigeria, DrinksHarbour.",
   },
   {
     icon: Icon.PiArrowsClockwise,
@@ -468,22 +468,32 @@ export const CORE_FAQS: { question: string; answer: string }[] = [
   {
     question: "Is Core only for beverage businesses?",
     answer:
-      "No. Core works for retailers, wholesalers, showrooms and any business that manages products or takes orders. Beverage businesses use it, and so can you.",
+      "No. Core works for retailers, wholesalers, showrooms, bars, restaurants and any business that manages products or takes orders. Beverage businesses use it, and so can you.",
+  },
+  {
+    question: "Can I use Core outside Nigeria?",
+    answer:
+      "Yes. Core runs online in a web browser, so there is nothing to install wherever your business is. Outside Nigeria, Arcetrix invoices your workspace in US dollars at international prices. Businesses in Nigeria pay local prices in naira.",
+  },
+  {
+    question: "Does Core work for bars and restaurants?",
+    answer:
+      "Yes. The Venue plan is built for bars, lounges and restaurants, with real-time multi-register POS, table management and event booking, guest CRM and bar inventory.",
   },
   {
     question: "Is there a free trial?",
     answer:
-      "Eligible new workspaces get a 14-day trial with up to 50 products, one staff user, one shop and two POS registers. Tell us what you sell and how your business works to get started.",
+      "Eligible new workspaces in any country get a 14-day trial with up to 50 products, one staff user, one shop and two POS registers. Tell us what you sell and how your business works to get started.",
   },
   {
     question: "How do I pay?",
     answer:
-      "A workspace billing manager can prepay for 1, 3, 6 or 12 months from Settings → Billing. The workspace has a three-day grace period after the paid period ends, then switches to read-only until you renew.",
+      "Prepay for 1, 3, 6 or 12 months. Outside Nigeria, Arcetrix invoices your workspace in US dollars. In Nigeria, a workspace billing manager pays in naira from Settings → Billing. The workspace has a three-day grace period after the paid period ends, then switches to read-only until you renew.",
   },
   {
-    question: "How do I start if I sell products outside the beverage industry?",
+    question: "How do I get started?",
     answer:
-      "Book a Core demo and tell us about your products, locations and sales workflow. We can help you set up a workspace for your business. Joining DrinksHarbour is optional for eligible beverage businesses.",
+      "Book a Core demo and tell us about your products, locations and sales workflow, whatever you sell. We help you choose a plan and set up a workspace for your business. Drinks sellers in Nigeria can also apply to sell on DrinksHarbour; it is optional.",
   },
   {
     question: "What happens to my data if I leave?",
@@ -518,7 +528,7 @@ export const CORE_FROM_PRICE = Math.min(
  */
 export const CORE_PLAN_INCLUDES: { title: string; detail: string }[] = [
   { title: "Hosted for you", detail: "Core runs online. There is nothing to install or maintain." },
-  { title: "Phone, tablet and desktop", detail: "The POS is designed for tablets and touchscreen counters." },
+  { title: "Phone, tablet and desktop", detail: "Use Core in any web browser. The POS is designed for tablets and touchscreen counters." },
   { title: "Help getting set up", detail: "Arcetrix helps you choose a plan and set up your workspace." },
   { title: "Your data stays yours", detail: "We can export your products, customers and order history in standard formats." },
 ];

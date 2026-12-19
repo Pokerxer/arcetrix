@@ -19,7 +19,11 @@ async function connectVenueMongo(t, suffix) {
     ? databaseName
     : `${databaseName.slice(0, 46)}_${createHash('sha256').update(databaseName).digest('hex').slice(0, 16)}`;
   const ownedUri = `mongodb://127.0.0.1:29127/${uniqueName}?replicaSet=venuePhase0`;
-  await mongoose.connect(ownedUri, { serverSelectionTimeoutMS: 15000, autoIndex: false });
+  // autoIndex/autoCreate off: each test owns a fresh database, and a collection create
+  // on this replica set costs ~1 s (~4 s under the parallel suite). autoCreate made one
+  // per compiled model (30+, mostly unused) and timed the six-tenant tests out at 60 s;
+  // now only collections a test writes are created, implicitly, on first write.
+  await mongoose.connect(ownedUri, { serverSelectionTimeoutMS: 15000, autoIndex: false, autoCreate: false });
   t.after(async () => {
     try { await mongoose.connection.dropDatabase(); }
     finally { await mongoose.disconnect(); }

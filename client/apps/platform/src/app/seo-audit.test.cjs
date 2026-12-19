@@ -19,6 +19,11 @@ function load(relative, mocks = {}) {
     if (request === 'next/navigation') return { notFound() { throw new Error('404'); } };
     if (request === 'next/link') return { __esModule: true, default: ({ children, ...p }) => React.createElement('a', p, children) };
     if (request === './BlogImage') return { __esModule: true, default: () => null };
+    if (/^\.\.?\//.test(request)) {
+      const base = path.resolve(path.dirname(filename), request);
+      const found = [base, `${base}.ts`, `${base}.tsx`].find(p => /\.tsx?$/.test(p) && fs.existsSync(p));
+      if (found) return load(found, mocks);
+    }
     return require(request);
   };
   fixture._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {

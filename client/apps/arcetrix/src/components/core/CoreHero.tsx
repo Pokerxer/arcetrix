@@ -1,24 +1,25 @@
+import { Showcase } from "@/components/showcase/Showcase";
+import { coreViews } from "@/components/showcase/views";
+import hero from "@/components/showcase/product-hero.module.css";
 import { PiArrowDown, PiArrowUpRight } from "react-icons/pi";
 import { CORE_FACTS } from "@/content/core";
-import { CORE_CONTACT, CoreScreen } from "./FeatureSections";
+import { CORE_CONTACT } from "./FeatureSections";
 import styles from "./core-marketing.module.css";
 
-// Hero band for /core: workspace screenshot + demo CTA, with a quiet static
-// facts strip (CORE_FACTS) along the bottom of the band.
 export default function CoreHero() {
   return (
     <div className="band">
-      <section className={styles.hero} aria-labelledby="core-title">
+      <section className={hero.layout} aria-labelledby="core-title">
         <div>
           <p className={styles.kicker}>Arcetrix Core</p>
-          <h1 id="core-title">Run stock, sales and staff from one workspace.</h1>
-          <p className={styles.heroIntro}>For retailers, wholesalers and showrooms that need their shops, warehouses and online orders to work together.</p>
-          <div className={styles.actions}>
+          <h1 id="core-title">Sales, stock and accounts. <span>One workspace.</span></h1>
+          <p className={styles.heroIntro}>A sale at the till updates your inventory and accounts. Track orders, invoices and staff across your shops and warehouses in Arcetrix Core.</p>
+          <div className={`${styles.actions} ${hero.actions}`}>
             <a className={`${styles.primary} ${styles.primaryInverse}`} href={CORE_CONTACT} data-contact="demo">Book a Core demo <PiArrowUpRight aria-hidden="true" /></a>
             <a className={`${styles.secondary} ${styles.secondaryGhost}`} href="#modules">Explore features <PiArrowDown aria-hidden="true" /></a>
           </div>
         </div>
-        <CoreScreen eager screenshot="/core/screenshots/inventory.png" alt="Arcetrix Core inventory table with stock information and filters" />
+        <Showcase name="core" legend="Explore Core tools" views={coreViews} />
       </section>
       <ul className={styles.facts}>
         {CORE_FACTS.map(({ value, label, icon: Icon }) => (

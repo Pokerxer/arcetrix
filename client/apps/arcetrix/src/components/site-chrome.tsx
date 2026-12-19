@@ -1,3 +1,4 @@
+import { MARK } from "./hero-layout";
 import Link from "next/link";
 import SectionNav from "./SectionNav";
 
@@ -12,7 +13,7 @@ export const whatsapp = (text?: string) =>
   `https://wa.me/${WHATSAPP_DIGITS}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
 
 export function Mark() {
-  return <svg viewBox="0 0 44 38" width="37" height="32" fill="currentColor" aria-hidden="true"><path d="M0 35 18 3h9L9 35zm15 0 10-18 5 9-5 9zm15-1 4-8 6 9H30z"/></svg>;
+  return <svg viewBox="0 0 44 38" width="37" height="32" fill="currentColor" aria-hidden="true"><path d={MARK}/></svg>;
 }
 
 export function Arrow({ diagonal = false }: { diagonal?: boolean }) {

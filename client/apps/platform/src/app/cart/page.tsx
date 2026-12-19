@@ -7,7 +7,9 @@ import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import * as Icon from 'react-icons/pi';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useCart, getEffectiveUnitPrice, getLineOriginPrice } from '@/context/CartContext';
+import { useCart, getEffectiveUnitPrice, getLineOriginPrice, type CartItem } from '@/context/CartContext';
+import { cartLineCurrency } from '@/lib/market/lineCurrency';
+import { useCartDisplayTotals } from '@/components/Cart/useCartDisplayTotals';
 import { calculateDiscountPercentage } from '@/utils/product.utils';
 import { useWishlist } from '@/context/WishlistContext';
 import { useModalWishlistContext } from '@/context/ModalWishlistContext';
@@ -26,13 +28,20 @@ import CartSkeleton from '@/components/Cart/CartSkeleton';
 import DeliveryEstimate from '@/components/Checkout/DeliveryEstimate';
 import { visibleSizeLabel } from '@/lib/visibleSizeLabel';
 import { formatNaira } from 'commerce-core';
+import { useMarket } from '@/context/MarketContext';
 
 // Shared NGN money style (commerce-core) — one formatter across the cart,
 // wishlist, compare, account and order surfaces.
-const formatPrice = (price: number) => formatNaira(price);
+const legacyFormatPrice = (price: number) => formatNaira(price);
 
 const CartPage = () => {
   const router = useRouter();
+  const { t, formatPrice: marketPrice } = useMarket();
+  // Totals arrive already in the market's currency (useCartDisplayTotals); a line's own
+  // amounts are in that line's currency; the free-delivery meter is naira.
+  const formatPrice = (price: number) => marketPrice(price, legacyFormatPrice);
+  const lineMoney = (item: { currency?: string }, price: number) => marketPrice(price, legacyFormatPrice, cartLineCurrency(item));
+  const nairaMoney = (price: number) => marketPrice(price, legacyFormatPrice, 'NGN');
   const { isMainSite } = useTenant();
   const { isAuthenticated } = useAuth();
   const {
@@ -105,7 +114,7 @@ const CartPage = () => {
     [firstOrderPerk],
   );
   const freeMeter = useMemo(
-    () => describeFreeShippingMeter(cartTotal, standingThresholds, formatPrice),
+    () => describeFreeShippingMeter(cartTotal, standingThresholds, nairaMoney),
     [cartTotal, standingThresholds],
   );
 
@@ -119,13 +128,16 @@ const CartPage = () => {
 
   // Kept identical to the cart drawer's — the two views must not disagree
   // about what the customer is saving.
+  const lineSaving = (item: CartItem) => {
+    const origin = getLineOriginPrice(item, getValidation(item));
+    return origin ? (origin - getEffectiveUnitPrice(item)) * (item.quantity || 1) : 0;
+  };
   const totalSavings = useMemo(() => {
-    return cartState.cartArray.reduce((sum, item) => {
-      const origin = getLineOriginPrice(item, getValidation(item));
-      if (!origin) return sum;
-      return sum + (origin - getEffectiveUnitPrice(item)) * (item.quantity || 1);
-    }, 0);
+    return cartState.cartArray.reduce((sum, item) => sum + lineSaving(item), 0);
   }, [cartState.cartArray, validationMap]); // eslint-disable-line react-hooks/exhaustive-deps
+  // What the shopper sees: unchanged in Nigeria; per-line converted elsewhere (null = no rate).
+  const shown = useCartDisplayTotals(cartState.cartArray, cartTotal, totalSavings, lineSaving);
+  const shownTotal = shown.total === null ? t('cart.calculatedAtCheckout') : formatPrice(shown.total);
 
   const handleRemove = async (cartItemId: string) => {
     setRemovingId(cartItemId);
@@ -252,7 +264,7 @@ const CartPage = () => {
               <Icon.PiShoppingCart className="text-green-600 w-5 h-5 sm:w-6 sm:h-6" />
             </div>
             <div>
-              <h1 className="text-xl sm:text-2xl font-bold text-gray-900">Shopping Cart</h1>
+              <h1 className="text-xl sm:text-2xl font-bold text-gray-900">{t('cart.title')}</h1>
               <p className="text-sm text-gray-500">
                 {cartCount} {cartCount === 1 ? 'item' : 'items'}
               </p>
@@ -340,7 +352,7 @@ const CartPage = () => {
             <div>
               <div className="flex items-center justify-between text-sm mb-2">
                 <span className="text-gray-600">
-                  Add <span className="font-bold text-green-600">{formatPrice(freeMeter.remaining)}</span>{' '}
+                  Add <span className="font-bold text-green-600">{nairaMoney(freeMeter.remaining)}</span>{' '}
                   {freeMeter.remainingTail}
                 </span>
                 <span className="text-green-600 font-medium">{Math.round(freeMeter.progress)}%</span>
@@ -472,7 +484,7 @@ const CartPage = () => {
                             {isPriceChanged && validation && (
                               <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-100 px-2 py-0.5 rounded">
                                 <Icon.PiArrowUpBold size={10} />
-                                Price updated: {formatPrice(validation.currentPrice)}
+                                Price updated: {lineMoney(item, validation.currentPrice)}
                               </span>
                             )}
                             {isQtyReduced && validation?.maxQuantity != null && (
@@ -527,11 +539,11 @@ const CartPage = () => {
                             <div className="text-right">
                               {lineOrigin && (
                                 <p className="text-xs text-gray-400 line-through">
-                                  {formatPrice(lineOrigin * (item.quantity || 1))}
+                                  {lineMoney(item, lineOrigin * (item.quantity || 1))}
                                 </p>
                               )}
                               <span className="font-bold text-gray-900 text-sm sm:text-base">
-                                {formatPrice(getEffectiveUnitPrice(item) * (item.quantity || 1))}
+                                {lineMoney(item, getEffectiveUnitPrice(item) * (item.quantity || 1))}
                               </span>
                             </div>
                           </div>
@@ -542,11 +554,11 @@ const CartPage = () => {
                           {item.packUnitPrice && item.packThreshold && maxQty >= item.packThreshold ? (
                             (item.quantity || 1) >= item.packThreshold ? (
                               <span className="inline-block mt-1 text-xs font-semibold text-green-700 bg-green-50 border border-green-200 rounded-full px-2 py-0.5">
-                                Pack price applied — {formatPrice(item.packUnitPrice)} each
+                                Pack price applied — {lineMoney(item, item.packUnitPrice)} each
                               </span>
                             ) : (
                               <span className="inline-block mt-1 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5">
-                                Add {item.packThreshold - (item.quantity || 1)} more to pay {formatPrice(item.packUnitPrice)} each
+                                Add {item.packThreshold - (item.quantity || 1)} more to pay {lineMoney(item, item.packUnitPrice)} each
                               </span>
                             )
                           ) : null}
@@ -577,27 +589,27 @@ const CartPage = () => {
               className="inline-flex items-center gap-2 mt-4 text-sm text-gray-600 hover:text-gray-900 transition-colors"
             >
               <Icon.PiArrowLeft size={16} />
-              Continue Shopping
+              {t('cart.continue')}
             </Link>
           </div>
 
           {/* Order Summary */}
           <div className="lg:w-80">
             <div className="bg-white rounded-xl sm:rounded-2xl shadow-sm border border-gray-100 p-4 sm:p-6 sticky top-4">
-              <h2 className="text-lg font-bold text-gray-900 mb-4">Order Summary</h2>
+              <h2 className="text-lg font-bold text-gray-900 mb-4">{t('checkout.orderSummary')}</h2>
               
               <div className="space-y-3 text-sm">
                 <div className="flex justify-between">
-                  <span className="text-gray-500">Subtotal ({cartCount} items)</span>
-                  <span className="font-medium">{formatPrice(cartTotal)}</span>
+                  <span className="text-gray-500">{t('cart.subtotal')} ({cartCount} {t('cart.items')})</span>
+                  <span className="font-medium">{shownTotal}</span>
                 </div>
-                {totalSavings > 0 && (
+                {shown.savings > 0 && (
                   <div className="flex justify-between">
                     <span className="inline-flex items-center gap-1.5 text-green-700 font-semibold">
                       <Icon.PiTagFill size={14} />
                       Discount savings
                     </span>
-                    <span className="font-semibold text-green-700">−{formatPrice(totalSavings)}</span>
+                    <span className="font-semibold text-green-700">−{formatPrice(shown.savings)}</span>
                   </div>
                 )}
                 {isMainSite && deliveryItems.length === cartState.cartArray.length ? (
@@ -617,8 +629,8 @@ const CartPage = () => {
               <div className="border-t border-gray-100 my-4"></div>
 
               <div className="flex justify-between text-base font-bold mb-6">
-                <span>{isMainSite ? 'Subtotal before delivery' : 'Total'}</span>
-                <span>{formatPrice(cartTotal)}</span>
+                <span>{isMainSite ? t('cart.subtotalBeforeDelivery') : t('cart.total')}</span>
+                <span>{shownTotal}</span>
               </div>
 
               {giftError && <p role="alert" className="mb-3 text-sm text-red-700">{giftError}</p>}
@@ -628,7 +640,7 @@ const CartPage = () => {
                 className="w-full py-3 sm:py-4 bg-gray-900 text-white font-semibold rounded-xl hover:bg-gray-800 transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
               >
                 <Icon.PiLockKey size={18} />
-                {startingGiftCheckout ? 'Saving gift options…' : 'Proceed to Checkout'}
+                {startingGiftCheckout ? 'Saving gift options…' : t('cart.proceed')}
               </button>
 
               <div className="mt-4 flex items-center justify-center gap-2 text-xs text-gray-400">
@@ -649,10 +661,10 @@ const CartPage = () => {
             <div className="flex items-center gap-3 py-3">
               <div className="min-w-0">
                 <p className="text-xs text-gray-500 leading-tight">
-                  {isMainSite ? 'Subtotal before delivery' : 'Total'}
+                  {isMainSite ? t('cart.subtotalBeforeDelivery') : t('cart.total')}
                 </p>
                 <p className="text-sm font-bold text-gray-900 truncate">
-                  {formatPrice(cartTotal)}
+                  {shownTotal}
                 </p>
               </div>
               <button

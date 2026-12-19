@@ -126,7 +126,7 @@ async function getWarehouseStock(warehouseId, tenantId, settings = null) {
         // without a second round-trip (tenant-scoped endpoint, not public).
         // tenantLabel(+Product): pickers name new lines with the tenant's own
         // listing name (utils/tenantLabel activeTenantLabel), 2026-12-14.
-        select: 'sku product imagesOverride costPrice baseSellingPrice currency tenantLabel tenantLabelProduct',
+        select: 'sku product imagesOverride costPrice baseSellingPrice currency tenantLabel tenantLabelProduct lowStockThreshold',
         populate: { path: 'product', select: 'name slug images' },
       })
       // wholesalePrice + unitsPerPack feed the transfer create form's seeded
@@ -178,7 +178,7 @@ async function getWarehouseStock(warehouseId, tenantId, settings = null) {
       earliestExpiry,
       warehouseUnitCost: openLotCost(lotsByLine.get(`${spId}|${szId}`) || []).averageCost,
       lastCost: lastCosts.get(`${spId}|${szId}`) || null,
-      flags: computeStockFlags({ ...r, earliestExpiry }, settings || {}, now),
+      flags: computeStockFlags({ ...r, productThreshold: r.subProduct?.lowStockThreshold, earliestExpiry }, settings || {}, now),
     };
   });
 }
@@ -544,7 +544,7 @@ async function getAllStock(tenantId, settings = null, { includeUnstocked = false
       .populate({
         path: 'subProduct',
         match: { tenant: tenantId, status: { $ne: 'archived' } },
-        select: 'sku costPrice baseSellingPrice product imagesOverride tenantLabel tenantLabelProduct',
+        select: 'sku costPrice baseSellingPrice product imagesOverride tenantLabel tenantLabelProduct lowStockThreshold',
         populate: {
           path: 'product',
           select: 'name category images',
@@ -600,6 +600,9 @@ async function getAllStock(tenantId, settings = null, { includeUnstocked = false
       warehouseName: wh.name || 'Unknown Warehouse',
       subProductId: spId,
       productName: activeTenantLabel(sp) || sp.product?.name || sp.sku || 'Unknown Product',
+      // Catalogue name kept (only when a tenant label replaced it) so searches
+      // by the platform name still find the line (2026-12-19).
+      ...(activeTenantLabel(sp) && sp.product?.name ? { platformName: sp.product.name } : {}),
       productImage: stockProductImage(sp),
       categoryId: sp.product?.category?._id ? String(sp.product.category._id) : null,
       categoryName: sp.product?.category?.name || 'Uncategorized',
@@ -631,7 +634,7 @@ async function getAllStock(tenantId, settings = null, { includeUnstocked = false
       ...stockMinimumFields(r, now),
       earliestExpiry,
       flags: computeStockFlags(
-        { currentQuantity: r.currentQuantity, reservedQuantity: r.reservedQuantity, minStockLevel: r.minStockLevel, automaticMinimum:r.automaticMinimum, earliestExpiry },
+        { currentQuantity: r.currentQuantity, reservedQuantity: r.reservedQuantity, minStockLevel: r.minStockLevel, productThreshold: sp.lowStockThreshold, automaticMinimum:r.automaticMinimum, earliestExpiry },
         settings || {},
         now
       ),

@@ -14,6 +14,7 @@ import ProductSeoDetails from '@/components/SEO/ProductSeoDetails';
 import ProductBuyingQuestions from '@/components/SEO/ProductBuyingQuestions';
 import { withMarketplaceProductCopy } from '@/lib/marketplaceProductCopy';
 import { publicSiteOrigin } from '@/lib/publicSiteOrigin';
+import { withServerMarket } from '@/lib/market/server';
 
 const API_URL  = process.env.NEXT_PUBLIC_API_URL  || "";
 const BASE_URL = publicSiteOrigin();
@@ -41,10 +42,10 @@ const fetchProduct = cache(async (slug: string): Promise<{ product: any; related
     // products keep selling there), the main marketplace gets none and the
     // backend applies its beverage-only gate (DRI-9).
     const tenantHeaders = await buildTenantHeaders();
-    const res = await fetch(`${API_URL}/api/products/slug/${slug}`, {
+    const res = await fetch(`${API_URL}/api/products/slug/${slug}`, await withServerMarket({
       cache: 'no-store',
       ...(Object.keys(tenantHeaders).length ? { headers: tenantHeaders } : {}),
-    });
+    }));
     if (!res.ok) return null;
     const data = await res.json();
     const p = data?.data?.product ?? data?.data ?? null;

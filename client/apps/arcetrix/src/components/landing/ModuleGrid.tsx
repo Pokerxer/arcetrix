@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { CORE_FROM_PRICE, CORE_GROUPS, CORE_MODULES } from "@/content/core";
-import { getFx } from "@/lib/fx";
-import { price } from "@/lib/price";
+import { CORE_FROM_PRICE_USD, formatUsdList } from "@/content/international-pricing";
+import { formatNaira } from "@/content/website-pricing";
+import { RegionPrice } from "@/components/region/RegionPrice";
 import { Arrow } from "@/components/site-chrome";
 import styles from "@/components/landing/landing.module.css";
 import home from "@/components/landing/home.module.css";
@@ -10,14 +11,13 @@ import home from "@/components/landing/home.module.css";
 // pattern 3). Tiles come from CORE_MODULES so the grid can never list a module the
 // feature pages don't have.
 export default async function ModuleGrid() {
-  const fx = await getFx();
   return (
     <section id="modules" className={styles.section} aria-labelledby="modules-title">
       <div className={styles.sectionHeading}>
         <h2 id="modules-title">POS, inventory, accounting and HR in one workspace</h2>
         <p>
           {CORE_MODULES.length} modules share the same products, customers and stock, so nothing is typed twice.
-          Pay for the plan that fits, from {price(CORE_FROM_PRICE, fx)} a month.
+          Core plans start at <RegionPrice intl={formatUsdList(CORE_FROM_PRICE_USD)} ng={formatNaira(CORE_FROM_PRICE)} /> per workspace each month.
         </p>
       </div>
       <div className={home.moduleGroups}>

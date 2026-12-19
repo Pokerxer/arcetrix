@@ -12,6 +12,7 @@ const Tenant = require('../models/Tenant');
 const SubProduct = require('../models/SubProduct');
 const productService = require('../services/product.service');
 const { advertisedPriceForProduct } = require('../utils/advertisedStorePrice');
+const { marketTenantMatch } = require('../services/markets/storefront');
 
 // Fields safe to expose publicly for a storefront.
 const PUBLIC_TENANT_FIELDS =
@@ -52,6 +53,9 @@ exports.getStores = asyncHandler(async (req, res) => {
   const filter = {
     status: 'approved',
     isPlatformSeller: { $ne: true },
+    // Storefront market (x-dh-market): only that market's retailers. NG keeps
+    // every unassigned tenant, so the Nigerian directory is unchanged.
+    ...marketTenantMatch(req.storefrontMarket, ''),
   };
 
   const literal = value => typeof value === 'string'
@@ -145,6 +149,7 @@ exports.getStoreBySlug = asyncHandler(async (req, res) => {
     slug: req.params.slug,
     status: 'approved',
     isPlatformSeller: { $ne: true },
+    ...marketTenantMatch(req.storefrontMarket, ''),
   })
     .select(PUBLIC_TENANT_FIELDS)
     .lean();
@@ -172,6 +177,7 @@ exports.getStoreBySlug = asyncHandler(async (req, res) => {
       page: 1,
       limit: 60,
       inStock: false, // storefront lists all published products, in stock or not
+      market: req.storefrontMarket,
       catalogChannel: 'store', // DRI-4/DRI-5: tenant storefront sells retail kinds too (unlike the beverage-only platform marketplace)
     });
     products = (result.products || []).map(toStoreProduct);

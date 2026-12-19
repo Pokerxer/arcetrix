@@ -4,6 +4,25 @@ const normal = (value: string) =>
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
+type ProductOption = { id: string; label: string; platformName?: string };
+
+/**
+ * Options matching the search: comma/semicolon/newline-separated products, each
+ * matching when every word appears in the tenant name (label) or, as a
+ * fallback, the catalogue name (2026-12-19).
+ */
+export function matchProductOptions<T extends ProductOption>(products: T[], search: string): T[] {
+  const terms = normal(search)
+    .split(/[,;\n]+/)
+    .map((term) => term.trim().split(/\s+/).filter(Boolean))
+    .filter((words) => words.length);
+  if (!terms.length) return products;
+  return products.filter((product) => {
+    const hay = normal(`${product.label} ${product.platformName ?? ''}`);
+    return terms.some((words) => words.every((word) => hay.includes(word)));
+  });
+}
+
 export default function ProductFilter({
   value,
   products,
@@ -13,7 +32,7 @@ export default function ProductFilter({
   retry,
 }: {
   value: string;
-  products: { id: string; label: string }[];
+  products: ProductOption[];
   change: (value: string) => void;
   loading?: boolean;
   error?: string;
@@ -24,15 +43,7 @@ export default function ProductFilter({
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
   const selected = value.split(',').filter(Boolean);
-  const terms = normal(search)
-    .split(/[,;\n]+/)
-    .map((term) => term.trim().split(/\s+/).filter(Boolean))
-    .filter((words) => words.length);
-  const matches = products.filter(
-    (product) =>
-      !terms.length ||
-      terms.some((words) => words.every((word) => normal(product.label).includes(word))),
-  );
+  const matches = matchProductOptions(products, search);
   const toggle = (id: string) =>
     change(
       selected.includes(id)

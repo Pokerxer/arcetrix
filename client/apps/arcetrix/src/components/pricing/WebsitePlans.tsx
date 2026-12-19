@@ -1,7 +1,10 @@
 import Link from "next/link";
-import { WEBSITE_PLANS } from "@/content/website-pricing";
-import { getFx } from "@/lib/fx";
-import { fxNote, price, type Fx } from "@/lib/price";
+import { MonthlyEstimate } from "./MonthlyEstimate";
+import { paidPlans, websiteCosts } from "./Prices";
+import { WEBSITE_PLANS, formatNaira } from "@/content/website-pricing";
+import { WEBSITE_PRICES_USD, formatUsdList } from "@/content/international-pricing";
+import { RegionPrice } from "@/components/region/RegionPrice";
+import { RegionSwitch } from "@/components/region/RegionSwitch";
 import { ChooseGuide, type GuideItem } from "./ChooseGuide";
 import { Inclusions } from "./shared";
 import pageStyles from "./pricing.module.css";
@@ -11,7 +14,7 @@ type WebsitePlan = (typeof WEBSITE_PLANS)[number];
 
 const WEBSITE_STEPS = [
   { title: "Confirm your scope", body: "Tell us what the site needs to do. We confirm the pages, deliverables and timing with you." },
-  { title: "Pay the kickoff deposit", body: "Pay 50% of the build through hosted checkout. We use the agreed scope and deposit to schedule the build." },
+  { title: "Pay the kickoff deposit", body: "Pay 50% of the build to book your slot. We invoice in US dollars outside Nigeria. Businesses in Nigeria can pay online in naira." },
   { title: "Approve and launch", body: "Pay the remaining build balance after approval and before launch. Monthly care starts when the site goes live." },
 ];
 
@@ -26,27 +29,31 @@ const WEBSITE_GUIDE: readonly GuideItem[] = [
   { body: "A larger catalogue, more languages, migration or an integration.", answer: "→ Custom quote" },
 ];
 
-function WebsitePlanCard({ plan, fx }: { plan: WebsitePlan; fx: Fx | null }) {
+function WebsitePlanCard({ plan }: { plan: WebsitePlan }) {
+  const usd = WEBSITE_PRICES_USD[plan.id];
+  const both = (ngn: number, dollars: number | undefined) => (
+    <RegionPrice intl={dollars === undefined ? "By quote" : formatUsdList(dollars)} ng={formatNaira(ngn)} />
+  );
   return (
     <article className={`${styles.card} ${styles.websiteCard}`}>
       <h3>{plan.name}</h3>
       <p className={styles.forLine}>{plan.summary}</p>
       <p className={styles.price}>
-        <strong>{price(plan.buildPriceNgn, fx)}</strong>
+        <strong>{both(plan.buildPriceNgn, usd?.build)}</strong>
         <span> one-time build</span>
       </p>
       <dl className={styles.breakdown}>
         <div className={styles.breakdownMain}>
           <dt>Kickoff deposit</dt>
-          <dd>{price(plan.depositNgn, fx)}</dd>
+          <dd>{both(plan.depositNgn, usd?.deposit)}</dd>
         </div>
         <div>
           <dt>Balance before launch</dt>
-          <dd>{price(plan.buildPriceNgn - plan.depositNgn, fx)}</dd>
+          <dd>{both(plan.buildPriceNgn - plan.depositNgn, usd && usd.build - usd.deposit)}</dd>
         </div>
         <div>
           <dt>Care from launch</dt>
-          <dd>{price(plan.monthlyNgn, fx)}<span> / month</span></dd>
+          <dd>{both(plan.monthlyNgn, usd?.monthly)}<small> / month</small></dd>
         </div>
       </dl>
       <div className={styles.cardBody}>
@@ -57,18 +64,24 @@ function WebsitePlanCard({ plan, fx }: { plan: WebsitePlan; fx: Fx | null }) {
           `${plan.careHours} ${plan.careHours === 1 ? "hour" : "hours"} of content updates per month`,
         ]} />
       </div>
+      {/* Online deposits charge naira (Kora), so only the Nigeria book links to checkout. */}
       <Link
-        className={`${pageStyles.button} ${pageStyles.checkoutButton} ${styles.action}`}
+        className={`region-ng ${pageStyles.button} ${pageStyles.checkoutButton} ${styles.action}`}
         href={`/checkout/?plan=${plan.id}`}
       >
         Review {plan.name} deposit
+      </Link>
+      <Link
+        className={`region-intl ${pageStyles.button} ${pageStyles.checkoutButton} ${styles.action}`}
+        href={`/contact/?interest=websites&plan=${plan.id}&region=international`}
+      >
+        Request a quote for {plan.name}
       </Link>
     </article>
   );
 }
 
-export async function WebsitePricing() {
-  const fx = await getFx();
+export function WebsitePricing() {
   return (
     <section
       id="websites"
@@ -79,14 +92,19 @@ export async function WebsitePricing() {
         <div>
           <p className={pageStyles.sectionKicker}>Website build and care</p>
           <h2 id="website-pricing-title">Managed Websites</h2>
-          <p className={pageStyles.sectionLead}>Launch packages cover design and build under your brand, on top of your Core workspace. The monthly care fee covers managed hosting, maintenance and an allowance for content updates.</p>
-          <p className={pageStyles.fxNote}>{fxNote(fx)}</p>
+          <p className={pageStyles.sectionLead}>Each website requires a separate Core subscription. Care starts at launch and covers hosting, maintenance and time for content updates.</p>
+          <p className={pageStyles.fxNote}>
+            <span className="region-intl">International prices in US dollars. We design, build and run your site remotely, wherever you trade.</span>
+            <span className="region-ng">Nigeria prices in naira. The online deposit is charged in naira through Kora.</span>
+          </p>
+          <RegionSwitch />
         </div>
         <Link className={pageStyles.textLink} href="/websites/">Explore website services <span aria-hidden="true">↗</span></Link>
       </div>
+      <MonthlyEstimate plans={paidPlans} websites={websiteCosts} />
       <ChooseGuide title="Which package fits?" items={WEBSITE_GUIDE} />
       <div className={styles.grid}>
-        {WEBSITE_PLANS.map((plan) => <WebsitePlanCard key={plan.id} plan={plan} fx={fx} />)}
+        {WEBSITE_PLANS.map((plan) => <WebsitePlanCard key={plan.id} plan={plan} />)}
       </div>
       <div className={styles.custom}>
         <div>

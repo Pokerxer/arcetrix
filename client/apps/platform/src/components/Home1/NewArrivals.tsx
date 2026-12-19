@@ -1,4 +1,5 @@
 'use client';
+import { clientMarketHeaders } from '@/lib/market/client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
@@ -528,7 +529,7 @@ const NewArrivals: React.FC<NewArrivalsProps> = ({
       setLoading(true);
       setError(null);
       const API_URL = process.env.NEXT_PUBLIC_API_URL || '';
-      const response = await fetch(`${API_URL}/api/products?sort=newest&limit=${limit}`);
+      const response = await fetch(`${API_URL}/api/products?sort=newest&limit=${limit}`, { headers: clientMarketHeaders() });
       
       if (!response.ok) {
         throw new Error('Failed to fetch products');

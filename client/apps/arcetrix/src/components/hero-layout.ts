@@ -1,7 +1,4 @@
-// Shared layout for the hero diagram. The WebGL scene (hero-scene.ts), the static
-// fallback drawing (HeroPoster.tsx) and the HTML labels all read positions from here,
-// so the three stay aligned. Design notes: context/hero-design.md.
-//
+// Shared isometric layout for the live scene, first-frame capture and link anchors.
 // World units: x/z on the floor, y up. The view is a true isometric projection
 // (camera on the (1,1,1) diagonal), so the 2D fallback can use the formula below.
 
@@ -16,30 +13,33 @@ export interface Channel {
 export interface Label {
   id: LabelId;
   title: string;
-  note: string;
+  href: string;
   anchor: Vec3;
   placement: "above" | "below";
 }
 
-export const CORE = { size: 2.6, layers: 4, slab: 0.26, gap: 0.06 } as const;
-export const PAD = { radius: 1.25, height: 0.06 } as const;
-export const FLOOR_RINGS = [3.5, 6.4] as const;
+export const CORE = { size: 3.02, layers: 3, slab: 0.41, gap: 0.075 } as const;
+export const PAD = { radius: 1.58, height: 0.20 } as const;
+export const FLOOR_RINGS = [3.5, 6.2] as const;
 
 export const CHANNELS: readonly Channel[] = [
-  { id: "website", position: [-4.3, 0, -4.3] },
-  { id: "pos", position: [-1.4, 0, 4.9] },
-  { id: "marketplace", position: [4.9, 0, -1.4] },
+  { id: "website", position: [-4.34, 0, -4.34] },
+  { id: "pos", position: [-1.92, 0, 3.98] },
+  { id: "marketplace", position: [3.98, 0, -1.92] },
 ];
 
+export const SHOP_WINDOW = { width: 3.04, height: 1.98, y: 1.24, stripes: 9 } as const;
+export const MARK = "M0 35 18 3h9L9 35zm15 0 10-18 5 9-5 9zm15-1 4-8 6 9H30z";
+
 export const LABELS: readonly Label[] = [
-  { id: "core", title: "Arcetrix Core", note: "Behind the scenes", anchor: [1.75, 0, 1.75], placement: "below" },
-  { id: "website", title: "Your website", note: "Your brand", anchor: [-4.3, 2.55, -4.3], placement: "above" },
-  { id: "pos", title: "Shop POS", note: "In store", anchor: [-1.4, 1.65, 4.9], placement: "above" },
-  { id: "marketplace", title: "DrinksHarbour", note: "Marketplace", anchor: [4.9, 2.05, -1.4], placement: "above" },
+  { id: "website", title: "Your website", href: "/websites/", anchor: [-4.34, 2.66, -4.34], placement: "above" },
+  { id: "pos", title: "Shop POS", href: "/core/features/sell/#module-pos", anchor: [-.78, 0, 5.12], placement: "below" },
+  { id: "core", title: "Arcetrix Core", href: "/core/", anchor: [1.7, 0, 1.7], placement: "below" },
+  { id: "marketplace", title: "DrinksHarbour", href: "/drinksharbour/", anchor: [5.12, 0, -.78], placement: "below" },
 ];
 
 /** Visible region in projected units; the stage uses the same aspect ratio. */
-export const VIEW = { minX: -8.2, minY: -8.4, width: 16.4, height: 13.2 } as const;
+export const VIEW = { minX: -8.2, minY: -8.75, width: 16.4, height: 13.2 } as const;
 
 /** Projected units → true screen units for the isometric camera (√(2/3)). */
 export const ISO_SCALE = Math.sqrt(2 / 3);
@@ -60,10 +60,10 @@ export function trackControlPoints(channel: Channel): [Vec3, Vec3, Vec3] {
   const length = Math.hypot(x, z);
   const dx = x / length;
   const dz = z / length;
-  const y = 0.05;
-  const start: Vec3 = [dx * 2.05, y, dz * 2.05];
-  const end: Vec3 = [x - dx * 1.45, y, z - dz * 1.45];
-  const bend = 0.85;
+  const y = 0.1;
+  const start: Vec3 = [dx * 1.85, y, dz * 1.85];
+  const end: Vec3 = [x - dx * PAD.radius, y, z - dz * PAD.radius];
+  const bend = channel.id === "website" ? 2.3 : 1;
   const control: Vec3 = [(start[0] + end[0]) / 2 - dz * bend, y, (start[2] + end[2]) / 2 + dx * bend];
   return [start, control, end];
 }
@@ -88,47 +88,29 @@ export const ASSETS = {
 } as const;
 
 /** Shop POS: a counter (hand-built) with the cash register model on top. */
-export const COUNTER = { width: 1.7, height: 0.75, depth: 1 } as const;
-export const REGISTER = { offset: [0.05, -0.05], height: 0.85, turn: Math.PI / 4 } as const;
+export const COUNTER = { width: 2.16, height: 0.78, depth: 1.28 } as const;
+export const REGISTER = { offset: [-0.31, -0.02], height: 1.15, turn: Math.PI / 4 } as const;
 
 /** Order parcels (cardboard box model), longest side in world units. */
-export const PARCEL_SIZE = 0.36;
+export const PARCEL_SIZE = 0.43;
 
 /** Height of the tallest bottle; all bottles share one scale so their proportions stay real. */
-export const BOTTLE_HEIGHT = 1.7;
+export const BOTTLE_HEIGHT = 2.14;
 
-/**
- * Bottles on the DrinksHarbour pad: model node, offset from pad centre, and the colour
- * the fallback drawing uses for it. Front of the view is +x/+z.
- */
+/** Bottle node and offset from the centre of the presentation tray. */
 export const BOTTLES = [
-  { node: "wine_bottles_01_champagne", offset: [-0.45, -0.35], tone: "ink" },
-  { node: "wine_bottles_01_burgundy", offset: [0.3, -0.45], tone: "ink" },
-  { node: "wine_bottles_01_bordeaux", offset: [-0.5, 0.4], tone: "orange" },
-  { node: "wine_bottles_01_alsace", offset: [0.35, 0.3], tone: "paper" },
+  { node: "wine_bottles_01_champagne", offset: [-0.45, -0.35] },
+  { node: "wine_bottles_01_burgundy", offset: [0.3, -0.45] },
+  { node: "wine_bottles_01_bordeaux", offset: [-0.5, 0.4] },
+  { node: "wine_bottles_01_alsace", offset: [0.35, 0.3] },
 ] as const;
 
-/** Bottle silhouette as (radius, height) pairs, for the fallback drawing only. */
-export const BOTTLE_PROFILE: readonly (readonly [number, number])[] = [
-  [0, 0], [0.2, 0], [0.22, 0.04], [0.22, 0.98], [0.17, 1.15], [0.08, 1.3],
-  [0.075, 1.62], [0.09, 1.66], [0.09, 1.7], [0, 1.7],
-];
-
-/**
- * Colours shared by the scene and the fallback (match --ink / --paper / --accent).
- * The hero sits on the light band (context/theme.md), so lines, rings and stock dots are
- * warm greys, Core is a charcoal block, and the lit seams are the one red accent.
- */
 export const TONES = {
-  ink: "#1c1717",
-  core: "#2b2424",
-  line: "#8f8585",
-  track: "#ddd5d5",
-  inkSoft: "#3a3232",
-  paper: "#ffffff",
-  pad: "#e3e3e3",
+  core: "#28282f",
+  line: "#706b70",
+  track: "#c6bec0",
+  pad: "#f9f8f7",
   accent: "#e02424",
-  accentLight: "#f87171",
   accentDark: "#b20202",
 } as const;
 

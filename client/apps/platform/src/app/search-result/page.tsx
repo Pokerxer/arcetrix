@@ -8,6 +8,7 @@ import {
 } from '../shop/searchQuery';
 import { fetchInitialRecommendations } from '@/components/Shop/recommendations';
 import { canonicalizeSearchParams } from './searchResultParams';
+import { withServerMarket } from '@/lib/market/server';
 
 // The /search-result page hosts the shop experience itself (banner carousel,
 // off-canvas filter sidebar, sort header, grid, pagination) by rendering the
@@ -28,7 +29,7 @@ async function fetchInitialProducts(params: Record<string, string>, serverPaged:
     );
     const page = serverPaged ? parseShopPage(params.page) : 1;
     const query = buildShopSearchParams(sp, serverPaged ? { limit: SHOP_PAGE_SIZE, page } : {}).toString();
-    const res = await fetch(`${API_URL}/api/products/search?${query}`, { cache: 'no-store' });
+    const res = await fetch(`${API_URL}/api/products/search?${query}`, await withServerMarket({ cache: 'no-store' }));
     if (!res.ok) {
       return { ...parseProductsResponse(null), confirmedTotalPages: undefined, confirmedTotal: undefined };
     }
@@ -61,7 +62,7 @@ export default async function SearchResultPage({
 
   const [initial, initialRecommended] = await Promise.all([
     fetchInitialProducts(params, serverPaged),
-    fetchInitialRecommendations(12),
+    fetchInitialRecommendations(12, undefined, await withServerMarket({ next: { revalidate: 300 } })),
   ]);
 
   const searchLabel = params.search?.trim();

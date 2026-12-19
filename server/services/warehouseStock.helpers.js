@@ -1,5 +1,6 @@
 // server/services/warehouseStock.helpers.js
 const {freshMinimum}=require('./restock/minimum');
+const { effectiveMinimum, stockLevel } = require('./stockLevel');
 const WarehouseStock = require('../models/WarehouseStock');
 const SubProduct = require('../models/SubProduct');
 
@@ -40,7 +41,7 @@ const num = (v, d) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
  * point, overstock ceiling, near-expiry window) so the server is the single
  * source of truth and the client no longer hard-codes them.
  *
- * @param {object} row   { currentQuantity, reservedQuantity, minStockLevel, earliestExpiry }
+ * @param {object} row   { currentQuantity, reservedQuantity, minStockLevel, productThreshold, automaticMinimum, earliestExpiry }
  * @param {object} settings  tenant.warehouseSettings (defaults applied upstream)
  * @param {Date}   now
  */
@@ -50,14 +51,18 @@ function computeStockFlags(row = {}, settings = {}, now = new Date()) {
   const available = Math.max(0, onHand - reserved);
 
   const auto=freshMinimum(row.automaticMinimum,now);
-  const lowStockThreshold = auto?.units ?? num(settings.lowStockThreshold, 10);
+  // Shared rule with /notifications (services/stockLevel.js): automatic →
+  // line minStockLevel → product lowStockThreshold → tenant setting → 10.
+  const minimum = effectiveMinimum(row, settings, now);
+  const lowStockThreshold = minimum.units;
   // A per-line minStockLevel overrides the tenant-global reorder point.
   const reorderPoint = auto?.units ?? (num(row.minStockLevel, 0) > 0 ? row.minStockLevel : num(settings.reorderPoint, 0));
   const overstockCeiling = num(settings.overstockCeiling, 0);
   const nearExpiryDays = num(settings.nearExpiryDays, 30);
 
-  const outOfStock = onHand <= 0;
-  const lowStock = !outOfStock && available <= lowStockThreshold;
+  const status = stockLevel(onHand, reserved, lowStockThreshold);
+  const outOfStock = status === 'out_of_stock';
+  const lowStock = status === 'low_stock';
   const belowReorder = !!settings.flagBelowReorderPoint && reorderPoint > 0 && available <= reorderPoint;
   const overstocked = overstockCeiling > 0 && onHand >= overstockCeiling;
 
@@ -71,8 +76,6 @@ function computeStockFlags(row = {}, settings = {}, now = new Date()) {
     }
   }
 
-  const status = outOfStock ? 'out_of_stock' : lowStock ? 'low_stock' : 'in_stock';
-
   return {
     status,
     outOfStock,
@@ -81,6 +84,8 @@ function computeStockFlags(row = {}, settings = {}, now = new Date()) {
     overstocked,
     nearExpiry,
     available,
+    lowStockThreshold,
+    minimumSource: minimum.source,
     reorderPoint,
     reorderQuantity: num(settings.reorderQuantity, 0),
     // Whether to surface a zero-on-hand alert (gated by the tenant toggle).

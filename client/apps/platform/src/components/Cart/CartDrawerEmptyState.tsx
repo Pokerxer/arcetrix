@@ -3,6 +3,7 @@
 import React from 'react';
 import * as Icon from 'react-icons/pi';
 import { motion } from 'framer-motion';
+import { useMarket } from '@/context/MarketContext';
 
 interface CartDrawerEmptyStateProps {
   /** Navigates to the catalogue AND closes the drawer — never a dead click. */
@@ -14,7 +15,9 @@ interface CartDrawerEmptyStateProps {
  * loading the drawer shows CartSkeleton placeholders instead, so this state
  * can never flash before the saved lines arrive.
  */
-const CartDrawerEmptyState = ({ onContinue }: CartDrawerEmptyStateProps) => (
+const CartDrawerEmptyState = ({ onContinue }: CartDrawerEmptyStateProps) => {
+  const { t } = useMarket();
+  return (
   <motion.div
     initial={{ opacity: 0, y: 20 }}
     animate={{ opacity: 1, y: 0 }}
@@ -28,16 +31,17 @@ const CartDrawerEmptyState = ({ onContinue }: CartDrawerEmptyStateProps) => (
     >
       <Icon.PiShoppingCart size={52} className="text-red-200" />
     </motion.div>
-    <h3 className="text-xl font-bold text-gray-900 mb-2">Your cart is empty</h3>
-    <p className="text-gray-500 mb-8 text-sm">Add some great drinks to get started!</p>
+    <h3 className="text-xl font-bold text-gray-900 mb-2">{t('cart.empty')}</h3>
+    <p className="text-gray-500 mb-8 text-sm">{t('cart.emptyHint')}</p>
     <button
       onClick={onContinue}
       className="inline-flex items-center gap-2 px-8 py-3 bg-gradient-to-br from-red-700 to-red-900 text-white font-semibold rounded-full hover:from-red-800 hover:to-red-950 transition-all hover:shadow-lg hover:-translate-y-0.5"
     >
       <Icon.PiShoppingBag size={18} />
-      Continue Shopping
+      {t('cart.continue')}
     </button>
   </motion.div>
 );
+};
 
 export default CartDrawerEmptyState;

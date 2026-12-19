@@ -10,6 +10,10 @@ const { JSDOM } = Module.createRequire(path.resolve(__dirname, '../../../../admi
 const file = path.join(__dirname, 'PackPricingCard.tsx');
 const fixture = new Module(file, module);
 fixture.paths = module.paths;
+// The card formats through useMarket(); outside a provider that is Nigeria with the flag
+// off, i.e. the legacy formatter — stub it so this alias-free harness can load the card.
+const marketStub = { useMarket: () => ({ formatPrice: (n, legacy) => legacy(n) }) };
+fixture.require = (id) => id === '@/context/MarketContext' ? marketStub : Module.prototype.require.call(fixture, id);
 fixture._compile(ts.transpileModule(fs.readFileSync(file, 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
 }).outputText, file);

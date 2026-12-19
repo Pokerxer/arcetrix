@@ -2,6 +2,7 @@
 import {PiCheck,PiRuler} from 'react-icons/pi';
 import {purchaseLimits} from './purchase-quantity';
 import type {VendorSize} from './detail-types';
+import {useMarket} from '@/context/MarketContext';
 /**
  * Retail size chips (audit item 6) — bottle size + price per chip. Wholesale
  * detail ("Up to N per order", pack-rate hints) moved to the collapsed bulk
@@ -9,6 +10,7 @@ import type {VendorSize} from './detail-types';
  * order, unavailability, sale label) stay on the chip.
  */
 export default function SizeChoices({sizes,selected,onSelect}:{sizes:VendorSize[];selected:string;onSelect:(size:string)=>void}) {
+  const {formatPrice}=useMarket();
   if(!sizes.length)return null;
   return <section aria-label="Choose a size" className="rounded-2xl border border-zinc-200 p-4">
     <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold"><PiRuler size={18} aria-hidden/>Choose a size</h3>
@@ -18,7 +20,7 @@ export default function SizeChoices({sizes,selected,onSelect}:{sizes:VendorSize[
         onClick={()=>onSelect(size._id)} className={`relative rounded-xl border-2 p-3 text-left focus-visible:ring-2 focus-visible:ring-[#b20202] ${active?'border-[#b20202] bg-red-50/50':'border-zinc-200 hover:border-zinc-400'} disabled:cursor-not-allowed disabled:bg-zinc-50 disabled:opacity-50`}>
         <span className="block text-sm font-semibold">{size.displayName}{size.colorName ? ` · ${size.colorName}` : ''}{size.optionName ? ` · ${size.optionName}` : ''}</span>
         {!!size.volumeMl&&<span className="block text-xs text-zinc-500">{size.volumeMl} ml</span>}
-        <span className="mt-1 block text-sm font-semibold text-zinc-900">{size.currencySymbol}{size.price.toLocaleString('en-NG',{maximumFractionDigits:0})}</span>
+        <span className="mt-1 block text-sm font-semibold text-zinc-900">{formatPrice(size.price,(v)=>`${size.currencySymbol}${v.toLocaleString('en-NG',{maximumFractionDigits:0})}`,size.currency||'NGN')}</span>
         {size.originalPrice>size.price&&bounds.canBuy&&<span className="block mt-1 text-xs text-red-700">{size.discount?.label||'Sale price'}</span>}
         {bounds.canBuy
           ? (bounds.min>1&&<span className="mt-1 block text-xs text-zinc-500">Min {bounds.min} per order</span>)

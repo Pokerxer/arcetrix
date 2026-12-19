@@ -1,3 +1,4 @@
+import { isBelowMinimum, isOutOfStock } from '../stock-level';
 import type { InsightLine } from '@/services/notificationInsights.service';
 export const salesUnits = (line: InsightLine) =>
   line.periodUnits !== undefined ? line.periodUnits : line.units30;
@@ -46,19 +47,9 @@ export type InsightSort =
   | 'forecast'
   | 'name';
 export function matchesStatus(line: InsightLine, status: InsightStatus) {
-  if (status === 'out')
-    return (
-      typeof line.available === 'number' &&
-      Number.isFinite(line.available) &&
-      line.available <= 0
-    );
-  if (status === 'minimum')
-    return (
-      typeof line.available === 'number' &&
-      Number.isFinite(line.available) &&
-      line.available > 0 &&
-      line.available <= (line.threshold ?? 0)
-    );
+  // Shared stock-status rule (../stock-level): out = nothing on hand.
+  if (status === 'out') return isOutOfStock(line);
+  if (status === 'minimum') return isBelowMinimum(line);
   if (status === 'urgent')
     return ['urgent', 'high'].includes(line.urgency || '');
   if (status === 'history')

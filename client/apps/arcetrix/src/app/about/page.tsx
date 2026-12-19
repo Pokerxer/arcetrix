@@ -1,20 +1,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CompanyPage } from "@/components/company/CompanyPage";
-import { Arrow, Mark } from "@/components/site-chrome";
+import HeroArt from "@/components/HeroArt";
+import { Arrow } from "@/components/site-chrome";
 import styles from "@/components/company/company.module.css";
 import aboutStyles from "@/components/company/about.module.css";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "About Arcetrix | The company behind Core and DrinksHarbour",
-  description: "Meet the company behind Arcetrix Core, DrinksHarbour and Arcetrix-managed websites. See how business operations connect to the places customers shop.",
-  alternates: { canonical: "/about/" },
-};
+export const metadata: Metadata = pageMetadata({
+  title: "About Arcetrix | Business management software and websites",
+  description: "Arcetrix makes Arcetrix Core business management software, designs websites for businesses in any country, and runs DrinksHarbour, a marketplace in Nigeria.",
+  path: "/about/",
+});
 
 const businesses = [
   { title: "Arcetrix Core", role: "Business operations", href: "/core/", description: "Business owners and staff use Core to manage products, stock, sales, invoicing and reporting." },
-  { title: "DrinksHarbour", role: "Beverage marketplace", href: "/drinksharbour/", description: "Shoppers discover and buy drinks through the DrinksHarbour marketplace. Beverage businesses manage eligible listings and fulfil requests using Core." },
-  { title: "Website design & management", role: "Your own online channel", href: "/websites/", description: "Arcetrix designs and runs websites under each business’s own brand and domain, built on the Core the business already runs." },
+  { title: "DrinksHarbour", role: "Beverage marketplace · Nigeria", href: "/drinksharbour/", description: "Shoppers in Nigeria discover and buy drinks through the DrinksHarbour marketplace. Beverage businesses manage eligible listings and fulfil requests using Core." },
+  { title: "Website design & management", role: "Your own online channel", href: "/websites/", description: "Arcetrix designs and runs websites under each business’s own brand and domain, for businesses in any country, built on the Core the business already runs." },
 ];
 
 /* Worked example — facts only, from context/example-retailer-flow.md and context/company.md.
@@ -51,9 +53,9 @@ export default function AboutPage() {
         <div>
           <p className={styles.kicker}>About Arcetrix</p>
           <h1 id="about-heading">We build the tools businesses use to run and sell.</h1>
-          <p className={styles.lede}>Arcetrix is the technology company behind Arcetrix Core, the DrinksHarbour marketplace and website design and management for businesses.</p>
+          <p className={styles.lede}>Arcetrix is the technology company behind Arcetrix Core, business management software for retailers, wholesalers, showrooms, bars and restaurants. We also design and manage websites for businesses in any country, and run DrinksHarbour, our beverage marketplace in Nigeria.</p>
         </div>
-        <div className={styles.aboutMark} aria-hidden="true"><Mark /></div>
+        <HeroArt />
       </section>
 
       <section className={styles.section} aria-labelledby="company-work-heading">
@@ -76,7 +78,7 @@ export default function AboutPage() {
       <section className={aboutStyles.aboutSection} aria-labelledby="ownership-heading">
         <div className={styles.sectionHeading}>
           <h2 id="ownership-heading">Give each team and customer the right place to work.</h2>
-          <p>Consider a beverage retailer with two shops and a warehouse that sells in its shop, through its own website and on DrinksHarbour.</p>
+          <p>Consider a beverage retailer in Nigeria with two shops and a warehouse that sells in its shop, through its own website and on DrinksHarbour. A business elsewhere works the same way with its shop and website.</p>
         </div>
         <div className={aboutStyles.workedPanel}>
           <p className={aboutStyles.workedTag}>Worked example — illustrative, not a customer story</p>

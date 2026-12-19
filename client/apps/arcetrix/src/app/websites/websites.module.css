@@ -1,22 +1,9 @@
-/* Page-specific styles for /websites/ — tokens only; company.module.css is not edited here. */
-
-/* Hero: give the preview more room than the shared .splitHero ratio (desktop only). */
-.heroGrid {
-  display: grid;
-  grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
-  gap: clamp(30px, 5.5vw, 84px);
-  align-items: center;
-}
-
-@media (max-width: 790px) {
-  .heroGrid { grid-template-columns: 1fr; padding-bottom: 40px; }
-}
-
-/* Core spine: a full-width band right after the hero. The two grounded flow
-   points carry the page's central claim; panels read band tokens. */
+.packages { scroll-margin-top: calc(var(--header-h) + 12px); }
 .spineSection {
   display: grid;
-  grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr);
+  grid-template-columns: minmax(0, .72fr) minmax(0, 1.28fr);
+  align-items: center;
+  border-bottom: 1px solid var(--line);
   gap: clamp(24px, 5vw, 80px);
   padding: clamp(46px, 6.2vw, 96px) 0;
 }
@@ -25,11 +12,14 @@
 
 .spinePoints {
   display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
   gap: 14px;
   align-content: start;
 }
 
+.point svg { margin-bottom: 22px; color: var(--accent-text); }
 .point {
+  background: #f9f7f6;
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: clamp(18px, 2.2vw, 28px);
@@ -62,15 +52,16 @@
   flex-direction: column;
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: clamp(20px, 2.4vw, 30px);
+  border-radius: 16px;
+  padding: clamp(18px, 2.1vw, 30px);
+  box-shadow: 0 15px 30px -24px #241c1c33;
 }
 
 .formatIndex {
   align-self: start;
-  padding: 5px 10px;
+  padding: 10px;
   border-radius: 6px;
-  background: var(--accent-lighter);
+  background: #fbf3f2;
   color: var(--accent-text);
   font: 640 13px/1 ui-monospace, "Courier New", monospace;
   letter-spacing: .12em;
@@ -99,6 +90,8 @@
   border-top: 1px solid var(--line);
 }
 
+.formatFacts > div { display: flex; gap: 7px; justify-content: space-between; align-items: baseline; flex-wrap: wrap; padding: 4px 0; }
+.formatFacts > div:first-child dd { font-size: 1.55rem; color: var(--ink); letter-spacing: -.04em; }
 .formatFacts dt {
   font: 550 12px/1.4 ui-monospace, "Courier New", monospace;
   letter-spacing: .11em;
@@ -183,7 +176,7 @@
 }
 
 .review .node {
-  background: var(--accent-lighter);
+  background: #fbf3f2;
   border-color: var(--accent-text);
 }
 
@@ -205,7 +198,7 @@
   margin: 12px 0 0;
   padding: 7px 13px;
   border-radius: 999px;
-  background: var(--accent-lighter);
+  background: #fbf3f2;
   color: var(--accent-text);
   font-size: 14px;
   font-weight: 640;
@@ -261,9 +254,11 @@
 }
 
 @media (max-width: 620px) {
-  .formatGrid { grid-template-columns: 1fr; }
+  .spinePoints { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .indicator { transition: none; }
 }
+@media (max-width: 875px) { .formatGrid { grid-template-columns: minmax(0,1fr); } }
+@media (max-width: 1040px) { .spineSection { grid-template-columns: minmax(0,1fr); } }

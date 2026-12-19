@@ -129,10 +129,13 @@ test('Celebut pages purchasable catalogue products and excludes unpublished or u
   skip: !mongoUri && 'Requires a disposable MongoDB test instance',
 }, async t => {
   const dbName = 'celebut_test_' + oid();
-  await mongoose.connect(mongoUri, { dbName, serverSelectionTimeoutMS: 5000 });
+  // autoIndex: false — like helpers/venueMongo.js. With it on, every compiled model
+  // builds all its indexes (~185, ~100 ms each on a replica set) in this throwaway
+  // database, which took ~23 s per test and timed it out under parallel load.
+  await mongoose.connect(mongoUri, { dbName, serverSelectionTimeoutMS: 5000, autoIndex: false });
   t.after(async () => {
-    // Models build their indexes in the background; an index build still in flight
-    // recreates the collections after the drop and leaves an empty database behind.
+    // Models still create their collections in the background (autoCreate); one still
+    // in flight recreates it after the drop and leaves an empty database behind.
     await Promise.allSettled(Object.values(mongoose.connection.models).map(model => model.init()));
     await mongoose.connection.dropDatabase();
     await mongoose.disconnect();
@@ -268,7 +271,7 @@ test('a Celebut order persists, settles into merchant queues and reports seller 
   skip: !mongoUri && 'Requires a disposable MongoDB replica-set test instance',
 }, async t => {
   const dbName = 'celebut_test_' + oid();
-  await mongoose.connect(mongoUri, { dbName, serverSelectionTimeoutMS: 5000 });
+  await mongoose.connect(mongoUri, { dbName, serverSelectionTimeoutMS: 5000, autoIndex: false });
   t.after(async () => {
     await Promise.allSettled(Object.values(mongoose.connection.models).map(model => model.init()));
     await mongoose.connection.dropDatabase();

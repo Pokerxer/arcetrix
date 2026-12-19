@@ -10,6 +10,8 @@ import { useAuth } from "@/context/AuthContext";
 import { ProcurementCount } from "@/components/Procurement/ProcurementActions";
 import { UserDropdown } from "./UserDropdown";
 import { TenantData } from "@/context/TenantContext";
+import { useMarket } from "@/context/MarketContext";
+import { MarketSwitcher } from "./MarketSwitcher";
 
 interface HeaderActionsProps {
   variant: "default" | "transparent" | "dark";
@@ -28,6 +30,7 @@ export const HeaderActions: React.FC<HeaderActionsProps> = ({
   const { cartCount } = useCart();
   const { wishlistState } = useWishlist();
   const { isAuthenticated, logout } = useAuth();
+  const { t } = useMarket();
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const userDropdownRef = useRef<HTMLDivElement>(null);
   const isDark = variant === "dark";
@@ -61,11 +64,12 @@ export const HeaderActions: React.FC<HeaderActionsProps> = ({
 
   return (
     <div className="hidden lg:flex items-center gap-1 flex-shrink-0">
+      <MarketSwitcher dark={isDark} />
       {!tenant && <ProcurementCount dark={isDark} />}
       {/* Wishlist */}
       <Link href="/wishlist" aria-label="Wishlist" className={iconBtn}>
         <Icon.PiHeart size={22} aria-hidden="true" />
-        <span className="sr-only">Wishlist</span>
+        <span className="sr-only">{t("header.wishlist")}</span>
         {wishlistState.wishlistArray.length > 0 && (
           <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-0.5 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white">
             {wishlistState.wishlistArray.length}
@@ -84,7 +88,7 @@ export const HeaderActions: React.FC<HeaderActionsProps> = ({
         }`}
       >
         <Icon.PiShoppingCart size={18} />
-        <span className="hidden xl:inline">Cart</span>
+        <span className="hidden xl:inline">{t("header.cart")}</span>
         {cartCount > 0 && (
           <span className={`min-w-[20px] h-5 px-1 rounded-full text-xs font-bold flex items-center justify-center ${
             isDark ? "bg-white text-red-600" : "bg-white/25 text-white"
@@ -112,7 +116,7 @@ export const HeaderActions: React.FC<HeaderActionsProps> = ({
             <Icon.PiUser size={15} />
           </div>
           <span className="text-sm font-medium hidden xl:block">
-            {isLoggedIn ? "Account" : "Sign in"}
+            {isLoggedIn ? t("header.account") : t("header.signIn")}
           </span>
         </button>
 

@@ -5,7 +5,7 @@ import {
   type CatItem,
   type ProdMeta,
 } from '../warehouse-analysis-helpers';
-type Option = { _id: string; name: string };
+type Option = { _id: string; name: string; platformName?: string };
 const sorted = <T extends Option>(items: Map<string, T>): T[] =>
   Array.from(items.values()).sort((a, b) => a.name.localeCompare(b.name));
 
@@ -19,6 +19,7 @@ export function analysisFilterOptions(stock: StockRow[], meta: Record<string, Pr
       products.set(String(row.subProductId), {
         _id: String(row.subProductId),
         name: `${row.productName || 'Unnamed product'}${row.sku ? ` · ${row.sku}` : ''}`,
+        ...(row.platformName ? { platformName: row.platformName } : {}),
       });
     if (row.warehouseId)
       warehouses.set(String(row.warehouseId), {

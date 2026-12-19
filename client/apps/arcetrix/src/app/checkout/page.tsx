@@ -4,9 +4,7 @@ import CheckoutFrame from "@/components/checkout/CheckoutFrame";
 import CheckoutForm from "@/components/checkout/CheckoutForm";
 import { IconInfo } from "@/components/checkout/icons";
 import styles from "@/components/checkout/checkout.module.css";
-import { WEBSITE_PLANS } from "@/content/website-pricing";
-import { getFx } from "@/lib/fx";
-import { charged } from "@/lib/price";
+import { WEBSITE_PLANS, formatNaira } from "@/content/website-pricing";
 import { checkoutAvailable } from "@/lib/checkout/config";
 
 export const metadata: Metadata = {
@@ -19,11 +17,12 @@ export const metadata: Metadata = {
 export default async function CheckoutPage({ searchParams }: { searchParams: Promise<{ plan?: string | string[] }> }) {
   const { plan: planId } = await searchParams;
   const plan = WEBSITE_PLANS.find((item) => item.id === planId);
-  const fx = await getFx();
-  // Shown as "$X (₦Y)": Kora charges the naira amount (src/lib/price.ts).
-  const naira = (ngn: number) => charged(ngn, fx);
+  // Online deposits are the Nigeria price book only, charged in naira by Kora. International
+  // buyers request a USD quote instead (tasks/global-positioning-and-pricing.md).
+  const naira = formatNaira;
   if (!plan) {
-    return <CheckoutFrame title="Website deposit checkout" intro="Choose a package to review the amount due and confirm the project contact details.">
+    return <CheckoutFrame title="Website deposit checkout" intro="This checkout is for website deposits in Nigeria. Choose a package to review the amount due in naira.">
+      <p className={styles.hint}>Outside Nigeria? <a href="/pricing/?region=international#websites">See US dollar packages and request a quote</a>.</p>
       <ul className={styles.packageList}>{WEBSITE_PLANS.map((item) => <li key={item.id}>
         <Link href={`/checkout/?plan=${item.id}`}>
           <span className={styles.packageName}>
@@ -63,7 +62,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
             <div className={styles.careRow}><dt>Website care from launch</dt><dd>{naira(plan.monthlyNgn)}/mo</dd></div>
             <div className={styles.total}><dt>Deposit due now</dt><dd>{naira(plan.depositNgn)}</dd></div>
           </dl>
-          <p className={styles.summaryNote}>Kora charges the amount in Nigerian naira; dollar figures use today’s exchange rate. Website care is billed separately. If your project needs additional work or services, Arcetrix will confirm any extra costs in writing.</p>
+          <p className={styles.summaryNote}>Kora charges the amount in Nigerian naira. Outside Nigeria? <a href={`/contact/?interest=websites&plan=${plan.id}&region=international`}>Request an international quote</a> in US dollars instead. Website care and the required Core subscription are billed separately. If your project needs additional work or services, Arcetrix will confirm any extra costs in writing.</p>
           <Link href="/checkout/return/">Check an existing payment</Link>
         </aside>
         {available ? <CheckoutForm key={plan.id} plan={plan} /> : <div className={`${styles.receipt} ${styles.fallback}`}>

@@ -159,3 +159,33 @@ test("payment verification rejects a malformed reference without caching a resul
   assert.match(page.headers.get("content-type") ?? "", /application\/json/);
   assert.match(page.headers.get("cache-control") ?? "", /\bno-store\b/);
 });
+
+test("Core and website price ranges agree across product pages and pricing", async () => {
+  for (const route of ["/", "/core/", "/core/apps/", "/solutions/", "/pricing/"]) {
+    const { html } = await pageAt(route);
+    assert.match(html, /US\$19(?!\d)/, route);
+    assert.match(html, /₦15,000/, route);
+    if (route === "/") {
+      assert.ok(html.includes('class="region-ng">₦15,000</span>/month'));
+      assert.ok(html.includes('/pricing/?region=international#core'));
+    }
+    if (route === "/core/" || route === "/pricing/" || route === "/solutions/") {
+      assert.match(html, /US\$19–US\$199/, route);
+      assert.match(html, /₦15,000–₦150,000/, route);
+    }
+  }
+  for (const route of ["/websites/", "/pricing/"]) {
+    const page = await pageAt(route);
+    assert.match(page.html, /US\$990–US\$3,490/, route);
+    for (const amount of ["US$495", "US$995", "US$1,745", "US$69", "US$129", "US$219", "₦225,000", "₦375,000", "₦600,000"]) {
+      assert.ok(page.html.includes(amount), `${route} missing ${amount}`);
+    }
+    const quotes = hrefs(page).filter(link => withTrailingSlash(link.pathname) === "/contact/"
+      && link.searchParams.get("region") === "international"
+      && link.searchParams.get("interest") === "websites");
+    assert.deepEqual(new Set(quotes.map(link => link.searchParams.get("plan"))), new Set(managedPackages));
+  }
+  const { html } = await pageAt("/pricing/");
+  assert.match(html, /US\$88/);
+  assert.match(html, /₦60,000/);
+});

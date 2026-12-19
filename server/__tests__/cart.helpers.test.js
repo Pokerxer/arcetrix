@@ -194,3 +194,12 @@ test('buildCartLine retains the public classification needed for cart kits', () 
   assert.deepStrictEqual(line.category, item.product.category);
   assert.deepStrictEqual(line.subCategory, item.product.subCategory);
 });
+
+test('buildCartLine labels the price with its currency (size → sub-product → tenant → NGN)', () => {
+  assert.strictEqual(buildCartLine(populatedItem(), pricing()).currency, 'NGN');
+  const gb = populatedItem();
+  gb.subproduct.tenant.defaultCurrency = 'GBP';
+  assert.strictEqual(buildCartLine(gb, pricing()).currency, 'GBP');
+  gb.size.currency = 'EUR';
+  assert.strictEqual(buildCartLine(gb, pricing()).currency, 'EUR');
+});

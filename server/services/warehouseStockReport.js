@@ -8,9 +8,11 @@ const columns = [
 ];
 
 function quantityReport(rows) {
-  return rows.map(({ _id, warehouseId, subProductId, sizeId, colorName, colorHexCode, optionName, ...row }) => ({
+  return rows.map(({ _id, warehouseId, subProductId, sizeId, colorName, colorHexCode, optionName, platformName, ...row }) => ({
     _id, warehouseId, subProductId, sizeId, colorName, colorHexCode, optionName,
     ...Object.fromEntries(columns.map(([, key]) => [key, row[key]])),
+    // Catalogue name behind a tenant label: searchable, not a CSV column (2026-12-19).
+    ...(platformName ? { platformName } : {}),
   }));
 }
 

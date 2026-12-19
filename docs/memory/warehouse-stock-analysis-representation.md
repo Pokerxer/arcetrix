@@ -19,6 +19,9 @@ Rules (each has a regression test in `warehouse-analysis/representation.test.ts`
 - **Ordinal dimensions keep natural order** (Stock Status: In → Low → Out;
   Expiry: Expired → No Expiry) in bars, series and pivot rows/columns unless
   the user picks an explicit sort. Everything else is largest first.
+- **Status rule is shared with /notifications** — see
+  [stock-status-rule](./stock-status-rule.md) (out = nothing on hand; low uses the
+  effective minimum chain).
 - **"In Stock" filter = Stock Status "In Stock"** (excludes low and out), so
   filter results and the status grouping agree.
 - **One compact number scale** (`fmtShort`): 1.22B / 93.1M / 1.5K, three

@@ -17,6 +17,7 @@ test('location refresh keeps the detail mounted so an explicit seller choice sur
   fixture.require = name => {
     if (name === '@/context/ShoppingLocationContext') return { useShoppingLocation: () => shopping };
     if (name === '@/lib/shoppingRequest') return { shoppingHeaders: () => new Headers() };
+    if (name === '@/lib/market/client') return { clientMarketHeaders: (h) => new Headers(h) };
     if (name === '@/lib/gtag') return { viewItemEvent: () => {} };
     if (name === '@/lib/pixels') return { firePixelEvent: () => {} };
     if (name === '@/lib/marketplaceProductCopy') return { withMarketplaceProductCopy: product => product };

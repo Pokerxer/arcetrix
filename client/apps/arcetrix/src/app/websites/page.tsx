@@ -1,26 +1,41 @@
+import { Showcase } from "@/components/showcase/Showcase";
+import { websiteViews } from "@/components/showcase/views";
+import hero from "@/components/showcase/product-hero.module.css";
 import type { Metadata } from "next";
+import { RegionSwitch } from "@/components/region/RegionSwitch";
+import { PriceRange } from "@/components/pricing/Prices";
+import { RegionPrice } from "@/components/region/RegionPrice";
+import { WEBSITE_PRICES_USD, formatUsdList } from "@/content/international-pricing";
 import Link from "next/link";
 import { CompanyPage } from "@/components/company/CompanyPage";
-import { WebsitePreview } from "@/components/company/WebsitePreview";
+import { Building2, GalleryHorizontal, ShoppingBag, ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { Arrow } from "@/components/site-chrome";
-import { WEBSITE_PLANS } from "@/content/website-pricing";
+import { WEBSITE_PLANS, formatNaira } from "@/content/website-pricing";
 import styles from "@/components/company/company.module.css";
 import web from "./websites.module.css";
+import { faqJsonLd, jsonLdHtml, pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Managed websites for Arcetrix Core | Arcetrix",
-  description: "Arcetrix builds and manages branded websites for businesses running Arcetrix Core. Your catalogue, prices and availability flow from your Core workspace, and orders and quote requests come back to your staff.",
-  alternates: { canonical: "/websites/" },
-};
+export const metadata: Metadata = pageMetadata({
+  title: "Website Design & Management for Small Business | Arcetrix",
+  description: "Arcetrix designs, builds and manages branded websites for businesses in any country, delivered remotely. Catalogue, prices and stock flow from Arcetrix Core.",
+  path: "/websites/",
+});
 
 /** The Core connection, from published service facts — this is the spine of the page. */
+const formatIcons = {
+  "brand-site": Building2,
+  showroom: GalleryHorizontal,
+  "online-store": ShoppingBag,
+};
 const coreFlow = [
   {
-    label: "From your Core workspace",
+    icon: ArrowUpRight,
+    label: "From Core to your website",
     text: "Update products, prices and availability in your Core workspace. The site displays what you approve for this channel.",
   },
   {
-    label: "Back into Core",
+    icon: ArrowDownLeft,
+    label: "From your website to Core",
     text: "Orders and quote requests from the site flow into Core for your staff to handle.",
   },
 ] as const;
@@ -47,68 +62,81 @@ const faq = [
   ["Can I use my existing domain?", "Yes. We can plan the launch around your existing domain or help you set up a new one under your business name."],
   ["What if I need more pages or products?", "We can scope a custom project for a larger catalogue, advanced integrations or customer journeys beyond the standard packages."],
   ["Who handles my online orders?", "Your business manages its customer relationships and fulfilment. Orders and quote requests from the site flow into Core for your staff to handle."],
-  ["When do I pay?", "After you approve the scope for a standard package, you can pay a 50% build deposit through Arcetrix checkout. The balance is due after you approve the site and before launch. Monthly care starts at launch. Custom project terms are set in your proposal."],
+  ["Do you work with businesses outside Nigeria?", "Yes. We design, build and manage websites for businesses in any country, and work with you remotely from scope to launch."],
+  ["When do I pay?", "After you approve the scope for a standard package, you pay a 50% build deposit. Outside Nigeria, Arcetrix invoices it in US dollars; in Nigeria you can pay in naira through Arcetrix checkout. The balance is due after you approve the site and before launch. Monthly care starts at launch. Custom project terms are set in your proposal."],
 ] as const;
 
 export default function WebsitesPage() {
   return (
     <CompanyPage>
-      <section className={`band ${styles.hero} ${web.heroGrid}`} aria-labelledby="websites-heading">
+      {/* FAQPage restates the visible "Website FAQs" list below. */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(faqJsonLd(faq.map(([question, answer]) => ({ question, answer })))) }} />
+      <section className={`band ${hero.layout}`} aria-labelledby="websites-heading">
         <div>
-          <p className={styles.kicker}>Arcetrix Core add-on</p>
-          <h1 id="websites-heading">Already running Core? Add your website.</h1>
-          <p className={styles.lede}>We design, build and look after a branded website for your business — your brand and domain, fed by the products, prices and availability you already maintain in Core.</p>
-          <div className={styles.actions}>
+          <p className={styles.kicker}>Website design & management</p>
+          <h1 id="websites-heading">Your website. Your brand. <span>Built on Core.</span></h1>
+          <p className={styles.lede}>We design and manage your website on your own domain. Choose what to publish from Arcetrix Core and receive orders or quote requests in the same workspace.</p>
+          <div className={hero.actions}>
             <Link className="primary" href="/contact/?interest=websites">Discuss your website <Arrow /></Link>
-            <Link className="simple" href="/pricing/#websites">View packages <Arrow /></Link>
+            <Link className="simple" href="#packages">View packages <Arrow /></Link>
           </div>
         </div>
-        <WebsitePreview />
+        <Showcase name="websites" legend="Preview a sample furniture website" views={websiteViews} />
       </section>
 
-      <section className={`band ${web.spineSection}`} aria-labelledby="integration-heading">
+      <section className={web.spineSection} aria-labelledby="integration-heading">
         <div>
-          <h2 id="integration-heading">Your Core workspace is the back office. Your website is the front.</h2>
+          <h2 id="integration-heading">Update your catalogue once.</h2>
           <Link className={`${styles.inlineLink} ${web.bandLink}`} href="/core/">Explore Arcetrix Core <Arrow /></Link>
         </div>
         <div className={web.spinePoints}>
-          {coreFlow.map(({ label, text }) => (
+          {coreFlow.map(({ label, text, icon: Icon }) => (
             <div key={label} className={web.point}>
-              <h3>{label}</h3>
+              <Icon size={22} aria-hidden /><h3>{label}</h3>
               <p>{text}</p>
             </div>
           ))}
         </div>
       </section>
 
-      <section className={styles.section} aria-labelledby="formats-heading">
+      <section id="packages" className={`${styles.section} ${web.packages}`} aria-labelledby="formats-heading">
         <div className={styles.sectionHeading}>
-          <h2 id="formats-heading">Pick the shape of your site.</h2>
-          <p>Three standard packages built and managed on top of your Core workspace — choose by how customers find you, ask questions and buy.</p>
+          <h2 id="formats-heading">Which website fits your business?</h2>
+          <p>Builds cost <PriceRange item="build" />. Each package requires a separate Core subscription. You pay half of the build at kickoff and the balance before launch.</p>
         </div>
+        <RegionSwitch />
         <div className={web.formatGrid}>
-          {WEBSITE_PLANS.map(({ id, name, summary, pages, catalogueEntries, careHours }, index) => (
-            <article key={id} className={web.formatCard}>
-              <span className={web.formatIndex} aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
-              <h3>{name}</h3>
-              <p>{summary}</p>
-              <dl className={web.formatFacts}>
-                <div><dt>Pages</dt><dd>Up to {pages}</dd></div>
-                {catalogueEntries > 0 ? <div><dt>Catalogue</dt><dd>{catalogueEntries} entries</dd></div> : null}
-                <div><dt>Care</dt><dd>{careHours} {careHours === 1 ? "hour" : "hours"} / month</dd></div>
-                <div><dt>Into Core</dt><dd>{intoCore[id]}</dd></div>
-              </dl>
-              <Link className={`${styles.inlineLink} ${web.cardLink}`} href={`/checkout/?plan=${id}`}>Review {name} deposit <Arrow /></Link>
-            </article>
-          ))}
+          {WEBSITE_PLANS.map(({ id, name, summary, pages, catalogueEntries, careHours, buildPriceNgn, monthlyNgn, depositNgn }) => {
+            const usd = WEBSITE_PRICES_USD[id];
+            const Icon = formatIcons[id];
+            return (
+              <article key={id} className={web.formatCard}>
+                <Icon className={web.formatIndex} size={46} aria-hidden />
+                <h3>{name}</h3>
+                <p>{summary}</p>
+                <dl className={web.formatFacts}>
+                  <div><dt>Build</dt><dd><RegionPrice intl={formatUsdList(usd.build)} ng={formatNaira(buildPriceNgn)} /></dd></div>
+                  <div><dt>50% deposit</dt><dd><RegionPrice intl={formatUsdList(usd.deposit)} ng={formatNaira(depositNgn)} /></dd></div>
+                  <div><dt>Monthly care</dt><dd><RegionPrice intl={formatUsdList(usd.monthly)} ng={formatNaira(monthlyNgn)} /></dd></div>
+                  <div><dt>Pages</dt><dd>Up to {pages}</dd></div>
+                  {catalogueEntries > 0 ? <div><dt>Catalogue</dt><dd>{catalogueEntries} entries</dd></div> : null}
+                  <div><dt>Updates</dt><dd>{careHours} {careHours === 1 ? "hour" : "hours"} / month</dd></div>
+                  <div><dt>Into Core</dt><dd>{intoCore[id]}</dd></div>
+                </dl>
+                {/* Online deposits are naira-only (Kora); international buyers request a USD quote. */}
+                <Link className={`region-ng ${styles.inlineLink} ${web.cardLink}`} href={`/checkout/?plan=${id}`}>Review {name} deposit <Arrow /></Link>
+                <Link className={`region-intl ${styles.inlineLink} ${web.cardLink}`} href={`/contact/?interest=websites&plan=${id}&region=international`}>Request a quote for {name} <Arrow /></Link>
+              </article>
+            );
+          })}
         </div>
-        <Link className={styles.inlineLink} href="/pricing/#websites">Compare website packages <Arrow /></Link>
+        <Link className={styles.inlineLink} href="/pricing/#websites">Estimate Core and website costs <Arrow /></Link>
       </section>
 
       <section className={web.deliverySection} aria-labelledby="delivery-heading">
         <div>
           <h2 id="delivery-heading">From first conversation to launch.</h2>
-          <p>Adding a managed site to your existing Core operations, in four steps — you check the scope, design and working site at each handoff.</p>
+          <p>Four steps, run remotely with your team. You check the scope, design and working site at each handoff.</p>
         </div>
         <ol className={web.timeline}>
           {delivery.map(([title, description], index) => (
@@ -145,8 +173,8 @@ export default function WebsitesPage() {
 
       <section className={`band ${styles.cta}`} aria-labelledby="website-start-heading">
         <div>
-          <h2 id="website-start-heading">Ready to put your Core in front of customers?</h2>
-          <p>Tell us what you sell today and how customers should reach you.</p>
+          <h2 id="website-start-heading">Ready to put your business in front of customers?</h2>
+          <p>Tell us what you sell today, where you are based and how customers should reach you.</p>
         </div>
         <Link className="primary" href="/contact/?interest=websites">Discuss your website <Arrow /></Link>
       </section>

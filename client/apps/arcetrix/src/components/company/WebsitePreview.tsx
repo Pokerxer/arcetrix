@@ -1,7 +1,12 @@
 import Image from "next/image";
+import { Armchair, LampDesk, Sofa } from "lucide-react";
 import styles from "./website-preview.module.css";
 
-const showcaseTiles = ["", "", ""] as const;
+const showcaseTiles = [
+  { label: "Lounge chairs", Icon: Armchair },
+  { label: "Sofas", Icon: Sofa },
+  { label: "Lighting", Icon: LampDesk },
+];
 
 export function WebsitePreview() {
   return (
@@ -30,11 +35,10 @@ export function WebsitePreview() {
             />
           </div>
           <div className={styles.browserTiles}>
-            {showcaseTiles.map((_, index) => (
-              <div key={index} className={styles.tile}>
-                <span className={styles.tileArt} />
-                <span className={styles.tileLine} />
-                <span className={`${styles.tileLine} ${styles.tileLineShort}`} />
+            {showcaseTiles.map(({ label, Icon }) => (
+              <div key={label} className={styles.tile}>
+                <Icon aria-hidden size={30} strokeWidth={1.2} />
+                <span>{label}</span>
               </div>
             ))}
           </div>

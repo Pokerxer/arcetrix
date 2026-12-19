@@ -1,0 +1,103 @@
+.shopFilters {
+  width: min(100vw, 460px);
+  form {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding-inline: clamp(18px, 3vw, 30px);
+  }
+  fieldset {
+    min-width: 0;
+    border: 0;
+    padding: 0;
+    margin: 0 0 22px;
+  }
+  legend,
+  .shopSelect {
+    font-weight: 500;
+    padding: 0;
+    margin: 0 0 12px;
+  }
+  select {
+    display: block;
+    width: 100%;
+    margin-top: 6px;
+  }
+  .shopTag {
+    margin-bottom: 20px;
+  }
+}
+.shopFilterTop,
+.shopFilterFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+.shopFilterTop {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+  h2 {
+    font-size: 38px;
+  }
+  button {
+    width: 44px;
+    height: 44px;
+  }
+}
+.shopFilterBody {
+  padding: 24px 2px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+  scrollbar-width: thin;
+}
+.shopPicks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  button {
+    border: 1px solid #ddd9d4;
+    border-radius: 3px;
+    min-width: 44px;
+    min-height: 42px;
+    padding: 6px 14px;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+    &:hover {
+      border-color: currentColor;
+    }
+    &[aria-pressed='true'] {
+      background: var(--ink);
+      color: white;
+      border-color: var(--ink);
+    }
+  }
+}
+.shopPrices {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  label {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  input[type='number'] {
+    width: 100%;
+    margin-top: 6px;
+    color: var(--ink);
+  }
+  + p {
+    color: var(--wine);
+  }
+}
+.shopSelect {
+  display: block;
+}
+.shopFilterFoot {
+  padding: 18px 0 max(18px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  .primary {
+    flex: 1;
+  }
+}

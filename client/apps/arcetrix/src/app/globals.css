@@ -153,15 +153,38 @@ nav a[aria-current]::after{content:"";position:absolute;left:0;right:0;bottom:8p
 /* /core contact dialog (src/components/core/ContactDialog.tsx). Layered so it never beats utilities. */
 @layer components{.core-dialog::backdrop{background:rgb(20 6 6/.55);backdrop-filter:blur(4px)}.core-dialog[open]{animation:core-dialog-in .2s var(--ease,ease-out)}@keyframes core-dialog-in{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}@media (prefers-reduced-motion:reduce){.core-dialog[open]{animation:none}}}
 
-/* Display headings — Caveat, a handwritten face, on page h1/h2 (decided 2026-12-08,
-   tasks/odoo-insights.md). Module CSS sets tight negative tracking for Helvetica, which
-   breaks a script face, so tracking and weight are reset here. Policy, checkout and 404
-   pages opt out with main.plain-headings. Glyphs Caveat lacks (e.g. ₦) fall back. */
+/* The short handwritten accent lives in landing/home.module.css. */
 main:not(.plain-headings) :is(h1, h2) {
-  font-family: var(--font-display), "Helvetica Neue", Arial, sans-serif !important;
-  font-weight: 700 !important;
-  letter-spacing: -.005em !important;
-  /* Caveat's x-height is short; match Helvetica's visual size. */
-  font-size-adjust: .43;
-  line-height: 1.02;
+  font-weight: 650;
+  letter-spacing: -.048em;
+  line-height: 1.06;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
+main:not(.plain-headings) h1 { letter-spacing: -.058em; }
+main:not(.plain-headings) p { text-wrap: pretty; }
+main .band p:has(+ h1) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 650 .75rem/1.45 "Helvetica Neue", Arial, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .11em;
+  color: var(--accent-text);
+}
+main .band p:has(+ h1)::before {
+  content: "";
+  flex: none;
+  width: 24px;
+  height: 2px;
+  background: currentColor;
+}
+.primary { border-radius: 8px; box-shadow: inset 0 1px 0 #ffffff26, 0 5px 12px -5px #98000050; }
+@media (prefers-reduced-motion:no-preference) {
+  .arrow { transition: transform var(--dur) var(--ease); }
+  a:hover > .arrow { transform: translateX(3px); }
+}
+
+/* Price-region toggle (src/components/region/region.ts). International is the default. */
+html:not([data-region="ng"]) .region-ng{display:none!important}
+html[data-region="ng"] .region-intl{display:none!important}

@@ -769,3 +769,129 @@ foreign tenant, scoped query; detail + list per document type through the real
 controllers with stubbed models); admin `purchases/purchases-agreement-picker-label.test.tsx` (2).
 Verified: server vendor/agreement/tenantLabel/tenantLineNames suites 122 pass 0 fail;
 admin purchases + sub-product-list 324 pass; admin tsc exit 0. Not browser-checked.
+
+## 2026-12-19 — Wyn City bulk listing names from their Odoo export (580 APPLIED; rest awaits owner)
+
+Script (UNCOMMITTED): `server/scripts/set-wyncity-tenant-labels.js`; tests
+`server/__tests__/setWyncityTenantLabels.test.js` (6/6). Source file:
+`~/Downloads/Product (product.template) (21).xlsx` (Name, Barcode; 2,843 rows).
+Tenant `wyncity` = 699165839f3308b1baeca8fc ("Wine City" in speech).
+
+Rules agreed with the owner: match by SIZE barcode (barcode/gtin/upc/ean, then
+leading zeros ignored, then catalogue Product barcode limited to Wyn City
+listings); rows without a barcode skipped; size endings stripped; one name per
+listing; conflicts, score < 40 and borderline 40–59 (often a listing linked to
+the wrong catalogue product) are NOT pre-approved. Apply writes tenantLabel +
+tenantLabelProduct = current product, in one transaction, one AuditLog row each
+(`SUBPRODUCT_TENANT_LABEL_SET`, category bulk). Product.name never touched.
+
+Dry run (read-only) 2026-12-19: 1,702 of 2,320 barcoded rows matched → 1,634
+listings: 580 ready, 34 borderline, 8 replace an existing label, 967 identical to
+the platform name, 7 low score, 25 conflicting names, 13 already set. 618
+barcodes match nothing (not archived, not on any other tenant — not on DH).
+Report: `docs/reports/wyncity-tenant-labels-dry-run-2026-12-19.md`; approval
+sheet `docs/reports/wyncity-tenant-labels-2026-12-19.csv` (apply=yes = write).
+
+APPLIED 2026-12-19 (owner approved in chat: "Yes, apply 580"): the 580 "ready"
+listings only, from `docs/reports/wyncity-tenant-labels-2026-12-19-approved-580.csv`
+→ written 580, skipped 0, 580 AuditLog rows. Re-verified read-only: 580/580
+labels + tenantLabelProduct match; dry run now ready 0 / already set 593; Wyn
+City labelled listings 26 → 606. The dry-run report + CSV in docs/reports/ were
+regenerated AFTER the write (they show the post-apply state).
+
+STILL OPEN (owner to decide; nothing written): 34 borderline (likely wrong
+catalogue links — relink, not rename), 8 replace an existing label, 7 score < 40,
+25 conflicting names, 967 same as platform name (recommend skip). To apply more:
+copy the CSV, set apply=yes (fill proposedName for conflicts), then
+`node -r dotenv/config scripts/set-wyncity-tenant-labels.js --apply --approved <csv>`
+from server/ and re-run the dry run.
+
+## Search + every tenant surface uses the tenant name — 2026-12-19 (UNCOMMITTED)
+User (voice): "while creating a purchase, the search should use the tenant's stored
+name, not the product name… even the catalogue… everything should use the tenant
+product name." Rule: on tenant-scoped reads a listing's name = active label
+(`activeTenantLabel`) || Product.name, for DISPLAY and for SEARCH (search also still
+matches the catalogue name). Platform-wide reads (no tenant) and storefront keep
+the canonical Product.name.
+
+New helpers in `server/utils/tenantLabel.js`:
+- `tenantLabelSearchClause(regex)` — SubProduct filter matching the ACTIVE label
+  (`tenantLabelProduct` null or = `product`); OR it next to the platform match.
+- `TENANT_PRODUCT_NAME_EXPR` — aggregation expression of the same rule for a
+  pipeline whose `product` is looked up + unwound.
+
+Changed (root cause of the user's report first):
+1. `GET /api/subproducts?search=` (`subproduct.service getMySubProducts`) matched only
+   SKU + Product.name → now also `tenantLabelSearchClause` when tenant-scoped. Feeds
+   purchase create/edit line search, sales line search, smart-search's literal pass,
+   POS loyalty picker.
+2. `GET /api/subproducts?view=catalogue` (`services/sales-catalogue.js`, purchase AND
+   sales catalogue modals): projects `tenantLabel tenantLabelProduct`; on a tenant
+   catalogue `product.name` = label (before `$facet`, so search/sort/count use it),
+   `product.platformName` = catalogue name and is searched too. `salesCatalogue.test`
+   phrase count 16 → 20 (one more path).
+3. `GET /api/subproducts/listing-details` (staff listing details): label searched +
+   shown (`withTenantProductName`).
+4. `GET /api/pos-combos/products` (combo builder + `pos-combo-picker`): its `.select()`
+   lacked the label fields — added; rows go through `withTenantProductName`.
+5. `GET /api/inventory/movements` (inventory dashboard, receipts, deliveries,
+   adjustments, internal): subProduct populate gets the label; tenant reads set
+   `product.name` + `subProduct.product.name` = label (`tenantMovementName`).
+6. `services/restock/reader.js readEvidence` (reorder planning, warehouse risk,
+   order plan, restock notifications/insights): listings via `withTenantProductName`.
+7. Admin `sub-product-list`: `ExpandedSubProductRow` "Product Name" and the custom
+   filter "Name" rule (`getRuleValue`) use `displayLabel`.
+
+Already label-aware (checked, unchanged): POS products (renames + searches label and
+platformName), `/api/warehouses/:id/stock` (stock-transfer catalogue, shop/warehouse
+pages, `warehouse-ref-helpers`), `/stock/all` (inventory + warehouse analysis product
+filter), pricelists product picker (POS products), purchase/sales catalogue cards
+(`mapCatalogueProduct` uses `activeTenantLabel`), documents (tenantLineNames).
+Deliberately LEFT canonical: storefront (`storefrontCatalog`, platform app), super-admin
+platform product list/review/pending queue, brands/categories pages, chatbot,
+price-checker kiosk (customer-facing, own endpoint). Not swept: promotion suggestions
+(`promotionSuggestions/reader.js` populates product name — check if the tenant sees
+product names there), `getInventorySummary` recent movements (product page, name not
+shown per row), stock-transfer catalogue search does not also match the platform name.
+
+Tests: `server/__tests__/tenantLabelSearch.test.js` (9; the real-mongod case runs with
+`TENANT_LABEL_SEARCH_MONGO_URI=mongodb://127.0.0.1:<port>/tenant_label_search_test_x`
+on a throwaway `mongod --dbpath <scratch> --port <port>` — passed: stale label neither
+matches nor shows, label sorts, catalogue name still finds), admin
+`sub-product-list/tenant-label-surfaces.test.ts` (1). Verified: 86 related server files
+433 pass / 22 skip / 2 fail (unrelated: untracked `setWyncityTenantLabels.test.js` needs
+a missing script; `subproductDetailStats.mongo` needs the venue replica URI); admin
+sub-product + purchases + sales 749/749; inventory failures = known undefined
+localStorage only; tsc clean on changed files. Not browser-checked.
+
+### Warehouses search by the tenant name — 2026-12-19 (UNCOMMITTED)
+User: "The tenant should be able to search based on his tenant's name in the warehouses."
+Server stock reads already carried the label since 12-15 (so label search worked once
+the rows were named); added the platform-name FALLBACK match and client robustness:
+- Server: `warehouse.service getAllStock` rows add `platformName` (only when a label
+  replaced the name); `warehouseHistory.products` options add `platformName` likewise.
+- Admin: `warehouse-ref-helpers` `productNameOf` = `activeTenantLabel(sp) || product.name`,
+  new `platformNameOf`; warehouse-detail search chips (`stock-filters` haystack) match
+  both; `warehouse-analysis-helpers` `product_search:` matches `platformName`, new
+  `stockRowSearchText` used by `stock-drill-drawer`; analysis + location-history product
+  pickers carry `platformName` and match via new `matchProductOptions` (product-filter.tsx);
+  `StockRow.platformName?` + label fields on `WarehouseStockRow` types.
+- Already fine: product page `/warehouses/product/[id]` (stock-by-warehouse labelled,
+  per-product so no search), location profit analysis (server row.product = label, search
+  after), transfer-stock modal (productNameOf), warehouse-transfer-drawer (no names).
+Tests: admin `warehouses/tenant-name-search.test.ts` (4), server
+`tenantLabelWarehouseNames.test.js` (+1, 2 extended). Verified: server tenantLabel+warehouse
+files 226 pass/4 skip; admin warehouses 193 pass, 11 fail = known localStorage in
+profit-analysis.test.tsx; tsc clean on warehouses. Not browser-checked.
+- Full Warehouses sweep (user: "everything under warehouse"), every endpoint the
+  `app/shared/warehouses` + `(hydrogen)/warehouses` pages call:
+  labelled + searchable: `:id/stock`, `stock/all` (+ staff quantity report — now keeps
+  `platformName`, not a CSV column; `warehouseStockReport.quantityReport`),
+  `subproducts/:id/stock-by-warehouse`, `:id/history` (movement rows; product filter via
+  `history/products`), `:id/profit-analysis`, selected-transfers export (`getStockTransfer`,
+  tenant line names since 12-14). No product names (nothing to do): `:id/batches`,
+  `:id/movements`, `line-pricing`, `last-sales`, `last-cost`, `transfer`, managers,
+  settings, `pos/reports/summary`, location activity. History search matches document
+  numbers/vendor only (by design) — products are picked with the product filter.
+  Not changed: stock-transfer catalogue (under purchases) doesn't match the platform name.
+  Server tenantLabelWarehouseNames 9/9 + inventoryStockCatalog pass.

@@ -18,25 +18,24 @@
 
 /* ---- Band hero (page + feature pages) ---- */
 
-.hero, .featureHero { padding: clamp(2.75rem, 6vw, 6rem) 0; }
-.hero { display: grid; grid-template-columns: .9fr 1.1fr; gap: clamp(2rem, 5vw, 4.5rem); align-items: center; }
+.featureHero { padding: clamp(2.75rem, 6vw, 6rem) 0; }
 .kicker { font: 600 12px/1.4 ui-monospace, "Courier New", monospace; text-transform: uppercase; letter-spacing: .13em; color: var(--muted); margin: 0; }
-.hero h1, .featureHero h1 { color: var(--fg); font-size: clamp(2.45rem, 4.6vw, 4rem); line-height: 1.05; letter-spacing: -.045em; margin: .55rem 0 1.05rem; font-weight: 700; }
+.featureHero h1 { color: var(--fg); font-size: clamp(2.45rem, 4.6vw, 4rem); line-height: 1.05; letter-spacing: -.045em; margin: .55rem 0 1.05rem; font-weight: 700; }
 .heroIntro, .featureHero > p { color: var(--muted); max-width: 52ch; font-size: clamp(1rem, 1.7vw, 1.18rem); line-height: 1.6; margin: 0; }
 .featureHero .back { display: inline-flex; min-height: 44px; gap: .55rem; align-items: center; color: var(--muted); font-weight: 650; margin-bottom: .35rem; }
 .featureHero .back:hover { text-decoration: underline; text-underline-offset: .25rem; }
 
 /* Static facts strip under the hero (content: CORE_FACTS). Band tokens. */
-.facts { list-style: none; margin: 0; padding: clamp(1.15rem, 2.5vw, 1.75rem) 0 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem 1.5rem; }
-.facts li { display: flex; align-items: flex-start; gap: .7rem; min-width: 0; }
-.facts svg { flex-shrink: 0; margin-top: .18rem; color: var(--accent-text); }
+.facts { list-style: none; margin: 0; padding: clamp(1.15rem, 2.5vw, 1.75rem) 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem 1.5rem; }
+.facts li { display: flex; align-items: center; gap: .7rem; min-width: 0; }
+.facts svg { flex-shrink: 0; width: 40px; height: 40px; border-radius: 12px; padding: 9px; background: white; border: 1px solid var(--line); color: var(--accent-text); }
 .facts strong { display: block; color: var(--fg); font-size: 1.05rem; font-weight: 700; letter-spacing: -.02em; }
 .facts small { display: block; color: var(--muted); font-size: .82rem; line-height: 1.45; margin-top: .15rem; }
 
 /* ---- Buttons (48px primary, 44px secondary; inverse variants are for `.band`) ---- */
 
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
-.hero .actions, .featureHero .actions { margin-top: 1.55rem; }
+.featureHero .actions { margin-top: 1.55rem; }
 .page .primary, .page .secondary {
   display: inline-flex;
   width: fit-content;
@@ -65,7 +64,6 @@
 /* ---- Screenshot frame ---- */
 
 .screen { min-width: 0; margin: 0; border: 1px solid var(--core-line); border-radius: var(--core-radius); background: white; overflow: hidden; box-shadow: 0 14px 35px -25px #281d1d80; }
-.hero .screen { border-color: var(--line); box-shadow: 0 24px 50px -24px rgba(28, 23, 23, .4); }
 .screen > div { display: flex; align-items: center; min-height: 2rem; padding: .25rem .85rem; gap: .35rem; color: var(--core-muted); font-size: .75rem; font-weight: 700; background: var(--core-paper); border-bottom: 1px solid var(--core-line); }
 .screen > div span { width: .37rem; height: .37rem; border-radius: 50%; background: #d4a5a5; }
 .screen > div span:last-of-type { margin-right: .4rem; }
@@ -164,13 +162,12 @@
   .faq aside { position: static; }
 }
 @media (max-width: 760px) {
-  .hero { grid-template-columns: 1fr; }
-  .hero h1 { max-width: 18ch; }
   .plans { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 480px) {
-  .plans, .facts { grid-template-columns: 1fr; }
+  .plans { grid-template-columns: 1fr; }
+  .facts li { flex-direction: column; gap: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .plans article, .jumpNum, .jumpLabel, .faq summary, .faq summary svg { transition: none; }

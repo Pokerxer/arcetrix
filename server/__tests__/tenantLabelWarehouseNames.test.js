@@ -57,6 +57,15 @@ test('all-locations stock (inventory + analysis): productName is the tenant labe
   assert.match(selects(populates), /\btenantLabel\b/);
   assert.match(selects(populates), /\btenantLabelProduct\b/);
   assert.equal(rows[0].productName, 'Henkessy');
+  // 2026-12-19: the catalogue name rides along so searches still find it.
+  assert.equal(rows[0].platformName, 'Hennessy VSOP');
+});
+
+test('all-locations stock: no label → no platformName key (row shape unchanged)', async (t) => {
+  stubStock(t, [{ _id: 'r1', subProduct: listing({ tenantLabel: '' }), size: { _id: SZ }, warehouse: { _id: WH, name: 'Shop 1' }, quantity: 3 }]);
+  const rows = await warehouseService.getAllStock('t1');
+  assert.equal(rows[0].productName, 'Hennessy VSOP');
+  assert.equal('platformName' in rows[0], false);
 });
 
 test('stock by warehouse (product page): product.name is the tenant label', async (t) => {
@@ -81,7 +90,7 @@ test('location history product filter lists the tenant label', async () => {
     },
   });
   assert.match(selected, /\btenantLabel\b/);
-  assert.deepEqual(result, [{ id: SP, label: 'Henkessy · HEN-1' }]);
+  assert.deepEqual(result, [{ id: SP, label: 'Henkessy · HEN-1', platformName: 'Hennessy VSOP' }]);
 });
 
 test('location history movements describe the line with the tenant label', async () => {
@@ -108,4 +117,15 @@ test('location profit analysis rows carry the tenant label', async () => {
   assert.match(selected, /\btenantLabel\b/);
   assert.equal(rows[0].product, 'Henkessy');
   assert.equal(rows[1].product, 'Walk-in item');
+});
+
+test('staff quantity-only stock report keeps the tenant name and its platformName fallback (2026-12-19)', () => {
+  const { quantityReport, quantityReportCsv } = require('../services/warehouseStockReport');
+  const [row] = quantityReport([{ _id: 'r', productName: 'Henkessy', platformName: 'Hennessy VSOP', sku: 'HEN-1', costPrice: 9 }]);
+  assert.equal(row.productName, 'Henkessy');
+  assert.equal(row.platformName, 'Hennessy VSOP');
+  assert.equal('costPrice' in row, false);
+  const [plain] = quantityReport([{ _id: 'r', productName: 'Jameson' }]);
+  assert.equal('platformName' in plain, false);
+  assert.doesNotMatch(quantityReportCsv([row]), /Hennessy VSOP/);
 });

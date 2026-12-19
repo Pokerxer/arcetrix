@@ -22,6 +22,7 @@ import { newArrivalsMetadata } from '@/lib/newArrivalsMetadata';
 import { permanentRedirect } from 'next/navigation';
 import CategoryBuyingGuide from '@/components/SEO/CategoryBuyingGuide';
 import { activeTasteChip } from '@/components/Shop/shop-engagement';
+import { withServerMarket } from '@/lib/market/server';
 import {
   resolveCategorySlug,
   fetchSubCategoryBySlug,
@@ -88,9 +89,9 @@ async function fetchInitialProducts(
       Object.entries(params).filter(([, v]) => typeof v === 'string') as [string, string][],
     );
     const query = buildShopSearchParams(sp, opts).toString();
-    const res = await fetch(`${API_URL}/api/products/search?${query}`, {
+    const res = await fetch(`${API_URL}/api/products/search?${query}`, await withServerMarket({
       cache: 'no-store',
-    });
+    }));
     if (!res.ok) return EMPTY_RESULT;
     const payload = await res.json();
     const totalPages = payload?.success === true ? payload.data?.pagination?.totalPages : undefined;
@@ -1861,7 +1862,7 @@ export default async function ShopPage({
   const [schemas, initial, initialRecommended] = await Promise.all([
     buildJsonLd(params, ctx),
     fetchInitialProducts(params, serverPaged ? { limit: SHOP_PAGE_SIZE, page } : {}),
-    fetchInitialRecommendations(12, params.category),
+    fetchInitialRecommendations(12, params.category, await withServerMarket({ next: { revalidate: 300 } })),
   ]);
   const buyingGuide = !ctx.cat?.noindex && !ctx.sub?.noindex && initial.confirmedTotal !== 0 && categoryGuideForParams(params);
 

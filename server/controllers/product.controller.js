@@ -955,7 +955,7 @@ const getTrendingProducts = asyncHandler(async (req, res) => {
     if (ids.length) categoryIds = ids;
   }
 
-  const products = await productService.getTrendingProducts(limit, days, categoryIds, { shoppingLocation: req.shoppingLocation, tenantId: req.tenant?._id });
+  const products = await productService.getTrendingProducts(limit, days, categoryIds, { shoppingLocation: req.shoppingLocation, tenantId: req.tenant?._id, market: req.storefrontMarket });
 
   res.status(200).json({
     success: true,
@@ -1307,6 +1307,8 @@ const getAllProducts = asyncHandler(async (req, res) => {
     tenantId: req.tenant?._id || filters.tenantId || undefined,
     status: 'approved',
     includeUnpublished: false,
+    // Storefront market, pinned after the spread so `?market=` cannot set it.
+    market: req.storefrontMarket,
     // Venue Phase 3 S1: the retail channel lists beverage kinds only. The
     // admin /admin/all route reaches searchProducts through
     // getAllProductsAdmin (below), which omits this flag on purpose.
@@ -1339,6 +1341,8 @@ const getAllProductsAdmin = asyncHandler(async (req, res) => {
     tenantId: req.tenant?._id || filters.tenantId || undefined,
     status: 'approved',
     includeUnpublished: false,
+    // Admin views are not storefront views: never market-scoped, even if `?market=` is sent.
+    market: undefined,
     // No catalogChannel: admin surfaces see all catalog kinds.
   });
 
@@ -1393,6 +1397,8 @@ const searchProductsPublic = asyncHandler(async (req, res) => {
     tenantId: req.tenant?._id || filters.tenantId || undefined,
     status: 'approved',
     includeUnpublished: false,
+    // Storefront market, pinned after the spread so `?market=` cannot set it.
+    market: req.storefrontMarket,
     // Venue Phase 3 S1: retail channel lists beverage kinds only (pinned last,
     // like the visibility keys above).
     catalogChannel: 'retail',
@@ -1499,7 +1505,7 @@ const getFeaturedProducts = asyncHandler(async (req, res) => {
   const result = await productService.getFeaturedProducts(
     parseInt(page),
     parseInt(limit),
-    { shoppingLocation: req.shoppingLocation, tenantId: req.tenant?._id }
+    { shoppingLocation: req.shoppingLocation, tenantId: req.tenant?._id, market: req.storefrontMarket }
   );
 
   res.status(200).json({
@@ -1520,7 +1526,7 @@ const getNewArrivals = asyncHandler(async (req, res) => {
     parseInt(page),
     parseInt(limit),
     parseInt(days),
-    { shoppingLocation: req.shoppingLocation, tenantId: req.tenant?._id }
+    { shoppingLocation: req.shoppingLocation, tenantId: req.tenant?._id, market: req.storefrontMarket }
   );
 
   res.status(200).json({
@@ -1540,7 +1546,7 @@ const getBestsellers = asyncHandler(async (req, res) => {
   const result = await productService.getBestsellers(
     parseInt(page),
     parseInt(limit),
-    { shoppingLocation: req.shoppingLocation, tenantId: req.tenant?._id }
+    { shoppingLocation: req.shoppingLocation, tenantId: req.tenant?._id, market: req.storefrontMarket }
   );
 
   res.status(200).json({
@@ -1584,7 +1590,7 @@ const getRelatedProducts = asyncHandler(async (req, res) => {
 
   const products = await productService.getRelatedProducts(
     req.params.id,
-    { limit }
+    { limit, ...(req.storefrontMarket ? { market: req.storefrontMarket } : {}) }
   );
 
   res.status(200).json({
@@ -1618,7 +1624,7 @@ const getProductBySlug = asyncHandler(async (req, res) => {
     : catalogKind.DETAIL_SURFACES.MARKETPLACE;
 
   const product = await withDbRetry(() =>
-    productService.getProductBySlug(slug, { shoppingLocation: req.shoppingLocation, tenantId: req.tenant?._id, surface })
+    productService.getProductBySlug(slug, { shoppingLocation: req.shoppingLocation, tenantId: req.tenant?._id, surface, market: req.storefrontMarket })
   );
 
   res.status(200).json({
@@ -1986,7 +1992,7 @@ const getPersonalizedRecommendations = asyncHandler(async (req, res) => {
     return res.status(401).json({ success: false, message: 'Not authorized' });
   }
 
-  const recommendations = await productService.getPersonalizedRecommendations(req.user._id, limit, { shoppingLocation: req.shoppingLocation, tenantId: req.tenant?._id });
+  const recommendations = await productService.getPersonalizedRecommendations(req.user._id, limit, { shoppingLocation: req.shoppingLocation, tenantId: req.tenant?._id, market: req.storefrontMarket });
   
   successResponse(res, {
     count: recommendations.length,

@@ -36,7 +36,8 @@ const uri = process.env.DRINKSHARBOUR_CATALOGUE_TEST_MONGO_URI;
 test('multiple product phrases match any phrase across names, SKUs and barcodes', () => {
   const { pipeline } = buildCataloguePipeline(String(oid()), { search: 'Cabernet, Whisky; SKU-83\n[75cl]' });
   const match = pipeline.at(-1).$facet.products[0].$match;
-  assert.equal(match.$or.length, 16);
+  // 4 phrases × 5 paths (sku, name = tenant label, platformName, size sku, barcode).
+  assert.equal(match.$or.length, 20);
   const names = match.$or.map(clause => clause['product.name']).filter(Boolean);
   assert.ok(names.some(regex => regex.test('Red Cabernet')));
   assert.ok(names.some(regex => regex.test('Whisky Reserve')));

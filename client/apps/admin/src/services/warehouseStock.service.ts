@@ -70,9 +70,14 @@ export interface WarehouseStockRow {
         costPrice?: number;
         baseSellingPrice?: number;
         currency?: string;
+        /** Tenant's own listing name (tenant-scoped stock reads). */
+        tenantLabel?: string;
+        tenantLabelProduct?: string | { _id?: string } | null;
         product?: {
           _id: string;
           name?: string;
+          /** Catalogue name when the server replaced `name` with the tenant label. */
+          platformName?: string;
           slug?: string;
           images?: { url?: string }[];
         };
@@ -122,6 +127,8 @@ export interface StockRow {
   warehouseName: string;
   subProductId: string;
   productName: string;
+  /** Catalogue name, present only when productName is the tenant's own label. */
+  platformName?: string;
   /** Tenant override image, then the central catalogue image. */
   productImage?: string | null;
   /** Central product category (from Product.category), 'Uncategorized' when unset. */

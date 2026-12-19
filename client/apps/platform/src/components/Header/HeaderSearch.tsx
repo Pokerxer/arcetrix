@@ -3,6 +3,7 @@
 import React from "react";
 import * as Icon from "react-icons/pi";
 import { useModalSearchUIContext } from "@/context/ModalSearchContext";
+import { useMarket } from "@/context/MarketContext";
 
 interface HeaderSearchProps {
   variant: "default" | "transparent" | "dark";
@@ -11,6 +12,7 @@ interface HeaderSearchProps {
 export const HeaderSearch: React.FC<HeaderSearchProps> = ({ variant }) => {
   const { openModalSearch } = useModalSearchUIContext();
   const isDark = variant === "dark";
+  const { t } = useMarket();
 
   return (
     <div className="flex min-w-0 flex-1 lg:mx-1 xl:mx-2">
@@ -27,7 +29,7 @@ export const HeaderSearch: React.FC<HeaderSearchProps> = ({ variant }) => {
           className={isDark ? "text-white/50" : "text-gray-400"}
         />
         <span className={`min-w-0 flex-1 truncate text-sm text-left ${isDark ? "text-white/50" : "text-gray-400"}`}>
-          Search DrinksHarbour
+          {t("header.search")}
         </span>
       </button>
     </div>

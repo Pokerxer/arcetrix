@@ -1,4 +1,5 @@
 'use client';
+import { STOCK_LEVEL_LABEL } from '../stock-level';
 import NotificationTimeframe from '../notification-timeframe';
 import { useState } from 'react';
 import NotificationProductControls from '../notification-product-controls';
@@ -76,8 +77,8 @@ function InsightResults({
     mode === 'stock'
       ? [
           ['all', 'Low-stock entries'],
-          ['out', 'Out of stock'],
-          ['minimum', 'Below minimum'],
+          ['out', STOCK_LEVEL_LABEL.out],
+          ['minimum', STOCK_LEVEL_LABEL.low],
           ['urgent', 'Stock at risk'],
           ...(inbox.data?.canSeeDemand
             ? [['history', 'Needs history'] as [InsightStatus, string]]

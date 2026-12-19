@@ -3,6 +3,7 @@
 import React from 'react';
 import * as Icon from 'react-icons/pi';
 import type { FormData } from './ApplyForm';
+import type { SignupMarket } from '../market';
 import { PLAN_TIERS } from '../../data';
 import { StepHeader } from './step-ui';
 
@@ -24,10 +25,13 @@ export function PlanStep({
   form,
   update,
   errors,
+  market = null,
 }: {
   form: FormData;
   update: <K extends keyof FormData>(key: K, value: FormData[K]) => void;
   errors: Partial<Record<keyof FormData, string>>;
+  /** International market: plan prices are naira today, so show no figure until billing in its currency exists. */
+  market?: SignupMarket | null;
 }) {
   return (
     <div className="space-y-5">
@@ -69,8 +73,16 @@ export function PlanStep({
               </div>
 
               <div className="flex items-baseline gap-1 mb-3">
-                <span className="text-2xl font-black text-gray-900">{formatNaira(tier.priceMonthly)}</span>
-                {tier.priceMonthly > 0 && <span className="text-[11px] text-gray-400">/mo</span>}
+                {market ? (
+                  <span className="text-sm font-bold text-gray-700">
+                    {tier.priceMonthly === 0 ? 'Free' : `Priced in ${market.currency} on approval`}
+                  </span>
+                ) : (
+                  <>
+                    <span className="text-2xl font-black text-gray-900">{formatNaira(tier.priceMonthly)}</span>
+                    {tier.priceMonthly > 0 && <span className="text-[11px] text-gray-400">/mo</span>}
+                  </>
+                )}
               </div>
 
               <div className="flex flex-wrap gap-1.5 mb-2">

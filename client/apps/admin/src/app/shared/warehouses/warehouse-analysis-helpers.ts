@@ -446,6 +446,14 @@ export function orderKeys(keys: string[], dim: GroupByKey, valueOf: (k: string) 
 
 // ── Filtering ──────────────────────────────────────────────────────────────────
 
+/** Lower-cased text a stock row is searched by: tenant name, catalogue name, SKU, location. */
+export function stockRowSearchText(x: StockRow): string {
+  return [x.productName, x.platformName, x.sku, x.warehouseName]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+}
+
 export function applyFilters(
   rows: StockRow[],
   filters: string[],
@@ -489,6 +497,7 @@ export function applyFilters(
       productVals.some(
         (q) =>
           (x.productName ?? '').toLowerCase().includes(q) ||
+          (x.platformName ?? '').toLowerCase().includes(q) ||
           (x.sku ?? '').toLowerCase().includes(q),
       ),
     );

@@ -6,12 +6,13 @@ import { ContactForm } from "@/components/company/ContactForm";
 import { Arrow, CONTACT_EMAIL, mailto, whatsapp, WHATSAPP_DISPLAY } from "@/components/site-chrome";
 import styles from "@/components/company/company.module.css";
 import contactStyles from "@/components/company/contact.module.css";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Contact Arcetrix | Product demos, website projects and support",
-  description: "Contact Arcetrix about a product demo, a website project, a partnership or help with an existing service.",
-  alternates: { canonical: "/contact/" },
-};
+export const metadata: Metadata = pageMetadata({
+  title: "Contact Arcetrix | Core demos, website projects and support",
+  description: "Contact Arcetrix from any country about an Arcetrix Core demo, a website project, international pricing, a partnership or help with an existing service.",
+  path: "/contact/",
+});
 
 export default function ContactPage() {
   return (
@@ -19,7 +20,7 @@ export default function ContactPage() {
       <section className={`band ${styles.hero} ${styles.contactHero}`} aria-labelledby="contact-heading">
         <p className={styles.kicker}>Contact Arcetrix</p>
         <h1 id="contact-heading">What can we help you with?</h1>
-        <p className={styles.lede}>Ask about a Core demo, add a managed website to your Core workspace, or reach out about a partnership or an existing service.</p>
+        <p className={styles.lede}>Ask about a Core demo or international pricing, start a website project, or reach out about a partnership or an existing service. We work with businesses in any country.</p>
       </section>
       <section className={contactStyles.contactLayout} aria-labelledby="enquiry-heading">
         <div>

@@ -2,6 +2,7 @@
 
 import { useShoppingLocation } from '@/context/ShoppingLocationContext';
 import { shoppingHeaders } from '@/lib/shoppingRequest';
+import { clientMarketHeaders } from '@/lib/market/client';
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import dynamic from "next/dynamic";
 import BreadcrumbProduct from "@/components/Breadcrumb/BreadcrumbProduct";
@@ -52,7 +53,7 @@ function fetchRelated(
   // request off live SubProduct rows, same as the detail payload. A cached
   // response would show pre-edit prices in the "You May Also Like" carousel
   // even after the details price above had refreshed.
-  fetch(`${API_URL}/api/products/${product._id}/related?limit=8`, { ...options, cache: 'no-store' })
+  fetch(`${API_URL}/api/products/${product._id}/related?limit=8`, { ...options, headers: clientMarketHeaders(options.headers), cache: 'no-store' })
     .then(r => r.ok ? r.json() : null)
     .then(d => {
       if (!d || options.signal?.aborted) return;
@@ -136,7 +137,7 @@ export default function ProductClient({
       // revalidatePath/revalidateTag hook fires when they change. A cached
       // response here served the pre-edit price until the window rolled over.
       const response = await fetch(`${API_URL}/api/products/slug/${slug}`, {
-        cache: 'no-store', ...options,
+        cache: 'no-store', ...options, headers: clientMarketHeaders(options.headers),
       });
       if (!response.ok) throw new Error("Seller availability could not be updated. Please try again.");
       const data: ApiResponse = await response.json();
@@ -204,7 +205,7 @@ export default function ProductClient({
     });
     firePixelEvent('tiktok', 'ViewContent', {
       value: price,
-      currency: 'NGN',
+      currency: productData.priceRange?.currency ?? 'NGN',
       content_type: 'product',
       contents: [{ content_id: productData.sku ?? productData.slug ?? productData._id, quantity: 1 }],
     });

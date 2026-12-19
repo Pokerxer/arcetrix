@@ -106,6 +106,7 @@ function buildPlan(
           e.warehouses.find((w) => id(w) === location)?.name ||
           "Unassigned location",
         available: stock.available,
+        onHand: stock.onHand ?? null,
         threshold: stock.threshold ?? 10,
         buffer: product.reorderPoint ?? stock.threshold ?? 0,
         bufferSource: "configured_policy",

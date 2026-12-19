@@ -70,9 +70,12 @@ function validateAmounts({ amount, taxAmount }) {
   }
 }
 
-function assertInvoiceUsable(so) {
+// NGN for every legacy tenant (no DB read while INTERNATIONAL_MARKETS_ENABLED is off);
+// an international market tenant may credit invoices in exactly its market currency.
+async function assertInvoiceUsable(so, session) {
   if (!so) throw bad('Invoice not found in this tenant');
-  if (so.currency && so.currency !== 'NGN') {
+  const { isLedgerCurrency } = require('./markets/tenantMarket');
+  if (!(await isLedgerCurrency(so.tenant, so.currency, { session }))) {
     throw bad('Accounting credits currently support NGN invoices only');
   }
 }
@@ -102,7 +105,7 @@ async function createCreditNote({ tenantId, data, userId, session: outerSession 
         tenant: tenantId,
         orderStatus: { $in: CREDITABLE_ORDER_STATES },
       }).session(session);
-      assertInvoiceUsable(so);
+      await assertInvoiceUsable(so, session);
     }
 
     const fromInvoice = so?.customer || so?.customerSnapshot?.customerId || null;
@@ -173,7 +176,7 @@ async function postCreditNote({ tenantId, id, userId }) {
       const so = await SalesOrder.findOne({
         _id: creditNote.salesOrder, tenant: tenantId,
       }).session(session);
-      assertInvoiceUsable(so);
+      await assertInvoiceUsable(so, session);
 
       const { appliedNow, unapplied: remainder } = planAllocation({
         total,
@@ -234,7 +237,7 @@ async function applyCredit({ tenantId, customer, salesOrder, amount, userId }) {
   return mongoose.connection.transaction(async (session) => {
     if (!mongoose.isValidObjectId(salesOrder)) throw bad('Invalid invoice');
     const so = await SalesOrder.findOne({ _id: salesOrder, tenant: tenantId }).session(session);
-    assertInvoiceUsable(so);
+    await assertInvoiceUsable(so, session);
 
     const who = customer || so.customer || so.customerSnapshot?.customerId || null;
     if (!who) throw bad('Invoice has no customer to hold credit');

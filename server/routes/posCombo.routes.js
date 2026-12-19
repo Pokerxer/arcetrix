@@ -2,6 +2,7 @@ const express  = require('express');
 const router   = express.Router();
 const POSCombo    = require('../models/POSCombo');
 const SubProduct  = require('../models/SubProduct');
+const { withTenantProductName } = require('../utils/tenantLabel');
 const { calcPlatformCostPrice, calcPlatformSellingPrice, resolveRevenueRates, DEFAULT_PLATFORM_MARKUP } = require('../utils/pricing');
 const { authenticate, attachTenant, tenantAdminOrSuperAdmin, requireOwnTenant } = require('../middleware/auth.middleware');
 
@@ -62,7 +63,8 @@ function normaliseLines(choiceLines) {
 router.get('/products', tenantAdminOrSuperAdmin, async (req, res, next) => {
   try {
     const subProducts = await SubProduct.find({ tenant: req.tenant._id })
-      .select('sku baseSellingPrice costPrice sizes sellWithoutSizeVariants product availableStock')
+      // tenantLabel*: the builder shows + searches the tenant's own name (2026-12-19).
+      .select('sku baseSellingPrice costPrice sizes sellWithoutSizeVariants product availableStock tenantLabel tenantLabelProduct')
       .populate({
         path:   'product',
         select: 'name images type platformMarkup platformDiscount',
@@ -95,7 +97,7 @@ router.get('/products', tenantAdminOrSuperAdmin, async (req, res, next) => {
       }
 
       return {
-        ...sp,
+        ...withTenantProductName(sp),
         baseSellingPrice: computePrice(sp, null, req.tenant) || sp.baseSellingPrice || 0,
         sizes: enrichedSizes,
       };

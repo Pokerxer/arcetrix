@@ -48,6 +48,7 @@ import ProductReviews from '@/components/Product/ProductReviews';
 import RelatedProducts from './RelatedProducts';
 import BoughtTogether from './BoughtTogether';
 import PackPricingCard from '@/components/Product/PackPricingCard';
+import { useMarket } from '@/context/MarketContext';
 import { ProductType } from '@/types/product.types';
 import { pickDefaultSizeFrom, resolvePackPricing } from 'commerce-core';
 import * as Icon from 'react-icons/pi';
@@ -121,6 +122,7 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ productData, relatedProdu
   const [isAddingToCart, setIsAddingToCart] = useState(false);
 
   const { addToCart } = useCart();
+  const { formatPrice: marketFormat } = useMarket();
   const { openModalCart } = useModalCartContext();
   const { addToWishlist, removeFromWishlist, wishlistState } = useWishlist();
   const { openModalWishlist } = useModalWishlistContext();
@@ -183,6 +185,7 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ productData, relatedProdu
       originalPrice: s.pricing?.originalWebsitePrice || s.pricing?.websitePrice || 0,
       displayPrice: s.pricing?.displayPrice || `${s.pricing?.currencySymbol || '₦'}${s.pricing?.websitePrice || 0}`,
       currencySymbol: s.pricing?.currencySymbol || '₦',
+      currency: s.pricing?.currency || 'NGN',
       discount: s.discount,
       volumeMl: resolveOfferVolume(s),
       // The standard-default flag — read by pickDefaultSizeFrom when no
@@ -273,6 +276,12 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ productData, relatedProdu
 
   const showDetailDiscount = displayOriginalPrice > displayPrice && displayPrice > 0;
   const displayCurrencySymbol = selectedSizeData?.currencySymbol || productData?.priceRange?.currencySymbol || '₦';
+  // ISO currency of the prices below. In Nigeria `money` returns `legacy(n)` unchanged;
+  // in another market it converts from this currency with the live display rates.
+  const displayCurrency = selectedSizeData?.currency || productData?.priceRange?.currency || 'NGN';
+  const money = (n: number, legacy: (v: number) => string) => marketFormat(n, legacy, displayCurrency);
+  const twoDecimals = (v: number) => `${displayCurrencySymbol}${v.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
+  const whole = (v: number) => `${displayCurrencySymbol}${v.toLocaleString('en-NG', { maximumFractionDigits: 0 })}`;
 
   // ── Pack pricing (quantity-triggered) ──────────────────────────────────────
   // Rules (sale precedence, and hiding packs the stock can't fulfil) live in
@@ -359,7 +368,7 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ productData, relatedProdu
     setIsAddingToCart(true);
     
     try {
-      await addToCart(productData, effectiveSize, selectedSizeData?.colorName || '', selectedVendor.tenant.name, selectedVendor.tenant._id, localQuantity, selectedSizeData?._id, selectedVendor._id, selectedSizeData?.displayName || selectedSizeData?.optionName || undefined);
+      await addToCart(productData, effectiveSize, selectedSizeData?.colorName || '', selectedVendor.tenant.name, selectedVendor.tenant._id, localQuantity, selectedSizeData?._id, selectedVendor._id, selectedSizeData?.displayName || selectedSizeData?.optionName || undefined, selectedSizeData?.currency);
       if (gift) {
         gtagEvent('merchandising_select', { source: 'gift' });
         router.push('/cart?gift=1');
@@ -506,7 +515,7 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ productData, relatedProdu
                       }`}>
                         {selectedSizeData?.discount?.type === 'flash_sale' && <Icon.PiLightningFill size={12} />}
                         {isFixedDiscount
-                          ? `₦${(selectedSizeData?.discount?.value ?? (displayOriginalPrice - displayPrice)).toLocaleString()} OFF`
+                          ? `${money(selectedSizeData?.discount?.value ?? (displayOriginalPrice - displayPrice), (v) => `₦${v.toLocaleString()}`)} OFF`
                           : `-${discountPercentage}% OFF`}
                       </div>
                     )}
@@ -601,10 +610,10 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ productData, relatedProdu
                 {packRateActive ? (
                   <>
                     <span className="text-4xl font-bold text-amber-600">
-                      {displayCurrencySymbol}{effectiveUnitPrice.toLocaleString('en-NG', { maximumFractionDigits: 0 })}
+                      {money(effectiveUnitPrice, whole)}
                     </span>
                     <span className="text-xl text-gray-400 line-through">
-                      {displayCurrencySymbol}{displayPrice.toLocaleString('en-NG', { maximumFractionDigits: 0 })}
+                      {money(displayPrice, whole)}
                     </span>
                     <span className="px-2.5 py-1 bg-amber-100 text-amber-700 text-sm font-bold rounded-full flex items-center gap-1">
                       <Icon.PiArchive size={12} />
@@ -614,18 +623,18 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ productData, relatedProdu
                 ) : showDetailDiscount ? (
                   <>
                     <span className="text-4xl font-bold text-red-600">
-                      {displayCurrencySymbol}{displayPrice.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                      {money(displayPrice, twoDecimals)}
                     </span>
                     <span className="text-xl text-gray-400 line-through">
-                      {displayCurrencySymbol}{displayOriginalPrice.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                      {money(displayOriginalPrice, twoDecimals)}
                     </span>
                     <span className="px-2 py-1 bg-green-100 text-green-700 text-sm font-bold rounded-full">
-                      Save {displayCurrencySymbol}{(displayOriginalPrice - displayPrice).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                      Save {money(displayOriginalPrice - displayPrice, twoDecimals)}
                     </span>
                   </>
                 ) : (
                   <span className="text-4xl font-bold text-gray-900">
-                    {displayCurrencySymbol}{displayPrice.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                    {money(displayPrice, twoDecimals)}
                   </span>
                 )}
               </div>
@@ -661,7 +670,7 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ productData, relatedProdu
 
               <PurchaseControls quantity={localQuantity} limits={limits} blocked={purchaseBlocked}
                 adding={isAddingToCart} size={selectedSizeData?.displayName} seller={selectedVendor?.tenant.name}
-                currency={displayCurrencySymbol} total={effectiveTotal} stockLabel={stockLabel}
+                currency={displayCurrencySymbol} priceCurrency={displayCurrency} total={effectiveTotal} stockLabel={stockLabel}
                 onChange={handleQuantityChange} onAdd={() => void handleAddToCart()} />
 
               {/* ── TRUST STRIP (audit item 11) — reassurance at the purchase
@@ -695,6 +704,7 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ productData, relatedProdu
                         <PackPricingCard
                           sizeLabel={selectedSizeData?.displayName || selectedSizeData?.size}
                           currencySymbol={displayCurrencySymbol}
+                          priceCurrency={displayCurrency}
                           packUnitPrice={packPricing.packUnitPrice as number}
                           packThreshold={packPricing.packThreshold as number}
                           packSavingsPct={packPricing.packSavingsPct}
@@ -1040,7 +1050,7 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ productData, relatedProdu
                       return (
                         <>
                           {adv.isFrom ? 'From ' : ''}
-                          ₦{(adv.price as number).toLocaleString('en-NG', { maximumFractionDigits: 0 })}
+                          {marketFormat(adv.price as number, (v) => `₦${v.toLocaleString('en-NG', { maximumFractionDigits: 0 })}`, (p as { priceRange?: { currency?: string } }).priceRange?.currency || 'NGN')}
                           {adv.sizeLabel && (
                             <span className="ml-1 text-xs font-medium text-gray-500">· {adv.sizeLabel}</span>
                           )}

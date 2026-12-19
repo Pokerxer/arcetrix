@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const VendorReturn = require('../models/VendorReturn');
 const PurchaseOrder = require('../models/PurchaseOrder');
+const SubProduct = require('../models/SubProduct');
 const { getPurchaseOrders } = require('../controllers/purchaseOrder.controller');
 test('analytics list scopes applied returns to tenant and annotates each product size', async (t) => {
   const doc = {
@@ -32,6 +33,13 @@ test('analytics list scopes applied returns to tenant and annotates each product
     return chain;
   });
   t.mock.method(PurchaseOrder, 'countDocuments', async () => 1);
+  // getPurchaseOrders also resolves tenant listing labels (utils/tenantLineNames);
+  // this unit test has no DB, so stub that lookup (no labels → snapshots kept).
+  t.mock.method(SubProduct, 'find', (query) => {
+    assert.equal(query.tenant, 'tenant');
+    const labelChain = { select: () => labelChain, lean: async () => [] };
+    return labelChain;
+  });
   t.mock.method(VendorReturn, 'find', (query) => {
     assert.equal(query.tenant, 'tenant');
     assert.deepEqual(query.purchaseOrder, { $in: ['po'] });

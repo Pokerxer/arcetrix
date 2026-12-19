@@ -218,7 +218,7 @@
   font-weight: 650;
 }
 
-.breakdown dd span {
+.breakdown dd small {
   color: var(--price-muted);
   font-size: 13px;
   font-weight: 500;

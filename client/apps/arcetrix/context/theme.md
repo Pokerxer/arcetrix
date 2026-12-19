@@ -4,7 +4,15 @@ description: Site theme decision (all white with red accents, since 2026-12-08) 
 type: context
 ---
 
-# Theme — all white, red accents (current, 2026-12-08)
+# Theme — white with red accents
+
+## Current presentation (2026-12-18)
+
+Keep white surfaces, charcoal text and focused red accents. Marketing headings use a compact sans serif. The short signature phrases on the homepage and Core apps page use the existing Caveat display face in red. Keep legal and payment pages plain. The header demo link uses charcoal and the primary page action uses red.
+
+The homepage and About page share the [interactive channel model](hero-design.md). The homepage tour uses native radio inputs and CSS to show one real, masked Core screen at a time. The diagram and the tour stay usable while JavaScript loads. Pricing cards and the channel flow reuse transparent model renders.
+
+## Palette reference (2026-12-08)
 
 The user felt the full Core-red band was "too much red". Three mocked directions were shown: a charcoal band, all white with red accents, and a soft blush band. The user chose **all white with red accents**. Red is kept for the logo and a few accents.
 
@@ -121,7 +129,7 @@ Tokens are in the "UI/UX pass" block at the end of `src/app/globals.css`.
   sections and sets `aria-current="location"` on the matching link; styled as accent text
   plus a 2px underline so it isn't colour alone. Nothing is marked at the top of the page.
 
-## Display font (2026-12-08)
+## Previous display font rules (superseded 2026-12-18)
 
 At the user's request, page `h1`/`h2` headings use **Caveat** at weight 700. It is a handwritten Google font, loaded with `next/font/google` in `src/app/layout.tsx` as `--font-display`. It matches the playful headings on odoo.com ([odoo-insights.md](../tasks/odoo-insights.md)). Body text, `h3` and UI elements stay in Helvetica.
 

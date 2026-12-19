@@ -35,7 +35,13 @@ export interface CartItem extends ProductType {
   addedAt: number;
   packUnitPrice?: number | null;
   packThreshold?: number | null;
+  /** ISO currency of `price` (retailer's currency). Missing on carts saved before
+   *  2026-12-17 → read it with `cartLineCurrency`, which treats that as 'NGN'.
+   *  Display conversion only — the server and payment always get `price` as is. */
+  currency?: string;
 }
+
+export { cartLineCurrency } from '@/lib/market/lineCurrency';
 
 interface CartState {
   cartArray: CartItem[];
@@ -54,7 +60,7 @@ interface CartState {
 export type CartStatus = 'idle' | 'loading' | 'loaded';
 
 type CartAction =
-  | { type: "ADD_TO_CART"; payload: { product: ProductType; size: string; color: string; vendor: string; vendorId: string; quantity?: number; sizeId?: string; subProductId?: string; sizeLabel?: string } }
+  | { type: "ADD_TO_CART"; payload: { product: ProductType; size: string; color: string; vendor: string; vendorId: string; quantity?: number; sizeId?: string; subProductId?: string; sizeLabel?: string; currency?: string } }
   | { type: "REMOVE_FROM_CART"; payload: string }
   | {
       type: "UPDATE_CART";
@@ -129,7 +135,7 @@ interface CartContextProps {
   cartState: CartState;
   /** idle → loading → loaded. The empty state is only valid once `loaded`. */
   cartStatus: CartStatus;
-  addToCart: (product: ProductType, size?: string, color?: string, vendor?: string, vendorId?: string, quantity?: number, sizeId?: string, subProductId?: string, sizeLabel?: string) => AddToCartResult;
+  addToCart: (product: ProductType, size?: string, color?: string, vendor?: string, vendorId?: string, quantity?: number, sizeId?: string, subProductId?: string, sizeLabel?: string, currency?: string) => AddToCartResult;
   removeFromCart: (cartItemId: string) => void;
   updateCart: (
     cartItemId: string,
@@ -193,6 +199,14 @@ const getPackFromAvailableAt = (product: ProductType, vendorName: string, size: 
   return none;
 };
 
+/** ISO currency of the price getPriceFromAvailableAt reads (size → product range → NGN). */
+const getCurrencyFromAvailableAt = (product: ProductType, vendorName: string, size: string): string => {
+  const p = product as any;
+  const vendorEntry = Array.isArray(p.availableAt) ? p.availableAt.find((v: any) => v.tenant?.name === vendorName) : null;
+  const sizeEntry = vendorEntry?.sizes?.find((s: any) => s.size === size);
+  return sizeEntry?.pricing?.currency || p.priceRange?.currency || p.currency || 'NGN';
+};
+
 /** Per-unit price a line actually pays: pack price once quantity reaches the threshold. */
 export const getEffectiveUnitPrice = (item: { price?: number; quantity?: number; packUnitPrice?: number | null; packThreshold?: number | null }): number =>
   item.packUnitPrice && item.packThreshold && (item.quantity || 1) >= item.packThreshold
@@ -226,7 +240,7 @@ export { cartReducer };
 const cartReducer = (state: CartState, action: CartAction): CartState => {
   switch (action.type) {
     case "ADD_TO_CART": {
-      const { product, size, color, vendor, vendorId, quantity, sizeId, subProductId, sizeLabel } = action.payload;
+      const { product, size, color, vendor, vendorId, quantity, sizeId, subProductId, sizeLabel, currency } = action.payload;
       const cartItemId = generateCartItemId(product._id || product.id, size, vendor, color);
 
       const qty = quantity || 1;
@@ -281,6 +295,7 @@ const cartReducer = (state: CartState, action: CartAction): CartState => {
                   selectedSizeId: sizeId || item.selectedSizeId,
                   selectedSubProductId: subProductId || item.selectedSubProductId,
                   price: getPriceFromAvailableAt(product as ProductType, vendor || '', size || '') || item.price,
+                  currency: currency || getCurrencyFromAvailableAt(product as ProductType, vendor || '', size || ''),
                   addedAt: Date.now(),
                   ...getPackFromAvailableAt(product as ProductType, vendor || '', size || ''),
                 }
@@ -313,6 +328,7 @@ const cartReducer = (state: CartState, action: CartAction): CartState => {
         selectedSubProductId,
         selectedProductId,
         price: itemPrice,
+        currency: currency || getCurrencyFromAvailableAt(product, selectedVendor, selectedSize),
         addedAt: Date.now(),
         ...getPackFromAvailableAt(product, selectedVendor, selectedSize),
       };
@@ -353,6 +369,7 @@ const cartReducer = (state: CartState, action: CartAction): CartState => {
                 selectedVendor: vendor,
                 selectedVendorId: vendorId,
                 price: itemPrice,
+                currency: getCurrencyFromAvailableAt(existingItem, vendor, size),
                 addedAt: Date.now(),
                 ...getPackFromAvailableAt(existingItem, vendor, size),
               }
@@ -384,7 +401,7 @@ const cartReducer = (state: CartState, action: CartAction): CartState => {
         const at = merged.findIndex(i =>
           i.cartItemId === added.cartItemId || (offer(added) !== null && offer(i) === offer(added)));
         if (at === -1) merged.push(added);
-        else merged[at] = { ...merged[at], quantity: (merged[at].quantity || 1) + (added.quantity || 1) };
+        else merged[at] = { ...merged[at], quantity: (merged[at].quantity || 1) + (added.quantity || 1), currency: merged[at].currency || added.currency };
       }
       return cartReducer(state, { type: "LOAD_CART", payload: merged });
     }
@@ -613,7 +630,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
     };
   }, [storageKey]);
 
-  const addToCart = (product: ProductType, size?: string, color?: string, vendor?: string, vendorId?: string, quantity?: number, sizeId?: string, subProductId?: string, sizeLabel?: string): AddToCartResult => {
+  const addToCart = (product: ProductType, size?: string, color?: string, vendor?: string, vendorId?: string, quantity?: number, sizeId?: string, subProductId?: string, sizeLabel?: string, currency?: string): AddToCartResult => {
     const productId = product._id || product.id;
     const cartItemId = generateCartItemId(productId, size || '', vendor || '', color || '');
     const qty = quantity || 1;
@@ -639,7 +656,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
         quantity: qty,
         sizeId: sizeId || '',
         subProductId: subProductId || '',
-        sizeLabel: sizeLabel || ''
+        sizeLabel: sizeLabel || '',
+        currency: currency || undefined,
       } 
     });
     

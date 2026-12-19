@@ -1,0 +1,108 @@
+.full,
+.checkout {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 6vw;
+}
+.full {
+  padding: 36px var(--pad);
+  align-items: start;
+}
+.full .gallery {
+  height: 72svh;
+}
+.full .details {
+  position: sticky;
+  top: 20px;
+  max-width: 510px;
+}
+.full h2 {
+  margin: 20px 0;
+}
+.line {
+  border-bottom: 1px solid var(--line);
+  padding: 18px 0;
+  gap: 16px;
+}
+.line img {
+  width: 76px;
+  height: 92px;
+  flex-shrink: 0;
+}
+.line p,
+.line h4 {
+  margin: 2px 0;
+}
+.line .sizes button {
+  min-width: 35px;
+  padding: 5px 9px;
+}
+.quantity {
+  gap: 14px;
+  font-size: 13px;
+}
+.quantity svg {
+  font-size: 16px;
+}
+.quantity button {
+  min-height: 40px;
+}
+.sheet > .primary,
+.sheet > .outline,
+.account > .primary,
+.account > .outline {
+  margin-top: 10px;
+  width: 100%;
+}
+.toast {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 24px;
+  color: white;
+  background: var(--wine);
+  padding: 12px 24px;
+  border-radius: 28px;
+  z-index: 9;
+  width: max-content;
+  max-width: 90%;
+  pointer-events: none;
+}
+dialog .toast {
+  bottom: auto;
+  top: 12px;
+}
+.account {
+  max-width: 740px;
+  margin: auto;
+}
+.account h1,
+.account h2,
+.checkout,
+.order {
+  margin: 30px 0;
+}
+.form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-content: start;
+}
+.form h3,
+.form button,
+.form p {
+  grid-column: 1/-1;
+}
+.form label {
+  font-size: 13px;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.form input {
+  width: 100%;
+}
+.preview,
+[role='alert'] {
+  color: var(--wine);
+}

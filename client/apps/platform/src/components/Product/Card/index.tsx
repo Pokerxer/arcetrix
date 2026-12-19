@@ -23,6 +23,7 @@ import { isProductInStock } from '@/utils/productStock';
 import { SameDayHint, TasteTags } from './CardExtras';
 import { resolveCartLine, advertisedPriceOf, type AdvertisedOffer } from 'commerce-core';
 import AdvertisedPrice from '@/components/beverage/AdvertisedPrice';
+import { useMarket } from '@/context/MarketContext';
 
 interface BeverageProduct {
   _id: string;
@@ -304,6 +305,7 @@ const VendorAvatar: React.FC<VendorAvatarProps> = ({ vendor, isActive, onClick, 
 
 
 const ProductCard: React.FC<ProductProps> = ({ data, type = 'grid', priority = false, showOutOfStock = false, imageSizes = '(max-width: 767px) 50vw, 25vw' }) => {
+  const { t, symbol: marketSymbol, formatPrice: marketFormat } = useMarket();
   const router = useRouter();
   const [activeColor, setActiveColor] = useState<string>('');
   const [activeSize, setActiveSize] = useState<string>('');
@@ -738,7 +740,10 @@ const ProductCard: React.FC<ProductProps> = ({ data, type = 'grid', priority = f
   
   // Get currency from server — map ISO code to symbol
   const rawCurrency = selectedPricing.currency || firstSizePricing.currency || (data as any)?.priceRange?.currency || 'NGN';
-  const currencySymbol = rawCurrency === 'NGN' ? '₦' : rawCurrency;
+  const currencySymbol = marketSymbol(rawCurrency === 'NGN' ? '₦' : rawCurrency);
+  // Money in this card: legacy text in Nigeria; elsewhere converted from the retailer's
+  // currency (rawCurrency) to the market's with live display rates.
+  const money = (n: number, legacy: (v: number) => string) => marketFormat(n, legacy, rawCurrency);
 
   const handleActiveColor = (item: string) => {
     setActiveColor(item);
@@ -929,7 +934,7 @@ const ProductCard: React.FC<ProductProps> = ({ data, type = 'grid', priority = f
                     }`}
                   >
                     {isFlashSale && <Icon.PiLightningFill size={7} className="inline" />}
-                    {isFixedDiscount ? `-₦${saleInfo!.value.toLocaleString()}` : `-${saleInfo!.value}%`}
+                    {isFixedDiscount ? `-${money(saleInfo!.value, (v) => `${currencySymbol}${v.toLocaleString()}`)}` : `-${saleInfo!.value}%`}
                   </motion.div>
                 )}
 
@@ -1005,7 +1010,7 @@ const ProductCard: React.FC<ProductProps> = ({ data, type = 'grid', priority = f
                   whileTap="tap"
                 >
                   <TooltipButton
-                    label="Quick View"
+                    label={t('card.quickView')}
                     onClick={handleQuickviewOpen}
                     ariaLabel="Quick view"
                     className="w-9 h-9 bg-white/90 backdrop-blur-sm shadow-lg transform translate-x-4 opacity-0 group-hover:translate-x-0 group-hover:opacity-100 transition-all duration-300 delay-200"
@@ -1060,7 +1065,7 @@ const ProductCard: React.FC<ProductProps> = ({ data, type = 'grid', priority = f
                 {isOutOfStock && (
                   <div className="absolute inset-0 z-30 flex items-center justify-center bg-white/60 backdrop-blur-[1px]">
                     <span className="px-3 py-1.5 bg-gray-900/85 text-white text-xs font-bold rounded-full shadow-lg tracking-wide">
-                      Out of Stock
+                      {t('card.outOfStock')}
                     </span>
                   </div>
                 )}
@@ -1071,15 +1076,15 @@ const ProductCard: React.FC<ProductProps> = ({ data, type = 'grid', priority = f
                 <div className="hidden md:block">
                   <Marquee className="banner-sale-auto bg-red-500 absolute bottom-0 left-0 w-full py-1.5">
                     <div className="caption2 font-semibold uppercase text-white px-2.5">
-                      {isFixedDiscount ? `Hot Sale ₦${saleInfo!.value.toLocaleString()} OFF` : `Hot Sale ${calculatedDiscount}% OFF`}
+                      {isFixedDiscount ? `Hot Sale ${money(saleInfo!.value, (v) => `${currencySymbol}${v.toLocaleString()}`)} OFF` : `Hot Sale ${calculatedDiscount}% OFF`}
                     </div>
                     <Icon.PiLightningFill className="text-yellow-300" />
                     <div className="caption2 font-semibold uppercase text-white px-2.5">
-                      {isFixedDiscount ? `Hot Sale ₦${saleInfo!.value.toLocaleString()} OFF` : `Hot Sale ${calculatedDiscount}% OFF`}
+                      {isFixedDiscount ? `Hot Sale ${money(saleInfo!.value, (v) => `${currencySymbol}${v.toLocaleString()}`)} OFF` : `Hot Sale ${calculatedDiscount}% OFF`}
                     </div>
                     <Icon.PiLightningFill className="text-yellow-300" />
                     <div className="caption2 font-semibold uppercase text-white px-2.5">
-                      {isFixedDiscount ? `Hot Sale ₦${saleInfo!.value.toLocaleString()} OFF` : `Hot Sale ${calculatedDiscount}% OFF`}
+                      {isFixedDiscount ? `Hot Sale ${money(saleInfo!.value, (v) => `${currencySymbol}${v.toLocaleString()}`)} OFF` : `Hot Sale ${calculatedDiscount}% OFF`}
                     </div>
                     <Icon.PiLightningFill className="text-yellow-300" />
                   </Marquee>
@@ -1201,7 +1206,7 @@ const ProductCard: React.FC<ProductProps> = ({ data, type = 'grid', priority = f
                       ) : activeSize ? (
                         <span className="flex items-center justify-center gap-2">
                           <Icon.PiShoppingCart size={16} />
-                          Add To Cart - {currencySymbol}{formatPrice(displayPrice)}
+                          {t('card.addToCartUpper')} - {money(displayPrice, (v) => `${currencySymbol}${formatPrice(v)}`)}
                         </span>
                       ) : (
                         'Select a Size'
@@ -1350,6 +1355,7 @@ const ProductCard: React.FC<ProductProps> = ({ data, type = 'grid', priority = f
                       sizeId: advertised.sizeId,
                       isFrom: false,
                       currencySymbol,
+                      currency: rawCurrency,
                     }}
                     className={`text-sm md:text-lg font-bold transition-transform duration-300 group-hover:scale-105 ${((advertised.isFrom ? advertised.originalPrice : displayOriginalPrice) ?? 0) > (advertised.isFrom ? advertised.price ?? 0 : displayPrice) ? 'text-red-600' : 'text-gray-900'}`}
                     originalClassName="text-[10px] md:text-xs text-gray-400 line-through decoration-gray-400 decoration-2"
@@ -1451,7 +1457,7 @@ const ProductCard: React.FC<ProductProps> = ({ data, type = 'grid', priority = f
                   }`}>
                     {isFlashSale && <Icon.PiLightningFill size={7} className="inline" />}
                     {isFixedDiscount
-                      ? `₦${saleInfo!.value}`
+                      ? money(saleInfo!.value, (v) => `${currencySymbol}${v}`)
                       : `-${saleInfo!.value}%`}
                   </div>
                 )}
@@ -1497,7 +1503,7 @@ const ProductCard: React.FC<ProductProps> = ({ data, type = 'grid', priority = f
                 {isOutOfStock && (
                   <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/60 backdrop-blur-[1px] rounded-xl sm:rounded-2xl">
                     <span className="px-2 py-1 bg-gray-900/85 text-white text-[10px] font-bold rounded-full shadow-lg">
-                      Out of Stock
+                      {t('card.outOfStock')}
                     </span>
                   </div>
                 )}
@@ -1537,6 +1543,7 @@ const ProductCard: React.FC<ProductProps> = ({ data, type = 'grid', priority = f
                     sizeId: advertised.sizeId,
                     isFrom: false,
                     currencySymbol,
+                    currency: rawCurrency,
                   }}
                   className={`text-sm sm:text-base font-bold ${((advertised.isFrom ? advertised.originalPrice : displayOriginalPrice) ?? 0) > (advertised.isFrom ? advertised.price ?? 0 : displayPrice) ? 'text-red-600' : 'text-gray-900'}`}
                   originalClassName="text-xs text-gray-400 line-through"
@@ -1569,7 +1576,7 @@ const ProductCard: React.FC<ProductProps> = ({ data, type = 'grid', priority = f
                 >
                   <Icon.PiEye size={14} />
                   <span className="sm:hidden">View</span>
-                  <span className="hidden sm:inline">Quick View</span>
+                  <span className="hidden sm:inline">{t('card.quickView')}</span>
                 </button>
                 <button
                   onClick={handleMobileAddToCart}

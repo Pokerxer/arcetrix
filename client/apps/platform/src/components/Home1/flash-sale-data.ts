@@ -1,5 +1,6 @@
 import type { ShoppingCoordinates } from '@/lib/shoppingRequest';
 import type { SaleProduct } from './flash-sale-types';
+import { clientMarketHeaders } from '../../lib/market/client.ts';
 
 // Share concurrent requests only. Completed prices/stock are never cached here.
 const pending = new Map<string, Promise<SaleProduct[]>>();
@@ -15,7 +16,7 @@ export function fetchFlashSaleProducts(apiUrl: string, location: ShoppingCoordin
     const fetchPage = async (page: number) => {
       const pageParams = new URLSearchParams(params);
       if (page > 1) pageParams.set('page', String(page));
-      const response = await fetch(`${apiUrl}/api/products?${pageParams}`, { cache: 'no-store', headers: location ? { 'x-shopping-location': JSON.stringify({ lat: location.lat, lon: location.lon }) } : {} });
+      const response = await fetch(`${apiUrl}/api/products?${pageParams}`, { cache: 'no-store', headers: clientMarketHeaders(location ? { 'x-shopping-location': JSON.stringify({ lat: location.lat, lon: location.lon }) } : {}) });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
       const raw: SaleProduct[] = data?.data?.products ?? data?.products ?? (Array.isArray(data) ? data : []);

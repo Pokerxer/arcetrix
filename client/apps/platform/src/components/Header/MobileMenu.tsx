@@ -11,6 +11,8 @@ import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
 import { TenantData } from "@/context/TenantContext";
 import { isPrimaryNavLink, type NavLink } from "./HeaderNav";
+import { useMarket } from "@/context/MarketContext";
+import { MarketSwitcherPanel } from "./MarketSwitcherPanel";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -83,6 +85,7 @@ export const MobileMenu: React.FC<MobileMenuProps> = ({
   const { cartCount }     = useCart();
   const { wishlistState } = useWishlist();
   const wishlistCount = wishlistState.wishlistArray.length;
+  const { enabled: marketMenu } = useMarket();
 
   const mainLinks = [{ name: "Home", href: "/" }, ...(isMainSite ? navLinks.filter(isPrimaryNavLink) : navLinks)];
   const browseLinks = isMainSite ? navLinks.filter(link => !isPrimaryNavLink(link)) : [];
@@ -371,6 +374,13 @@ export const MobileMenu: React.FC<MobileMenuProps> = ({
                     <span className="font-medium text-sm">Sign Out</span>
                   </button>
                 </>
+              )}
+
+              {/* Country, language & currency — only with the international flag on */}
+              {marketMenu && (
+                <div className="mt-4 rounded-2xl border border-gray-100 p-4">
+                  <MarketSwitcherPanel inline onClose={onClose} />
+                </div>
               )}
 
               <div className="h-4" />

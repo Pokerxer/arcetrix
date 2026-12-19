@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from '@/components/UI/OptimizedImage';
 import * as Icon from 'react-icons/pi';
 import { API_URL } from '@/lib/api';
+import { clientMarketHeaders } from '@/lib/market/client';
 import type { AdvertisedOffer } from 'commerce-core';
 import AdvertisedPrice from '@/components/beverage/AdvertisedPrice';
 import RatingStars from '@/components/Stores/RatingStars';
@@ -220,7 +221,7 @@ export default function VendorStorePage({ params }: { params: Promise<{ slug: st
   useEffect(() => {
     if (!slug) return;
     setLoading(true);
-    fetch(`${API_URL}/api/stores/${slug}`)
+    fetch(`${API_URL}/api/stores/${slug}`, { headers: clientMarketHeaders() })
       .then(r => r.json())
       .then(d => {
         if (!d.success) throw new Error(d.message || 'Store not found');

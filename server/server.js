@@ -227,6 +227,7 @@ app.use('/api/orders',             orderRoutes);
 app.use('/api/whatsapp-orders',    require('./routes/whatsappOrder.routes'));
 app.use('/api/cart',               cartRoutes);
 app.use('/api/products',           productRoutes);
+app.use('/api/fashion',            require('./routes/fashion.routes'));
 app.use('/api/merchandising/pairings', merchandisingPairingRoutes);
 app.use('/api/ads/campaigns',       adCampaignRoutes);
 // Public click/impression endpoints for sponsored placements (Task 9):
@@ -295,6 +296,7 @@ app.use('/api/merchant-payout-policies', require('./routes/merchantPayoutPolicy.
 app.use('/api', require('./routes/customer-order-operations.routes'));
 app.use('/api/tenants',            require('./routes/tenant.routes'));
 app.use('/api/stores',             require('./routes/store.routes'));
+app.use('/api/storefront-markets', require('./routes/storefrontMarkets.routes'));
 app.use('/api/erm',                require('./routes/erm.routes'));
 app.use('/api/employees',          require('./routes/employee.routes'));
 const orgRouters = require('./routes/orgStructure.routes');

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
+import { withServerMarket } from '@/lib/market/server';
 import { newArrivalsMetadata } from '@/lib/newArrivalsMetadata';
 
 export const metadata = newArrivalsMetadata;
@@ -17,9 +18,9 @@ async function recentProducts(): Promise<Arrival[] | null> {
   const api = process.env.NEXT_PUBLIC_API_URL;
   if (!api) return null;
   try {
-    const response = await fetch(`${api}/api/products/new-arrivals?limit=24&days=30`, {
+    const response = await fetch(`${api}/api/products/new-arrivals?limit=24&days=30`, await withServerMarket({
       next: { revalidate: 300 },
-    });
+    }));
     if (!response.ok) return null;
     const payload = await response.json();
     if (!payload.success || !Array.isArray(payload.data?.products)) return null;

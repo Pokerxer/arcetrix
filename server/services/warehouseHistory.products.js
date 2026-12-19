@@ -28,6 +28,8 @@ async function getWarehouseHistoryProducts(tenant, warehouse, deps = {}) {
     .map((row) => ({
       id: String(row._id),
       label: `${activeTenantLabel(row) || row.product?.name || 'Product'}${row.sku ? ` · ${row.sku}` : ''}`,
+      // Searchable fallback when the tenant label replaced the catalogue name.
+      ...(activeTenantLabel(row) && row.product?.name ? { platformName: row.product.name } : {}),
     }))
     .sort((a, b) => a.label.localeCompare(b.label));
 }

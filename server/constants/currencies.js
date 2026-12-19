@@ -12,6 +12,7 @@ const CURRENCIES = [
   { code: 'USD', symbol: '$' },
   { code: 'EUR', symbol: '€' },
   { code: 'GBP', symbol: '£' },
+  { code: 'CHF', symbol: 'CHF' },
   { code: 'GHS', symbol: 'GH₵' },
   { code: 'KES', symbol: 'KSh' },
   { code: 'ZAR', symbol: 'R' },

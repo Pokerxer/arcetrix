@@ -60,6 +60,10 @@ function buildSummaries(e, now) {
           ownStock.length && ownStock.every((r) => Number.isFinite(r.available))
             ? ownStock.reduce((n, r) => n + r.available, 0)
             : null,
+        onHand:
+          ownStock.length && ownStock.every((r) => Number.isFinite(r.onHand))
+            ? ownStock.reduce((n, r) => n + r.onHand, 0)
+            : null,
         units30,
         units7: units30 === null ? null : since(7),
         previousUnits7: units30 === null ? null : since(14) - since(7),

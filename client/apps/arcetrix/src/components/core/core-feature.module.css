@@ -6,12 +6,31 @@
 .features { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
 .featureCard { display: flex; flex-direction: column; border: 1px solid var(--core-line); border-radius: var(--core-radius); padding: clamp(1rem, 2.3vw, 1.4rem); background: white; transition: border-color var(--dur) var(--ease); }
 .featureCard:hover { border-color: var(--core-red); }
-.featureCard > svg { color: var(--core-red); }
+.preview {
+  display: block;
+  padding: 12px 12px 0;
+  overflow: hidden;
+  border-radius: 9px;
+  background: linear-gradient(155deg,#f7f5f4,#ebe8e8);
+}
+.preview img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--line);
+  border-radius: 6px 6px 0 0;
+  box-shadow: 0 6px 20px #281d1d19;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .preview img { transition: transform .25s var(--ease); }
+  .featureCard:is(:hover,:focus-within) img { transform: translateY(-3px); }
+}
+.featureCard h3 svg:last-child { margin-left: auto; }
 .featureCard h3 { margin: .35rem 0 0; font-size: 1.12rem; font-weight: 700; }
-.featureCard h3 a { display: flex; align-items: center; justify-content: space-between; gap: .4rem; min-height: 44px; color: var(--core-ink); }
+.featureCard h3 a { display: flex; align-items: center; gap: .48rem; min-height: 44px; color: var(--core-ink); }
 .featureCard h3 a:hover { color: var(--core-red); }
 .featureCard h3 svg { flex-shrink: 0; color: var(--core-red); transition: transform var(--dur) var(--ease); }
-.featureCard h3 a:hover svg { transform: translate(2px, -2px); }
+.featureCard h3 a:hover svg:last-child { transform: translate(2px, -2px); }
 .cardCount { margin: 0 0 .55rem; font: 600 11px/1.4 ui-monospace, "Courier New", monospace; text-transform: uppercase; letter-spacing: .1em; color: var(--core-muted); }
 .featureCard > p { margin: 0 0 .8rem; color: var(--core-muted); font-size: .9rem; line-height: 1.5; }
 .featureCard ul { margin: 0; padding: 0; list-style: none; }
@@ -60,7 +79,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .featureCard, .featureCard h3 svg, .otherGroups a { transition: none; }
-  .featureCard h3 a:hover svg { transform: none; }
+  .featureCard h3 a:hover svg:last-child { transform: none; }
 }
 
 /* Connected across Core — related modules from other groups (tasks/odoo-insights.md) */

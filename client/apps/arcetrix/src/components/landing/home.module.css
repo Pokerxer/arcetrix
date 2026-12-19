@@ -16,7 +16,7 @@
   gap: 12px;
   padding: clamp(19px, 2.35vw, 39px);
   color: #3d2529;
-  background: #fff6f5;
+  background: #faf9f8;
   border: 1px solid #efddde;
   border-radius: 10px;
 }
@@ -28,7 +28,9 @@
   --accent-text: #f87171;
 }
 
-.offerCard > svg { color: var(--accent-text); margin-bottom: 8px; }
+.offerCard > img { width: clamp(112px, 11vw, 170px); height: auto; align-self: center; }
+.offerCard[data-offering="core"] > img { filter: drop-shadow(0 0 24px #ffffff24); }
+@media (max-width: 370px) { .chatPrefix { display: none; } }
 .offerCard h3 {
   font-size: clamp(1.5rem, 2.6vw, 2.8rem);
   line-height: 1.07;
@@ -53,87 +55,6 @@
 
 .cardAction { margin-top: auto; padding-top: 7px; }
 
-/* Proof — real masked Core screenshots in a bento (featured + aside, then three) */
-.proofGrid {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: clamp(12px, 1.5vw, 25px);
-}
-
-.proofCard {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-  margin: 0;
-  padding: clamp(13px, 1.5vw, 21px);
-  background: #fff6f5;
-  border: 1px solid #efddde;
-  border-radius: 10px;
-}
-
-.proofFeatured { grid-column: span 4; }
-.proofCard:not(.proofFeatured) { grid-column: span 2; }
-
-.proofBar {
-  display: flex;
-  align-items: center;
-  gap: .35rem;
-  min-height: 2rem;
-  padding: .25rem .85rem;
-  color: var(--muted);
-  font-size: .75rem;
-  font-weight: 700;
-  background: #fff;
-  border: 1px solid #efddde;
-  border-bottom-width: 0;
-  border-radius: 6px 6px 0 0;
-}
-.proofBar span { width: .37rem; height: .37rem; border-radius: 50%; background: #d4a5a5; }
-.proofBar span:last-of-type { margin-right: .4rem; }
-
-.proofCard img {
-  display: block;
-  width: 100%;
-  height: auto;
-  background: #fff;
-  border: 1px solid #efddde;
-  border-radius: 0 0 6px 6px;
-}
-
-.proofBody { display: flex; flex-direction: column; gap: 6px; padding: 4px 4px 0; }
-.proofBody > p:last-of-type { line-height: 1.55; margin: 0; }
-.proofBody .textLink { margin-top: 4px; }
-
-.proofAside {
-  grid-column: span 2;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: clamp(16px, 2vw, 28px);
-  border: 1px dashed #dfc4c5;
-  border-radius: 10px;
-}
-
-.proofAside h3 {
-  font-size: clamp(1.2rem, 1.7vw, 1.55rem);
-  line-height: 1.15;
-  letter-spacing: -.035em;
-  font-weight: 600;
-  color: #392023;
-}
-
-.proofAside p { line-height: 1.6; }
-
-.proofLinks {
-  margin-top: auto;
-  padding-top: 10px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-}
-
 /* How it works — three channels feeding one Core queue */
 .flowDiagram { margin-top: clamp(25px, 3.1vw, 46px); }
 
@@ -153,6 +74,7 @@
   border-radius: 10px;
 }
 
+.flowChannels img { margin-bottom: 8px; }
 .flowChannels h3 {
   font-size: 1.08rem;
   font-weight: 650;
@@ -217,7 +139,7 @@
 }
 
 .solutionCard:hover { border-color: var(--accent); color: var(--accent-text); }
-.solutionCard .arrow { margin-left: auto; color: var(--accent-text); }
+.solutionCard :global(.arrow) { margin-left: auto; color: var(--accent-text); }
 
 .solutionIcon {
   flex: none;
@@ -237,15 +159,13 @@
 @media (max-width: 900px) {
   .offerGrid { grid-template-columns: 1fr; }
   .offerSummary { min-height: 0; }
-  .proofGrid { grid-template-columns: 1fr; }
-  .proofFeatured,
-  .proofCard:not(.proofFeatured),
-  .proofAside { grid-column: auto; }
-  .flowJoin { display: none; }
+  .flowJoin { height: 28px; }
 }
 
 @media (max-width: 570px) {
-  .flowChannels { grid-template-columns: 1fr; }
+  .flowChannels { grid-template-columns: 1fr; margin-bottom: 12px; }
+  .flowChannels img { float: right; width: 80px; margin-left: 6px; }
+  .flowJoin { display: none; }
   .solutionGrid { grid-template-columns: 1fr; }
 }
 
@@ -284,21 +204,34 @@
 @media (max-width: 1000px) { .moduleGroups { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 570px) { .moduleGroups { grid-template-columns: 1fr; } }
 
-/* Hero price anchor (tasks/odoo-insights.md, pattern 1) — sits on the red band */
-.heroNote { margin-top: 14px; font-size: .9375rem !important; color: var(--muted); }
-.heroNote strong { color: var(--fg); font-weight: 700; }
 
-/* Hand-drawn marker under the hero's key phrase (tasks/odoo-insights.md). Pale pink on
-   the red band; decorative only, so it sits behind the text. */
-.marker { position: relative; isolation: isolate; white-space: nowrap; }
-.marker::after {
-  content: ""; position: absolute; z-index: -1;
-  left: -.06em; right: -.08em; bottom: .1em; height: .26em;
-  background: rgb(252 165 165 / .55);
-  border-radius: .5em .2em .6em .25em;
-  transform: rotate(-1.2deg);
+.heroNote { margin-top: 18px; font-size: .875rem; line-height: 1.7; color: var(--muted); }
+.heroNote strong { color: var(--fg); }
+.marker {
+  font-family: var(--font-display), cursive;
+  font-size: 1.13em;
+  color: var(--accent);
+  font-weight: 700;
+  letter-spacing: -.025em;
+  white-space: nowrap;
 }
-
+.questions { border-block-start: 1px solid var(--line); }
+.questions details { border-block-end: 1px solid var(--line); }
+.questions summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1.2rem 0;
+  gap: 1rem;
+  font-size: clamp(1.02rem,1.5vw,1.35rem);
+  color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+.questions summary::-webkit-details-marker { display: none; }
+.questions summary::after { content: "+"; color: var(--accent); font-size: 1.5rem; font-weight: 400; }
+.questions details[open] summary::after { content: "−"; }
+.questions details p { max-width: 68ch; line-height: 1.65; padding-bottom: 1.5rem; }
 /* Homepage "Sound familiar?" pains and "Before you book" answers (tasks/homepage-leads.md) */
 .painGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(12px, 1.5vw, 22px); margin: 0; }
 .painGrid > div { padding: clamp(18px, 1.8vw, 26px); border: 1px solid var(--line); border-radius: 10px; background: #fff; }
@@ -307,4 +240,5 @@
 @media (max-width: 1000px) { .painGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .painGrid { grid-template-columns: 1fr; } }
 .moduleMore > span { flex-basis: 100%; color: var(--muted); }
+.heroNote a:first-child { color: var(--ink); }
 .heroNote a { color: var(--accent-text); text-decoration: underline; text-underline-offset: .2em; }

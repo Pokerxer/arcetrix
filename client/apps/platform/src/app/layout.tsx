@@ -12,6 +12,9 @@ import FeatureFlagInit from "@/components/Analytics/FeatureFlagInit";
 import TrackingScripts from "@/components/Analytics/TrackingScripts";
 import { ADSENSE_CLIENT_ID } from "@/components/Analytics/GoogleAdSense";
 import { TenantProvider } from "@/context/TenantContext";
+import { MarketProvider } from "@/context/MarketContext";
+import { getStorefrontPreference } from "@/lib/market/server";
+import { localeTag } from "@/lib/market/market";
 import { resolveTenant } from "@/lib/tenant";
 import { jsonLdHtml } from "@/lib/jsonld";
 import { configureCommerceCore } from "commerce-core";
@@ -209,11 +212,14 @@ export default async function RootLayout({
 }) {
   // Resolve tenant from subdomain (server-side)
   const { tenant } = await resolveTenant();
+  // International flag off: returns the Nigerian preference without reading cookies.
+  const market = await getStorefrontPreference();
 
   return (
+    <MarketProvider value={market}>
     <GlobalProvider marketplace={!tenant}>
       <TenantProvider initialTenant={tenant}>
-        <html lang="en-NG">
+        <html lang={market.enabled ? localeTag(market.lang, market.market) : "en-NG"}>
           {/* Site-wide entity graph. Google reads JSON-LD from <body> too, but
               plenty of third-party SEO crawlers and AI summarisers only parse
               <head> — and reported "no structured data" on this site for exactly
@@ -274,5 +280,6 @@ export default async function RootLayout({
         </html>
       </TenantProvider>
     </GlobalProvider>
+    </MarketProvider>
   );
 }

@@ -4,6 +4,7 @@ const SubProduct = require('../models/SubProduct');
 const Warehouse = require('../models/Warehouse');
 const WarehouseStock = require('../models/WarehouseStock');
 const { escapeRegex } = require('../utils/escapeRegex');
+const { tenantLabelSearchClause, withTenantProductName } = require('../utils/tenantLabel');
 const { ForbiddenError, NotFoundError, ValidationError } = require('../utils/errors');
 const { loadWarehouseAccess } = require('./warehouseAccess');
 
@@ -61,14 +62,17 @@ async function getListingDetails(user, tenant, query) {
   if (typeof query.search === 'string' && query.search.trim()) {
     const search = new RegExp(escapeRegex(query.search.trim().slice(0, 100)), 'i');
     const products = await Product.find({ name: search }).select('_id').lean();
-    filter.$or = [{ sku: search }, { product: { $in: products.map(product => product._id) } }];
+    // The tenant's own listing name is searchable too (2026-12-19).
+    filter.$or = [{ sku: search }, { product: { $in: products.map(product => product._id) } }, tenantLabelSearchClause(search)];
   }
-  const [listings, count, access] = await Promise.all([
-    SubProduct.find(filter).select(`sku product ${details}`).populate('product', 'name').sort({ sku: 1, _id: 1 })
+  const [rawListings, count, access] = await Promise.all([
+    SubProduct.find(filter).select(`sku product tenantLabel tenantLabelProduct ${details}`).populate('product', 'name').sort({ sku: 1, _id: 1 })
       .skip((page - 1) * limit).limit(limit).lean(),
     SubProduct.countDocuments(filter),
     loadWarehouseAccess(user, ['stock:view']),
   ]);
+  // Shown under the tenant's own name; catalogue name kept as product.platformName.
+  const listings = rawListings.map(withTenantProductName);
   const warehouseIds = access['stock:view'];
   const canEdit = Boolean(mayAccessListingDetails(user, true));
   if (!warehouseIds.length) return { listings, page, count, canEdit, canExportStock: false };

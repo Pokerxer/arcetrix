@@ -18,6 +18,7 @@ import {
   stockStatus,
   STOCK_STATUS_LABEL,
   sizeRowLabel,
+  stockRowSearchText,
 } from './warehouse-analysis-helpers';
 import { HEX_PATTERN } from '../point-of-sale/components/pos-size-color';
 
@@ -129,13 +130,7 @@ export function StockDrillDrawer({
       list = list.filter((r) => stockStatus(r) === statusFilter);
 
     const q = search.trim().toLowerCase();
-    if (q)
-      list = list.filter(
-        (r) =>
-          (r.productName || '').toLowerCase().includes(q) ||
-          (r.sku || '').toLowerCase().includes(q) ||
-          (r.warehouseName || '').toLowerCase().includes(q)
-      );
+    if (q) list = list.filter((r) => stockRowSearchText(r).includes(q));
 
     list.sort((a, b) => {
       let cmp = 0;

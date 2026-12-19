@@ -14,6 +14,8 @@ export interface VendorSize {
   originalPrice: number;
   displayPrice: string;
   currencySymbol: string;
+  /** ISO currency of `price` from the server pricing (default 'NGN'). Display conversion uses it. */
+  currency?: string;
   discount?: { label?: string; percentage?: number; type?: string; value?: number; hasDiscount?: boolean } | null;
   volumeMl?: number;
   isDefault?: boolean;

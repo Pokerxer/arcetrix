@@ -22,6 +22,8 @@ const schema = new Schema({
   customer: { type: ObjectId, ref: 'POSCustomer' },
   customerSnapshot: { name: String, email: String, phone: String, customerId: ObjectId },
   currency: { type: String, default: 'NGN' },
+  // Market terms copied once from the source sale (international market tenants only); never re-synced.
+  marketTerms: { type: Object, default: undefined },
   date: { type: Date, required: true }, dueDate: Date,
   items: [{ _id: false, lineType: String, product: ObjectId, subproduct: ObjectId,
     size: ObjectId, sku: String, name: String, description: String, quantity: Number,

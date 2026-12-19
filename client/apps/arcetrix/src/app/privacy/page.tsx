@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import PolicyPage from "@/components/policy/PolicyPage";
 import { mailto } from "@/components/site-chrome";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Privacy notice | Arcetrix",
-  description: "How the Arcetrix website handles enquiries, website deposits, browser storage and privacy requests.",
-  alternates: { canonical: "/privacy/" },
-};
+  description: "How the Arcetrix website handles enquiries, website deposits, browser storage and privacy requests, and how to ask for access, correction or deletion.",
+  path: "/privacy/",
+});
 
 export default function PrivacyPage() {
   return <PolicyPage title="Privacy notice" intro="This notice covers enquiries and website deposits made through the Arcetrix company website." sections={[

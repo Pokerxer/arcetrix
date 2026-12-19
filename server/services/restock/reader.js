@@ -4,6 +4,7 @@ const { getStockSnapshots } = require("../tenantProductInsights.stock");
 const { activeWindowFilter } = require("../../utils/pricelistWindow");
 const { dayStart, DAY, id } = require("./series");
 const { ValidationError, AppError } = require("../../utils/errors");
+const { withTenantProductName } = require("../../utils/tenantLabel");
 async function bounded(query, limit = 20000) {
   // Populate once for the bounded batch, rather than once per cursor document.
   const rows = await query
@@ -33,17 +34,21 @@ async function readEvidence(
     Warehouse = require("../../models/Warehouse");
   require("../../models/Product");
   require("../../models/Vendor");
-  const products = await bounded(
-    SubProduct.find({
-      tenant: tenantId,
-      status: { $nin: ["archived", "discontinued", "deleted"] },
-    })
-      .select(
-        "product name sku imagesOverride lowStockThreshold reorderPoint reorderQuantity availableStock",
-      )
-      .populate("product", "name images"),
-    5000,
-  );
+  // Planning/notifications name each listing by the tenant's own label
+  // (product.name = label, catalogue name on product.platformName; 2026-12-19).
+  const products = (
+    await bounded(
+      SubProduct.find({
+        tenant: tenantId,
+        status: { $nin: ["archived", "discontinued", "deleted"] },
+      })
+        .select(
+          "product name sku imagesOverride lowStockThreshold reorderPoint reorderQuantity availableStock tenantLabel tenantLabelProduct",
+        )
+        .populate("product", "name images"),
+      5000,
+    )
+  ).map(withTenantProductName);
   const warehouses = await bounded(
     Warehouse.find({ tenant: tenantId, isActive: true }).select("name"),
     1000,

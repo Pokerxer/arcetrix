@@ -6,6 +6,7 @@ import {
   needsAttention,
   hasTransferFollowUp,
   statusOf,
+  statusLabels,
 } from './warehouse-rules';
 export default function WarehouseSummary({
   plan,
@@ -36,9 +37,9 @@ export default function WarehouseSummary({
       color: 'text-[#b20202]',
     },
     {
-      label: 'Out of stock',
+      label: statusLabels.out,
       value: count('out'),
-      detail: 'Zero or negative available stock',
+      detail: 'Nothing on hand at this location',
       color: 'text-red-700',
     },
     {

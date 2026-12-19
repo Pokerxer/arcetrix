@@ -33,9 +33,12 @@ async function syncSource({ tenantId, source, sourceId, forceDraft = false, sess
   let issue = balances.issue;
   if (existing && existing.state !== 'draft' && existing.snapshotHash !== details.snapshotHash)
     issue = ['Source details changed after invoice posting', issue].filter(Boolean).join('; ');
-  const canPost = eligible(source, doc) && details.total > 0 && details.currency === 'NGN' && !issue;
+  // NGN for legacy tenants; an international market tenant posts in exactly its market currency.
+  const ledgerOk = details.currency === 'NGN' ? true
+    : await require('../markets/tenantMarket').isLedgerCurrency(tenantId, details.currency, { session });
+  const canPost = eligible(source, doc) && details.total > 0 && ledgerOk && !issue;
   if (!eligible(source, doc)) issue ||= 'Source is not fully fulfilled, paid, or issued';
-  if (details.currency !== 'NGN') issue ||= 'Currency conversion needs review';
+  if (!ledgerOk) issue ||= 'Currency conversion needs review';
   if (!existing) {
     const year = new Date(details.date).getUTCFullYear();
     const next = () => Counter.findOneAndUpdate({ tenant: tenantId, year }, { $inc: { seq: 1 } }, { upsert: true, new: true, session });
@@ -44,7 +47,8 @@ async function syncSource({ tenantId, source, sourceId, forceDraft = false, sess
     catch (err) { if (err.code !== 11000 || session) throw err; counter = await next(); }
     try {
       existing = await Invoice.findOneAndUpdate(filter, { $setOnInsert: { ...filter, ...details,
-        number: `INV-${year}-${String(counter.seq).padStart(6, '0')}`, state: 'draft' } }, { upsert: true, new: true, runValidators: true, session }).lean();
+        number: `INV-${year}-${String(counter.seq).padStart(6, '0')}`, state: 'draft',
+        ...(doc.marketTerms ? { marketTerms: doc.marketTerms } : {}) } }, { upsert: true, new: true, runValidators: true, session }).lean();
     } catch (err) {
       if (err.code !== 11000 || session) throw err;
       existing = await Invoice.findOne(filter).lean();

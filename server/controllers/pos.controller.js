@@ -2415,10 +2415,15 @@ exports.createPOSOrder = asyncHandler(async (req, res) => {
     ? accountSplit.tenders
     : (paymentMethod === 'split' ? splitPayments : undefined);
 
+  // International market tenants stamp their market currency + frozen terms; legacy tenants
+  // get null here (no DB read while the flag is off) and keep the NGN model default.
+  const marketCtx = await require('../services/markets/tenantMarket').tenantMarketContext(tenantId);
+
   let order;
   try {
     const createReceipt=reservationPOS ? data=>reservationPOS.createReceipt(data) : data=>Order.create(data);
     order = await createReceipt({
+    ...(marketCtx ? { currency: marketCtx.currency, marketTerms: marketCtx.terms } : {}),
     orderNumber,                          // required unique string
     tenant:        tenantId,
     source:        'pos',

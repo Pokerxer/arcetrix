@@ -224,6 +224,27 @@ const tenantSchema = new Schema(
       default: "Nigeria",
     },
 
+    // Trading market this tenant operates in (server/config/markets/<id>.v<version>.js).
+    // Business country above, billing country, fulfilment location and delivery
+    // destination stay separate. No default: unset = legacy Nigeria path.
+    // Written only by scripts/backfill-nigeria-market.js or a reviewed admin action.
+    marketAssignment: {
+      marketId:   { type: String },
+      version:    { type: Number },
+      source:     { type: String },
+      assignedAt: { type: Date },
+    },
+    // IANA time zone for an international market tenant (e.g. Europe/London). No default:
+    // unset = legacy Africa/Lagos behaviour everywhere (shift/report code still assumes Lagos).
+    timezone: {
+      type: String,
+      trim: true,
+      validate: {
+        validator: (v) => { if (!v) return true; try { new Intl.DateTimeFormat('en', { timeZone: v }); return true; } catch { return false; } },
+        message: 'Invalid IANA time zone',
+      },
+    },
+
     // ────────────────────────────────────────────────
     // Physical / Pickup Address
     // ────────────────────────────────────────────────
@@ -391,6 +412,9 @@ const tenantSchema = new Schema(
     bankAccountName: { type: String, trim: true },
     nafdacNumber: { type: String, trim: true, uppercase: true },
     nafdacRequired: { type: Boolean, default: false },
+    // International market tenants: company register number + VAT number (no CAC/TIN/BVN).
+    companyNumber: { type: String, trim: true, uppercase: true },
+    vatNumber: { type: String, trim: true, uppercase: true },
     applicationDescription: { type: String, trim: true },
     cacDocUrl: { type: String, trim: true }, // Cloudinary URL for uploaded CAC cert
 
@@ -896,13 +920,18 @@ async function geocodeAddress(tenant) {
   const apiKey = process.env.GOOGLE_PLACES_API_KEY || '';
   if (!apiKey) return;
 
-  const parts = [a.street, a.lga, a.city, a.state, a.country || 'Nigeria'].filter(Boolean);
+  // International market tenants geocode inside their own country; everyone else unchanged.
+  const intlCountry = tenant.marketAssignment?.marketId && tenant.marketAssignment.marketId !== 'NG'
+    ? tenant.marketAssignment.marketId.slice(0, 2) : null;
+  const parts = intlCountry
+    ? [a.street, a.city, a.zipCode, a.country].filter(Boolean)
+    : [a.street, a.lga, a.city, a.state, a.country || 'Nigeria'].filter(Boolean);
   const query  = parts.join(', ');
 
   try {
     const params = new URLSearchParams({
       address:    query,
-      components: 'country:NG',
+      components: `country:${intlCountry || 'NG'}`,
       key:        apiKey,
     });
     const res  = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?${params}`);

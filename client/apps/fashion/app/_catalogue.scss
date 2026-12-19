@@ -1,0 +1,94 @@
+.heading {
+  gap: 12px;
+}
+.listing > .heading,
+.stores {
+  margin: 0 0 32px;
+}
+.cards,
+.stores {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 40px 20px;
+}
+article > a {
+  display: block;
+  width: fit-content;
+}
+article p {
+  color: var(--ink);
+  margin: 4px 0;
+}
+.photo,
+.gallery,
+.thumbs button,
+.stores a > div {
+  background: var(--paper);
+  position: relative;
+  overflow: hidden;
+}
+.photo {
+  aspect-ratio: 3/4;
+  margin-bottom: 15px;
+}
+.gallery img,
+.thumbs img,
+.stores img,
+.line img {
+  height: 100%;
+  width: 100%;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+}
+.photo button {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+.photo button:last-child {
+  top: auto;
+  bottom: 10px;
+  background: white;
+}
+.stores {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 32px;
+}
+.stores a > div {
+  display: flex;
+  height: 18vw;
+  gap: 4%;
+  padding: 4%;
+  align-items: center;
+  margin-bottom: 20px;
+}
+.stores img {
+  width: 30%;
+}
+.sizes,
+.colours,
+.tabs {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0;
+}
+input:not([type='checkbox']),
+select {
+  height: 46px;
+  padding: 0 12px;
+  background: white;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  font: inherit;
+  color: inherit;
+  min-width: 0;
+  max-width: 100%;
+}
+input[type='checkbox'] {
+  accent-color: var(--ink);
+  width: 18px;
+  height: 18px;
+}

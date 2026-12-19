@@ -1,0 +1,123 @@
+header:has(+ main .storefront) {
+  position: sticky;
+  top: 0;
+  &::after {
+    content: '';
+    height: 2px;
+    background: var(--wine);
+    position: absolute;
+    inset: auto 0 -1px;
+    pointer-events: none;
+    transform: scaleX(var(--progress, 0));
+    transform-origin: left;
+  }
+}
+nav .roomLink {
+  color: var(--wine);
+  white-space: nowrap;
+  font-weight: 500;
+  &[aria-current='page'] {
+    border-color: currentColor;
+  }
+}
+@media (min-width: 981px) and (max-width: 1180px) {
+  nav {
+    gap: 1.35vw;
+    font-size: 13px;
+  }
+}
+.storefront {
+  .arrivals {
+    scroll-margin-top: var(--header);
+    background: white;
+  }
+  .categories {
+    border-top: 1px solid var(--line);
+    align-items: center;
+    span {
+      font-size: 11px;
+      color: var(--muted);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+  }
+  .categories a {
+    padding: 7px 0;
+    border-bottom: 1px solid transparent;
+    &:hover {
+      border-color: currentColor;
+    }
+  }
+  .stores {
+    margin-bottom: 0;
+    a img {
+      transition: transform 0.4s;
+    }
+    a:hover img {
+      transform: translateY(-4px);
+    }
+  }
+}
+.shopCampaign {
+  background: #401524;
+}
+.featuredPiece {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  .campaignText {
+    padding: 5vw 6vw 115px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    flex-direction: column;
+    animation: copyEnter 0.5s ease-out;
+  }
+  h1 {
+    font-size: clamp(40px, 5vw, 90px);
+    margin: 24px 0;
+    overflow-wrap: anywhere;
+  }
+  .campaignLinks {
+    margin-top: 32px;
+  }
+  > a {
+    background: var(--paper);
+    overflow: hidden;
+  }
+  img {
+    display: block;
+    width: 100%;
+    height: clamp(400px, 45vw, 760px);
+    padding: 4vw;
+    mix-blend-mode: multiply;
+    transform: translateY(calc(14% * var(--drift)));
+    animation: campaignOpen 0.55s ease-out;
+  }
+}
+@media (max-width: 740px) {
+  .featuredPiece {
+    display: flex;
+    flex-direction: column-reverse;
+    .campaignText {
+      padding: 24px var(--pad) 0;
+    }
+    h1 {
+      margin: 12px 0;
+    }
+    .campaignLinks {
+      margin-top: 16px;
+    }
+    img {
+      height: 75vw;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .storefront .campaignScene,
+  .storefront .featuredPiece img {
+    transform: none;
+  }
+  header:has(+ main .storefront)::after {
+    display: none;
+  }
+}

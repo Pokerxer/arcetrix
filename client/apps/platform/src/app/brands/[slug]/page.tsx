@@ -15,6 +15,7 @@ import DescriptionAudio from '@/components/UI/DescriptionAudio';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || '';
 import { publicSiteOrigin } from '@/lib/publicSiteOrigin';
+import { withServerMarket } from '@/lib/market/server';
 
 const BASE_URL = publicSiteOrigin();
 const SITE_NAME = 'DrinksHarbour';
@@ -45,7 +46,7 @@ async function fetchBrandProducts(brandName: string) {
   try {
     const res = await fetch(
       `${API_URL}/api/products/search?brand=${encodeURIComponent(brandName)}&limit=8`,
-      { cache: 'no-store' }
+      await withServerMarket({ cache: 'no-store' })
     );
     if (!res.ok) return [];
     const data = await res.json();

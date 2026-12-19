@@ -5,7 +5,7 @@ export default function StockProductFilter({
   filters,
   change,
 }: {
-  products: { _id: string; name: string }[];
+  products: { _id: string; name: string; platformName?: string }[];
   filters: string[];
   change: (filters: string[]) => void;
 }) {
@@ -32,7 +32,11 @@ export default function StockProductFilter({
           <ProductFilter
             key={reset}
             value={selected.map((key) => key.slice(8)).join(',')}
-            products={products.map((product) => ({ id: product._id, label: product.name }))}
+            products={products.map((product) => ({
+              id: product._id,
+              label: product.name,
+              platformName: product.platformName,
+            }))}
             change={replaceProducts}
           />
         </div>

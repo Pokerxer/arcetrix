@@ -3,35 +3,13 @@
 
 /* ---------- Hero (on the .band) ---------- */
 
-.hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, .95fr);
-  align-items: center;
-  gap: clamp(28px, 4.4vw, 78px);
-  padding-block: clamp(35px, 6vw, 112px);
-}
-
+.marketHero > div h1 { font-size: clamp(2.1rem,5.15vw,5.5rem); }
+.marketHero > div h1 span { font-size: .67em; line-height: 1.02; margin-top: .25em; }
 .kicker {
   color: var(--accent-text);
   font-size: .875rem;
   font-weight: 700;
   letter-spacing: .015em;
-}
-
-.hero h1 {
-  color: var(--fg);
-  font-weight: 550;
-  font-size: clamp(2.42rem, 6.1vw, 7.25rem);
-  line-height: .96;
-  letter-spacing: -.072em;
-  margin-block: 14px 22px;
-}
-
-.heroCopy {
-  max-width: 43ch;
-  color: var(--muted);
-  font-size: clamp(1rem, 1.55vw, 1.35rem);
-  line-height: 1.62;
 }
 
 .actions {
@@ -60,15 +38,6 @@
 
 .vendorAction:hover { border-color: var(--fg); color: var(--fg); }
 
-.vendorTag {
-  display: inline-block;
-  color: var(--accent-text);
-  font-size: .6875rem;
-  font-weight: 700;
-  letter-spacing: .09em;
-  text-transform: uppercase;
-}
-
 .heroSupport {
   margin-top: 18px;
   font-size: .875rem;
@@ -89,15 +58,15 @@
 .marketImage {
   overflow: clip;
   isolation: isolate;
-  border-radius: 10px;
-  outline: 1px solid rgb(255 255 255 / .24);
-  box-shadow: 0 24px 55px -25px rgb(30 0 0 / .7);
+  border-radius: 20px;
+  border: 6px solid white;
+  box-shadow: 0 28px 50px -22px rgb(30 0 0 / .34);
 }
 
 .marketImage img {
   display: block;
   width: 100%;
-  aspect-ratio: 3 / 2;
+  aspect-ratio: 1.6;
   height: auto;
   object-fit: cover;
 }
@@ -123,6 +92,7 @@
 }
 
 .audienceHead > div > * + * { margin-top: 14px; }
+.audienceHead { row-gap: 24px; }
 
 .audienceHead h2 {
   font-size: clamp(2rem, 3.65vw, 4.75rem);
@@ -161,7 +131,7 @@
 
 /* Vendor half sits on the tinted panel so the two audiences read apart. */
 .vendor {
-  background: #fbf3f2;
+  background: #faf8f7;
   border-radius: 12px;
   padding-inline: clamp(18px, 4vw, 66px);
 }
@@ -257,20 +227,21 @@
 
 /* ---------- Shopper cards ---------- */
 
-.roles {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(12px, 1.5vw, 25px);
-}
-
+.roles { display: grid; gap: 0; }
 .role {
-  padding: 22px 0;
-  border-top: 2px solid #dfc4c5;
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr);
+  gap: 4px 16px;
+  padding-block: 18px;
+  border-top: 1px solid var(--line);
 }
-
+.role > svg { color: var(--accent-text); margin-top: 2px; }
+.role > :not(svg) { grid-column: 2; }
+.audience .audienceHead { align-items: center; margin-bottom: 0; }
+.audience .audienceHead .marketImage { margin-top: 24px; }
 .role h3 {
   color: #392023;
-  font-size: clamp(1.22rem, 1.9vw, 1.65rem);
+  font-size: clamp(1.1rem, 1.45vw, 1.45rem);
   font-weight: 600;
   line-height: 1.12;
   letter-spacing: -.035em;
@@ -279,7 +250,7 @@
 
 .role p { line-height: 1.6; }
 
-.role p + .textLink { margin-top: 12px; }
+.role p + .textLink { justify-self: start; }
 
 .textLink {
   color: var(--accent-text);
@@ -420,17 +391,15 @@ details[open] .faqSummary::after { transform: rotate(45deg); }
 /* ---------- Responsive ---------- */
 
 @media (max-width: 780px) {
-  .hero,
   .audienceHead,
   .faqLayout { grid-template-columns: 1fr; }
 
-  .hero h1 { font-size: clamp(2.45rem, 10vw, 4.75rem); }
+  .marketHero > div h1 { font-size: clamp(2rem, 11vw, 4.5rem); }
   .split { grid-template-columns: 1fr; }
   .termsOptions { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 570px) {
-  .roles { grid-template-columns: 1fr; gap: 0; }
   .role { padding-block: 15px; }
   .role:last-child { padding-bottom: 0; }
   .split { grid-template-columns: 1fr; }

@@ -1,0 +1,253 @@
+@media (max-width: 980px) {
+  nav,
+  .desktop,
+  .tools .desktop {
+    display: none;
+  }
+  .mobile {
+    display: flex;
+  }
+  header {
+    gap: 22px;
+  }
+  .tools {
+    margin-left: auto;
+  }
+  .cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .model {
+    inset: 7% 32% 0;
+  }
+  .near {
+    width: 18%;
+  }
+  .near.left {
+    left: 23%;
+  }
+  .near.right {
+    left: 77%;
+  }
+  .far {
+    width: 11%;
+  }
+  .far.left {
+    left: 7%;
+  }
+  .far.right {
+    left: 93%;
+  }
+  .tray {
+    display: none;
+  }
+}
+@media (max-width: 740px) {
+  :root {
+    --pad: 5vw;
+    --header: 65px;
+  }
+  body {
+    font-size: 13px;
+  }
+  header {
+    gap: 14px;
+  }
+  .wordmark {
+    font-size: 26px;
+  }
+  .wordmark span {
+    font-size: 7px;
+    margin-top: 4px;
+  }
+  .tools {
+    gap: 14px;
+  }
+  .tools svg,
+  header svg {
+    font-size: 19px;
+  }
+  .studio {
+    min-height: 650px;
+    max-height: 960px;
+  }
+  .studioHead {
+    position: static;
+    padding: 17px var(--pad) 0;
+  }
+  .studioHead h1 {
+    font-size: 30px;
+  }
+  .studioHead a {
+    margin-top: 4px;
+  }
+  .model {
+    inset: 1% 8% 0;
+  }
+  .rails {
+    display: none;
+  }
+  .cycle {
+    gap: 66vw;
+    bottom: 46%;
+  }
+  .tray {
+    display: block;
+    padding: 6px var(--pad) 0;
+  }
+  .tray > div {
+    display: flex;
+    gap: 16px;
+    justify-content: center;
+  }
+  .tray > div:first-child button {
+    height: 35px;
+    border-bottom: 1px solid transparent;
+    color: var(--muted);
+  }
+  .tray > div:first-child button[aria-pressed='true'] {
+    border-color: var(--ink);
+    color: var(--ink);
+  }
+  .tray > div + div {
+    overflow-x: auto;
+    gap: 8px;
+    margin-top: 6px;
+  }
+  .tray .cut {
+    position: relative;
+    transform: none;
+    width: 17vw;
+    max-width: 94px;
+    height: clamp(62px, 9svh, 90px);
+    padding: 5px;
+    cursor: pointer;
+    border: 1px solid transparent;
+    border-radius: 8px;
+  }
+  .tray .cut.picked {
+    border-color: #aaa;
+  }
+  .tray span {
+    display: none;
+  }
+  .lookInfo {
+    gap: 8px;
+    padding: 9px 12px 15px;
+  }
+  .worn {
+    gap: 5px 13px;
+    font-size: 12px;
+  }
+  .worn small {
+    display: none;
+  }
+  .actions {
+    padding: 0;
+    gap: 3px;
+    width: 100%;
+    justify-content: center;
+  }
+  .actions .primary {
+    min-width: auto;
+    flex: 1;
+    max-width: 280px;
+    padding: 0 9px;
+    gap: 5px;
+    font-size: 13px;
+  }
+  .actions > button:not(.primary) {
+    width: 34px;
+  }
+  .flat {
+    width: 38vw;
+  }
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px 12px;
+  }
+  .photo button,
+  .photo button:last-child {
+    right: 2px;
+    top: 2px;
+    background: transparent;
+    width: 36px;
+    height: 36px;
+  }
+  .photo button:last-child {
+    top: auto;
+    bottom: 2px;
+  }
+  .photo svg {
+    font-size: 17px;
+  }
+  section {
+    padding: 32px var(--pad);
+  }
+  h1,
+  h2 {
+    font-size: 35px;
+  }
+  .full,
+  .checkout,
+  .stores {
+    grid-template-columns: 1fr;
+  }
+  .stores a > div {
+    height: 46vw;
+  }
+  .full .gallery {
+    height: 45svh;
+  }
+  .full .details {
+    position: static;
+  }
+  .checkout .form {
+    order: 2;
+    grid-template-columns: 1fr;
+  }
+  dialog {
+    inset: auto 0 0;
+    width: 100%;
+    height: auto;
+    max-height: 92dvh;
+    border-radius: 18px 18px 0 0;
+    animation: rise 0.24s;
+  }
+  @keyframes rise {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  .sheet {
+    padding: 0 18px 14px;
+  }
+  .sheet .gallery {
+    height: 29svh;
+  }
+  .sheetTitle {
+    padding: 8px 0;
+    margin-bottom: 10px;
+  }
+  .sheet h2 {
+    font-size: 30px;
+  }
+  footer {
+    gap: 18px;
+  }
+  footer small {
+    margin: 0;
+  }
+  input:not([type='checkbox']),
+  select {
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

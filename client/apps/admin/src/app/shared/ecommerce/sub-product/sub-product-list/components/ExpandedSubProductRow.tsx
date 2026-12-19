@@ -16,6 +16,7 @@ import { Text, Badge, Flex } from 'rizzui';
 import { PiPackageBold } from 'react-icons/pi';
 import {
   currencySymbol,
+  displayLabel,
   type SubProductListItem,
   type SizeVariant,
 } from '../filtering';
@@ -87,7 +88,7 @@ export default function ExpandedSubProductRow({
             <div>
               <Text className="text-xs text-gray-400">Product Name</Text>
               <Text className="font-semibold">
-                {subProduct.product?.name || 'N/A'}
+                {displayLabel(subProduct) || 'N/A'}
               </Text>
             </div>
             <div>

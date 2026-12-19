@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import * as Icon from "react-icons/pi";
 import { useModalQuickviewContext } from "@/context/ModalQuickviewContext";
 import { useCart } from "@/context/CartContext";
+import { clientMarketHeaders } from '@/lib/market/client';
 import { useModalCartContext } from "@/context/ModalCartContext";
 import { useWishlist } from "@/context/WishlistContext";
 import { useModalWishlistContext } from "@/context/ModalWishlistContext";
@@ -26,6 +27,8 @@ import {
 
 // Types
 interface VendorSize {
+  /** ISO currency of `price` (server pricing), default NGN. */
+  currency?: string;
   _id: string;
   size: string;
   displayName?: string;
@@ -157,6 +160,7 @@ const ModalQuickview: React.FC = () => {
           sizeData.pricing?.originalWebsitePrice || sizeData.originalPrice,
         displayPrice: sizeData.pricing?.displayPrice,
         currencySymbol: sizeData.pricing?.currencySymbol,
+        currency: sizeData.pricing?.currency || 'NGN',
         discount: sizeData.discount,
         volumeMl: resolveOfferVolume(sizeData),
         minOrderQuantity: sizeData.minOrderQuantity || 1,
@@ -210,7 +214,7 @@ const ModalQuickview: React.FC = () => {
         // shows the previous price until the window expires.
         const res = await fetch(`${API_URL}/api/products/slug/${slug}`, {
           cache: 'no-store',
-          ...(isMainSite ? {} : { headers: { 'x-is-tenant-site': 'true' } }),
+          headers: clientMarketHeaders(isMainSite ? undefined : { 'x-is-tenant-site': 'true' }),
         });
         if (!res.ok) return;
         const json = await res.json();
@@ -310,6 +314,8 @@ const ModalQuickview: React.FC = () => {
         quantity,
         sizeId,
         subProductId,
+        undefined,
+        selectedSizeData?.currency,
       );
 
       setShowAddedAnimation(true);
@@ -967,6 +973,7 @@ const ModalQuickview: React.FC = () => {
                   sizeLabel={selectedSizeData?.displayName || selectedSizeData?.size}
                   compact
                   currencySymbol={displayCurrencySymbol}
+                  priceCurrency={selectedSizeData?.currency}
                   packUnitPrice={packPricing.packUnitPrice as number}
                   packThreshold={packPricing.packThreshold as number}
                   packSavingsPct={packPricing.packSavingsPct}
