@@ -41,7 +41,7 @@
     "eslint-config-next": "15.5.29",
     "framer-motion": "^11.18.2",
     "fs-extra": "^11.4.1",
-    "glob": "^11.1.0",
+    "glob": "^15.0.9",
     "html5-qrcode": "^2.3.8",
     "jotai": "2.20.3",
     "jspdf": "^4.2.1",
